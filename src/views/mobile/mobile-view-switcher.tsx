@@ -53,7 +53,11 @@ export function MobileViewSwitcher({
   const { settings } = useSettings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const views = settings.hideContent.anime ? VIEWS.filter((v) => v.id !== "anime") : VIEWS;
+  const views = VIEWS.filter(
+    (v) =>
+      !(settings.hideContent.anime && v.id === "anime") &&
+      !(settings.hideContent.adult && (v.id as string) === "adult"),
+  );
   const current = VIEWS.find((v) => v.id === view) ?? VIEWS[0];
   const CurrentIcon = current.Icon;
 

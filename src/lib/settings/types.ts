@@ -622,6 +622,7 @@ export type Settings = {
   playerHdrStage: "auto" | "off" | "always";
   opensubtitlesApiKey: string;
   theIntroDbKey: string;
+  tpdbApiKey: string;
   jimakuToken: string;
   subdlApiKey: string;
   subsourceApiKey: string;

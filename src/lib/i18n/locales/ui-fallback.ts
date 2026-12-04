@@ -1,5 +1,9 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "TPDB API key (optional)": "TPDB API key (optional)",
+  "Enrich missing performers, studios, and tags via ThePornDB": "Enrich missing performers, studios, and tags via ThePornDB",
+  "Enrich": "Enrich",
+  "Load more catalogs": "Load more catalogs",
   "Adult Hub": "Adult Hub",
   "Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.": "Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.",
   "Search performers, studios, scenes, or tags...": "Search performers, studios, scenes, or tags...",

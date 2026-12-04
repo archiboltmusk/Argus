@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Building2, Film, Hash, Play, Search, Users } from "lucide-react";
+import { ArrowLeft, Building2, Film, Hash, Play, Search, Sparkles, Users } from "lucide-react";
 import { fetchCatalogRow } from "@/lib/addons";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 import { isAdultAddon, useAddonsCatalog } from "@/lib/addons-store/store";
 import {
   buildAdultGraph,
+  enrichAdultInputsWithTpdb,
+  localEntryToAdultInput,
   searchAdultGraph,
   type AdultPerformer,
   type AdultScene,
@@ -11,6 +14,7 @@ import {
   type AdultStudio,
 } from "@/lib/adult/graph";
 import { useT } from "@/lib/i18n";
+import { useLocalLibrary } from "@/lib/local-library";
 import { useSettings } from "@/lib/settings";
 import { useView } from "@/lib/view";
 
@@ -24,14 +28,27 @@ type FocusEntity =
 
 export function AdultView({ active }: { active: boolean }) {
   const t = useT();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const { openMeta, setView } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
+  const localLibrary = useLocalLibrary();
   const [inputs, setInputs] = useState<AdultSceneInput[]>([]);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<HubTab>("discover");
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState<FocusEntity>(null);
+  const [catalogLimit, setCatalogLimit] = useState(4);
+  const [hasMoreCatalogs, setHasMoreCatalogs] = useState(false);
+  const [tpdbDraft, setTpdbDraft] = useState(() => settings.tpdbApiKey ?? "");
+
+  useEffect(() => {
+    const onFocusEvent = (e: Event) => {
+      const detail = (e as CustomEvent<FocusEntity>).detail;
+      if (detail) setFocus(detail);
+    };
+    window.addEventListener("argus:adult-focus", onFocusEvent);
+    return () => window.removeEventListener("argus:adult-focus", onFocusEvent);
+  }, []);
 
   useEffect(() => {
     if (!active || settings.hideContent.adult) return;
@@ -41,10 +58,13 @@ export function AdultView({ active }: { active: boolean }) {
       try {
         const adultAddons = installedAddons.filter(isAdultAddon);
         const tasks: Promise<AdultSceneInput[]>[] = [];
+        let extra = false;
         for (const addon of adultAddons) {
           if (!addon.manifest) continue;
           const resolvedAddon = { transportUrl: addon.transportUrl, manifest: addon.manifest };
-          for (const cat of (addon.manifest.catalogs ?? []).slice(0, 4)) {
+          const allCats = addon.manifest.catalogs ?? [];
+          if (allCats.length > catalogLimit) extra = true;
+          for (const cat of allCats.slice(0, catalogLimit)) {
             tasks.push(
               fetchCatalogRow(resolvedAddon, cat)
                 .then((res) =>
@@ -59,8 +79,16 @@ export function AdultView({ active }: { active: boolean }) {
             );
           }
         }
+        if (!cancelled) setHasMoreCatalogs(extra);
         const batches = await Promise.all(tasks);
-        if (!cancelled) setInputs(batches.flat());
+        const localInputs = localLibrary
+          .filter((entry) => isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`))
+          .map(localEntryToAdultInput);
+        const combined = [...batches.flat(), ...localInputs];
+        const enriched = settings.tpdbApiKey
+          ? await enrichAdultInputsWithTpdb(combined, settings.tpdbApiKey)
+          : combined;
+        if (!cancelled) setInputs(enriched);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -68,7 +96,7 @@ export function AdultView({ active }: { active: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [active, settings.hideContent.adult, installedAddons]);
+  }, [active, settings.hideContent.adult, settings.tpdbApiKey, installedAddons, localLibrary, catalogLimit]);
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs]);
   const filtered = useMemo(() => searchAdultGraph(graph, query), [graph, query]);
@@ -92,19 +120,40 @@ export function AdultView({ active }: { active: boolean }) {
               {t("Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.")}
             </p>
           </div>
-          <div className="relative w-full max-w-[360px]">
-            <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setFocus(null);
-              }}
-              placeholder={t("Search performers, studios, scenes, or tags...")}
-              aria-label={t("Search performers, studios, scenes, or tags...")}
-              className="h-10 w-full rounded-full border border-edge-soft bg-elevated pr-4 pl-10 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-accent"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full max-w-[300px]">
+              <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setFocus(null);
+                }}
+                placeholder={t("Search performers, studios, scenes, or tags...")}
+                aria-label={t("Search performers, studios, scenes, or tags...")}
+                className="h-10 w-full rounded-full border border-edge-soft bg-elevated pr-4 pl-10 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-accent"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="password"
+                value={tpdbDraft}
+                onChange={(e) => setTpdbDraft(e.target.value)}
+                placeholder={t("TPDB API key (optional)")}
+                aria-label={t("TPDB API key (optional)")}
+                className="h-10 w-[180px] rounded-full border border-edge-soft bg-elevated px-3.5 text-[13px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-accent"
+              />
+              <button
+                type="button"
+                onClick={() => update({ tpdbApiKey: tpdbDraft.trim() })}
+                title={t("Enrich missing performers, studios, and tags via ThePornDB")}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3.5 text-[12.5px] font-semibold text-ink-muted hover:border-accent hover:text-ink"
+              >
+                <Sparkles size={13} />
+                {t("Enrich")}
+              </button>
+            </div>
           </div>
         </header>
 
@@ -267,6 +316,17 @@ export function AdultView({ active }: { active: boolean }) {
                 {t("Scenes")} ({filtered.scenes.length})
               </h2>
               <SceneGrid scenes={filtered.scenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
+              {hasMoreCatalogs && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogLimit((n) => n + 4)}
+                    className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink hover:border-accent"
+                  >
+                    {t("Load more catalogs")}
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         )}

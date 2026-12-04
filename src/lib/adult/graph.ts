@@ -1,4 +1,5 @@
 import type { Meta } from "@/lib/cinemeta";
+import type { LocalEntry } from "@/lib/local-library";
 import { releaseText, releaseYear } from "@/lib/release-info";
 
 export type AdultSceneInput = {
@@ -362,4 +363,99 @@ export function searchAdultGraph(
         sc.tags.some((t) => t.toLowerCase().includes(q)),
     ),
   };
+}
+
+/**
+ * Converts a local library entry into an AdultSceneInput for unified indexing.
+ */
+export function localEntryToAdultInput(entry: LocalEntry): AdultSceneInput {
+  const meta: Meta = {
+    id: `local:${entry.id}`,
+    type: entry.type === "show" ? "series" : "movie",
+    name: entry.title,
+    poster: entry.poster ?? undefined,
+    releaseInfo: entry.year ? String(entry.year) : undefined,
+    runtime: entry.runtime ? `${entry.runtime} min` : undefined,
+    genres: entry.genres ?? [],
+  };
+  return {
+    meta,
+    addonId: "local-library",
+    addonName: "Local Library",
+    catalogName: "Local Files",
+  };
+}
+
+const tpdbCache = new Map<string, { performers: string[]; studio?: string; tags: string[]; poster?: string } | null>();
+
+/**
+ * Optionally enriches scenes missing performers/studio using ThePornDB (TPDB) API.
+ */
+export async function enrichAdultInputsWithTpdb(
+  inputs: readonly AdultSceneInput[],
+  apiKey: string,
+  maxLookups = 8,
+): Promise<AdultSceneInput[]> {
+  const token = apiKey.trim();
+  if (!token || typeof fetch !== "function") return [...inputs];
+
+  const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
+  let lookups = 0;
+
+  for (const item of out) {
+    const m = item.meta as Meta & { cast?: string[]; studio?: string };
+    if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
+    const key = item.meta.name.trim().toLowerCase();
+    if (!key) continue;
+
+    let cached = tpdbCache.get(key);
+    if (cached === undefined) {
+      lookups++;
+      try {
+        const res = await fetch(
+          `https://api.theporndb.net/scenes?q=${encodeURIComponent(item.meta.name)}`,
+          {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+          },
+        );
+        if (res.ok) {
+          const json = (await res.json()) as {
+            data?: Array<{
+              title?: string;
+              poster?: string;
+              site?: { name?: string };
+              performers?: Array<{ name?: string }>;
+              tags?: Array<{ name?: string }>;
+            }>;
+          };
+          const hit = json.data?.[0];
+          cached = hit
+            ? {
+                performers: (hit.performers ?? []).map((p) => p.name ?? "").filter(Boolean),
+                studio: hit.site?.name,
+                tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                poster: hit.poster,
+              }
+            : null;
+        } else {
+          cached = null;
+        }
+      } catch {
+        cached = null;
+      }
+      tpdbCache.set(key, cached);
+    }
+
+    if (cached) {
+      if (cached.performers.length > 0) m.cast = cached.performers;
+      if (cached.studio && !m.studio) m.studio = cached.studio;
+      if (cached.tags.length > 0) {
+        m.genres = [...new Set([...(m.genres ?? []), ...cached.tags])];
+      }
+      if (!m.poster && cached.poster) m.poster = cached.poster;
+    }
+  }
+
+  return out;
 }
