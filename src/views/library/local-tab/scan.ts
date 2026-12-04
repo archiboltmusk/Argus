@@ -3,12 +3,14 @@ import { effectiveTmdbLanguage } from "@/lib/providers/tmdb/tmdb-client";
 import { imageRequestLang } from "@/lib/providers/tmdb/tmdb-image-lang";
 import type { CourseLesson } from "@/lib/local-library/courses";
 import {
+  findLocalActorThumbs,
   findLocalArt,
   findNfo,
   findShowArt,
   findShowNfo,
   readNfo,
 } from "@/lib/local-library/sidecars";
+import { isAdultLocalEntry } from "@/lib/addons-store/adult-filter";
 
 export type ScannedFile = {
   path: string;
@@ -131,10 +133,37 @@ export async function buildNfoEntry(
   let rating = meta?.rating ?? null;
   let runtime = meta?.runtime ?? null;
   let isAnime = false;
-  // The .nfo wins; TMDB only fills the gap when the file carries no <genre>.
+  const nfoTags = meta?.tags ?? nfo?.tags ?? [];
   let genres = meta?.genres ?? nfo?.genres ?? null;
+  if (nfoTags.length > 0) {
+    genres = Array.from(new Set([...(genres ?? []), ...nfoTags]));
+  }
 
-  if (tmdbKey && !tmdbId) {
+  const rawActors = meta?.actors ?? nfo?.actors;
+  let actors = rawActors;
+  if (rawActors && rawActors.length > 0) {
+    const localThumbs = await findLocalActorThumbs(
+      f.path,
+      rawActors.map((a) => a.name),
+    );
+    actors = rawActors.map((a) => ({ ...a, thumb: localThumbs[a.name] ?? a.thumb }));
+  }
+
+  const studio = meta?.studio ?? nfo?.studio ?? null;
+  const plot = meta?.plot ?? nfo?.plot ?? null;
+  const releaseDate = meta?.releaseDate ?? nfo?.releaseDate ?? null;
+  const tpdbId = meta?.tpdbId ?? nfo?.tpdbId ?? null;
+  const stashId = meta?.stashId ?? nfo?.stashId ?? null;
+  const isAdult = isAdultLocalEntry({
+    title,
+    path: f.path,
+    genres,
+    studio,
+    tpdbId,
+    stashId,
+  });
+
+  if (tmdbKey && !tmdbId && !isAdult) {
     const look = await tmdbLookup(tmdbKey, title, year, parsed.type).catch(
       () => ({}) as TmdbLookup,
     );
@@ -150,7 +179,7 @@ export async function buildNfoEntry(
   }
 
   const localArt = art.poster || art.logo || art.backdrop ? art : undefined;
-  const needsReview = !tmdbId && !imdbId && !art.poster;
+  const needsReview = !tmdbId && !imdbId && !tpdbId && !stashId && !art.poster;
 
   return {
     id: hashPath(f.path),
@@ -176,6 +205,13 @@ export async function buildNfoEntry(
     needsReview: needsReview || undefined,
     isAnime: isAnime || undefined,
     subtitlePaths: f.subtitlePaths,
+    plot,
+    studio,
+    releaseDate,
+    actors: actors ?? null,
+    tpdbId,
+    stashId,
+    isAdult: isAdult || undefined,
   };
 }
 

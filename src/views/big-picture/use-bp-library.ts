@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Meta } from "@/lib/cinemeta";
-import { isAdultText } from "@/lib/addons-store/adult-filter";
+import { isAdultLocalEntry, isAdultText } from "@/lib/addons-store/adult-filter";
 import { useAuth } from "@/lib/auth";
 import { useSettings } from "@/lib/settings";
 import { useHideAnime } from "@/lib/anime-hide";
@@ -286,10 +286,7 @@ export function useBpLibraryFeed(
     [stremio.items, hideAnime],
   );
   const safeFiles = useMemo(
-    () =>
-      files.filter(
-        (entry) => !isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`),
-      ),
+    () => files.filter((entry) => !isAdultLocalEntry(entry)),
     [files],
   );
 

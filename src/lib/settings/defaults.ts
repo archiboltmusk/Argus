@@ -500,6 +500,7 @@ export const DEFAULT: Settings = {
   theIntroDbKey: "",
   tpdbApiKey: "",
   adultMetadataApis: [],
+  adultLocalFolders: [],
   jimakuToken: "",
   subdlApiKey: "",
   subsourceApiKey: "",

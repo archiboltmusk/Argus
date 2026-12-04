@@ -18,7 +18,7 @@ import { BackToTop } from "@/components/back-to-top";
 import { CinemaHero } from "@/components/cinema-hero";
 import { Poster } from "@/components/poster";
 import { fetchCatalogRow } from "@/lib/addons";
-import { isAdultText } from "@/lib/addons-store/adult-filter";
+import { isAdultLocalEntry } from "@/lib/addons-store/adult-filter";
 import { isAdultAddon, useAddonsCatalog } from "@/lib/addons-store/store";
 import {
   buildAdultGraph,
@@ -120,10 +120,11 @@ export function AdultView({ active }: { active: boolean }) {
     const addonIds = adultAddons.map((a) => a.manifest?.id ?? a.transportUrl).sort().join(",");
     const apiSig = [
       settings.tpdbApiKey ?? "",
+      ...(settings.adultLocalFolders ?? []),
       ...(settings.adultMetadataApis ?? []).map((a) => `${a.id}:${a.enabled}:${a.endpoint}:${a.apiKey}`),
     ].join("|");
     return `${addonIds}::${catalogLimit}::${localLibrary.length}::${apiSig}`;
-  }, [adultAddons, catalogLimit, localLibrary.length, settings.tpdbApiKey, settings.adultMetadataApis]);
+  }, [adultAddons, catalogLimit, localLibrary.length, settings.tpdbApiKey, settings.adultLocalFolders, settings.adultMetadataApis]);
 
   useEffect(() => {
     if (!active || settings.hideContent.adult) return;
@@ -169,9 +170,7 @@ export function AdultView({ active }: { active: boolean }) {
         if (!cancelled) setHasMoreCatalogs(extra);
         const batches = await Promise.all(tasks);
         const localInputs = localLibrary
-          .filter((entry) =>
-            isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`),
-          )
+          .filter((entry) => isAdultLocalEntry(entry))
           .map(localEntryToAdultInput);
         const combined = [...batches.flat(), ...localInputs];
         const hasApis =

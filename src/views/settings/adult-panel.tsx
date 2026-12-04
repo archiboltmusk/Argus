@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Plus, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, FolderPlus, Plus, Trash2, XCircle } from "lucide-react";
 import adultCatIcon from "@/assets/category/adult.svg";
 import { AgeGateModal } from "@/components/age-gate-modal";
 import { testAdultApiConnection } from "@/lib/adult/cache";
@@ -28,6 +28,7 @@ export function AdultPanel() {
   const [newProvider, setNewProvider] = useState<AdultMetadataApi["provider"]>("stashdb");
   const [newEndpoint, setNewEndpoint] = useState("");
   const [newKey, setNewKey] = useState("");
+  const [newFolder, setNewFolder] = useState("");
   const [testResults, setTestResults] = useState<
     Record<string, { ok: boolean; message: string } | "testing">
   >({});
@@ -110,6 +111,30 @@ export function AdultPanel() {
     });
   };
 
+  const addAdultFolder = (folderPath: string) => {
+    const clean = folderPath.trim();
+    if (!clean) return;
+    const cur = settings.adultLocalFolders ?? [];
+    if (!cur.includes(clean)) update({ adultLocalFolders: [...cur, clean] });
+    setNewFolder("");
+  };
+
+  const pickAdultFolder = async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({ directory: true, multiple: false });
+      if (typeof selected === "string" && selected) addAdultFolder(selected);
+    } catch {
+      /* web fallback uses text input */
+    }
+  };
+
+  const removeAdultFolder = (folderPath: string) => {
+    update({
+      adultLocalFolders: (settings.adultLocalFolders ?? []).filter((f) => f !== folderPath),
+    });
+  };
+
   return (
     <>
       <Section
@@ -144,6 +169,60 @@ export function AdultPanel() {
             else update({ showAdultAddons: false });
           }}
         />
+      </Section>
+
+      <Section
+        title={t("Local adult folders (Whisparr / TPDB)")}
+        subtitle={t(
+          "Any local media inside these folders is routed exclusively to Adult Hub and hidden from Library and Big Picture, even with clean filenames.",
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="text"
+            value={newFolder}
+            onChange={(e) => setNewFolder(e.target.value)}
+            placeholder={t("Folder path (e.g. /Media/Whisparr)")}
+            className="h-10 min-w-[240px] flex-1 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+          />
+          <button
+            type="button"
+            onClick={() => addAdultFolder(newFolder)}
+            disabled={!newFolder.trim()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            <Plus size={14} strokeWidth={2.5} />
+            {t("Add path")}
+          </button>
+          <button
+            type="button"
+            onClick={() => void pickAdultFolder()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink"
+          >
+            <FolderPlus size={14} />
+            {t("Browse")}
+          </button>
+        </div>
+        {(settings.adultLocalFolders ?? []).length > 0 && (
+          <div className="mt-2 flex flex-col gap-2">
+            {(settings.adultLocalFolders ?? []).map((folder) => (
+              <div
+                key={folder}
+                className="flex items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-4 py-2.5"
+              >
+                <span className="truncate text-[13.5px] font-medium text-ink">{folder}</span>
+                <button
+                  type="button"
+                  onClick={() => removeAdultFolder(folder)}
+                  aria-label={t("Remove")}
+                  className={ROW_ACTION}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </Section>
 
       <Section

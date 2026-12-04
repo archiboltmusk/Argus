@@ -114,6 +114,61 @@ const GENERIC_STUDIO_IDS = new Set([
   "unknown",
 ]);
 
+const STUDIO_ALIASES: Record<string, string> = {
+  rk: "Reality Kings",
+  bb: "BangBros",
+  brazzers: "Brazzers",
+  blackedraw: "Blacked Raw",
+  tushyraw: "Tushy Raw",
+  vixen: "Vixen",
+  deeper: "Deeper",
+  slayed: "Slayed",
+  teamskeet: "TeamSkeet",
+  naughtyamerica: "Naughty America",
+  evilangel: "Evil Angel",
+  digitalplayground: "Digital Playground",
+};
+
+const PERFORMER_ALIASES: Record<string, string> = {
+  "doris ivy": "Gina Gerson",
+};
+
+function normalizeStudioName(name: string): string {
+  const clean = name.trim();
+  const key = clean.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return STUDIO_ALIASES[key] ?? clean;
+}
+
+function normalizePerformerName(name: string): string {
+  const clean = name.trim();
+  return PERFORMER_ALIASES[clean.toLowerCase()] ?? clean;
+}
+
+export function parsePhoenixAdultFilename(filename: string): {
+  studio?: string;
+  date?: string;
+  title?: string;
+} {
+  const stem = filename.replace(/\.[^.]+$/, "").trim();
+  const dashMatch = stem.match(/^([^-]+?)\s*-\s*(\d{4}-\d{2}-\d{2})\s*-\s*(.+)$/);
+  if (dashMatch) {
+    return {
+      studio: normalizeStudioName(dashMatch[1]),
+      date: dashMatch[2],
+      title: dashMatch[3].trim(),
+    };
+  }
+  const dotMatch = stem.match(/^([a-z0-9]+)\.(\d{2})\.(\d{2})\.(\d{2})\.(.+)$/i);
+  if (dotMatch) {
+    return {
+      studio: normalizeStudioName(dotMatch[1]),
+      date: `20${dotMatch[2]}-${dotMatch[3]}-${dotMatch[4]}`,
+      title: dotMatch[5].replace(/\./g, " ").trim(),
+    };
+  }
+  return {};
+}
+
 function extractStudio(input: AdultSceneInput): string {
   const m = input.meta as Meta & {
     studio?: string;
@@ -126,7 +181,7 @@ function extractStudio(input: AdultSceneInput): string {
     m.production?.trim() ||
     input.catalogName?.trim() ||
     input.addonName.trim();
-  return candidate || "Independent";
+  return candidate ? normalizeStudioName(candidate) : "Independent";
 }
 
 function extractPerformers(meta: Meta): string[] {
@@ -135,7 +190,7 @@ function extractPerformers(meta: Meta): string[] {
   const castMeta = meta as Meta & { cast?: string[]; director?: string[] };
   const raw = [...(castMeta.cast ?? []), ...(castMeta.director ?? [])];
   for (const name of raw) {
-    const clean = (name ?? "").trim();
+    const clean = normalizePerformerName(name ?? "");
     if (!clean) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
@@ -445,24 +500,50 @@ export function searchAdultGraph(
   };
 }
 
+function resolveLocalAsset(src: string | undefined | null): string | undefined {
+  if (!src) return undefined;
+  if (/^(https?:|data:|blob:|asset:|tauri:)/i.test(src)) return src;
+  return src;
+}
+
 /**
- * Converts a local library entry into an AdultSceneInput for unified indexing.
+ * Converts a local library entry into an AdultSceneInput for unified indexing,
+ * preserving Whisparr V2 NFO metadata, .actors/ portraits, and PhoenixAdult filenames.
  */
 export function localEntryToAdultInput(entry: LocalEntry): AdultSceneInput {
-  const meta: Meta = {
+  const parsed = parsePhoenixAdultFilename(entry.filename || entry.title);
+  const studio = entry.studio?.trim() || parsed.studio;
+  const actors = entry.actors ?? [];
+  if (actors.length > 0) {
+    const perfCache = loadPersistentAdultCache().performers;
+    let dirty = false;
+    for (const a of actors) {
+      const pid = slugId(normalizePerformerName(a.name));
+      if (a.thumb && !perfCache[pid]?.avatar) {
+        perfCache[pid] = { avatar: resolveLocalAsset(a.thumb) ?? null, ts: Date.now() };
+        dirty = true;
+      }
+    }
+    if (dirty) savePersistentAdultCache();
+  }
+  const meta: Meta & { cast?: string[]; studio?: string } = {
     id: `local:${entry.id}`,
     type: entry.type === "show" ? "series" : "movie",
-    name: entry.title,
-    poster: entry.poster ?? undefined,
-    releaseInfo: entry.year ? String(entry.year) : undefined,
+    name: parsed.title && !entry.studio ? parsed.title : entry.title,
+    poster: resolveLocalAsset(entry.localArt?.poster) ?? entry.poster ?? undefined,
+    background: resolveLocalAsset(entry.localArt?.backdrop) ?? undefined,
+    description: entry.plot ?? undefined,
+    releaseInfo: entry.releaseDate ?? parsed.date ?? (entry.year ? String(entry.year) : undefined),
     runtime: entry.runtime ? `${entry.runtime} min` : undefined,
     genres: entry.genres ?? [],
+    cast: actors.map((a) => normalizePerformerName(a.name)),
+    studio: studio ? normalizeStudioName(studio) : undefined,
   };
   return {
     meta,
     addonId: "local-library",
     addonName: "Local Library",
-    catalogName: "Local Files",
+    catalogName: studio ? normalizeStudioName(studio) : "Local Files",
   };
 }
 

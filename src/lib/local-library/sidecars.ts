@@ -1,15 +1,23 @@
 export type LocalArt = { poster?: string; logo?: string; backdrop?: string };
 
+export type LocalActor = { name: string; thumb?: string };
+
 export type ParsedNfo = {
   title?: string;
   year?: number | null;
+  releaseDate?: string;
   tmdbId?: number | null;
   imdbId?: string | null;
+  tpdbId?: string;
+  stashId?: string;
+  studio?: string;
   plot?: string | null;
   showTitle?: string;
   rating?: number | null;
   runtime?: number | null;
   genres?: string[];
+  tags?: string[];
+  actors?: LocalActor[];
   art?: LocalArt;
 };
 
@@ -158,6 +166,42 @@ export async function findShowArt(videoPath: string, season: number | null): Pro
   return art;
 }
 
+export async function findLocalActorThumbs(
+  videoPath: string,
+  actorNames: readonly string[],
+): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (!isTauri || actorNames.length === 0) return out;
+  try {
+    const p = await pathMod();
+    const { dir } = await splitVideoPath(videoPath);
+    const dirs = await dirAndParent(dir);
+    for (const baseDir of dirs) {
+      const actorsDir = await p.join(baseDir, ".actors");
+      const index = await dirIndex(actorsDir);
+      if (index.size === 0) continue;
+      for (const name of actorNames) {
+        if (out[name]) continue;
+        const underscored = name.trim().replace(/\s+/g, "_");
+        const hit = await resolveIn(actorsDir, index, [
+          `${underscored}.jpg`,
+          `${underscored}.jpeg`,
+          `${underscored}.png`,
+          `${underscored}.webp`,
+          `${name.trim()}.jpg`,
+          `${name.trim()}.jpeg`,
+          `${name.trim()}.png`,
+          `${name.trim()}.webp`,
+        ]);
+        if (hit) out[name] = hit;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
 export async function readNfo(nfoPath: string): Promise<ParsedNfo | null> {
   if (!isTauri) return null;
   try {
@@ -185,11 +229,13 @@ export function parseNfo(xml: string): ParsedNfo {
   out.title = text("title") ?? text("originaltitle");
   out.showTitle = text("showtitle");
 
-  const yearRaw =
-    text("year") ?? (text("premiered") || text("aired") || text("releasedate"))?.slice(0, 4);
+  const dateRaw = text("releasedate") ?? text("premiered") ?? text("aired");
+  if (dateRaw) out.releaseDate = dateRaw;
+  const yearRaw = text("year") ?? dateRaw?.slice(0, 4);
   const yearNum = yearRaw ? parseInt(yearRaw, 10) : NaN;
   out.year = Number.isFinite(yearNum) ? yearNum : null;
 
+  out.studio = text("studio") ?? text("network") ?? undefined;
   out.plot = text("plot") ?? text("outline") ?? null;
 
   const ratingRaw =
@@ -201,7 +247,7 @@ export function parseNfo(xml: string): ParsedNfo {
   const runtimeNum = runtimeRaw ? parseInt(runtimeRaw.replace(/\D/g, ""), 10) : NaN;
   out.runtime = Number.isFinite(runtimeNum) && runtimeNum > 0 ? runtimeNum : null;
 
-  // Kodi NFOs carry one <genre> element per genre; export.ts already writes them.
+  // Kodi / Whisparr NFOs carry <genre>, <tag>, and <actor><name><thumb>.
   const genres: string[] = [];
   for (const el of Array.from(doc.querySelectorAll("genre"))) {
     const val = el.textContent?.trim();
@@ -209,17 +255,41 @@ export function parseNfo(xml: string): ParsedNfo {
   }
   out.genres = genres.length > 0 ? genres : undefined;
 
+  const tags: string[] = [];
+  for (const el of Array.from(doc.querySelectorAll("tag"))) {
+    const val = el.textContent?.trim();
+    if (val && !tags.includes(val)) tags.push(val);
+  }
+  out.tags = tags.length > 0 ? tags : undefined;
+
+  const actors: LocalActor[] = [];
+  for (const el of Array.from(doc.querySelectorAll("actor"))) {
+    const name = el.querySelector("name")?.textContent?.trim();
+    if (!name) continue;
+    const thumb = el.querySelector("thumb")?.textContent?.trim() || undefined;
+    if (!actors.some((a) => a.name.toLowerCase() === name.toLowerCase())) {
+      actors.push({ name, thumb });
+    }
+  }
+  out.actors = actors.length > 0 ? actors : undefined;
+
   let tmdb: string | undefined;
   let imdb: string | undefined;
+  let tpdb: string | undefined;
+  let stash: string | undefined;
   for (const el of Array.from(doc.querySelectorAll("uniqueid"))) {
     const type = el.getAttribute("type")?.toLowerCase();
     const val = el.textContent?.trim();
     if (!val) continue;
     if (type === "tmdb") tmdb = val;
     else if (type === "imdb") imdb = val;
+    else if (type === "tpdb" || type === "theporndb") tpdb = val;
+    else if (type === "stashdb" || type === "stash") stash = val;
   }
   tmdb = tmdb ?? text("tmdbid");
   imdb = imdb ?? text("imdbid");
+  tpdb = tpdb ?? text("tpdbid");
+  stash = stash ?? text("stashid");
   const legacyId = text("id");
   if (!imdb && legacyId && legacyId.startsWith("tt")) imdb = legacyId;
   if (!tmdb && legacyId && /^\d+$/.test(legacyId)) tmdb = legacyId;
@@ -227,6 +297,8 @@ export function parseNfo(xml: string): ParsedNfo {
   const tmdbNum = tmdb ? parseInt(tmdb, 10) : NaN;
   out.tmdbId = Number.isFinite(tmdbNum) ? tmdbNum : null;
   out.imdbId = imdb && imdb.startsWith("tt") ? imdb : null;
+  if (tpdb) out.tpdbId = tpdb;
+  if (stash) out.stashId = stash;
 
   out.art = parseNfoArt(doc);
 

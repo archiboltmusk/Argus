@@ -43,6 +43,14 @@ export type LocalEntry = {
   localArt?: { poster?: string; logo?: string; backdrop?: string };
   /** External subtitle sidecars found beside this exact video file. */
   subtitlePaths?: string[];
+  /** Rich NFO / Whisparr V2 metadata preserved for Adult Hub & detail views. */
+  plot?: string | null;
+  studio?: string | null;
+  releaseDate?: string | null;
+  actors?: Array<{ name: string; thumb?: string }> | null;
+  tpdbId?: string | null;
+  stashId?: string | null;
+  isAdult?: boolean;
 };
 
 // Parsing the whole library out of localStorage on every read is O(n) per call,

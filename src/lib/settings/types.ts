@@ -633,6 +633,7 @@ export type Settings = {
   theIntroDbKey: string;
   tpdbApiKey: string;
   adultMetadataApis: AdultMetadataApi[];
+  adultLocalFolders: string[];
   jimakuToken: string;
   subdlApiKey: string;
   subsourceApiKey: string;

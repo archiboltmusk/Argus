@@ -259,6 +259,58 @@ export function isAdultAnime(meta: { name?: string; genres?: string[] }): boolea
   return isAdultText(meta.name);
 }
 
+export function readAdultLocalFolders(): string[] {
+  try {
+    let key = "argus.settings";
+    const profilesRaw = localStorage.getItem("argus.profiles.v1");
+    if (profilesRaw) {
+      const profilesState = JSON.parse(profilesRaw) as {
+        profiles?: Array<{ id: string; settingsLinked?: boolean }>;
+        activeId?: string | null;
+      };
+      const activeId = profilesState.activeId;
+      const profile = activeId ? profilesState.profiles?.find((p) => p.id === activeId) : undefined;
+      if (profile && profile.settingsLinked === false) {
+        key = `argus.settings.${profile.id}`;
+      }
+    }
+    const raw = localStorage.getItem(key) ?? localStorage.getItem("argus.settings");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { adultLocalFolders?: unknown };
+    return Array.isArray(parsed.adultLocalFolders)
+      ? parsed.adultLocalFolders.filter((f): f is string => typeof f === "string" && f.length > 0)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function isAdultLocalEntry(entry: {
+  title?: string;
+  path?: string;
+  genres?: string[] | null;
+  studio?: string | null;
+  tpdbId?: string | null;
+  stashId?: string | null;
+  isAdult?: boolean;
+}): boolean {
+  if (entry.isAdult || entry.tpdbId || entry.stashId) return true;
+  const path = (entry.path ?? "").toLowerCase();
+  const folders = readAdultLocalFolders();
+  if (
+    path &&
+    folders.some((f) => {
+      const norm = f.trim().toLowerCase().replace(/[/\\]+$/, "");
+      return norm.length > 0 && (path === norm || path.startsWith(`${norm}/`) || path.startsWith(`${norm}\\`));
+    })
+  ) {
+    return true;
+  }
+  return isAdultText(
+    `${entry.title ?? ""} ${entry.path ?? ""} ${entry.studio ?? ""} ${(entry.genres ?? []).join(" ")}`,
+  );
+}
+
 export function debugMatchAdult(
   ...fields: Array<string | undefined | null>
 ): string | null {
