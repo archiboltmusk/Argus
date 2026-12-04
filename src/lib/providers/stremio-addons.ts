@@ -1,5 +1,6 @@
 import { evictLocalPrefix, idbCacheGet, idbCacheSet } from "@/lib/idb-cache";
 import { useEffect, useState } from "react";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 import { fetchCommunityAddons } from "@/lib/addons-store/community";
 import { registerEvictable } from "@/lib/maintenance";
 import { safeFetch as fetch } from "@/lib/safe-fetch";
@@ -167,11 +168,15 @@ function applyListParams(all: SAAddon[], params: ListParams): ListResult {
     });
   }
   if (params.nsfw === "exclude") {
-    filtered = filtered.filter((a) => {
-      const bh = (a.manifest as { behaviorHints?: { adult?: boolean } } | undefined)
-        ?.behaviorHints;
-      return !bh?.adult;
-    });
+    filtered = filtered.filter((a) => !isAdult(a));
+  } else if (params.nsfw === "only") {
+    filtered = filtered.filter((a) => isAdult(a));
+  }
+  if (params.category) {
+    const cats = Array.isArray(params.category) ? params.category : [params.category];
+    if (cats.includes("nsfw")) {
+      filtered = filtered.filter((a) => isAdult(a));
+    }
   }
   if (params.sort_by === "createdAt") {
     filtered = [...filtered].sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
@@ -200,12 +205,13 @@ const ADULT_RE = /porn|onlyfans|hentai|\bxxx\b|\bnsfw\b|\badult\b|camgirl|\bsex\
 
 export function isAdultAddon(a: SAAddon): boolean {
   const m = a.manifest as
-    | { name?: string; adult?: boolean; behaviorHints?: { adult?: boolean }; types?: string[] }
+    | { id?: string; name?: string; description?: string; adult?: boolean; behaviorHints?: { adult?: boolean }; types?: string[] }
     | undefined;
   if (m?.behaviorHints?.adult || m?.adult) return true;
   if (a.categories?.some((c) => ADULT_RE.test(c.slug) || ADULT_RE.test(c.name))) return true;
   if ((m?.types ?? []).some((tt) => ADULT_RE.test(tt))) return true;
   if (m?.name && ADULT_RE.test(m.name)) return true;
+  if (isAdultText(m?.id, m?.name, m?.description)) return true;
   return false;
 }
 

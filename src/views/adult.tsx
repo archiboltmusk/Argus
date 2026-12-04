@@ -2,24 +2,36 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Building2,
+  Check,
   ChevronRight,
+  ExternalLink,
   Film,
   Hash,
+  Loader2,
+  Package,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
+  Star,
+  Trash2,
   Users,
 } from "lucide-react";
 import { AgeGateModal } from "@/components/age-gate-modal";
 import { ArgusLoader } from "@/components/argus-loader";
 import { BackToTop } from "@/components/back-to-top";
 import { CinemaHero } from "@/components/cinema-hero";
+import { openInstallerViewport } from "@/components/installer-viewport";
 import { Poster } from "@/components/poster";
 import { fetchCatalogRow } from "@/lib/addons";
+import { installAddon, manifestToConfigureUrl, uninstallAddon } from "@/lib/addon-store";
 import { isAdultLocalEntry } from "@/lib/addons-store/adult-filter";
-import { isAdultAddon, useAddonsCatalog } from "@/lib/addons-store/store";
+import { isAdultAddon, useAddonsCatalog, type ResolvedAddon } from "@/lib/addons-store/store";
+import { addonSiteUrl, listAddons, type SAAddon } from "@/lib/providers/stremio-addons";
+import { openUrl } from "@/lib/window";
 import {
   buildAdultGraph,
   enrichAdultInputsWithApis,
@@ -49,7 +61,7 @@ type AdultSnapshot = {
 
 let cachedAdultSnapshot: AdultSnapshot | null = null;
 
-type HubTab = "discover" | "performers" | "studios" | "tags";
+type HubTab = "discover" | "performers" | "studios" | "tags" | "addons";
 type FocusEntity =
   | { kind: "scene"; key: string }
   | { kind: "performer"; id: string }
@@ -71,7 +83,7 @@ export function AdultView({ active }: { active: boolean }) {
   const { settings, update } = useSettings();
   const { activeProfile, updateProfile } = useProfiles();
   const activeKid = useActiveKid();
-  const { openMeta, openSettings, setView } = useView();
+  const { openMeta, openSettings } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
   const [inputs, setInputs] = useState<AdultSceneInput[]>(() => cachedAdultSnapshot?.inputs ?? []);
@@ -362,6 +374,7 @@ export function AdultView({ active }: { active: boolean }) {
                 ["performers", `${t("Performers")} (${filtered.performers.length})`, Users],
                 ["studios", `${t("Studios")} (${filtered.studios.length})`, Building2],
                 ["tags", `${t("Tags")} (${filtered.tags.length})`, Hash],
+                ["addons", t("Add-ons"), Package],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
@@ -402,6 +415,15 @@ export function AdultView({ active }: { active: boolean }) {
               </button>
             )}
           </div>
+        ) : tab === "addons" ? (
+          <AdultAddonsTab
+            query={query}
+            installedAddons={installedAddons}
+            onChanged={() => {
+              cachedAdultSnapshot = null;
+              setRefreshTick((n) => n + 1);
+            }}
+          />
         ) : loading && graph.scenes.length === 0 ? (
           <div className="flex items-center justify-center py-24">
             <ArgusLoader
@@ -416,14 +438,14 @@ export function AdultView({ active }: { active: boolean }) {
               {t("No adult add-on catalogs found yet.")}
             </p>
             <p className="max-w-[52ch] text-[13.5px] text-ink-muted">
-              {t("Install or enable an adult-tagged add-on in Add-ons to populate the connected performer, studio, and scene graph.")}
+              {t("Browse and install NSFW add-ons right here to populate the connected performer, studio, and scene graph.")}
             </p>
             <button
               type="button"
-              onClick={() => setView("addons")}
+              onClick={() => setTab("addons")}
               className="mt-1 rounded-full bg-ink px-5 py-2 text-[13.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
             >
-              {t("Open Add-ons")}
+              {t("Browse Adult Add-ons")}
             </button>
           </div>
         ) : focusedTag ? (
@@ -1143,5 +1165,277 @@ function PerformerAvatar({
     >
       {initials || "?"}
     </span>
+  );
+}
+
+function AdultAddonsTab({
+  query,
+  installedAddons,
+  onChanged,
+}: {
+  query: string;
+  installedAddons: readonly ResolvedAddon[];
+  onChanged: () => void;
+}) {
+  const t = useT();
+  const [addons, setAddons] = useState<SAAddon[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void listAddons({ category: "nsfw", sort_by: "stars", order: "desc", limit: 60 })
+      .then((res) => {
+        if (!cancelled) setAddons(res.addons);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : t("Failed to load NSFW add-ons."));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [t]);
+
+  const installedById = useMemo(() => {
+    const map = new Map<string, ResolvedAddon>();
+    for (const r of installedAddons) {
+      const id = r.manifest?.id;
+      if (id) map.set(id, r);
+    }
+    return map;
+  }, [installedAddons]);
+
+  const filteredAddons = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return addons;
+    return addons.filter((a) => {
+      const name = a.manifest?.name?.toLowerCase() ?? "";
+      const desc = a.manifest?.description?.toLowerCase() ?? "";
+      const id = a.manifest?.id?.toLowerCase() ?? "";
+      return name.includes(q) || desc.includes(q) || id.includes(q) || a.slug.toLowerCase().includes(q);
+    });
+  }, [addons, query]);
+
+  const handleInstall = async (addon: SAAddon) => {
+    const id = addon.manifest?.id ?? addon.uuid;
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await installAddon(id, addon.manifestUrl);
+      window.dispatchEvent(
+        new CustomEvent("argus:addons-changed", { detail: { id, installed: true } }),
+      );
+      onChanged();
+    } catch (err) {
+      if (addon.configureUrl) {
+        openInstallerViewport(
+          addon.configureUrl,
+          addon.manifest?.name ?? addon.slug,
+          addon.manifest?.logo ?? null,
+        );
+      } else {
+        setActionError(err instanceof Error ? err.message : t("Install failed."));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemove = async (addon: SAAddon, installed: ResolvedAddon) => {
+    const id = installed.manifest?.id ?? addon.manifest?.id ?? addon.uuid;
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await uninstallAddon(id, installed.transportUrl);
+      window.dispatchEvent(
+        new CustomEvent("argus:addons-changed", { detail: { id, installed: false } }),
+      );
+      onChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t("Remove failed."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <ArgusLoader size="lg" caption={t("Loading NSFW add-ons from stremio-addons.net...")} keyed />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-danger/40 bg-danger/10 p-6 text-center text-[13.5px] text-danger">
+        {error}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13.5px] text-ink-muted">
+          {t("{n} NSFW add-ons available — installs stay isolated to Adult Hub.", {
+            n: filteredAddons.length,
+          })}
+        </p>
+        {actionError && <p className="text-[12.5px] text-danger">{actionError}</p>}
+      </div>
+
+      {filteredAddons.length === 0 ? (
+        <div className="rounded-2xl border border-edge-soft bg-elevated/40 p-10 text-center text-[14px] text-ink-muted">
+          {t("No NSFW add-ons matched your search.")}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+          {filteredAddons.map((addon) => {
+            const m = addon.manifest;
+            const id = m?.id ?? addon.uuid;
+            const name = m?.name ?? addon.slug;
+            const installed = installedById.get(id);
+            const isBusy = busyId === id;
+            const configurable =
+              Boolean(addon.configureUrl) || Boolean(m?.behaviorHints?.configurable);
+            const configureTarget =
+              addon.configureUrl ??
+              (installed ? manifestToConfigureUrl(installed.transportUrl) : null);
+
+            return (
+              <div
+                key={addon.uuid || id}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-edge-soft bg-elevated p-5 transition-colors hover:border-edge"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-edge-soft bg-surface">
+                    {m?.logo ? (
+                      <img
+                        src={m.logo}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <Package size={20} className="text-ink-subtle" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="truncate text-[15px] font-semibold text-ink">{name}</h3>
+                      {installed && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                          <Check size={11} />
+                          {t("Installed")}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-subtle">
+                      {m?.version && <span>v{m.version}</span>}
+                      {addon.stars > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          <Star size={11} className="fill-current text-amber-400" />
+                          {addon.stars}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {addon.slug && (
+                    <button
+                      type="button"
+                      onClick={() => openUrl(addonSiteUrl(addon.slug))}
+                      title={t("View on stremio-addons.net")}
+                      aria-label={t("View on stremio-addons.net")}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-raised hover:text-ink"
+                    >
+                      <ExternalLink size={13} />
+                    </button>
+                  )}
+                </div>
+
+                {m?.description && (
+                  <p className="line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
+                    {m.description}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {installed ? (
+                    <>
+                      {configurable && configureTarget && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openInstallerViewport(configureTarget, name, m?.logo ?? null)
+                          }
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                        >
+                          <SlidersHorizontal size={12} />
+                          <span>{t("Configure")}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleRemove(addon, installed)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3.5 text-[12.5px] font-semibold text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
+                      >
+                        {isBusy ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={12} />
+                        )}
+                        <span>{t("Remove")}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleInstall(addon)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
+                      >
+                        {isBusy ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Plus size={13} />
+                        )}
+                        <span>{t("Install")}</span>
+                      </button>
+                      {addon.configureUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openInstallerViewport(addon.configureUrl!, name, m?.logo ?? null)
+                          }
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                        >
+                          <SlidersHorizontal size={12} />
+                          <span>{t("Configure")}</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
