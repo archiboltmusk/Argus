@@ -229,7 +229,23 @@ export function AdultView({ active }: { active: boolean }) {
     }
     void (async () => {
       try {
-        const tasks: Promise<AdultSceneInput[]>[] = [];
+        const localInputs = localLibrary
+          .filter((entry) => isAdultLocalEntry(entry))
+          .map(localEntryToAdultInput);
+        const accumulated: AdultSceneInput[] = [...localInputs];
+        if (localInputs.length > 0 && !cancelled) {
+          setInputs([...accumulated]);
+          setLoading(false);
+        }
+
+        const pushBatch = (batch: AdultSceneInput[]) => {
+          if (cancelled || batch.length === 0) return;
+          accumulated.push(...batch);
+          setInputs([...accumulated]);
+          setLoading(false);
+        };
+
+        const tasks: Promise<void>[] = [];
         let extra = false;
         for (const addon of adultAddons) {
           if (!addon.manifest) continue;
@@ -240,43 +256,55 @@ export function AdultView({ active }: { active: boolean }) {
             tasks.push(
               fetchCatalogRow(resolvedAddon, cat)
                 .then((res) =>
-                  (res.value?.metas ?? []).map((meta) => ({
-                    meta,
-                    addonId: addon.manifest?.id ?? addon.transportUrl,
-                    addonName: addon.manifest?.name ?? "Add-on",
-                    catalogName: cat.name,
-                  })),
+                  pushBatch(
+                    (res.value?.metas ?? []).map((meta) => ({
+                      meta,
+                      addonId: addon.manifest?.id ?? addon.transportUrl,
+                      addonName: addon.manifest?.name ?? "Add-on",
+                      catalogName: cat.name,
+                    })),
+                  ),
                 )
-                .catch(() => []),
+                .catch(() => {}),
             );
           }
         }
         const stashTasks = (settings.adultMetadataApis ?? [])
           .filter((a) => a.enabled && a.provider === "stash" && a.endpoint.trim())
-          .map((a) => fetchStashServerScenes(a.endpoint, a.apiKey, 80));
+          .map((a) =>
+            fetchStashServerScenes(a.endpoint, a.apiKey, 80)
+              .then(pushBatch)
+              .catch(() => {}),
+          );
         if (!cancelled) setHasMoreCatalogs(extra);
-        const [batches, stashBatches] = await Promise.all([
-          Promise.all(tasks),
-          Promise.all(stashTasks),
-        ]);
-        const localInputs = localLibrary
-          .filter((entry) => isAdultLocalEntry(entry))
-          .map(localEntryToAdultInput);
-        const combined = [...batches.flat(), ...stashBatches.flat(), ...localInputs];
-        const enriched = hasApis
-          ? await enrichAdultInputsWithApis(combined, {
-              tpdbApiKey: settings.tpdbApiKey,
-              adultMetadataApis: settings.adultMetadataApis,
-            })
-          : combined;
-        if (!cancelled) {
-          cachedAdultSnapshot = {
-            signature: cacheSignature,
-            inputs: enriched,
-            hasMoreCatalogs: extra,
-            fetchedAt: Date.now(),
-          };
-          setInputs(enriched);
+
+        await Promise.all([...tasks, ...stashTasks]);
+        if (cancelled) return;
+
+        const combined = [...accumulated];
+        cachedAdultSnapshot = {
+          signature: cacheSignature,
+          inputs: combined,
+          hasMoreCatalogs: extra,
+          fetchedAt: Date.now(),
+        };
+        setInputs(combined);
+        setLoading(false);
+
+        if (hasApis && combined.length > 0) {
+          const enriched = await enrichAdultInputsWithApis(combined, {
+            tpdbApiKey: settings.tpdbApiKey,
+            adultMetadataApis: settings.adultMetadataApis,
+          });
+          if (!cancelled) {
+            cachedAdultSnapshot = {
+              signature: cacheSignature,
+              inputs: enriched,
+              hasMoreCatalogs: extra,
+              fetchedAt: Date.now(),
+            };
+            setInputs(enriched);
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -1376,11 +1404,14 @@ function SceneGrid({
   favoriteSceneKeys?: readonly string[];
   onSelect: (key: string) => void;
 }) {
+  const [limit, setLimit] = useState(36);
   const currentYear = new Date().getFullYear();
   const favSet = favoriteSceneKeys ? new Set(favoriteSceneKeys) : null;
+  const visible = scenes.slice(0, limit);
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-      {scenes.map((sc) => {
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        {visible.map((sc) => {
         const isNew = Boolean(sc.year && sc.year >= currentYear - 1);
         const isSaved = Boolean(favSet?.has(sc.key));
         return (
@@ -1418,6 +1449,18 @@ function SceneGrid({
           </button>
         );
       })}
+      </div>
+      {scenes.length > limit && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setLimit((n) => n + 36)}
+            className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink hover:border-accent"
+          >
+            Show more ({scenes.length - limit} remaining)
+          </button>
+        </div>
+      )}
     </div>
   );
 }
