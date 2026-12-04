@@ -197,7 +197,17 @@ function normalizeStudioName(name: string): string {
 }
 
 function normalizePerformerName(name: string): string {
-  const clean = name.trim();
+  let clean = name
+    .replace(/_/g, " ")
+    .replace(/\s*\([^)]*\)\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "";
+  if (clean === clean.toUpperCase() && /[A-Z]/.test(clean)) {
+    clean = clean
+      .toLowerCase()
+      .replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  }
   return PERFORMER_ALIASES[clean.toLowerCase()] ?? clean;
 }
 
@@ -333,17 +343,18 @@ const NON_PERFORMER_TERMS = new Set([
 ]);
 
 const NON_PERFORMER_WORD_RE =
-  /\b(pussy|cock|dick|tits|titty|boobs|ass|anal|creampie|cum|urine|socks|fingers|toy|dildo|dildos|stepfamily|stepmother|stepdaughter|stepbro|stepmommy|stewardess|neighbor|rimjob|lingerie|areolas|penetration|bbc|amateur|hentai)\b/i;
+  /\b(pussy|cock|dick|tits|titty|boobs|ass|anal|creampie|cum|urine|socks|fingers|toy|dildo|dildos|stepfamily|stepmother|stepdaughter|stepbro|stepmommy|stewardess|neighbor|rimjob|lingerie|areolas|penetration|bbc|amateur|hentai|anime|milf|teen|babysitter|housewife|secretary|schoolgirl|headband|becomes|favorite|thickest|european|blowjob|handjob|threesome|gangbang|facial|squirt|pov|cosplay|tifa|yennefer)\b/i;
 
 function isValidPerformerName(name: string): boolean {
   const clean = name.trim();
-  if (!clean || clean.length < 2 || clean.length > 48) return false;
+  if (!clean || clean.length < 2 || clean.length > 42) return false;
+  if (/\d|@|\.(?:com|net|org|tv|xxx)\b/i.test(clean)) return false;
   const lower = clean.toLowerCase();
   if (NON_PERFORMER_TERMS.has(lower)) return false;
   if (NON_PERFORMER_WORD_RE.test(lower)) return false;
-  if (/^(?:my|her|his|their|our|the)\s+/i.test(clean)) return false;
+  if (/^(?:my|her|his|their|our|the|a|an)\s+/i.test(clean)) return false;
   const words = clean.split(/\s+/).filter(Boolean);
-  if (words.length < 1 || words.length > 4) return false;
+  if (words.length < 1 || words.length > 3) return false;
   return true;
 }
 
