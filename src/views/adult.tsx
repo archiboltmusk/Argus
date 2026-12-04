@@ -72,6 +72,11 @@ import {
   type AdultSource,
   type AdultStudio,
 } from "@/lib/adult/graph";
+import {
+  readAdultCollections,
+  toggleFollowPerformer,
+  toggleFollowStudio,
+} from "@/lib/adult/collections";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useActiveKid, useProfiles } from "@/lib/profiles";
@@ -1619,6 +1624,11 @@ function SceneDetailView({
             </h1>
 
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/85">
+              {scene.code && (
+                <span className="rounded-full border border-accent/40 bg-accent/20 px-3 py-1 font-mono font-semibold text-accent backdrop-blur-sm">
+                  {scene.code}
+                </span>
+              )}
               {(scene.releaseInfo || scene.year) && (
                 <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
                   {scene.releaseInfo ?? scene.year}
@@ -2109,6 +2119,7 @@ function PerformerDetailView({
                   <span>{isFavorite ? t("Saved") : t("Save")}</span>
                 </button>
               )}
+              <FollowPerformerButton performerId={performer.id} />
             </div>
 
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-ink-muted">
@@ -2382,6 +2393,58 @@ function PerformerDetailView({
   );
 }
 
+function FollowPerformerButton({ performerId }: { performerId: string }) {
+  const t = useT();
+  const [followed, setFollowed] = useState(() =>
+    readAdultCollections().followedPerformers.includes(performerId),
+  );
+  useEffect(() => {
+    setFollowed(readAdultCollections().followedPerformers.includes(performerId));
+  }, [performerId]);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const next = toggleFollowPerformer(performerId);
+        setFollowed(next.followedPerformers.includes(performerId));
+      }}
+      className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium backdrop-blur-md transition-colors ${
+        followed
+          ? "border-accent/50 bg-accent/20 text-white"
+          : "border-white/15 bg-black/40 text-white/85 hover:border-white/30 hover:text-white"
+      }`}
+    >
+      {followed ? t("Following") : t("Follow")}
+    </button>
+  );
+}
+
+function FollowStudioButton({ studioId }: { studioId: string }) {
+  const t = useT();
+  const [followed, setFollowed] = useState(() =>
+    readAdultCollections().followedStudios.includes(studioId),
+  );
+  useEffect(() => {
+    setFollowed(readAdultCollections().followedStudios.includes(studioId));
+  }, [studioId]);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const next = toggleFollowStudio(studioId);
+        setFollowed(next.followedStudios.includes(studioId));
+      }}
+      className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium transition-colors ${
+        followed
+          ? "border-accent bg-accent text-accent-contrast"
+          : "border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+      }`}
+    >
+      {followed ? t("Following") : t("Follow")}
+    </button>
+  );
+}
+
 function StudioDetailView({
   studio,
   graph,
@@ -2473,9 +2536,12 @@ function StudioDetailView({
             <span className="text-[12px] font-medium uppercase tracking-[0.22em] text-ink-subtle">
               {t("Studio")}
             </span>
-            <h1 className="font-display text-[48px] font-medium leading-tight tracking-tight text-ink lg:text-[64px]">
-              {studio.name}
-            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-display text-[48px] font-medium leading-tight tracking-tight text-ink lg:text-[64px]">
+                {studio.name}
+              </h1>
+              <FollowStudioButton studioId={studio.id} />
+            </div>
             <p className="text-[14.5px] text-ink-muted">
               {formatCount(studio.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
               {formatCount(studio.performers.length, "{n} performer", "{n} performers", t)}
