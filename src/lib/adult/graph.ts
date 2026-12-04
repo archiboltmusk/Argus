@@ -1101,8 +1101,13 @@ export async function enrichAdultInputsWithApis(
       current = await enrichAdultInputsWithTpdb(current, key, cap);
     });
   }
-  for (const api of opts.adultMetadataApis ?? []) {
-    if (!api.enabled) continue;
+  const providerRank = (p: AdultApiConfig["provider"]) =>
+    p === "tpdb" ? 0 : p === "stashdb" ? 1 : 2;
+  const sortedApis = [...(opts.adultMetadataApis ?? [])]
+    .filter((a) => a.enabled)
+    .sort((a, b) => providerRank(a.provider) - providerRank(b.provider));
+
+  for (const api of sortedApis) {
     if (api.provider === "tpdb") {
       if ((api.apiKey ?? "").trim()) {
         tasks.push(async () => {
