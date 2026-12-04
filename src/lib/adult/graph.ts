@@ -39,6 +39,7 @@ export type AdultScene = {
   description?: string;
   year?: number;
   releaseInfo?: string;
+  releaseTimestamp?: number;
   runtime?: string;
   studio: string;
   studioId: string;
@@ -413,6 +414,13 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       }
     }
 
+    const releaseInfo = releaseText(meta.releaseInfo) || undefined;
+    const parsedTs = releaseInfo ? Date.parse(releaseInfo) : NaN;
+    const releaseTimestamp = Number.isFinite(parsedTs)
+      ? parsedTs
+      : year
+        ? Date.UTC(year, 0, 1)
+        : 0;
     const created: AdultScene = {
       key: dedupKey,
       code,
@@ -421,7 +429,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       backdrop: meta.background,
       description: meta.description,
       year,
-      releaseInfo: releaseText(meta.releaseInfo) || undefined,
+      releaseInfo,
+      releaseTimestamp,
       runtime: meta.runtime,
       studio,
       studioId,
@@ -446,7 +455,9 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     }
   }
 
-  const scenes = [...sceneByKey.values()].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  const scenes = [...sceneByKey.values()].sort(
+    (a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0),
+  );
 
   const performerAcc = new Map<
     string,

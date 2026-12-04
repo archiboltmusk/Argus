@@ -79,6 +79,7 @@ import {
   toggleFollowPerformer,
   toggleFollowStudio,
 } from "@/lib/adult/collections";
+import { badgeForSocialLabel } from "@/lib/adult/public-profile";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useActiveKid, useProfiles } from "@/lib/profiles";
@@ -2171,9 +2172,16 @@ function PerformerDetailView({
     if (sortBy === "title") {
       copy.sort((a, b) => a.title.localeCompare(b.title));
     } else if (sortBy === "sources") {
-      copy.sort((a, b) => b.sources.length - a.sources.length || (b.year ?? 0) - (a.year ?? 0));
+      copy.sort(
+        (a, b) =>
+          b.sources.length - a.sources.length ||
+          (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0),
+      );
     } else {
-      copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+      copy.sort(
+        (a, b) =>
+          (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0),
+      );
     }
     return copy;
   }, [performer.scenes, studioFilter, sortBy]);
@@ -2364,17 +2372,26 @@ function PerformerDetailView({
                     })
                 )
                   .slice(0, 8)
-                  .map((link) => (
-                    <button
-                      key={link.url}
-                      type="button"
-                      onClick={() => openUrl(link.url)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
-                    >
-                      <ExternalLink size={11} />
-                      <span>{link.label}</span>
-                    </button>
-                  ))}
+                  .map((link) => {
+                    const badge = badgeForSocialLabel(link.label);
+                    return (
+                      <button
+                        key={link.url}
+                        type="button"
+                        onClick={() => openUrl(link.url)}
+                        className="inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                      >
+                        <span
+                          className="inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9.5px] font-bold tracking-tight"
+                          style={{ backgroundColor: badge.bg, color: badge.fg }}
+                        >
+                          {badge.short}
+                        </span>
+                        <span>{link.label}</span>
+                        <ExternalLink size={10} className="opacity-60" />
+                      </button>
+                    );
+                  })}
               </div>
             )}
           </div>
@@ -2623,9 +2640,16 @@ function StudioDetailView({
     if (sortBy === "title") {
       copy.sort((a, b) => a.title.localeCompare(b.title));
     } else if (sortBy === "sources") {
-      copy.sort((a, b) => b.sources.length - a.sources.length || (b.year ?? 0) - (a.year ?? 0));
+      copy.sort(
+        (a, b) =>
+          b.sources.length - a.sources.length ||
+          (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0),
+      );
     } else {
-      copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+      copy.sort(
+        (a, b) =>
+          (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0),
+      );
     }
     return copy;
   }, [studio.scenes, tagFilter, sortBy]);

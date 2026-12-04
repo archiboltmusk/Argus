@@ -12,6 +12,33 @@ function timeoutSignal(ms = 4000): AbortSignal | undefined {
   return typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(ms) : undefined;
 }
 
+export function badgeForSocialLabel(label: string): { short: string; bg: string; fg: string } {
+  switch (label) {
+    case "IMDb":
+      return { short: "IMDb", bg: "#f5c518", fg: "#000000" };
+    case "Wikipedia":
+      return { short: "W", bg: "#e2e8f0", fg: "#0f172a" };
+    case "TMDB":
+      return { short: "TM", bg: "#01b4e4", fg: "#032541" };
+    case "IAFD":
+      return { short: "IAFD", bg: "#dc2626", fg: "#ffffff" };
+    case "Babepedia":
+      return { short: "BP", bg: "#ec4899", fg: "#ffffff" };
+    case "Data18":
+      return { short: "D18", bg: "#2563eb", fg: "#ffffff" };
+    case "OnlyFans":
+      return { short: "OF", bg: "#00aff0", fg: "#ffffff" };
+    case "X":
+      return { short: "X", bg: "#18181b", fg: "#ffffff" };
+    case "Instagram":
+      return { short: "IG", bg: "#e1306c", fg: "#ffffff" };
+    case "YouTube":
+      return { short: "YT", bg: "#ff0000", fg: "#ffffff" };
+    default:
+      return { short: label.slice(0, 2).toUpperCase(), bg: "#334155", fg: "#f8fafc" };
+  }
+}
+
 export function labelForSocialUrl(rawUrl: string): string {
   try {
     const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
