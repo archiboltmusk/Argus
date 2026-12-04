@@ -102,7 +102,7 @@ export function mergeSocialLinks(
 }
 
 async function fetchTmdbAdultPerson(name: string, tmdbKey: string): Promise<PartialProfile> {
-  const key = tmdbKey.trim();
+  const key = (tmdbKey ?? "").trim();
   if (!key) return {};
   try {
     const searchUrl = `https://api.themoviedb.org/3/search/person?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(name)}&include_adult=true`;

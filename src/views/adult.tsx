@@ -371,7 +371,7 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
           }
         }
         const stashTasks = (settings.adultMetadataApis ?? [])
-          .filter((a) => a.enabled && a.provider === "stash" && a.endpoint.trim())
+          .filter((a) => a.enabled && a.provider === "stash" && (a.endpoint ?? "").trim())
           .map((a) =>
             fetchStashServerScenes(a.endpoint, a.apiKey, 80)
               .then(pushBatch)
@@ -386,7 +386,7 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
           );
         }
         for (const a of settings.adultMetadataApis ?? []) {
-          if (a.enabled && a.provider === "tpdb" && a.apiKey.trim()) {
+          if (a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim()) {
             tpdbCatalogTasks.push(
               fetchTpdbCatalogScenes(a.apiKey, a.endpoint || "https://api.theporndb.net", 40)
                 .then(pushBatch)

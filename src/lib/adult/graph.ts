@@ -834,7 +834,7 @@ export async function enrichAdultInputsWithTpdb(
   maxLookups = 8,
   baseUrl = "https://api.theporndb.net",
 ): Promise<AdultSceneInput[]> {
-  const token = apiKey.trim();
+  const token = (apiKey ?? "").trim();
   if (!token || typeof fetch !== "function") return [...inputs];
 
   const cleanBase = baseUrl.replace(/\/+$/, "");
@@ -844,7 +844,7 @@ export async function enrichAdultInputsWithTpdb(
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
     if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
-    const title = item.meta.name.trim();
+    const title = (item.meta.name ?? "").trim();
     if (!title) continue;
     const key = `${cleanBase}:${title.toLowerCase()}`;
 
@@ -918,7 +918,7 @@ async function enrichAdultInputsWithStashGraphql(
   isLocalStash = false,
   maxLookups = 6,
 ): Promise<AdultSceneInput[]> {
-  const url = endpoint.trim();
+  const url = (endpoint ?? "").trim();
   if (!url || typeof fetch !== "function") return [...inputs];
 
   const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
@@ -948,7 +948,7 @@ async function enrichAdultInputsWithStashGraphql(
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
     if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
-    const title = item.meta.name.trim();
+    const title = (item.meta.name ?? "").trim();
     if (!title) continue;
     const cacheKey = `stash:${url}:${title.toLowerCase()}`;
     let cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined = tpdbCache.get(cacheKey);
@@ -959,7 +959,7 @@ async function enrichAdultInputsWithStashGraphql(
           "Content-Type": "application/json",
           Accept: "application/json",
         };
-        if (apiKey.trim()) headers.ApiKey = apiKey.trim();
+        if ((apiKey ?? "").trim()) headers.ApiKey = apiKey.trim();
         const res = await fetch(url, {
           method: "POST",
           headers,
@@ -1104,7 +1104,7 @@ export async function enrichAdultInputsWithApis(
   for (const api of opts.adultMetadataApis ?? []) {
     if (!api.enabled) continue;
     if (api.provider === "tpdb") {
-      if (api.apiKey.trim()) {
+      if ((api.apiKey ?? "").trim()) {
         tasks.push(async () => {
           current = await enrichAdultInputsWithTpdb(
             current,
@@ -1154,7 +1154,7 @@ export async function fetchTpdbCatalogScenes(
   baseUrl = "https://api.theporndb.net",
   limit = 40,
 ): Promise<AdultSceneInput[]> {
-  const token = apiKey.trim();
+  const token = (apiKey ?? "").trim();
   if (!token || typeof fetch !== "function") return [];
   try {
     const cleanBase = baseUrl.replace(/\/+$/, "");
@@ -1216,14 +1216,14 @@ export async function fetchStashServerScenes(
   apiKey: string,
   limit = 80,
 ): Promise<AdultSceneInput[]> {
-  const url = endpoint.trim();
+  const url = (endpoint ?? "").trim();
   if (!url || typeof fetch !== "function") return [];
   try {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json",
     };
-    if (apiKey.trim()) headers.ApiKey = apiKey.trim();
+    if ((apiKey ?? "").trim()) headers.ApiKey = apiKey.trim();
     const query = `query($perPage: Int!) {
       findScenes(filter: { per_page: $perPage, sort: "date", direction: DESC }) {
         scenes {
@@ -1264,7 +1264,7 @@ export async function fetchStashServerScenes(
       };
     };
     const scenes = json.data?.findScenes?.scenes ?? [];
-    const streamHeaders = apiKey.trim() ? { ApiKey: apiKey.trim() } : undefined;
+    const streamHeaders = (apiKey ?? "").trim() ? { ApiKey: apiKey.trim() } : undefined;
     const out: AdultSceneInput[] = [];
     for (const s of scenes) {
       const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
@@ -1312,7 +1312,7 @@ export function computeAdultProviderSig(opts: {
 }): string {
   const apis = (opts.adultMetadataApis ?? [])
     .filter((a) => a.enabled)
-    .map((a) => `${a.provider}:${a.endpoint}:${Boolean(a.apiKey.trim())}`)
+    .map((a) => `${a.provider}:${a.endpoint}:${Boolean((a.apiKey ?? "").trim())}`)
     .sort()
     .join("|");
   return `${Boolean(opts.tpdbApiKey?.trim())}|${Boolean(opts.tmdbKey?.trim())}|${apis}`;
@@ -1405,7 +1405,7 @@ export async function fetchAdultPerformerProfile(
     tpdbEndpoints.push({ endpoint: "https://api.theporndb.net", apiKey: opts.tpdbApiKey.trim() });
   }
   for (const a of apis) {
-    if (a.provider === "tpdb" && a.apiKey.trim()) {
+    if (a.provider === "tpdb" && (a.apiKey ?? "").trim()) {
       tpdbEndpoints.push({
         endpoint: a.endpoint || "https://api.theporndb.net",
         apiKey: a.apiKey.trim(),
@@ -1419,7 +1419,7 @@ export async function fetchAdultPerformerProfile(
         "Content-Type": "application/json",
         Accept: "application/json",
       };
-      if (api.apiKey.trim()) headers.ApiKey = api.apiKey.trim();
+      if ((api.apiKey ?? "").trim()) headers.ApiKey = api.apiKey.trim();
       const query = `query($name: String!) {
         findPerformers(performer_filter: { name: { value: $name, modifier: EQUALS } }, filter: { per_page: 1 }) {
           performers {
@@ -1444,7 +1444,7 @@ export async function fetchAdultPerformerProfile(
           }
         }
       }`;
-      const res = await fetch(api.endpoint.trim(), {
+      const res = await fetch((api.endpoint ?? "").trim(), {
         method: "POST",
         headers,
         body: JSON.stringify({ query, variables: { name: cleanName } }),
@@ -1507,7 +1507,7 @@ export async function fetchAdultPerformerProfile(
         "Content-Type": "application/json",
         Accept: "application/json",
       };
-      if (api.apiKey.trim()) headers.ApiKey = api.apiKey.trim();
+      if ((api.apiKey ?? "").trim()) headers.ApiKey = api.apiKey.trim();
       const query = `query($term: String!) {
         searchPerformer(term: $term, limit: 1) {
           name
@@ -1528,7 +1528,7 @@ export async function fetchAdultPerformerProfile(
           urls { url }
         }
       }`;
-      const res = await fetch(api.endpoint.trim(), {
+      const res = await fetch((api.endpoint ?? "").trim(), {
         method: "POST",
         headers,
         body: JSON.stringify({ query, variables: { term: cleanName } }),

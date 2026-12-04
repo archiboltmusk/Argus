@@ -111,7 +111,7 @@ export async function testAdultApiConnection(config: {
       const base = (config.endpoint || "https://api.theporndb.net").replace(/\/+$/, "");
       const res = await fetch(`${base}/scenes?per_page=1`, {
         headers: {
-          Authorization: `Bearer ${config.apiKey.trim()}`,
+          Authorization: `Bearer ${(config.apiKey ?? "").trim()}`,
           Accept: "application/json",
         },
         signal,
@@ -123,8 +123,8 @@ export async function testAdultApiConnection(config: {
       "Content-Type": "application/json",
       Accept: "application/json",
     };
-    if (config.apiKey.trim()) headers.ApiKey = config.apiKey.trim();
-    const res = await fetch(config.endpoint.trim(), {
+    if ((config.apiKey ?? "").trim()) headers.ApiKey = config.apiKey.trim();
+    const res = await fetch((config.endpoint ?? "").trim(), {
       method: "POST",
       headers,
       body: JSON.stringify({ query: "{ __typename }" }),
