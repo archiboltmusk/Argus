@@ -115,6 +115,35 @@ function normalizeTitle(title: string): string {
     .trim();
 }
 
+function canonicalSceneTokens(
+  title: string,
+  studio: string,
+  performers: readonly string[],
+): string[] {
+  let cleaned = normalizeTitle(title);
+  if (studio && !GENERIC_STUDIO_IDS.has(slugId(studio))) {
+    cleaned = cleaned.replace(studio.toLowerCase(), " ");
+  }
+  for (const p of performers) {
+    if (p.length >= 3) cleaned = cleaned.replace(p.toLowerCase(), " ");
+  }
+  return cleaned
+    .replace(/\b(the|and|with|for)\b/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+}
+
+function tokenJaccard(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  const setA = new Set(a);
+  const setB = new Set(b);
+  let inter = 0;
+  for (const t of setA) if (setB.has(t)) inter++;
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
 const GENERIC_STUDIO_IDS = new Set([
   "independent",
   "add-on",
@@ -349,6 +378,27 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     if (crossMatch) {
       mergeIntoScene(crossMatch, input, studio, studioId, year, performers, tags);
       continue;
+    }
+
+    const tokens = canonicalSceneTokens(meta.name, studio, performers);
+    if (tokens.length >= 2) {
+      let fuzzyMatch: AdultScene | undefined;
+      for (const candidate of sceneByKey.values()) {
+        if (year && candidate.year && year !== candidate.year) continue;
+        const candTokens = canonicalSceneTokens(
+          candidate.title,
+          candidate.studio,
+          candidate.performers,
+        );
+        if (tokenJaccard(tokens, candTokens) >= 0.75) {
+          fuzzyMatch = candidate;
+          break;
+        }
+      }
+      if (fuzzyMatch) {
+        mergeIntoScene(fuzzyMatch, input, studio, studioId, year, performers, tags);
+        continue;
+      }
     }
 
     const created: AdultScene = {

@@ -119,6 +119,37 @@ test("buildAdultGraph deduplicates cross-addon scenes and links performers, stud
   assert.equal(hits.scenes.length, 1);
 });
 
+test("buildAdultGraph fuzzy-matches different titles for the same scene across addons", () => {
+  const graph = buildAdultGraph([
+    {
+      addonId: "addon-1",
+      addonName: "Addon One",
+      meta: {
+        id: "a1",
+        type: "movie",
+        name: "Alice - Midnight Harbor 1080p",
+        releaseInfo: "2024",
+        cast: ["Alice"],
+        studio: "Studio Alpha",
+      } as never,
+    },
+    {
+      addonId: "addon-2",
+      addonName: "Addon Two",
+      meta: {
+        id: "a2",
+        type: "movie",
+        name: "Midnight Harbor [Studio Alpha] 4K",
+        releaseInfo: "2024",
+        cast: ["Alice"],
+        studio: "Independent",
+      } as never,
+    },
+  ]);
+  assert.equal(graph.scenes.length, 1);
+  assert.equal(graph.scenes[0].sources.length, 2);
+});
+
 test("labelForSocialUrl maps known performer social domains", () => {
   assert.equal(labelForSocialUrl("https://www.imdb.com/name/nm0000001/"), "IMDb");
   assert.equal(labelForSocialUrl("https://x.com/example"), "X");
