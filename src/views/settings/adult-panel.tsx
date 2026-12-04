@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Plus, Trash2, XCircle } from "lucide-react";
 import adultCatIcon from "@/assets/category/adult.svg";
 import { AgeGateModal } from "@/components/age-gate-modal";
+import { testAdultApiConnection } from "@/lib/adult/cache";
 import { useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import type { AdultMetadataApi } from "@/lib/settings/types";
@@ -27,6 +28,18 @@ export function AdultPanel() {
   const [newProvider, setNewProvider] = useState<AdultMetadataApi["provider"]>("stashdb");
   const [newEndpoint, setNewEndpoint] = useState("");
   const [newKey, setNewKey] = useState("");
+  const [testResults, setTestResults] = useState<
+    Record<string, { ok: boolean; message: string } | "testing">
+  >({});
+
+  const runTest = async (
+    id: string,
+    cfg: { provider: AdultMetadataApi["provider"]; endpoint: string; apiKey: string },
+  ) => {
+    setTestResults((prev) => ({ ...prev, [id]: "testing" }));
+    const res = await testAdultApiConnection(cfg);
+    setTestResults((prev) => ({ ...prev, [id]: res }));
+  };
 
   const pushHideAdult = (hide: boolean) => {
     const next = { ...settings.hideContent, adult: hide };
@@ -140,34 +153,72 @@ export function AdultPanel() {
         )}
       >
         <SettingGroup label={t("Primary providers")}>
-          <KeyField
-            label={t("ThePornDB (TPDB) API key")}
-            placeholder={t("Paste your TPDB bearer token")}
-            value={tpdbDraft}
-            onChange={setTpdbDraft}
-            onSave={saveTpdb}
-            saved={tpdbSaved}
-            help={
-              <>
-                {t("Enriches scene cast, studio, tags, and artwork from ThePornDB.")}{" "}
-                <ExtLink href="https://theporndb.net">theporndb.net</ExtLink>
-              </>
-            }
-          />
-          <KeyField
-            label={t("StashDB API key")}
-            placeholder={t("Paste your StashDB ApiKey")}
-            value={stashDraft}
-            onChange={setStashDraft}
-            onSave={saveStashBuiltIn}
-            saved={stashSaved}
-            help={
-              <>
-                {t("Queries StashDB GraphQL for performer portraits, studios, and scene credits.")}{" "}
-                <ExtLink href="https://stashdb.org">stashdb.org</ExtLink>
-              </>
-            }
-          />
+          <div className="flex flex-col gap-2">
+            <KeyField
+              label={t("ThePornDB (TPDB) API key")}
+              placeholder={t("Paste your TPDB bearer token")}
+              value={tpdbDraft}
+              onChange={setTpdbDraft}
+              onSave={saveTpdb}
+              saved={tpdbSaved}
+              help={
+                <>
+                  {t("Enriches scene cast, studio, tags, and artwork from ThePornDB.")}{" "}
+                  <ExtLink href="https://theporndb.net">theporndb.net</ExtLink>
+                </>
+              }
+            />
+            <div className="flex items-center justify-end gap-2 px-1">
+              <StatusPill state={testResults.tpdb} t={t} />
+              <button
+                type="button"
+                disabled={!tpdbDraft.trim() || testResults.tpdb === "testing"}
+                onClick={() =>
+                  void runTest("tpdb", {
+                    provider: "tpdb",
+                    endpoint: "https://api.theporndb.net",
+                    apiKey: tpdbDraft,
+                  })
+                }
+                className="h-8 rounded-full border border-edge-soft px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink disabled:opacity-40"
+              >
+                {testResults.tpdb === "testing" ? t("Testing...") : t("Test connection")}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <KeyField
+              label={t("StashDB API key")}
+              placeholder={t("Paste your StashDB ApiKey")}
+              value={stashDraft}
+              onChange={setStashDraft}
+              onSave={saveStashBuiltIn}
+              saved={stashSaved}
+              help={
+                <>
+                  {t("Queries StashDB GraphQL for performer portraits, studios, and scene credits.")}{" "}
+                  <ExtLink href="https://stashdb.org">stashdb.org</ExtLink>
+                </>
+              }
+            />
+            <div className="flex items-center justify-end gap-2 px-1">
+              <StatusPill state={testResults.stashdb} t={t} />
+              <button
+                type="button"
+                disabled={!stashDraft.trim() || testResults.stashdb === "testing"}
+                onClick={() =>
+                  void runTest("stashdb", {
+                    provider: "stashdb",
+                    endpoint: "https://stashdb.org/graphql",
+                    apiKey: stashDraft,
+                  })
+                }
+                className="h-8 rounded-full border border-edge-soft px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink disabled:opacity-40"
+              >
+                {testResults.stashdb === "testing" ? t("Testing...") : t("Test connection")}
+              </button>
+            </div>
+          </div>
         </SettingGroup>
 
         <SettingGroup label={t("Additional API endpoints")}>
@@ -242,6 +293,15 @@ export function AdultPanel() {
                     <p className="truncate text-[12.5px] text-ink-muted">{api.endpoint}</p>
                   </div>
                   <div className="flex items-center gap-2">
+                    <StatusPill state={testResults[api.id]} t={t} />
+                    <button
+                      type="button"
+                      disabled={testResults[api.id] === "testing"}
+                      onClick={() => void runTest(api.id, api)}
+                      className="h-8 rounded-full border border-edge-soft px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink disabled:opacity-40"
+                    >
+                      {testResults[api.id] === "testing" ? t("Testing...") : t("Test")}
+                    </button>
                     <button
                       type="button"
                       onClick={() => toggleCustomApi(api.id)}
@@ -278,5 +338,25 @@ export function AdultPanel() {
         }}
       />
     </>
+  );
+}
+
+function StatusPill({
+  state,
+  t,
+}: {
+  state: { ok: boolean; message: string } | "testing" | undefined;
+  t: (k: string) => string;
+}) {
+  if (!state || state === "testing") return null;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+        state.ok ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400"
+      }`}
+    >
+      {state.ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+      {state.ok ? t("Connected") : state.message}
+    </span>
   );
 }

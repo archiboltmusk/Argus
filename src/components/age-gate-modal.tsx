@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import { useT, useUiLanguage } from "@/lib/i18n";
+import { useActiveKid } from "@/lib/profiles";
 
 type Question = {
   q: string;
@@ -501,6 +502,7 @@ export function AgeGateModal({
   onPass: () => void;
 }) {
   const t = useT();
+  const activeKid = useActiveKid();
   const isAr = useUiLanguage() === "ar";
   const [seed, setSeed] = useState(() => Date.now() % 1_000_000);
   const questions = useMemo(
@@ -529,6 +531,34 @@ export function AgeGateModal({
   }, [open, onClose]);
 
   if (!open) return null;
+
+  if (activeKid) {
+    return createPortal(
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        className="fixed inset-0 z-[200] flex items-center justify-center bg-black/72 px-4 backdrop-blur-md animate-fade-in"
+      >
+        <div className="w-full max-w-md rounded-3xl border border-edge bg-canvas p-7 text-center shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] animate-modal-in">
+          <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">
+            {t("Blocked on Kids profile")}
+          </h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-ink-muted">
+            {t("Adult content cannot be unlocked on a Kids profile. Switch to an adult profile to access Adult Hub.")}
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-6 rounded-full bg-ink px-6 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+          >
+            {t("Close")}
+          </button>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
 
   const allAnswered = picks.every((p) => p != null);
   const allCorrect = questions.every((q, i) => picks[i] === q.correct);

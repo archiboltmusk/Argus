@@ -2,7 +2,6 @@ import { BookCheck, ChevronDown, Clock3, EyeOff, Loader2, Sparkles } from "lucid
 import { Search } from "@/components/icons/search-icon";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
-import { useSettings } from "@/lib/settings";
 import { Row } from "@/components/row";
 import {
   MANGA_PAGE,
@@ -67,7 +66,6 @@ export function MangaBrowse({
   onOpenLibrary?: () => void;
 }) {
   const t = useT();
-  const { settings, update } = useSettings();
   const [query, setQuery] = useState("");
   const [tagId, setTagId] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("latest");
@@ -118,9 +116,6 @@ export function MangaBrowse({
     const next = !hideAdult;
     setHideAdultState(next);
     setHideAdultManga(next);
-    if (settings.hideContent?.adult !== next) {
-      update({ hideContent: { ...settings.hideContent, adult: next } });
-    }
     clearMangaCache();
     const base = activeMangaSource()?.baseUrl ?? "";
     if (base) {
@@ -128,7 +123,7 @@ export function MangaBrowse({
       notifySuwayomiSourcesChanged(base);
     }
     reload();
-  }, [hideAdult, settings.hideContent, update, reload]);
+  }, [hideAdult, reload]);
 
   useEffect(
     () =>

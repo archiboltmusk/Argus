@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Film, Search } from "lucide-react";
 import { BackToTop } from "@/components/back-to-top";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 import { HeroCarousel, type Slide } from "@/components/hero-carousel";
 import { Profiled } from "@/components/profiled";
 import { isProfilerRunning, recordRender } from "@/lib/memory-profiler";
@@ -716,6 +717,7 @@ export function Home({
           !i._id.startsWith("iptv:") &&
           !isCwDismissed(i) &&
           isCwMember(i) &&
+          !isAdultText(i.name, i._id) &&
           !((settings.animeOnlyInAnimeRoom || settings.hideContent.anime) && isAnimeCwItem(i)),
       )
       .map((i) => ({ i, k: cwSortKey(i) }))

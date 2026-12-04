@@ -44,6 +44,7 @@ import { useLocalScan } from "./local-tab/use-local-scan";
 import { LocalCwRow } from "./local-tab/cw-row";
 import { useReportFeatured } from "./featured-context";
 import { readLibraryFilterPreferences, writeLibraryFilterPreferences } from "./filter-preferences";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 
 type Tr = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -52,7 +53,14 @@ type Tr = (key: string, vars?: Record<string, string | number>) => string;
 export function LocalTab({ scrollRef }: { scrollRef?: RefObject<HTMLElement | null> }) {
   const t = useT();
   const { openMeta, openPlayer } = useView();
-  const items = useLocalLibrary();
+  const rawItems = useLocalLibrary();
+  const items = useMemo(
+    () =>
+      rawItems.filter(
+        (entry) => !isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`),
+      ),
+    [rawItems],
+  );
   const libraryReady = useLocalLibraryReady();
   const [toast, setToast] = useState<string | null>(null);
   const [identify, setIdentify] = useState<LocalEntry[] | null>(null);

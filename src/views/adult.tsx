@@ -6,6 +6,7 @@ import {
   Film,
   Hash,
   Play,
+  RefreshCw,
   Search,
   Settings,
   ShieldAlert,
@@ -33,8 +34,20 @@ import {
 import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
+import { useActiveKid, useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import { useView } from "@/lib/view";
+
+const ADULT_CACHE_TTL_MS = 10 * 60 * 1000;
+
+type AdultSnapshot = {
+  signature: string;
+  inputs: AdultSceneInput[];
+  hasMoreCatalogs: boolean;
+  fetchedAt: number;
+};
+
+let cachedAdultSnapshot: AdultSnapshot | null = null;
 
 type HubTab = "discover" | "performers" | "studios" | "tags";
 type FocusEntity =
@@ -56,16 +69,19 @@ function formatCount(
 export function AdultView({ active }: { active: boolean }) {
   const t = useT();
   const { settings, update } = useSettings();
+  const { activeProfile, updateProfile } = useProfiles();
+  const activeKid = useActiveKid();
   const { openMeta, openSettings, setView } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
-  const [inputs, setInputs] = useState<AdultSceneInput[]>([]);
+  const [inputs, setInputs] = useState<AdultSceneInput[]>(() => cachedAdultSnapshot?.inputs ?? []);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<HubTab>("discover");
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState<FocusEntity>(null);
   const [catalogLimit, setCatalogLimit] = useState(4);
-  const [hasMoreCatalogs, setHasMoreCatalogs] = useState(false);
+  const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
 
@@ -82,13 +98,35 @@ export function AdultView({ active }: { active: boolean }) {
     scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, [focus, tab]);
 
+  const adultAddons = useMemo(() => installedAddons.filter(isAdultAddon), [installedAddons]);
+  const cacheSignature = useMemo(() => {
+    const addonIds = adultAddons.map((a) => a.manifest?.id ?? a.transportUrl).sort().join(",");
+    const apiSig = [
+      settings.tpdbApiKey ?? "",
+      ...(settings.adultMetadataApis ?? []).map((a) => `${a.id}:${a.enabled}:${a.endpoint}:${a.apiKey}`),
+    ].join("|");
+    return `${addonIds}::${catalogLimit}::${localLibrary.length}::${apiSig}`;
+  }, [adultAddons, catalogLimit, localLibrary.length, settings.tpdbApiKey, settings.adultMetadataApis]);
+
   useEffect(() => {
     if (!active || settings.hideContent.adult) return;
+    const isFresh =
+      cachedAdultSnapshot &&
+      cachedAdultSnapshot.signature === cacheSignature &&
+      Date.now() - cachedAdultSnapshot.fetchedAt < ADULT_CACHE_TTL_MS;
+    if (isFresh) {
+      if (inputs.length === 0 && cachedAdultSnapshot && cachedAdultSnapshot.inputs.length > 0) {
+        setInputs(cachedAdultSnapshot.inputs);
+        setHasMoreCatalogs(cachedAdultSnapshot.hasMoreCatalogs);
+      }
+      return;
+    }
     let cancelled = false;
-    setLoading(true);
+    if (!cachedAdultSnapshot || cachedAdultSnapshot.inputs.length === 0) {
+      setLoading(true);
+    }
     void (async () => {
       try {
-        const adultAddons = installedAddons.filter(isAdultAddon);
         const tasks: Promise<AdultSceneInput[]>[] = [];
         let extra = false;
         for (const addon of adultAddons) {
@@ -103,7 +141,7 @@ export function AdultView({ active }: { active: boolean }) {
                   (res.value?.metas ?? []).map((meta) => ({
                     meta,
                     addonId: addon.manifest?.id ?? addon.transportUrl,
-                    addonName: addon.manifest?.name ?? t("Add-on"),
+                    addonName: addon.manifest?.name ?? "Add-on",
                     catalogName: cat.name,
                   })),
                 )
@@ -128,7 +166,15 @@ export function AdultView({ active }: { active: boolean }) {
               adultMetadataApis: settings.adultMetadataApis,
             })
           : combined;
-        if (!cancelled) setInputs(enriched);
+        if (!cancelled) {
+          cachedAdultSnapshot = {
+            signature: cacheSignature,
+            inputs: enriched,
+            hasMoreCatalogs: extra,
+            fetchedAt: Date.now(),
+          };
+          setInputs(enriched);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -139,12 +185,13 @@ export function AdultView({ active }: { active: boolean }) {
   }, [
     active,
     settings.hideContent.adult,
-    settings.tpdbApiKey,
-    settings.adultMetadataApis,
-    installedAddons,
+    cacheSignature,
+    refreshTick,
+    adultAddons,
     localLibrary,
     catalogLimit,
-    t,
+    settings.tpdbApiKey,
+    settings.adultMetadataApis,
   ]);
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs]);
@@ -220,7 +267,11 @@ export function AdultView({ active }: { active: boolean }) {
       <AgeGateModal
         open={ageGateOpen}
         onClose={() => setAgeGateOpen(false)}
-        onPass={() => update({ hideContent: { ...settings.hideContent, adult: false } })}
+        onPass={() => {
+          const next = { ...settings.hideContent, adult: false };
+          update({ hideContent: next, showAdultAddons: true });
+          if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
+        }}
       />
 
       {showHero && <CinemaHero slides={heroSlides} eyebrow={t("Adult Hub")} />}
@@ -253,6 +304,18 @@ export function AdultView({ active }: { active: boolean }) {
                 className="h-10 w-full rounded-full border border-edge-soft bg-elevated pe-4 ps-10 text-[13.5px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                cachedAdultSnapshot = null;
+                setRefreshTick((n) => n + 1);
+              }}
+              aria-label={t("Refresh")}
+              title={t("Refresh")}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-edge-soft bg-elevated text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            </button>
             <button
               type="button"
               onClick={() => openSettings("adult")}
@@ -302,20 +365,26 @@ export function AdultView({ active }: { active: boolean }) {
           </div>
         )}
 
-        {settings.hideContent.adult ? (
+        {settings.hideContent.adult || activeKid ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-edge-soft bg-elevated/40 p-12 text-center">
             <ShieldAlert size={28} className="text-ink-subtle" />
-            <p className="text-[15px] font-semibold text-ink">{t("Adult content is hidden")}</p>
-            <p className="max-w-[52ch] text-[13.5px] leading-relaxed text-ink-muted">
-              {t("Unlock adult content in your profile to browse connected performers, studios, and scenes from your add-ons.")}
+            <p className="text-[15px] font-semibold text-ink">
+              {activeKid ? t("Blocked on Kids profile") : t("Adult content is hidden")}
             </p>
-            <button
-              type="button"
-              onClick={() => setAgeGateOpen(true)}
-              className="mt-1 rounded-full bg-ink px-5 py-2 text-[13.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
-            >
-              {t("Unlock Adult Hub")}
-            </button>
+            <p className="max-w-[52ch] text-[13.5px] leading-relaxed text-ink-muted">
+              {activeKid
+                ? t("Adult content cannot be unlocked on a Kids profile. Switch to an adult profile to access Adult Hub.")
+                : t("Unlock adult content in your profile to browse connected performers, studios, and scenes from your add-ons.")}
+            </p>
+            {!activeKid && (
+              <button
+                type="button"
+                onClick={() => setAgeGateOpen(true)}
+                className="mt-1 rounded-full bg-ink px-5 py-2 text-[13.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
+              >
+                {t("Unlock Adult Hub")}
+              </button>
+            )}
           </div>
         ) : loading && graph.scenes.length === 0 ? (
           <div className="flex items-center justify-center py-24">

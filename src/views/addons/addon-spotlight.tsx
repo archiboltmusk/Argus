@@ -28,7 +28,7 @@ export function AddonSpotlight({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const ok = (a: SAAddon) => !!a.manifest?.id && (showAdult || !isAdultAddon(a));
+      const ok = (a: SAAddon) => !!a.manifest?.id && !isAdultAddon(a);
       const usable = (a: SAAddon) => ok(a) && !!a.manifest?.background;
       const rising = (await listRising().catch(() => [] as SAAddon[])).filter(ok);
       const trend = rising.find(usable) ?? rising[0];
@@ -40,7 +40,7 @@ export function AddonSpotlight({
         limit: 14,
         sort_by: "stars",
         order: "desc",
-        nsfw: showAdult ? undefined : "exclude",
+        nsfw: "exclude",
       }).catch(() => null);
       const clean = (top?.addons ?? []).filter(ok);
       const best = clean.find(usable) ?? clean[0];

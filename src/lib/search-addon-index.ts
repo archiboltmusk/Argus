@@ -1,5 +1,5 @@
 import { CURATED_ADDONS } from "./addons-store/curated";
-import { adultContentHidden } from "./addons-store/adult-filter";
+import { isAdultText } from "./addons-store/adult-filter";
 import { loadInstalled, isInstalled } from "./addon-store";
 
 export type AddonHit = {
@@ -31,11 +31,12 @@ function score(hit: AddonHit, q: string): number {
 export function searchAddonIndex(query: string, limit = 6): AddonHit[] {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
-  const adultsAllowed = !adultContentHidden();
+  const adultsAllowed = false;
   const out = new Map<string, AddonHit>();
 
   for (const a of loadInstalled()) {
     const name = a.manifest?.name ?? prettyHost(a.transportUrl);
+    if (isAdultText(name, a.manifest?.description, a.id, a.transportUrl)) continue;
     const hay = `${name} ${a.manifest?.description ?? ""} ${a.id} ${a.transportUrl}`.toLowerCase();
     if (!hay.includes(q)) continue;
     out.set(a.id, {

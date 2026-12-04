@@ -1,6 +1,11 @@
 import type { Meta } from "@/lib/cinemeta";
 import type { LocalEntry } from "@/lib/local-library";
 import { releaseText, releaseYear } from "@/lib/release-info";
+import {
+  loadPersistentAdultCache,
+  savePersistentAdultCache,
+  type CachedSceneEnrichment,
+} from "./cache";
 
 export type AdultSceneInput = {
   meta: Meta;
@@ -461,10 +466,17 @@ export function localEntryToAdultInput(entry: LocalEntry): AdultSceneInput {
   };
 }
 
-const tpdbCache = new Map<
-  string,
-  { performers: string[]; studio?: string; tags: string[]; poster?: string } | null
->();
+const tpdbCache = {
+  get(key: string): CachedSceneEnrichment | null | undefined {
+    return loadPersistentAdultCache().scenes[key];
+  },
+  set(key: string, value: Omit<CachedSceneEnrichment, "ts"> | null | undefined): void {
+    loadPersistentAdultCache().scenes[key] = value
+      ? { ...value, ts: Date.now() }
+      : { performers: [], tags: [], ts: Date.now() };
+    savePersistentAdultCache();
+  },
+};
 
 /**
  * Optionally enriches scenes missing performers/studio using ThePornDB (TPDB) API.
@@ -489,7 +501,7 @@ export async function enrichAdultInputsWithTpdb(
     if (!title) continue;
     const key = `${cleanBase}:${title.toLowerCase()}`;
 
-    let cached = tpdbCache.get(key);
+    let cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined = tpdbCache.get(key);
     if (cached === undefined) {
       lookups++;
       try {
@@ -565,7 +577,7 @@ async function enrichAdultInputsWithStashGraphql(
     const title = item.meta.name.trim();
     if (!title) continue;
     const cacheKey = `stash:${url}:${title.toLowerCase()}`;
-    let cached = tpdbCache.get(cacheKey);
+    let cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined = tpdbCache.get(cacheKey);
     if (cached === undefined) {
       lookups++;
       try {
