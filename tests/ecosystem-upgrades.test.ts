@@ -5,6 +5,7 @@ import { assColorToCss } from "@/lib/subtitles/ass-styles";
 import { exportAddonBundle, importAddonBundle, parseAddonBundle } from "@/lib/addons/bundle";
 import { explainAffinity } from "@/lib/feed/rank";
 import { buildAdultGraph, searchAdultGraph } from "@/lib/adult/graph";
+import { labelForSocialUrl } from "@/lib/adult/public-profile";
 
 test("ASS/SSA parser extracts V4+ Styles and inline override metadata", () => {
   assert.equal(assColorToCss("&H00FF8040"), "#4080ff");
@@ -116,4 +117,11 @@ test("buildAdultGraph deduplicates cross-addon scenes and links performers, stud
   const hits = searchAdultGraph(graph, "bob");
   assert.equal(hits.performers.length, 1);
   assert.equal(hits.scenes.length, 1);
+});
+
+test("labelForSocialUrl maps known performer social domains", () => {
+  assert.equal(labelForSocialUrl("https://www.imdb.com/name/nm0000001/"), "IMDb");
+  assert.equal(labelForSocialUrl("https://x.com/example"), "X");
+  assert.equal(labelForSocialUrl("https://www.iafd.com/person.rme/perfid=test"), "IAFD");
+  assert.equal(labelForSocialUrl("https://example.org/profile"), "example.org");
 });
