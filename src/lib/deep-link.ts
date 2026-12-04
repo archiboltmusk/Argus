@@ -1,4 +1,5 @@
 import { parseLocalDeepLink, type DeepLinkLocal } from "@/lib/local-library/deep-link";
+import { adultContentHidden, isAdultText } from "@/lib/addons-store/adult-filter";
 import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
 import { focusWindow } from "@/lib/window";
 import { emitTogetherInvite, parseTogetherDeepLink } from "@/lib/together/invite";
@@ -253,7 +254,11 @@ export function parseMediaDeepLink(url: string): DeepLinkOpen | null {
 }
 
 export function parseStremioOpen(url: string): DeepLinkOpen | null {
-  return parseMediaDeepLink(url);
+  const parsed = parseMediaDeepLink(url);
+  if (parsed && adultContentHidden() && isAdultText(parsed.id, parsed.type, url)) {
+    return null;
+  }
+  return parsed;
 }
 
 export function emitDeepLinkOpenLocal(link: DeepLinkLocal): void {
@@ -301,6 +306,7 @@ function shouldForward(url: string): boolean {
   if (url.startsWith("argus://mal") || url.startsWith("harbor://mal")) return false;
   if (isMusicDeepLink(url)) return false;
   if (url.startsWith("argus://together")) return false;
+  if (adultContentHidden() && isAdultText(url)) return false;
   if (url.startsWith("argus://")) return true;
   if (url.startsWith("nuvio://")) return true;
   if (url.startsWith("stremio://")) {

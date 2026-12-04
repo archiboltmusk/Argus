@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import { useMemo } from "react";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
 import { useMediaFavorites, type MediaEntry } from "@/lib/media-favorites";
@@ -27,7 +28,9 @@ export function FavoritesTab() {
   const { items: charItems } = useCharacterFavorites();
 
   const { anime, movies, shows } = useMemo(() => {
-    const all = [...mediaItems.values()].sort((a, b) => b.addedAt - a.addedAt);
+    const all = [...mediaItems.values()]
+      .filter((e) => !isAdultText(e.name, e.id))
+      .sort((a, b) => b.addedAt - a.addedAt);
     return {
       anime: all.filter((e) => ANIME_ID.test(e.id)),
       movies: all.filter((e) => !ANIME_ID.test(e.id) && e.type === "movie"),

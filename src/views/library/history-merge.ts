@@ -1,4 +1,5 @@
 import { episodeFromVideoId, libraryMetaType, type LibraryItem } from "@/lib/stremio";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 import type { HistoryItem } from "@/lib/trakt/history";
 import { parseTs, type WatchlistMerged } from "./shared";
 
@@ -16,6 +17,7 @@ export type HistoryEntry = WatchlistMerged & {
 export function filterHistory(items: LibraryItem[]): LibraryItem[] {
   return items
     .filter((i) => !i.removed || i.temp)
+    .filter((i) => !isAdultText(i.name, i._id))
     .filter(
       (i) =>
         (i.state?.flaggedWatched ?? 0) > 0 ||
