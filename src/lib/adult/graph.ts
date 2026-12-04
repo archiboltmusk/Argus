@@ -1147,6 +1147,68 @@ export async function enrichAdultInputsWithApis(
 }
 
 /**
+ * Fetches a fast canonical browse catalog directly from ThePornDB (like TMDB for Movies).
+ */
+export async function fetchTpdbCatalogScenes(
+  apiKey: string,
+  baseUrl = "https://api.theporndb.net",
+  limit = 40,
+): Promise<AdultSceneInput[]> {
+  const token = apiKey.trim();
+  if (!token || typeof fetch !== "function") return [];
+  try {
+    const cleanBase = baseUrl.replace(/\/+$/, "");
+    const res = await fetch(`${cleanBase}/scenes?per_page=${limit}&orderBy=date`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: Array<{
+        id?: string | number;
+        slug?: string;
+        title?: string;
+        description?: string;
+        date?: string;
+        duration?: number;
+        image?: string;
+        background?: { full?: string; large?: string };
+        site?: { name?: string };
+        performers?: Array<{ name?: string; image?: string }>;
+        tags?: Array<{ name?: string }>;
+      }>;
+    };
+    const out: AdultSceneInput[] = [];
+    for (const s of json.data ?? []) {
+      const title = s.title?.trim();
+      if (!title) continue;
+      const performers = (s.performers ?? []).map((p) => p.name?.trim() ?? "").filter(Boolean);
+      const tags = (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean);
+      out.push({
+        addonId: "tpdb-catalog",
+        addonName: "ThePornDB",
+        meta: {
+          id: `tpdb:${s.id ?? s.slug ?? title}`,
+          type: "movie",
+          name: title,
+          description: s.description?.trim(),
+          poster: s.image || s.background?.large || s.background?.full,
+          backdrop: s.background?.full || s.background?.large || s.image,
+          released: s.date,
+          runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+          genres: tags,
+          cast: performers,
+          studio: s.site?.name?.trim(),
+        } as Meta & { cast?: string[]; studio?: string },
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Fetches playable scenes directly from a local stashapp/stash GraphQL server.
  */
 export async function fetchStashServerScenes(

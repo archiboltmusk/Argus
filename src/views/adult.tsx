@@ -60,6 +60,7 @@ import {
   buildAdultCollections,
   buildAdultGraph,
   enrichAdultInputsWithApis,
+  fetchTpdbCatalogScenes,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
   localEntryToAdultInput,
@@ -376,9 +377,26 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
               .then(pushBatch)
               .catch(() => {}),
           );
+        const tpdbCatalogTasks: Promise<void>[] = [];
+        if (settings.tpdbApiKey?.trim()) {
+          tpdbCatalogTasks.push(
+            fetchTpdbCatalogScenes(settings.tpdbApiKey, "https://api.theporndb.net", 40)
+              .then(pushBatch)
+              .catch(() => {}),
+          );
+        }
+        for (const a of settings.adultMetadataApis ?? []) {
+          if (a.enabled && a.provider === "tpdb" && a.apiKey.trim()) {
+            tpdbCatalogTasks.push(
+              fetchTpdbCatalogScenes(a.apiKey, a.endpoint || "https://api.theporndb.net", 40)
+                .then(pushBatch)
+                .catch(() => {}),
+            );
+          }
+        }
         if (!cancelled) setHasMoreCatalogs(extra);
 
-        await Promise.all([...tasks, ...stashTasks]);
+        await Promise.all([...tpdbCatalogTasks, ...tasks, ...stashTasks]);
         if (cancelled) return;
 
         const combined = [...accumulated];
