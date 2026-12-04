@@ -4,7 +4,8 @@ import { parseSubtitle } from "@/lib/subtitles/parser";
 import { assColorToCss } from "@/lib/subtitles/ass-styles";
 import { exportAddonBundle, importAddonBundle, parseAddonBundle } from "@/lib/addons/bundle";
 import { explainAffinity } from "@/lib/feed/rank";
-import { buildAdultGraph, searchAdultGraph } from "@/lib/adult/graph";
+import { buildAdultGraph, extractReleaseCode, searchAdultGraph } from "@/lib/adult/graph";
+import { evaluateSmartPlaylist } from "@/lib/adult/collections";
 import { labelForSocialUrl } from "@/lib/adult/public-profile";
 
 test("ASS/SSA parser extracts V4+ Styles and inline override metadata", () => {
@@ -155,4 +156,26 @@ test("labelForSocialUrl maps known performer social domains", () => {
   assert.equal(labelForSocialUrl("https://x.com/example"), "X");
   assert.equal(labelForSocialUrl("https://www.iafd.com/person.rme/perfid=test"), "IAFD");
   assert.equal(labelForSocialUrl("https://example.org/profile"), "example.org");
+});
+
+test("extractReleaseCode deduplicates JAV/studio coded releases and evaluateSmartPlaylist filters graph", () => {
+  assert.equal(extractReleaseCode("[SSIS-001] Sample Release 1080p"), "SSIS-001");
+  const graph = buildAdultGraph([
+    {
+      addonId: "a1",
+      addonName: "A1",
+      meta: { id: "1", type: "movie", name: "SSIS-001 First Title", genres: ["4K"], studio: "S1" } as never,
+    },
+    {
+      addonId: "a2",
+      addonName: "A2",
+      meta: { id: "2", type: "movie", name: "SSIS-001 Alternate Title", genres: ["Feature"], studio: "S1" } as never,
+    },
+  ]);
+  assert.equal(graph.scenes.length, 1);
+  assert.equal(graph.scenes[0].code, "SSIS-001");
+  assert.equal(graph.scenes[0].sources.length, 2);
+
+  const matched = evaluateSmartPlaylist({ id: "sp-1", name: "4K", tag: "4K" }, graph);
+  assert.equal(matched.length, 1);
 });

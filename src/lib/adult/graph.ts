@@ -32,6 +32,7 @@ export type AdultSource = {
 
 export type AdultScene = {
   key: string;
+  code?: string;
   title: string;
   poster?: string;
   backdrop?: string;
@@ -142,6 +143,14 @@ function tokenJaccard(a: readonly string[], b: readonly string[]): number {
   for (const t of setA) if (setB.has(t)) inter++;
   const union = setA.size + setB.size - inter;
   return union > 0 ? inter / union : 0;
+}
+
+/**
+ * Extracts standard JAV / studio release codes (e.g., SSIS-001, ABC-123, FC2-PPV-123456).
+ */
+export function extractReleaseCode(title: string): string | undefined {
+  const m = title.match(/\b([A-Za-z]{2,6}-\d{2,6}(?:-\d{2,7})?)\b/);
+  return m ? m[1].toUpperCase() : undefined;
 }
 
 const GENERIC_STUDIO_IDS = new Set([
@@ -348,9 +357,12 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
     const normTitle = normalizeTitle(meta.name);
-    const dedupKey = normTitle
-      ? `${studioId}:${normTitle}:${year ?? ""}`
-      : `${input.addonId}:${meta.id}`;
+    const code = extractReleaseCode(meta.name);
+    const dedupKey = code
+      ? `code:${code}`
+      : normTitle
+        ? `${studioId}:${normTitle}:${year ?? ""}`
+        : `${input.addonId}:${meta.id}`;
     const performers = extractPerformers(meta);
     const tags = extractTags(meta);
 
@@ -403,6 +415,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
 
     const created: AdultScene = {
       key: dedupKey,
+      code,
       title: meta.name,
       poster: meta.poster,
       backdrop: meta.background,
@@ -607,6 +620,7 @@ export function searchAdultGraph(
     scenes: graph.scenes.filter(
       (sc) =>
         sc.title.toLowerCase().includes(q) ||
+        (sc.code ?? "").toLowerCase().includes(q) ||
         sc.studio.toLowerCase().includes(q) ||
         sc.performers.some((p) => p.toLowerCase().includes(q)) ||
         sc.tags.some((t) => t.toLowerCase().includes(q)),
