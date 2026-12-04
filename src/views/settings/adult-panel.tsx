@@ -506,6 +506,15 @@ export function AdultPanel() {
         </SettingGroup>
       </Section>
 
+      <Section
+        title={t("Index & cache")}
+        subtitle={t("Clear cached Adult Hub snapshots and failed-lookup records to force a fresh index.")}
+      >
+        <SettingGroup>
+          <AdultCacheRow />
+        </SettingGroup>
+      </Section>
+
       <AgeGateModal
         open={ageGateOpen}
         onClose={() => setAgeGateOpen(false)}
@@ -515,6 +524,33 @@ export function AdultPanel() {
         }}
       />
     </>
+  );
+}
+
+function AdultCacheRow() {
+  const t = useT();
+  const [cleared, setCleared] = useState(false);
+
+  const clearCache = () => {
+    try {
+      localStorage.removeItem("argus_adult_snapshot_v1");
+      localStorage.removeItem("argus_adult_neg_cache_v1");
+    } catch {
+      // ignore storage errors
+    }
+    setCleared(true);
+    setTimeout(() => setCleared(false), 1800);
+  };
+
+  return (
+    <SettingRow
+      label={t("Adult Hub cache")}
+      desc={t("Clears the cached scene snapshot and 24-hour negative enrichment cache.")}
+    >
+      <button type="button" onClick={clearCache} className={ROW_ACTION}>
+        {cleared ? t("Cleared") : t("Clear cache")}
+      </button>
+    </SettingRow>
   );
 }
 
