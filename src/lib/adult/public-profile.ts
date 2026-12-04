@@ -31,15 +31,44 @@ export function labelForSocialUrl(rawUrl: string): string {
   }
 }
 
+const PLATFORM_LABELS = new Set([
+  "Wikipedia",
+  "IMDb",
+  "TMDB",
+  "Instagram",
+  "X",
+  "YouTube",
+  "OnlyFans",
+  "Babepedia",
+  "Data18",
+  "IAFD",
+]);
+
+function normalizeSocialUrl(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^http:\/\//, "https://")
+    .replace(/^https:\/\/www\./, "https://")
+    .replace(/\/+$/, "");
+}
+
 export function mergeSocialLinks(
   existing: Array<{ label: string; url: string }> | undefined,
   incoming: Array<{ label: string; url: string }>,
 ): Array<{ label: string; url: string }> {
   const out = [...(existing ?? [])];
-  const seenUrls = new Set(out.map((l) => l.url.toLowerCase()));
+  const seenUrls = new Set(out.map((l) => normalizeSocialUrl(l.url)));
+  const seenPlatforms = new Set(
+    out.filter((l) => PLATFORM_LABELS.has(l.label)).map((l) => l.label),
+  );
   for (const item of incoming) {
-    if (!item.url || seenUrls.has(item.url.toLowerCase())) continue;
-    seenUrls.add(item.url.toLowerCase());
+    if (!item.url) continue;
+    const norm = normalizeSocialUrl(item.url);
+    if (seenUrls.has(norm)) continue;
+    if (PLATFORM_LABELS.has(item.label) && seenPlatforms.has(item.label)) continue;
+    seenUrls.add(norm);
+    if (PLATFORM_LABELS.has(item.label)) seenPlatforms.add(item.label);
     out.push(item);
   }
   return out;

@@ -122,6 +122,14 @@ const GENERIC_STUDIO_IDS = new Set([
   "local-files",
   "local-library",
   "unknown",
+  "tpb-4k-porn",
+  "4k-porn",
+  "hd-porn",
+  "latest",
+  "popular",
+  "trending",
+  "top-rated",
+  "new-releases",
 ]);
 
 const STUDIO_ALIASES: Record<string, string> = {
@@ -179,19 +187,46 @@ export function parsePhoenixAdultFilename(filename: string): {
   return {};
 }
 
+function stripCatalogNoise(name: string): string {
+  return name
+    .replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/i, "")
+    .replace(/\s*\[(?:4k|8k|1080p|720p|hd)\]\s*$/i, "")
+    .trim();
+}
+
 function extractStudio(input: AdultSceneInput): string {
   const m = input.meta as Meta & {
     studio?: string;
     network?: string;
     production?: string;
   };
+  const rawCatalog = input.catalogName ? stripCatalogNoise(input.catalogName) : "";
+  const rawAddon = stripCatalogNoise(input.addonName);
   const candidate =
     m.studio?.trim() ||
     m.network?.trim() ||
     m.production?.trim() ||
-    input.catalogName?.trim() ||
-    input.addonName.trim();
+    rawCatalog ||
+    rawAddon;
   return candidate ? normalizeStudioName(candidate) : "Independent";
+}
+
+export function parsePerformersFromTitle(title: string): string[] {
+  const match = title.match(/\b(?:with|featuring|feat\.?|starring)\s+(.+)$/i);
+  if (!match?.[1]) return [];
+  const tail = match[1]
+    .replace(/\s*[([\-–|].*$/, "")
+    .replace(/\s+on\s+.*$/i, "")
+    .trim();
+  if (!tail || tail.length > 80) return [];
+  return tail
+    .split(/\s*(?:,|&|\band\b)\s*/i)
+    .map((part) => normalizePerformerName(part.trim()))
+    .filter((name) => {
+      const words = name.split(/\s+/).filter(Boolean);
+      if (words.length < 1 || words.length > 4) return false;
+      return words.every((w) => /^[A-Z][a-zA-Z'’-]+$/.test(w));
+    });
 }
 
 function extractPerformers(meta: Meta): string[] {
@@ -199,7 +234,8 @@ function extractPerformers(meta: Meta): string[] {
   const out: string[] = [];
   const castMeta = meta as Meta & { cast?: string[]; director?: string[] };
   const raw = [...(castMeta.cast ?? []), ...(castMeta.director ?? [])];
-  for (const name of raw) {
+  const sourceList = raw.length > 0 ? raw : parsePerformersFromTitle(meta.name ?? "");
+  for (const name of sourceList) {
     const clean = normalizePerformerName(name ?? "");
     if (!clean) continue;
     const key = clean.toLowerCase();
@@ -982,6 +1018,8 @@ export function computeAdultProviderSig(opts: {
  * Fetches and caches a detailed performer profile (portrait, bio, birthdate, measurements, aliases)
  * from Local Stash, StashDB, ThePornDB, and public fallbacks — invalidating when providers change.
  */
+const inflightProfiles = new Map<string, Promise<CachedPerformerProfile | null>>();
+
 export async function fetchAdultPerformerProfile(
   name: string,
   opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; tmdbKey?: string },
@@ -993,6 +1031,12 @@ export async function fetchAdultPerformerProfile(
   const perfCache = loadPersistentAdultCache().performers;
   const existing = perfCache[pid];
   if (existing?.profileFetched && existing.providerSig === providerSig) return existing;
+
+  const inflightKey = `${pid}:${providerSig}`;
+  const inflight = inflightProfiles.get(inflightKey);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<CachedPerformerProfile | null> => {
 
   const merged: CachedPerformerProfile = {
     ...existing,
@@ -1294,13 +1338,59 @@ export async function fetchAdultPerformerProfile(
     mergeFields(pub);
   }
 
-  const prevAvatar = existing?.avatar ?? null;
   perfCache[pid] = merged;
   savePersistentAdultCache();
-  if (typeof window !== "undefined" && merged.avatar && merged.avatar !== prevAvatar) {
+  if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("argus:adult-profile-updated", { detail: { id: pid, avatar: merged.avatar } }),
     );
   }
   return merged;
+  })();
+
+  inflightProfiles.set(inflightKey, task);
+  try {
+    return await task;
+  } finally {
+    inflightProfiles.delete(inflightKey);
+  }
+}
+
+/**
+ * Background-indexes performer profiles (portraits, bios, details, awards) in bounded
+ * concurrent batches so Cast, Co-stars, and Discover rails show real portraits without clicks.
+ */
+export async function prefetchAdultPerformerProfiles(
+  names: readonly string[],
+  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; tmdbKey?: string },
+  concurrency = 3,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (typeof fetch !== "function" || names.length === 0) return;
+  const providerSig = computeAdultProviderSig(opts);
+  const perfCache = loadPersistentAdultCache().performers;
+  const seen = new Set<string>();
+  const queue: string[] = [];
+
+  for (const raw of names) {
+    const clean = normalizePerformerName(raw);
+    if (!clean) continue;
+    const pid = slugId(clean);
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    const existing = perfCache[pid];
+    if (existing?.profileFetched && existing.providerSig === providerSig) continue;
+    queue.push(clean);
+  }
+
+  if (queue.length === 0) return;
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    while (cursor < queue.length && !signal?.aborted) {
+      const name = queue[cursor++];
+      if (!name) break;
+      await fetchAdultPerformerProfile(name, opts).catch(() => null);
+    }
+  });
+  await Promise.all(workers);
 }

@@ -4,10 +4,12 @@ import {
   Award,
   Building2,
   Check,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   Film,
   Hash,
+  Heart,
   Loader2,
   Package,
   Play,
@@ -25,7 +27,6 @@ import {
 import { AgeGateModal } from "@/components/age-gate-modal";
 import { ArgusLoader } from "@/components/argus-loader";
 import { BackToTop } from "@/components/back-to-top";
-import { CinemaHero } from "@/components/cinema-hero";
 import { openInstallerViewport } from "@/components/installer-viewport";
 import { Poster } from "@/components/poster";
 import { fetchCatalogRow } from "@/lib/addons";
@@ -34,13 +35,20 @@ import { isAdultLocalEntry } from "@/lib/addons-store/adult-filter";
 import { isAdultAddon, useAddonsCatalog, type ResolvedAddon } from "@/lib/addons-store/store";
 import { addonSiteUrl, listAddons, type SAAddon } from "@/lib/providers/stremio-addons";
 import { openUrl } from "@/lib/window";
-import { type CachedPerformerProfile } from "@/lib/adult/cache";
+import {
+  loadAdultFavorites,
+  toggleAdultFavoritePerformer,
+  toggleAdultFavoriteScene,
+  type AdultFavorites,
+  type CachedPerformerProfile,
+} from "@/lib/adult/cache";
 import {
   buildAdultGraph,
   enrichAdultInputsWithApis,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
   localEntryToAdultInput,
+  prefetchAdultPerformerProfiles,
   searchAdultGraph,
   slugId,
   type AdultPerformer,
@@ -49,7 +57,6 @@ import {
   type AdultSource,
   type AdultStudio,
 } from "@/lib/adult/graph";
-import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useActiveKid, useProfiles } from "@/lib/profiles";
@@ -102,6 +109,8 @@ export function AdultView({ active }: { active: boolean }) {
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [profileTick, setProfileTick] = useState(0);
+  const [favorites, setFavorites] = useState<AdultFavorites>(() => loadAdultFavorites());
+  const [savedOnly, setSavedOnly] = useState(false);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
 
@@ -278,17 +287,45 @@ export function AdultView({ active }: { active: boolean }) {
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs, profileTick]);
   const filtered = useMemo(() => searchAdultGraph(graph, query), [graph, query]);
+  const topPerformerNames = useMemo(
+    () => graph.performers.slice(0, 36).map((p) => p.name),
+    [graph.performers],
+  );
+  const topPerformerKey = topPerformerNames.join("|");
 
-  const heroSlides = useMemo<Meta[]>(() => {
-    return graph.scenes
-      .filter((s) => s.backdrop || s.poster)
-      .slice(0, 8)
-      .map((s) => ({
-        ...s.primaryMeta,
-        background: s.backdrop ?? s.poster,
-        description: s.description ?? `${s.studio}${s.year ? ` · ${s.year}` : ""}`,
-      }));
-  }, [graph.scenes]);
+  useEffect(() => {
+    if (!active || settings.hideContent.adult || activeKid || topPerformerNames.length === 0) return;
+    const controller = new AbortController();
+    void prefetchAdultPerformerProfiles(
+      topPerformerNames,
+      {
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+        tmdbKey: settings.tmdbKey,
+      },
+      3,
+      controller.signal,
+    );
+    return () => controller.abort();
+  }, [
+    active,
+    settings.hideContent.adult,
+    activeKid,
+    topPerformerKey,
+    settings.tpdbApiKey,
+    settings.adultMetadataApis,
+    settings.tmdbKey,
+  ]);
+
+  const heroScenes = useMemo(
+    () => graph.scenes.filter((s) => s.backdrop || s.poster).slice(0, 8),
+    [graph.scenes],
+  );
+  const discoverScenes = useMemo(() => {
+    if (!savedOnly) return filtered.scenes;
+    const savedSet = new Set(favorites.scenes);
+    return filtered.scenes.filter((sc) => savedSet.has(sc.key));
+  }, [filtered.scenes, savedOnly, favorites.scenes]);
 
   const focusedScene = focus?.kind === "scene" ? graph.sceneByKey.get(focus.key) : undefined;
   const focusedPerformer =
@@ -302,6 +339,8 @@ export function AdultView({ active }: { active: boolean }) {
       <PerformerDetailView
         performer={focusedPerformer}
         graph={graph}
+        isFavorite={favorites.performers.includes(focusedPerformer.id)}
+        onToggleFavorite={() => setFavorites(toggleAdultFavoritePerformer(focusedPerformer.id))}
         onBack={() => setFocus(null)}
         onSelectStudio={(id) => setFocus({ kind: "studio", id })}
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
@@ -316,6 +355,8 @@ export function AdultView({ active }: { active: boolean }) {
       <SceneDetailView
         scene={focusedScene}
         graph={graph}
+        isFavorite={favorites.scenes.includes(focusedScene.key)}
+        onToggleFavorite={() => setFavorites(toggleAdultFavoriteScene(focusedScene.key))}
         onBack={() => setFocus(null)}
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
         onSelectStudio={(id) => setFocus({ kind: "studio", id })}
@@ -353,7 +394,12 @@ export function AdultView({ active }: { active: boolean }) {
   }
 
   const showHero =
-    !settings.hideContent.adult && !focus && tab === "discover" && !query.trim() && heroSlides.length > 0;
+    !settings.hideContent.adult &&
+    !focus &&
+    tab === "discover" &&
+    !query.trim() &&
+    !savedOnly &&
+    heroScenes.length > 0;
 
   return (
     <main
@@ -371,7 +417,16 @@ export function AdultView({ active }: { active: boolean }) {
         }}
       />
 
-      {showHero && <CinemaHero slides={heroSlides} eyebrow={t("Adult Hub")} />}
+      {showHero && (
+        <AdultHero
+          scenes={heroScenes}
+          favoriteSceneKeys={favorites.scenes}
+          onOpenScene={(key) => setFocus({ kind: "scene", key })}
+          onSelectPerformer={(name) => setFocus({ kind: "performer", id: slugId(name) })}
+          onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+          onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+        />
+      )}
 
       <div className={`relative flex w-full flex-col gap-10 px-12 pb-28 ${showHero ? "pt-10" : "pt-24"}`}>
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-edge-soft/70 pb-5">
@@ -632,10 +687,26 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
             <section className="flex flex-col gap-4">
-              <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                {t("Scenes")} ({filtered.scenes.length})
-              </h2>
-              <SceneGrid scenes={filtered.scenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                  {savedOnly ? t("Saved Scenes") : t("Scenes")} ({discoverScenes.length})
+                </h2>
+                {favorites.scenes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSavedOnly((v) => !v)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
+                      savedOnly
+                        ? "bg-ink text-canvas"
+                        : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                    }`}
+                  >
+                    <Heart size={12} className={savedOnly ? "fill-current" : "text-accent"} />
+                    <span>{t("Saved")} ({favorites.scenes.length})</span>
+                  </button>
+                )}
+              </div>
+              <SceneGrid scenes={discoverScenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
               {hasMoreCatalogs && (
                 <div className="flex justify-center pt-2">
                   <button
@@ -653,6 +724,145 @@ export function AdultView({ active }: { active: boolean }) {
       </div>
       <BackToTop scrollRef={scrollRef} />
     </main>
+  );
+}
+
+function AdultHero({
+  scenes,
+  favoriteSceneKeys,
+  onOpenScene,
+  onSelectPerformer,
+  onSelectStudio,
+  onToggleFavorite,
+}: {
+  scenes: readonly AdultScene[];
+  favoriteSceneKeys: readonly string[];
+  onOpenScene: (key: string) => void;
+  onSelectPerformer: (name: string) => void;
+  onSelectStudio: (id: string) => void;
+  onToggleFavorite: (key: string) => void;
+}) {
+  const t = useT();
+  const [idx, setIdx] = useState(0);
+  const safeIdx = idx < scenes.length ? idx : 0;
+  const scene = scenes[safeIdx];
+  if (!scene) return null;
+  const backdrop = scene.backdrop ?? scene.poster;
+  const isFav = favoriteSceneKeys.includes(scene.key);
+
+  return (
+    <section className="relative isolate min-h-[48vh] w-full overflow-hidden">
+      {backdrop ? (
+        <img
+          src={backdrop}
+          alt=""
+          draggable={false}
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-55"
+        />
+      ) : (
+        <div className="absolute inset-0 -z-20 bg-gradient-to-br from-elevated to-canvas" />
+      )}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10"
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(10,10,12,0.35) 0%, rgba(10,10,12,0.55) 45%, var(--color-canvas) 100%), linear-gradient(90deg, rgba(10,10,12,0.88) 0%, rgba(10,10,12,0.4) 58%, transparent 100%)",
+        }}
+      />
+
+      <div className="flex min-h-[48vh] flex-col justify-end px-12 pb-10 pt-28">
+        <div className="flex max-w-[780px] flex-col gap-3.5">
+          <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.2em] text-white/75">
+            <span>{t("Adult Hub")}</span>
+            <span className="text-white/35">·</span>
+            <button
+              type="button"
+              onClick={() => onSelectStudio(scene.studioId)}
+              className="transition-colors hover:text-white"
+            >
+              {scene.studio}
+            </button>
+          </div>
+
+          <h2 className="line-clamp-2 font-display text-[32px] font-semibold leading-[1.08] tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.6)] sm:text-[40px] lg:text-[46px]">
+            {scene.title}
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/85">
+            {(scene.releaseInfo || scene.year) && (
+              <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
+                {scene.releaseInfo ?? scene.year}
+              </span>
+            )}
+            {scene.runtime && (
+              <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
+                {scene.runtime}
+              </span>
+            )}
+            {scene.performers.slice(0, 4).map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => onSelectPerformer(name)}
+                className="rounded-full bg-white/12 px-3 py-1 font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/25"
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onOpenScene(scene.key)}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-7 text-[14px] font-semibold text-canvas transition-opacity hover:opacity-90"
+              >
+                <Play size={15} fill="currentColor" />
+                <span>{t("Open Scene")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(scene.key)}
+                className={`inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[13.5px] font-semibold backdrop-blur-md transition-colors ${
+                  isFav
+                    ? "border-accent/50 bg-accent/20 text-white"
+                    : "border-white/15 bg-white/10 text-white hover:bg-white/20"
+                }`}
+              >
+                <Heart size={14} className={isFav ? "fill-current text-accent" : ""} />
+                <span>{isFav ? t("Saved") : t("Save")}</span>
+              </button>
+            </div>
+
+            {scenes.length > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIdx((i) => (i - 1 + scenes.length) % scenes.length)}
+                  aria-label={t("Previous")}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/80 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white"
+                >
+                  <ChevronLeft size={15} className="dir-icon" />
+                </button>
+                <span className="text-[12px] font-medium text-white/70">
+                  {safeIdx + 1} / {scenes.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIdx((i) => (i + 1) % scenes.length)}
+                  aria-label={t("Next")}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/80 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white"
+                >
+                  <ChevronRight size={15} className="dir-icon" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -699,6 +909,8 @@ function SceneGrid({
 function SceneDetailView({
   scene,
   graph,
+  isFavorite,
+  onToggleFavorite,
   onBack,
   onSelectPerformer,
   onSelectStudio,
@@ -708,6 +920,8 @@ function SceneDetailView({
 }: {
   scene: AdultScene;
   graph: ReturnType<typeof buildAdultGraph>;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onBack: () => void;
   onSelectPerformer: (id: string) => void;
   onSelectStudio: (id: string) => void;
@@ -716,7 +930,29 @@ function SceneDetailView({
   onOpenSource: (src: AdultSource) => void;
 }) {
   const t = useT();
+  const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (scene.performers.length === 0) return;
+    const controller = new AbortController();
+    void prefetchAdultPerformerProfiles(
+      scene.performers,
+      {
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+        tmdbKey: settings.tmdbKey,
+      },
+      3,
+      controller.signal,
+    );
+    return () => controller.abort();
+  }, [
+    scene.key,
+    settings.tpdbApiKey,
+    settings.adultMetadataApis,
+    settings.tmdbKey,
+  ]);
   const studioScenes = (graph.studioById.get(scene.studioId)?.scenes ?? [])
     .filter((s) => s.key !== scene.key)
     .slice(0, 10);
@@ -827,6 +1063,20 @@ function SceneDetailView({
                   <span>{src.addonName}</span>
                 </button>
               ))}
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={onToggleFavorite}
+                  className={`inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[13.5px] font-semibold backdrop-blur-md transition-colors ${
+                    isFavorite
+                      ? "border-accent/50 bg-accent/20 text-white"
+                      : "border-white/15 bg-white/10 text-white hover:bg-white/20"
+                  }`}
+                >
+                  <Heart size={14} className={isFavorite ? "fill-current text-accent" : ""} />
+                  <span>{isFavorite ? t("Saved") : t("Save")}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1018,6 +1268,8 @@ function calcPerformerAge(birthdate?: string, deathdate?: string): number | null
 function PerformerDetailView({
   performer,
   graph,
+  isFavorite,
+  onToggleFavorite,
   onBack,
   onSelectStudio,
   onSelectPerformer,
@@ -1026,6 +1278,8 @@ function PerformerDetailView({
 }: {
   performer: AdultPerformer;
   graph: ReturnType<typeof buildAdultGraph>;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onBack: () => void;
   onSelectStudio: (id: string) => void;
   onSelectPerformer: (id: string) => void;
@@ -1056,6 +1310,23 @@ function PerformerDetailView({
       cancelled = true;
     };
   }, [performer.id, performer.name, settings.tpdbApiKey, settings.adultMetadataApis, settings.tmdbKey]);
+
+  useEffect(() => {
+    const coNames = performer.coStars.slice(0, 16).map((c) => c.name);
+    if (coNames.length === 0) return;
+    const controller = new AbortController();
+    void prefetchAdultPerformerProfiles(
+      coNames,
+      {
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+        tmdbKey: settings.tmdbKey,
+      },
+      3,
+      controller.signal,
+    );
+    return () => controller.abort();
+  }, [performer.id, settings.tpdbApiKey, settings.adultMetadataApis, settings.tmdbKey]);
 
   const portrait = profile?.avatar ?? performer.avatar;
   const backdrop = performer.scenes.find((s) => s.backdrop || s.poster)?.backdrop ?? portrait;
@@ -1139,9 +1410,25 @@ function PerformerDetailView({
               )}
             </div>
 
-            <h1 className="font-display text-[56px] font-medium leading-[0.95] tracking-tight text-ink lg:text-[72px]">
-              {performer.name}
-            </h1>
+            <div className="flex flex-wrap items-center gap-4">
+              <h1 className="font-display text-[56px] font-medium leading-[0.95] tracking-tight text-ink lg:text-[72px]">
+                {performer.name}
+              </h1>
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={onToggleFavorite}
+                  className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold transition-colors ${
+                    isFavorite
+                      ? "border-accent/50 bg-accent/15 text-accent"
+                      : "border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                  }`}
+                >
+                  <Heart size={14} className={isFavorite ? "fill-current" : ""} />
+                  <span>{isFavorite ? t("Saved") : t("Save")}</span>
+                </button>
+              )}
+            </div>
 
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-ink-muted">
               <span>
@@ -1376,7 +1663,25 @@ function StudioDetailView({
   onSelectScene: (key: string) => void;
 }) {
   const t = useT();
+  const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const names = studio.performers.slice(0, 16).map((p) => p.name);
+    if (names.length === 0) return;
+    const controller = new AbortController();
+    void prefetchAdultPerformerProfiles(
+      names,
+      {
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+        tmdbKey: settings.tmdbKey,
+      },
+      3,
+      controller.signal,
+    );
+    return () => controller.abort();
+  }, [studio.id, settings.tpdbApiKey, settings.adultMetadataApis, settings.tmdbKey]);
   const [sortBy, setSortBy] = useState<"newest" | "title" | "sources">("newest");
   const [tagFilter, setTagFilter] = useState<string | null>(null);
 

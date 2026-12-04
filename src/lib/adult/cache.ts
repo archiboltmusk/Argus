@@ -127,3 +127,56 @@ export async function testAdultApiConnection(config: {
     return { ok: false, message: err instanceof Error ? err.message : "Network error" };
   }
 }
+
+const ADULT_FAV_KEY = "argus.adult.favorites.v1";
+
+export type AdultFavorites = {
+  scenes: string[];
+  performers: string[];
+};
+
+export function loadAdultFavorites(): AdultFavorites {
+  try {
+    const raw = localStorage.getItem(ADULT_FAV_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AdultFavorites>;
+      return {
+        scenes: Array.isArray(parsed.scenes) ? parsed.scenes.filter((s): s is string => typeof s === "string") : [],
+        performers: Array.isArray(parsed.performers) ? parsed.performers.filter((s): s is string => typeof s === "string") : [],
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { scenes: [], performers: [] };
+}
+
+function saveAdultFavorites(favs: AdultFavorites): void {
+  try {
+    localStorage.setItem(ADULT_FAV_KEY, JSON.stringify(favs));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function toggleAdultFavoriteScene(sceneKey: string): AdultFavorites {
+  const cur = loadAdultFavorites();
+  const has = cur.scenes.includes(sceneKey);
+  const next: AdultFavorites = {
+    ...cur,
+    scenes: has ? cur.scenes.filter((k) => k !== sceneKey) : [sceneKey, ...cur.scenes],
+  };
+  saveAdultFavorites(next);
+  return next;
+}
+
+export function toggleAdultFavoritePerformer(performerId: string): AdultFavorites {
+  const cur = loadAdultFavorites();
+  const has = cur.performers.includes(performerId);
+  const next: AdultFavorites = {
+    ...cur,
+    performers: has ? cur.performers.filter((id) => id !== performerId) : [performerId, ...cur.performers],
+  };
+  saveAdultFavorites(next);
+  return next;
+}
