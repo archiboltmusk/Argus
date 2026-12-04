@@ -23,6 +23,15 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="3.17.25" date="2026-12-04">
+      <description>
+        <p>Argus 3.17.25 release:</p>
+        <ul>
+          <li>Made Adult Hub load progressively like Movies &amp; Series with background API enrichment and incremental SceneGrid rendering</li>
+          <li>Hardened Flatpak CI against transient Flathub 502 errors</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.17.24" date="2026-12-04">
       <description>
         <p>Argus 3.17.24 release:</p>
