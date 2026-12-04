@@ -60,6 +60,7 @@ export type View =
   | "education"
   | "argus-lab"
   | "lifemaxxing"
+  | "adult"
   | "people";
 
 export type PlayEpisode = {
@@ -224,6 +225,7 @@ export type Frame =
   | { kind: "lifemaxxing" }
   | { kind: "manga"; mangaId?: string }
   | { kind: "ebook"; ebookId?: string }
+  | { kind: "adult" }
   | { kind: "people"; source?: RankSource; dept?: PeopleDept; focusSource?: boolean; nonce: number }
   | { kind: "service"; service: StreamingService }
   | {
@@ -507,6 +509,8 @@ function frameKey(f: Frame): string {
       return f.ebookId ? `ebook:${f.ebookId}` : "ebook";
     case "people":
       return "people";
+    case "adult":
+      return "adult";
     case "service":
       return `service:${f.service}`;
     case "meta":
@@ -662,6 +666,7 @@ export function ViewProvider({ children }: { children: ReactNode }) {
       if (f.kind === "manga") return "manga";
       if (f.kind === "ebook") return "ebook";
       if (f.kind === "people") return "people";
+      if (f.kind === "adult") return "adult";
       if (f.kind === "home") return "home";
     }
     return "home";
@@ -993,6 +998,11 @@ export function ViewProvider({ children }: { children: ReactNode }) {
           scrollMem.current.clear();
           rowScrollMem.current.clear();
           return [{ kind: "people", nonce: Date.now() }];
+        }
+        if (v === "adult") {
+          scrollMem.current.clear();
+          rowScrollMem.current.clear();
+          return [{ kind: "adult" }];
         }
         if (t.kind === "settings") return s;
         return pushFrame(s, { kind: "settings" });

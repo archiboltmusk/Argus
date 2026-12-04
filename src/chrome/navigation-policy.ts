@@ -8,7 +8,7 @@ export type NavigationItem = {
   id: string;
   view: string;
   label: string;
-  hideKey?: "anime" | "liveTv" | "manga" | "sports";
+  hideKey?: "anime" | "liveTv" | "manga" | "sports" | "adult";
   parentalKey?: string;
   pinGated?: boolean;
 };
@@ -16,7 +16,7 @@ export type NavigationItem = {
 export type NavigationPolicy = {
   kid: boolean;
   showPlaylistsTab: boolean;
-  hideContent: Partial<Record<"anime" | "liveTv" | "manga" | "sports", boolean>>;
+  hideContent: Partial<Record<"anime" | "liveTv" | "manga" | "sports" | "adult", boolean>>;
   locked: boolean;
   hiddenTabs: Record<string, boolean>;
 };

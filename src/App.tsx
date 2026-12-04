@@ -214,6 +214,7 @@ import { useCourseShareSync } from "@/lib/local-library/course-share";
 import { startMediaSessionWindowTracking } from "@/lib/media-session";
 
 const importAnime = () => import("@/views/anime");
+const importAdult = () => import("@/views/adult");
 const importCalendar = () => import("@/views/calendar");
 const importWrapped = () => import("@/views/wrapped");
 const importDetail = () => import("@/views/detail");
@@ -252,6 +253,7 @@ const importOnboarding = () => import("@/components/onboarding");
 const importArgusLab = () => import("@/views/argus-lab");
 
 const AnimeView = lazy(() => importAnime().then((m) => ({ default: m.AnimeView })));
+const AdultView = lazy(() => importAdult().then((m) => ({ default: m.AdultView })));
 const CalendarView = lazy(() => importCalendar().then((m) => ({ default: m.CalendarView })));
 const WrappedView = lazy(() => importWrapped().then((m) => ({ default: m.WrappedView })));
 const DetailView = lazy(() => importDetail().then((m) => ({ default: m.DetailView })));
@@ -1683,7 +1685,8 @@ function Shell({ onReady }: { onReady?: () => void }) {
 
   useEffect(() => {
     if (topKind === "anime" && settings.hideContent.anime) setView("home");
-  }, [topKind, settings.hideContent.anime, setView]);
+    if (topKind === "adult" && settings.hideContent.adult) setView("home");
+  }, [topKind, settings.hideContent.anime, settings.hideContent.adult, setView]);
 
   useEffect(() => {
     if (!kid || player) return;
@@ -1735,6 +1738,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
   const curatedListTop = topKind === "curated-list";
   const settingsTop = topKind === "settings";
   const animeTop = topKind === "anime";
+  const adultTop = topKind === "adult" && !settings.hideContent.adult;
   const discoverTop = topKind === "discover";
   const catalogsTop = topKind === "catalogs";
   const addonsTop = topKind === "addons" || topKind === "addon-detail";
@@ -2032,6 +2036,13 @@ function Shell({ onReady }: { onReady?: () => void }) {
               <div {...layerProps(animeTop)}>
                 <Suspense fallback={null}>
                   <AnimeView active={animeTop} />
+                </Suspense>
+              </div>
+            )}
+            {adultTop && (
+              <div {...layerProps(adultTop)}>
+                <Suspense fallback={null}>
+                  <AdultView active={adultTop} />
                 </Suspense>
               </div>
             )}

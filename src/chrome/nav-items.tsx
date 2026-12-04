@@ -77,6 +77,7 @@ export type NavItemId =
   | "calendar"
   | "library"
   | "collections"
+  | "adult"
   | "downloads"
   | "addons"
   | "settings";
@@ -86,7 +87,7 @@ export type NavItem = {
   label: string;
   render: (active: boolean, hovered?: boolean) => ReactNode;
   view: View;
-  hideKey?: "anime" | "sports";
+  hideKey?: "anime" | "sports" | "adult";
   parentalKey?: LockableTab;
   pinGated?: boolean;
 };
@@ -286,6 +287,18 @@ const NAV_ITEMS_ALL: NavItem[] = [
       />
     ),
     view: "collections-hub",
+  },
+  {
+    id: "adult",
+    label: "Adult Hub",
+    hideKey: "adult",
+    pinGated: true,
+    render: (active) => (
+      <div className={`flex items-center justify-center transition-colors ${active ? "text-accent" : "text-ink-subtle hover:text-ink"}`}>
+        <NavGlyph name="collections" className="h-[24px] w-[24px] p-[2px]" />
+      </div>
+    ),
+    view: "adult",
   },
   {
     id: "downloads",

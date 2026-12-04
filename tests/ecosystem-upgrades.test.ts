@@ -4,6 +4,7 @@ import { parseSubtitle } from "@/lib/subtitles/parser";
 import { assColorToCss } from "@/lib/subtitles/ass-styles";
 import { exportAddonBundle, importAddonBundle, parseAddonBundle } from "@/lib/addons/bundle";
 import { explainAffinity } from "@/lib/feed/rank";
+import { buildAdultGraph, searchAdultGraph } from "@/lib/adult/graph";
 
 test("ASS/SSA parser extracts V4+ Styles and inline override metadata", () => {
   assert.equal(assColorToCss("&H00FF8040"), "#4080ff");
@@ -69,4 +70,50 @@ test("explainAffinity handles numeric or non-string releaseInfo without throwing
     },
   );
   assert.equal(explanation?.label, "Because you enjoy 2020s titles");
+});
+
+test("buildAdultGraph deduplicates cross-addon scenes and links performers, studios, co-stars, and tags", () => {
+  const graph = buildAdultGraph([
+    {
+      addonId: "addon-1",
+      addonName: "Addon One",
+      meta: {
+        id: "sc-1",
+        type: "movie",
+        name: "Midnight Scene 1080p",
+        releaseInfo: "2024",
+        cast: ["Alice", "Bob"],
+        genres: ["Romance", "Feature"],
+        studio: "Studio Alpha",
+      } as never,
+    },
+    {
+      addonId: "addon-2",
+      addonName: "Addon Two",
+      meta: {
+        id: "sc-1-dup",
+        type: "movie",
+        name: "Midnight Scene 4K",
+        releaseInfo: "2024",
+        cast: ["Alice"],
+        genres: ["Feature"],
+        studio: "Studio Alpha",
+      } as never,
+    },
+  ]);
+
+  assert.equal(graph.scenes.length, 1);
+  assert.equal(graph.scenes[0].sources.length, 2);
+  assert.equal(graph.studios.length, 1);
+  assert.equal(graph.performers.length, 2);
+
+  const alice = graph.performerById.get("alice");
+  assert.ok(alice);
+  assert.equal(alice.sceneCount, 1);
+  assert.equal(alice.coStars[0]?.name, "Bob");
+  assert.equal(alice.studios[0]?.name, "Studio Alpha");
+
+  const hits = searchAdultGraph(graph, "bob");
+  assert.equal(hits.performers.length, 1);
+  assert.equal(hits.scenes.length, 1);
 });
