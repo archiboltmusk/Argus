@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseSubtitle } from "@/lib/subtitles/parser";
 import { assColorToCss } from "@/lib/subtitles/ass-styles";
 import { exportAddonBundle, importAddonBundle, parseAddonBundle } from "@/lib/addons/bundle";
+import { explainAffinity } from "@/lib/feed/rank";
 
 test("ASS/SSA parser extracts V4+ Styles and inline override metadata", () => {
   assert.equal(assColorToCss("&H00FF8040"), "#4080ff");
@@ -48,4 +49,24 @@ test("Addon bundle export/import supports Argus JSON and URL lists with deduplic
   );
   assert.deepEqual(res, { installed: 1, skipped: 1, failed: 0 });
   assert.deepEqual(installedCalls, ["https://addon-c.example/manifest.json"]);
+});
+
+test("explainAffinity handles numeric or non-string releaseInfo without throwing", () => {
+  const explanation = explainAffinity(
+    {
+      id: "tt1234567",
+      type: "movie",
+      name: "Numeric Year Movie",
+      releaseInfo: 2024 as unknown as string,
+      genres: [],
+    },
+    {
+      genres: {},
+      decades: { "2020s": 5 },
+      languages: {},
+      totalEvents: 1,
+      updatedAt: 0,
+    },
+  );
+  assert.equal(explanation?.label, "Because you enjoy 2020s titles");
 });

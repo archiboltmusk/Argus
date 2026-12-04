@@ -1,5 +1,6 @@
 import type { Meta } from "@/lib/cinemeta";
 import type { FeedItem } from "@/lib/feed";
+import { releaseYear } from "@/lib/release-info";
 import { getStore } from "@/lib/discover/store";
 import { loadStoredSettings } from "@/lib/settings/load";
 import { localeWeights } from "./locale";
@@ -14,9 +15,8 @@ export type RecommendationExplanation = {
   detail: string;
 };
 
-function decadeOf(year?: string): string | undefined {
-  if (!year) return undefined;
-  const y = parseInt(year.slice(0, 4), 10);
+function decadeOf(year?: unknown): string | undefined {
+  const y = releaseYear(year);
   if (!Number.isFinite(y)) return undefined;
   return `${Math.floor(y / 10) * 10}s`;
 }
