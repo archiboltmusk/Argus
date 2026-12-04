@@ -78,12 +78,29 @@ export function AdultView({ active }: { active: boolean }) {
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<HubTab>("discover");
   const [query, setQuery] = useState("");
-  const [focus, setFocus] = useState<FocusEntity>(null);
+  const [focus, setFocusState] = useState<FocusEntity>(null);
   const [catalogLimit, setCatalogLimit] = useState(4);
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
+
+  const setFocus = (next: FocusEntity) => {
+    setFocusState((prev) => {
+      if (next && !prev && typeof window !== "undefined") {
+        window.history.pushState({ argusAdultFocus: true }, "");
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setFocusState(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   useEffect(() => {
     const onFocusEvent = (e: Event) => {

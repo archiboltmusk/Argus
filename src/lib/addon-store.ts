@@ -453,6 +453,13 @@ export type InstallResult = {
 
 export async function installAddon(id: string, transportUrl: string): Promise<Addon> {
   const manifest = await fetchManifestAt(transportUrl);
+  const { adultContentHidden, isAdultText } = await import("./addons-store/adult-filter");
+  const isAdult =
+    (manifest as { behaviorHints?: { adult?: boolean } }).behaviorHints?.adult === true ||
+    isAdultText(manifest.id, manifest.name, manifest.description, transportUrl);
+  if (isAdult && adultContentHidden()) {
+    throw new Error("Adult add-ons are locked. Unlock Adult Hub in Settings first.");
+  }
   const canonicalId = manifest.id || id;
   const before = loadInstalled();
   // Deduplicate by ID (handles URL changes during updates) and by URL (re-installs)

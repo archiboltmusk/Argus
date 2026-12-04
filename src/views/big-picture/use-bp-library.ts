@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Meta } from "@/lib/cinemeta";
+import { isAdultText } from "@/lib/addons-store/adult-filter";
 import { useAuth } from "@/lib/auth";
 import { useSettings } from "@/lib/settings";
 import { useHideAnime } from "@/lib/anime-hide";
@@ -278,8 +279,18 @@ export function useBpLibraryFeed(
   const mediaServers = useMediaServerEntries(reload);
 
   const keep = useMemo(
-    () => stremio.items.filter((i) => usable(i) && !(hideAnime && isAnimeCwItem(i))),
+    () =>
+      stremio.items.filter(
+        (i) => usable(i) && !(hideAnime && isAnimeCwItem(i)) && !isAdultText(i.name, i._id),
+      ),
     [stremio.items, hideAnime],
+  );
+  const safeFiles = useMemo(
+    () =>
+      files.filter(
+        (entry) => !isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`),
+      ),
+    [files],
   );
 
   const feed = useMemo<BpLibFeed>(() => {
@@ -311,7 +322,7 @@ export function useBpLibraryFeed(
     }
 
     if (tab === "local") {
-      return { entries: localFileEntries(files), status: "ready", groups: [] };
+      return { entries: localFileEntries(safeFiles), status: "ready", groups: [] };
     }
 
     if (tab === "media-servers") return mediaServers;
@@ -320,7 +331,7 @@ export function useBpLibraryFeed(
       const entries: BpLibEntry[] = [];
       for (const list of lists) {
         for (const item of list.items) {
-          if (item.type === "manga") continue;
+          if (item.type === "manga" || isAdultText(item.name, item.id)) continue;
           entries.push({
             key: `${list.id}:${item.id}`,
             meta: { id: item.id, type: item.type, name: item.name, poster: item.poster },
@@ -338,11 +349,13 @@ export function useBpLibraryFeed(
 
     if (tab === "favorites") {
       return {
-        entries: [...favorites.items.values()].map((e) => ({
-          key: e.id,
-          meta: { id: e.id, type: e.type, name: e.name, poster: e.poster },
-          date: e.addedAt || null,
-        })),
+        entries: [...favorites.items.values()]
+          .filter((e) => !isAdultText(e.name, e.id))
+          .map((e) => ({
+            key: e.id,
+            meta: { id: e.id, type: e.type, name: e.name, poster: e.poster },
+            date: e.addedAt || null,
+          })),
         status: "ready",
         groups: [],
         hidden: characters.items.size + manga.items.size,
@@ -379,7 +392,7 @@ export function useBpLibraryFeed(
     tab,
     keep,
     saved,
-    files,
+    safeFiles,
     lists,
     favorites,
     characters,

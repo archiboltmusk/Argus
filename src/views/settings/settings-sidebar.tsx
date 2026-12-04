@@ -6,7 +6,7 @@ import { ProfileAvatar, SubtitleText } from "@/chrome/account-menu/account-menu-
 import { useAuth } from "@/lib/auth";
 import { currentAuthor, subscribeAuthor } from "@/lib/theme-auth";
 import { useT } from "@/lib/i18n";
-import { useProfiles } from "@/lib/profiles";
+import { useActiveKid, useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import { TOP_GROUPS } from "./groups";
 import { SECTION_ICONS } from "./section-icons";
@@ -237,6 +237,7 @@ export function SettingsSidebar({
   onJump?: (section: SectionId, anchor?: string, tab?: string) => void;
 }) {
   const t = useT();
+  const activeKid = useActiveKid();
   const { settings } = useSettings();
   const native = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const trimmed = query.trim().toLowerCase();
@@ -258,8 +259,8 @@ export function SettingsSidebar({
     });
 
   if (searching) {
-    const sections = matches ?? [];
-    const options = optionMatches ?? [];
+    const sections = (matches ?? []).filter((m) => !(activeKid && m.id === "adult"));
+    const options = (optionMatches ?? []).filter((o) => !(activeKid && o.section === "adult"));
     const empty = sections.length === 0 && options.length === 0;
     return (
       <nav
@@ -384,7 +385,9 @@ export function SettingsSidebar({
                 className="hset-category-pages"
                 hidden={!openBands.has(band.section)}
               >
-                {band.sections.map((id) => {
+                {band.sections
+                  .filter((id) => !(activeKid && id === "adult"))
+                  .map((id) => {
                   const tabs =
                     (!native && (id === "mpv" || id === "shaders" || id === "plugins")) ||
                     (id === "relay" && !settings.togetherRelayUrl)
