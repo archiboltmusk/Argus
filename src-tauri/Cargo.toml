@@ -180,7 +180,7 @@ windows = { version = "0.62", features = [
   "Storage_Streams",
 ] }
 window-vibrancy = "0.8"
-wasapi = "0.27"
+wasapi = "0.28"
 webview2-com = "0.39"
 # Pure in-memory process snapshotting; keeps powershell and taskkill off the setup thread.
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
