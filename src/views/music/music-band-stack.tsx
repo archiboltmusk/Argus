@@ -76,7 +76,7 @@ function BandSlot({
         index < EAGER_BANDS ? (
           <BandRenderer band={band} />
         ) : (
-          <LazyMount minHeight={240} rootMargin="350px 0px">
+          <LazyMount minHeight={240} rootMargin="150px 0px">
             <BandRenderer band={band} />
           </LazyMount>
         )

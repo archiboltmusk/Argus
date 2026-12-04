@@ -9,7 +9,6 @@ import { reopenMusicMix } from "@/lib/music/recent-context";
 import { MusicBillboardPage } from "@/components/music/music-billboard-page";
 import { MusicGenres, type MusicGenreEntry } from "./music/music-genres";
 import { MusicExploreBands } from "./music/music-explore-bands";
-import { MusicBillboardCharts } from "@/components/music/music-discovery-charts";
 import { MusicAudioSettings } from "@/components/music/music-audio-settings";
 import { MusicSpeakers } from "@/components/music/music-speakers";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -39,9 +38,7 @@ import { MusicPlaylistPickerProvider } from "@/components/music/music-playlist-p
 import { MusicWatch } from "@/components/music/music-watch";
 import { MusicVideoDiscovery } from "@/components/music/music-video-discovery";
 import { MusicSimilarPage } from "./music/music-similar-page";
-import { MusicRollingStoneRow } from "@/components/music/music-rolling-stone-row";
 import { MusicRollingStonePage } from "@/components/music/music-rolling-stone-page";
-import { RS_500_TITLE, RS_SOURCE } from "@/lib/rolling-stone-500";
 import {
   MUSIC_EXPLORE_EVENT,
   MUSIC_GENRE_EVENT,
@@ -110,7 +107,6 @@ import { splitHomeRows } from "./music/music-home-rows";
 import { madeForYouBand } from "./music/music-made-for-you-band";
 import { jumpBackInBand } from "./music/music-jump-back-in";
 import { pinnedPlaylistsBand } from "./music/music-pinned-playlists";
-import { newReleaseCtaBand } from "./music/music-new-release-ctas";
 import { personalBands } from "./music/music-personal-bands";
 import { spotifyBands } from "./music/music-spotify-band";
 import { MusicTopPlaylists } from "./music/music-top-playlists";
@@ -1195,46 +1191,8 @@ function MusicViewContent({ active }: { active: boolean }) {
   if (player.recents.length || data.library?.artists.length) bands.push(personal.artists);
   if (catalog.charts && (data.homeStatus !== "ready" || slots.charts.length))
     bands.push(catalog.charts);
-  bands.push({
-    key: "music:billboard",
-    title: "Billboard Hot 100",
-    catalog: true,
-    render: (title) => (
-      <MusicBillboardCharts title={title} onOpen={openItem} onBrowse={openBillboard} />
-    ),
-  });
-  const newReleaseCtas = newReleaseCtaBand(context);
-  if (newReleaseCtas) bands.push(newReleaseCtas);
-  bands.push({
-    key: "music:videos",
-    title: t("music.now.videos"),
-    catalog: true,
-    render: () => (
-      <MusicVideoDiscovery
-        controlsInHeader
-        active={active}
-        query={
-          player.recents[0]?.artist ? `${player.recents[0].artist} music videos` : "music videos"
-        }
-        onWatch={openVideo}
-      />
-    ),
-  });
   if (player.likedTracks.length || player.queue.length) bands.push(personal.queue);
   if (data.homeStatus !== "ready" || slots.stations.length) bands.push(...catalog.stations);
-  bands.push({
-    key: "rolling-stone",
-    title: `${RS_SOURCE} · ${t(RS_500_TITLE)}`,
-    catalog: true,
-    render: (title) => (
-      <MusicRollingStoneRow
-        title={title}
-        onOpen={(item, siblings) => openItem(item, siblings)}
-        onViewAll={() => openDiscovery("rollingStone")}
-      />
-    ),
-  });
-  bands.push(...catalog.extras);
   const scrobble = scrobbleShelf(context, catalog.scrobble);
   if (scrobble) bands.push(scrobble);
 

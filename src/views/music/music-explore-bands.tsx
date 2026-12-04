@@ -37,7 +37,7 @@ function useMomentTracks(moment: HabitMoment | null, active: boolean) {
     setStatus("loading");
     void (async () => {
       const lanes = await Promise.all(
-        moment.queries.map((query) => searchTyped(query, 12).catch(() => null)),
+        moment.queries.slice(0, 1).map((query) => searchTyped(query, 12).catch(() => null)),
       );
       if (cancelled) return;
       const seen = new Set<string>();

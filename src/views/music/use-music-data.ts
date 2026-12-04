@@ -26,7 +26,7 @@ export type MusicData = {
   reloadFresh: () => void;
 };
 
-const HOME_TIMEOUT_MS = 30_000;
+const HOME_TIMEOUT_MS = 12_000;
 
 export function useMusicData(recents: MusicTrack[]): MusicData {
   const [entries, setEntries] = useState<HomeEntry[]>([]);
@@ -45,10 +45,8 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
   useEffect(() => {
     const refresh = () => setReleaseRefresh((value) => value + 1);
     const timer = window.setInterval(refresh, 30 * 60 * 1000);
-    window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", refresh);
     };
   }, []);
   const generation = useRef(0);
