@@ -149,13 +149,60 @@ export function AdultView({ active }: { active: boolean }) {
   const { openMeta, openPlayer, openSettings } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
-  const [inputs, setInputs] = useState<AdultSceneInput[]>(() => cachedAdultSnapshot?.inputs ?? []);
+const ADULT_SNAPSHOT_KEY = "argus_adult_snapshot_v1";
+
+function readPersistedSnapshot(): typeof cachedAdultSnapshot {
+  try {
+    const raw = localStorage.getItem(ADULT_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as NonNullable<typeof cachedAdultSnapshot>;
+    if (Array.isArray(parsed?.inputs) && parsed.inputs.length > 0) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writePersistedSnapshot(snap: typeof cachedAdultSnapshot): void {
+  if (!snap) return;
+  try {
+    localStorage.setItem(ADULT_SNAPSHOT_KEY, JSON.stringify({
+      ...snap,
+      inputs: snap.inputs.slice(0, 400),
+    }));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) onVisible();
+      },
+      { rootMargin: "300px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onVisible]);
+  return <div ref={ref} className="h-4 w-full" aria-hidden="true" />;
+}
+
+  const [inputs, setInputs] = useState<AdultSceneInput[]>(() => {
+    const snap = cachedAdultSnapshot ?? readPersistedSnapshot();
+    if (snap && !cachedAdultSnapshot) cachedAdultSnapshot = snap;
+    return snap?.inputs ?? [];
+  });
   const [loading, setLoading] = useState(false);
   const [enriching, setEnriching] = useState(false);
   const [tab, setTab] = useState<HubTab>("discover");
   const [query, setQuery] = useState("");
   const [focus, setFocusState] = useState<FocusEntity>(null);
-  const [catalogLimit, setCatalogLimit] = useState(4);
+  const [catalogLimit, setCatalogLimit] = useState(2);
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [profileTick, setProfileTick] = useState(0);
@@ -163,6 +210,24 @@ export function AdultView({ active }: { active: boolean }) {
   const [prefs, setPrefs] = useState<AdultPrefs>(() => loadAdultPrefs());
   const [history, setHistory] = useState<AdultHistoryEntry[]>(() => loadAdultHistory());
   const [savedOnly, setSavedOnly] = useState(false);
+  const [showAllTags, setShowAllTags] = useState(false);
+  const [entitySort, setEntitySort] = useState<"scenes" | "az">("scenes");
+  const [entityLimit, setEntityLimit] = useState(48);
+  useEffect(() => {
+    if (inputs.length > 0 && cachedAdultSnapshot) {
+      writePersistedSnapshot(cachedAdultSnapshot);
+    }
+  }, [inputs]);
+  useEffect(() => {
+    if (!focus) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        setFocusState(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [focus]);
   const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
   const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
@@ -326,23 +391,6 @@ export function AdultView({ active }: { active: boolean }) {
         writePersistedAdultSnapshot(cachedAdultSnapshot);
         setInputs(combined);
         setLoading(false);
-
-        if (hasApis && combined.length > 0) {
-          const enriched = await enrichAdultInputsWithApis(combined, {
-            tpdbApiKey: settings.tpdbApiKey,
-            adultMetadataApis: settings.adultMetadataApis,
-          });
-          if (!cancelled) {
-            cachedAdultSnapshot = {
-              signature: cacheSignature,
-              inputs: enriched,
-              hasMoreCatalogs: extra,
-              fetchedAt: Date.now(),
-            };
-            writePersistedAdultSnapshot(cachedAdultSnapshot);
-            setInputs(enriched);
-          }
-        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -662,7 +710,10 @@ export function AdultView({ active }: { active: boolean }) {
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  setTab(id);
+                  setEntityLimit(48);
+                }}
                 className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors ${
                   tab === id
                     ? "bg-ink text-canvas"
@@ -703,6 +754,11 @@ export function AdultView({ active }: { active: boolean }) {
             installedAddons={installedAddons}
             onChanged={() => {
               cachedAdultSnapshot = null;
+              try {
+                localStorage.removeItem(ADULT_SNAPSHOT_KEY);
+              } catch {
+                // ignore
+              }
               setRefreshTick((n) => n + 1);
             }}
           />
@@ -738,33 +794,104 @@ export function AdultView({ active }: { active: boolean }) {
             <SceneGrid scenes={focusedTag.scenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
           </section>
         ) : tab === "performers" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {filtered.performers.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setFocus({ kind: "performer", id: p.id })}
-                className="group flex items-center gap-3.5 rounded-2xl border border-edge-soft bg-elevated px-4 py-3.5 text-start transition-colors hover:border-edge hover:bg-raised"
-              >
-                <PerformerAvatar name={p.name} avatar={p.avatar} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[15px] font-semibold text-ink">{p.name}</div>
-                  <div className="truncate text-[12.5px] text-ink-muted">
-                    {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
-                    {p.studios[0]?.name ? ` · ${p.studios[0].name}` : ""}
+          (() => {
+            const sortedPerformers =
+              entitySort === "az"
+                ? [...filtered.performers].sort((a, b) => a.name.localeCompare(b.name))
+                : filtered.performers;
+            const visiblePerformers = sortedPerformers.slice(0, entityLimit);
+            return (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
+                  <span>{t("Showing {n} of {total} performers", { n: visiblePerformers.length, total: sortedPerformers.length })}</span>
+                  <div className="flex items-center gap-1.5">
+                    {(["scenes", "az"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setEntitySort(mode)}
+                        className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                          entitySort === mode
+                            ? "bg-ink text-canvas"
+                            : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {mode === "scenes" ? t("Most scenes") : t("A–Z")}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <ChevronRight
-                  size={15}
-                  className="dir-icon shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted rtl:group-hover:-translate-x-0.5"
-                />
-              </button>
-            ))}
-          </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                  {visiblePerformers.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setFocus({ kind: "performer", id: p.id })}
+                      className="group flex items-center gap-3.5 rounded-2xl border border-edge-soft bg-elevated px-4 py-3.5 text-start transition-colors hover:border-edge hover:bg-raised"
+                    >
+                      <PerformerAvatar name={p.name} avatar={p.avatar} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[15px] font-semibold text-ink">{p.name}</div>
+                        <div className="truncate text-[12.5px] text-ink-muted">
+                          {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                          {p.studios[0]?.name ? ` · ${p.studios[0].name}` : ""}
+                        </div>
+                      </div>
+                      <ChevronRight
+                        size={15}
+                        className="dir-icon shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted rtl:group-hover:-translate-x-0.5"
+                      />
+                    </button>
+                  ))}
+                </div>
+                {sortedPerformers.length > visiblePerformers.length && (
+                  <>
+                    <LoadMoreSentinel onVisible={() => setEntityLimit((n) => n + 48)} />
+                    <div className="flex justify-center pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setEntityLimit((n) => n + 48)}
+                        className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                      >
+                        {t("Load more ({n} remaining)", { n: sortedPerformers.length - visiblePerformers.length })}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()
         ) : tab === "studios" ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.studios.map((s) => {
-              const thumbs = s.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)).slice(0, 4);
+          (() => {
+            const sortedStudios =
+              entitySort === "az"
+                ? [...filtered.studios].sort((a, b) => a.name.localeCompare(b.name))
+                : filtered.studios;
+            const visibleStudios = sortedStudios.slice(0, entityLimit);
+            return (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
+                  <span>{t("Showing {n} of {total} studios", { n: visibleStudios.length, total: sortedStudios.length })}</span>
+                  <div className="flex items-center gap-1.5">
+                    {(["scenes", "az"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setEntitySort(mode)}
+                        className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                          entitySort === mode
+                            ? "bg-ink text-canvas"
+                            : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {mode === "scenes" ? t("Most scenes") : t("A–Z")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {visibleStudios.map((s) => {
+              const thumb = s.scenes.map((sc) => sc.poster ?? sc.backdrop).find((u): u is string => Boolean(u));
               return (
                 <button
                   key={s.id}
@@ -772,12 +899,20 @@ export function AdultView({ active }: { active: boolean }) {
                   onClick={() => setFocus({ kind: "studio", id: s.id })}
                   className="group relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-5 text-start transition-colors hover:border-edge"
                 >
-                  {thumbs.length > 0 && (
-                    <div className="absolute inset-0 -z-0 grid grid-cols-2 opacity-30 transition-opacity group-hover:opacity-45">
-                      {thumbs.map((src, i) => (
-                        <img key={`${s.id}:${i}`} src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
-                      ))}
-                    </div>
+                  {thumb && (
+                    <img
+                      src={thumb}
+                      alt=""
+                      loading="lazy"
+                      onLoad={(e) => {
+                        e.currentTarget.style.opacity = "0.35";
+                      }}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                      style={{ opacity: 0 }}
+                      className="absolute inset-0 -z-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-50"
+                    />
                   )}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/20" />
                   <div className="relative z-10 flex items-end justify-between gap-3">
@@ -796,20 +931,62 @@ export function AdultView({ active }: { active: boolean }) {
                 </button>
               );
             })}
-          </div>
+                </div>
+                {sortedStudios.length > visibleStudios.length && (
+                  <>
+                    <LoadMoreSentinel onVisible={() => setEntityLimit((n) => n + 48)} />
+                    <div className="flex justify-center pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setEntityLimit((n) => n + 48)}
+                        className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                      >
+                        {t("Load more ({n} remaining)", { n: sortedStudios.length - visibleStudios.length })}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()
         ) : tab === "tags" ? (
-          <div className="flex flex-wrap gap-2">
-            {filtered.tags.map((tg) => (
-              <button
-                key={tg.name}
-                type="button"
-                onClick={() => setFocus({ kind: "tag", name: tg.name })}
-                className="rounded-full border border-edge-soft bg-elevated px-4 py-2 text-[13px] font-medium text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
-              >
-                #{tg.name} ({tg.count})
-              </button>
-            ))}
-          </div>
+          (() => {
+            const popularTags = filtered.tags.filter((tg) => tg.count >= 2);
+            const canCollapse = !query.trim() && filtered.tags.length > 60 && popularTags.length > 0 && popularTags.length < filtered.tags.length;
+            const visibleTags = canCollapse && !showAllTags ? popularTags : filtered.tags;
+            return (
+              <div className="flex flex-col gap-4">
+                {canCollapse && (
+                  <div className="flex items-center justify-between text-[13px] text-ink-muted">
+                    <span>
+                      {showAllTags
+                        ? t("Showing all {n} tags", { n: filtered.tags.length })
+                        : t("Showing {n} popular tags (2+ scenes)", { n: popularTags.length })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTags((v) => !v)}
+                      className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-edge hover:bg-raised"
+                    >
+                      {showAllTags ? t("Show popular only") : t("Show all ({n})", { n: filtered.tags.length })}
+                    </button>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {visibleTags.map((tg) => (
+                    <button
+                      key={tg.name}
+                      type="button"
+                      onClick={() => setFocus({ kind: "tag", name: tg.name })}
+                      className="rounded-full border border-edge-soft bg-elevated px-4 py-2 text-[13px] font-medium text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+                    >
+                      #{tg.name} ({tg.count})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()
         ) : (
           <div className="flex flex-col gap-10">
             {/* Quick Filters & Surprise Me Bar */}
@@ -1527,17 +1704,39 @@ function SceneDetailView({
   onOpenSource: (src: AdultSource) => void;
 }) {
   const t = useT();
+  const { settings } = useSettings();
   const { installedAddons } = useAddonsCatalog(true);
   const [extraSources, setExtraSources] = useState<AdultSource[]>([]);
   const [searchingSources, setSearchingSources] = useState(false);
   const [bookmarks, setBookmarks] = useState(() => readAdultCollections().bookmarks[scene.key] ?? []);
   const [bmTime, setBmTime] = useState("");
   const [bmLabel, setBmLabel] = useState("");
+  const [lazyEnriched, setLazyEnriched] = useState<AdultSceneInput | null>(null);
 
   useEffect(() => {
     setExtraSources([]);
+    setLazyEnriched(null);
     setBookmarks(readAdultCollections().bookmarks[scene.key] ?? []);
-  }, [scene.key]);
+    if (scene.sources.length <= 1 && installedAddons.some((a) => isAdultAddon(a) && a.manifest)) {
+      findMoreSources();
+    }
+    const needsEnrich = scene.performers.length === 0 || scene.studio === "Independent";
+    const hasApis = Boolean(settings.tpdbApiKey?.trim()) || (settings.adultMetadataApis ?? []).some((a) => a.enabled);
+    const primary = scene.sources[0];
+    if (!needsEnrich || !hasApis || !primary) return;
+    let cancelled = false;
+    void enrichAdultInputsWithApis(
+      [{ meta: primary.meta, addonId: primary.addonId, addonName: primary.addonName }],
+      { tpdbApiKey: settings.tpdbApiKey, adultMetadataApis: settings.adultMetadataApis, maxLookups: 1 },
+    ).then((res) => {
+      if (!cancelled && res[0]) setLazyEnriched(res[0]);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [scene.key, scene.performers.length, scene.studio, scene.sources, settings.tpdbApiKey, settings.adultMetadataApis]);
+
+  const displayDescription = lazyEnriched?.meta.description || scene.description;
 
   const allSources = useMemo(() => {
     const seen = new Set(scene.sources.map((s) => `${s.addonId}:${s.meta.id}`));
@@ -1709,7 +1908,13 @@ function SceneDetailView({
               {scene.sources[0] && (
                 <button
                   type="button"
-                  onClick={() => onOpenSource(scene.sources[0])}
+                  onClick={() => {
+                    const best =
+                      allSources.find((s) => Boolean(s.streamUrl)) ??
+                      allSources.find((s) => /\b(?:hls|4k|2160p|fhd|1080p)\b/i.test(`${s.meta.name ?? ""} ${s.addonName}`)) ??
+                      allSources[0];
+                    if (best) onOpenSource(best);
+                  }}
                   className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-7 text-[14px] font-semibold text-canvas transition-opacity hover:opacity-90"
                 >
                   <Play size={15} fill="currentColor" />
@@ -1750,24 +1955,42 @@ function SceneDetailView({
         {/* Overview & Available Sources */}
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-muted">
-            {scene.description || t("No scene description available from your metadata providers.")}
+            {displayDescription || t("No scene description available from your metadata providers.")}
           </p>
           <div className="flex flex-col gap-2.5">
             <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
               {t("Available on")}
             </span>
             <div className="flex flex-wrap gap-2">
-              {allSources.map((src) => (
-                <button
-                  key={`${src.addonId}:${src.meta.id}`}
-                  type="button"
-                  onClick={() => onOpenSource(src)}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                >
-                  <Play size={12} fill="currentColor" className="text-accent" />
-                  <span>{src.addonName}</span>
-                </button>
-              ))}
+              {allSources.map((src) => {
+                const raw = `${src.meta.name ?? ""} ${src.meta.description ?? ""}`;
+                const quality =
+                  /\b(?:4k|2160p|uhd)\b/i.test(raw)
+                    ? "4K"
+                    : /\b1080p\b/i.test(raw)
+                      ? "1080p"
+                      : /\bvr\b/i.test(raw)
+                        ? "VR"
+                        : /\b(?:720p|hd)\b/i.test(raw)
+                          ? "HD"
+                          : null;
+                return (
+                  <button
+                    key={`${src.addonId}:${src.meta.id}`}
+                    type="button"
+                    onClick={() => onOpenSource(src)}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                  >
+                    <Play size={12} fill="currentColor" className="text-accent" />
+                    <span>{src.addonName}</span>
+                    {quality && (
+                      <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
+                        {quality}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={findMoreSources}
@@ -2826,7 +3049,14 @@ function PerformerAvatar({
         src={avatar}
         alt=""
         loading="lazy"
-        className={`${cls} shrink-0 rounded-full border border-edge-soft object-cover`}
+        onLoad={(e) => {
+          e.currentTarget.style.opacity = "1";
+        }}
+        onError={(e) => {
+          e.currentTarget.style.display = "none";
+        }}
+        style={{ opacity: 0 }}
+        className={`${cls} shrink-0 rounded-full border border-edge-soft bg-surface object-cover transition-opacity duration-300`}
       />
     );
   }

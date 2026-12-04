@@ -110,7 +110,7 @@ function normalizeTitle(title: string): string {
     .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
     .replace(/\b\d{4}[-./]\d{2}[-./]\d{2}\b/g, " ")
     .replace(
-      /\b(1080p|2160p|4k|8k|720p|480p|mp4|mkv|avi|wmv|xxx|hevc|x264|x265|h264|h265|webrip|web-dl|hdrip)\b/g,
+      /\b(1080p|2160p|4k|8k|720p|480p|fhd|uhd|hls|hd|sd|vr|mp4|mkv|avi|wmv|xxx|hevc|x264|x265|h264|h265|webrip|web-dl|hdrip)\b/g,
       " ",
     )
     .replace(/[^a-z0-9]+/g, " ")
@@ -233,21 +233,125 @@ function stripCatalogNoise(name: string): string {
     .trim();
 }
 
+const NON_STUDIO_TERMS = new Set([
+  "recent",
+  "newest",
+  "new",
+  "top rated",
+  "popular",
+  "trending",
+  "featured",
+  "recommended",
+  "all",
+  "all anime",
+  "amateur",
+  "anal",
+  "arab",
+  "asia av",
+  "ai",
+  "categories",
+  "category",
+  "censored",
+  "uncensored",
+  "hentai",
+  "pornstars",
+  "performer",
+  "performers",
+  "actresses",
+  "tag",
+  "tags",
+  "studio",
+  "studios",
+]);
+
 function extractStudio(input: AdultSceneInput): string {
   const m = input.meta as Meta & {
     studio?: string;
     network?: string;
     production?: string;
   };
-  const rawCatalog = input.catalogName ? stripCatalogNoise(input.catalogName) : "";
-  const rawAddon = stripCatalogNoise(input.addonName);
   const candidate =
     m.studio?.trim() ||
     m.network?.trim() ||
     m.production?.trim() ||
-    rawCatalog ||
-    rawAddon;
-  return candidate ? normalizeStudioName(candidate) : "Independent";
+    "";
+  if (!candidate) return "Independent";
+  const normalized = normalizeStudioName(candidate);
+  const lower = normalized.toLowerCase();
+  if (
+    !normalized ||
+    NON_STUDIO_TERMS.has(lower) ||
+    /\s-\s*(?:recent|new|top rated|performer|tag|studio|all)$/i.test(normalized) ||
+    /^onlyporn:/i.test(normalized)
+  ) {
+    return "Independent";
+  }
+  return normalized;
+}
+
+const NON_PERFORMER_TERMS = new Set([
+  "me",
+  "us",
+  "bf",
+  "dap",
+  "anal",
+  "blonde",
+  "brunette",
+  "redhead",
+  "tattooed",
+  "creampie",
+  "cum",
+  "cock",
+  "dildos",
+  "dildo",
+  "girl",
+  "lollipop",
+  "big toy",
+  "two fingers",
+  "tan lines",
+  "black lingerie",
+  "dark areolas",
+  "tit play",
+  "kinky rimjob",
+  "hijab hottie",
+  "her ass",
+  "her pussy",
+  "her tits",
+  "her body",
+  "her round boobs",
+  "her brothers love",
+  "her husbands boss",
+  "her husband's boss",
+  "her step daddy",
+  "my stepfamily",
+  "my stepmother",
+  "little stepdaughter",
+  "stepmommy",
+  "stepbro's cock",
+  "the neighbor",
+  "the stewardess",
+  "the side piece",
+  "my favorite bbc",
+  "double penetration respect",
+  "socks with urine",
+  "dick pics again",
+  "big titty step sis",
+  "lady boy anaconda",
+]);
+
+const NON_PERFORMER_WORD_RE =
+  /\b(pussy|cock|dick|tits|titty|boobs|ass|anal|creampie|cum|urine|socks|fingers|toy|dildo|dildos|stepfamily|stepmother|stepdaughter|stepbro|stepmommy|stewardess|neighbor|rimjob|lingerie|areolas|penetration|bbc|amateur|hentai)\b/i;
+
+function isValidPerformerName(name: string): boolean {
+  const clean = name.trim();
+  if (!clean || clean.length < 2 || clean.length > 48) return false;
+  const lower = clean.toLowerCase();
+  if (NON_PERFORMER_TERMS.has(lower)) return false;
+  if (NON_PERFORMER_WORD_RE.test(lower)) return false;
+  if (/^(?:my|her|his|their|our|the)\s+/i.test(clean)) return false;
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 4) return false;
+  return true;
 }
 
 export function parsePerformersFromTitle(title: string): string[] {
@@ -262,6 +366,7 @@ export function parsePerformersFromTitle(title: string): string[] {
     .split(/\s*(?:,|&|\band\b)\s*/i)
     .map((part) => normalizePerformerName(part.trim()))
     .filter((name) => {
+      if (!isValidPerformerName(name)) return false;
       const words = name.split(/\s+/).filter(Boolean);
       if (words.length < 1 || words.length > 4) return false;
       return words.every((w) => /^[A-Z][a-zA-Z'’-]+$/.test(w));
@@ -276,7 +381,7 @@ function extractPerformers(meta: Meta): string[] {
   const sourceList = raw.length > 0 ? raw : parsePerformersFromTitle(meta.name ?? "");
   for (const name of sourceList) {
     const clean = normalizePerformerName(name ?? "");
-    if (!clean) continue;
+    if (!clean || !isValidPerformerName(clean)) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -285,12 +390,14 @@ function extractPerformers(meta: Meta): string[] {
   return out;
 }
 
+const JUNK_TAG_RE = /^(?:missing cover image|missing description|missing or removed)$/i;
+
 function extractTags(meta: Meta): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const g of meta.genres ?? []) {
     const clean = (g ?? "").trim();
-    if (!clean) continue;
+    if (!clean || JUNK_TAG_RE.test(clean)) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -946,37 +1053,97 @@ async function enrichAdultInputsWithStashGraphql(
  * Enriches scenes across all configured adult metadata APIs
  * (ThePornDB, StashDB, Local Stash, and custom endpoints).
  */
+const NEG_CACHE_KEY = "argus_adult_neg_cache_v1";
+const NEG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function readNegativeCache(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(NEG_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const now = Date.now();
+    const fresh: Record<string, number> = {};
+    for (const [k, ts] of Object.entries(parsed)) {
+      if (typeof ts === "number" && now - ts < NEG_CACHE_TTL_MS) fresh[k] = ts;
+    }
+    return fresh;
+  } catch {
+    return {};
+  }
+}
+
+function writeNegativeCache(cache: Record<string, number>): void {
+  try {
+    const entries = Object.entries(cache).slice(-500);
+    localStorage.setItem(NEG_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function enrichAdultInputsWithApis(
   inputs: readonly AdultSceneInput[],
   opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; maxLookups?: number },
 ): Promise<AdultSceneInput[]> {
   const cap = opts.maxLookups ?? 8;
-  let current = [...inputs];
+  const negCache = readNegativeCache();
+  const now = Date.now();
+  const eligible = inputs.filter((item) => {
+    const key = normalizeTitle(item.meta.name ?? "");
+    return !key || !negCache[key] || now - negCache[key] >= NEG_CACHE_TTL_MS;
+  });
+  let current = [...eligible];
+  const tasks: Array<() => Promise<void>> = [];
+
   if (opts.tpdbApiKey?.trim()) {
-    current = await enrichAdultInputsWithTpdb(current, opts.tpdbApiKey, cap);
+    const key = opts.tpdbApiKey;
+    tasks.push(async () => {
+      current = await enrichAdultInputsWithTpdb(current, key, cap);
+    });
   }
   for (const api of opts.adultMetadataApis ?? []) {
     if (!api.enabled) continue;
     if (api.provider === "tpdb") {
       if (api.apiKey.trim()) {
-        current = await enrichAdultInputsWithTpdb(
-          current,
-          api.apiKey,
-          cap,
-          api.endpoint || "https://api.theporndb.net",
-        );
+        tasks.push(async () => {
+          current = await enrichAdultInputsWithTpdb(
+            current,
+            api.apiKey,
+            cap,
+            api.endpoint || "https://api.theporndb.net",
+          );
+        });
       }
     } else {
-      current = await enrichAdultInputsWithStashGraphql(
-        current,
-        api.endpoint,
-        api.apiKey,
-        api.provider === "stash",
-        cap,
-      );
+      tasks.push(async () => {
+        current = await enrichAdultInputsWithStashGraphql(
+          current,
+          api.endpoint,
+          api.apiKey,
+          api.provider === "stash",
+          cap,
+        );
+      });
     }
   }
-  return current;
+
+  for (const task of tasks) {
+    await task();
+  }
+
+  // Record unenriched titles in 24h negative cache
+  for (const item of current.slice(0, cap)) {
+    const cast = (item.meta as Meta & { cast?: string[] }).cast;
+    if (!cast || cast.length === 0) {
+      const key = normalizeTitle(item.meta.name ?? "");
+      if (key) negCache[key] = now;
+    }
+  }
+  writeNegativeCache(negCache);
+
+  if (eligible.length === inputs.length) return current;
+  const enrichedMap = new Map(current.map((it) => [it.meta.id, it]));
+  return inputs.map((it) => enrichedMap.get(it.meta.id) ?? it);
 }
 
 /**

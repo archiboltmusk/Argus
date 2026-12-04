@@ -42,10 +42,45 @@ export function ProvidersTab(props: ProviderKeysArgs) {
   const t = useT();
   const { keyRow, modals } = useProviderKeys(props);
 
+  const jumpTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const priorityOrder = [
+    settings.tmdbKey ? t("TMDB") : null,
+    settings.preferCustomMetaAddon ? t("Installed Addon") : null,
+    settings.cinemetaEnabled ? t("Cinemeta") : null,
+    !settings.preferCustomMetaAddon && hasMetaAddon ? t("Installed Addon") : null,
+    !settings.tmdbKey && settings.imdbApiFallback ? t("Free IMDb") : null,
+  ].filter((x): x is string => Boolean(x));
+
   return (
     <>
       {modals}
 
+      <div className="mb-4 flex flex-wrap gap-2">
+        {[
+          ["meta-providers", t("Providers")],
+          ["meta-sports", t("Sports")],
+          ["meta-games", t("Games")],
+          ["meta-titles", t("Titles")],
+          ["meta-episodes", t("Episodes")],
+          ["meta-song", t("Song ID")],
+          ["meta-adult", t("Adult")],
+          ["meta-budget", t("Budget & cache")],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => jumpTo(id)}
+            className="rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div id="meta-providers">
       <Section
         title={t("Metadata providers")}
         subtitle={t(
@@ -63,12 +98,25 @@ export function ProvidersTab(props: ProviderKeysArgs) {
           {keyRow("nyt")}
         </SettingGroup>
       </Section>
+      </div>
 
-      <SportsApiSetting />
-      <GameMetadataSetting />
+      <div id="meta-sports">
+        <SportsApiSetting />
+      </div>
+      <div id="meta-games">
+        <GameMetadataSetting />
+      </div>
 
+      <div id="meta-titles">
       <Section title={t("Titles and descriptions")}>
         <SettingGroup>
+          {priorityOrder.length > 0 && (
+            <SettingRow
+              wide
+              label={t("Active fallback order")}
+              desc={priorityOrder.map((name, i) => `${i + 1}. ${name}`).join("  →  ")}
+            />
+          )}
           <ToggleRow
             label={t("Use Cinemeta for title metadata")}
             sub={t(
@@ -102,13 +150,17 @@ export function ProvidersTab(props: ProviderKeysArgs) {
           />
         </SettingGroup>
       </Section>
+      </div>
 
+      <div id="meta-episodes">
       <Section title={t("Episode order")}>
         <SettingGroup>
           <EpisodeOrderSetting />
         </SettingGroup>
       </Section>
+      </div>
 
+      <div id="meta-song">
       <Section title={t("Song identification")}>
         <SettingGroup>
           <SettingRow
@@ -151,13 +203,80 @@ export function ProvidersTab(props: ProviderKeysArgs) {
           </SettingRow>
         </SettingGroup>
       </Section>
+      </div>
 
-      <Section title={t("API budget")}>
+      <div id="meta-adult">
+      <Section title={t("Adult metadata")}>
         <SettingGroup>
-          <OmdbBudgetRow />
+          <SettingRow
+            label={t("TPDB, StashDB & Stash")}
+            desc={t("Configure Adult Hub metadata providers and API keys in Adult Hub.")}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                window.location.hash = "#/adult";
+              }}
+              className={ROW_ACTION}
+            >
+              {t("Open Adult Hub")}
+            </button>
+          </SettingRow>
         </SettingGroup>
       </Section>
+      </div>
+
+      <div id="meta-budget">
+      <Section title={t("API budget & cache")}>
+        <SettingGroup>
+          <OmdbBudgetRow />
+          <MetadataCacheRow />
+        </SettingGroup>
+      </Section>
+      </div>
     </>
+  );
+}
+
+function MetadataCacheRow() {
+  const tr = useT();
+  const [cleared, setCleared] = useState(false);
+  useEffect(() => {
+    if (!cleared) return;
+    const t = setTimeout(() => setCleared(false), 1600);
+    return () => clearTimeout(t);
+  }, [cleared]);
+
+  const clearCache = () => {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && /meta|tmdb|omdb|tvdb|cinemeta|adult.*cache/i.test(k) && !/key|auth|token|settings/i.test(k)) {
+          toRemove.push(k);
+        }
+      }
+      for (const k of toRemove) localStorage.removeItem(k);
+    } catch {
+      // ignore storage errors
+    }
+    setCleared(true);
+  };
+
+  return (
+    <SettingRow
+      label={tr("Metadata cache")}
+      desc={tr("Clear cached metadata responses to force fresh lookups after adding new API keys.")}
+    >
+      <button type="button" onClick={clearCache} className={ROW_ACTION}>
+        {cleared ? (
+          <Check size={18} strokeWidth={2.4} className="text-accent" />
+        ) : (
+          <RotateCw size={18} strokeWidth={2.2} />
+        )}
+        {cleared ? tr("Cleared") : tr("Clear cache")}
+      </button>
+    </SettingRow>
   );
 }
 
