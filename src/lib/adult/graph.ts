@@ -20,6 +20,7 @@ export type AdultSceneInput = {
   catalogName?: string;
   streamUrl?: string;
   streamHeaders?: Record<string, string>;
+  metadataSource?: "tpdb" | "stashdb" | "stash" | "addon";
 };
 
 export type AdultSource = {
@@ -464,7 +465,11 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   for (const input of inputs) {
     const { meta } = input;
     if (!meta?.id || !meta?.name) continue;
-    const studio = extractStudio(input);
+    const isVerified =
+      input.metadataSource === "tpdb" ||
+      input.metadataSource === "stashdb" ||
+      input.metadataSource === "stash";
+    const studio = isVerified ? extractStudio(input) : "Independent";
     const studioId = slugId(studio);
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
@@ -475,7 +480,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       : normTitle
         ? `${studioId}:${normTitle}:${year ?? ""}`
         : `${input.addonId}:${meta.id}`;
-    const performers = extractPerformers(meta);
+    const performers = isVerified ? extractPerformers(meta) : [];
     const tags = extractTags(meta);
 
     const direct = sceneByKey.get(dedupKey);
@@ -903,6 +908,7 @@ export async function enrichAdultInputsWithTpdb(
     }
 
     if (cached) {
+      item.metadataSource = "tpdb";
       if (cached.performers.length > 0) m.cast = cached.performers;
       if (cached.studio && !m.studio) m.studio = cached.studio;
       if (cached.tags.length > 0) {
@@ -1041,6 +1047,7 @@ async function enrichAdultInputsWithStashGraphql(
       tpdbCache.set(cacheKey, cached);
     }
     if (cached) {
+      item.metadataSource = isLocalStash ? "stash" : "stashdb";
       if (cached.performers.length > 0) m.cast = cached.performers;
       if (cached.studio && !m.studio) m.studio = cached.studio;
       if (cached.tags.length > 0) {
@@ -1162,12 +1169,13 @@ export async function fetchTpdbCatalogScenes(
   apiKey: string,
   baseUrl = "https://api.theporndb.net",
   limit = 40,
+  page = 1,
 ): Promise<AdultSceneInput[]> {
   const token = (apiKey ?? "").trim();
   if (!token || typeof fetch !== "function") return [];
   try {
     const cleanBase = baseUrl.replace(/\/+$/, "");
-    const res = await fetch(`${cleanBase}/scenes?per_page=${limit}&orderBy=date`, {
+    const res = await fetch(`${cleanBase}/scenes?per_page=${limit}&page=${page}&orderBy=date`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
     });
@@ -1196,6 +1204,7 @@ export async function fetchTpdbCatalogScenes(
       out.push({
         addonId: "tpdb-catalog",
         addonName: "ThePornDB",
+        metadataSource: "tpdb",
         meta: {
           id: `tpdb:${s.id ?? s.slug ?? title}`,
           type: "movie",
@@ -1303,6 +1312,7 @@ export async function fetchStashServerScenes(
         meta,
         addonId: `stash:${url}`,
         addonName: "Local Stash",
+        metadataSource: "stash",
         catalogName: meta.studio ?? "Local Stash",
         streamUrl,
         streamHeaders,

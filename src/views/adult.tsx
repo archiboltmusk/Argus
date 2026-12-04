@@ -142,6 +142,9 @@ function formatCount(
   return n === 1 ? t(singular, { n }) : t(plural, { n });
 }
 
+const FAILED_ADDON_COOLDOWN_MS = 5 * 60 * 1000;
+const failedAddonTimestamps = new Map<string, number>();
+
 export function AdultView({ active }: { active: boolean }) {
   const t = useT();
   const { settings, update } = useSettings();
@@ -150,6 +153,7 @@ export function AdultView({ active }: { active: boolean }) {
   const { openMeta, openPlayer, openSettings } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
+
 const ADULT_SNAPSHOT_KEY = "argus_adult_snapshot_v1";
 
 function readPersistedSnapshot(): typeof cachedAdultSnapshot {
@@ -1774,11 +1778,16 @@ function SceneDetailView({
     setSearchingSources(true);
     const query = scene.code ?? scene.title;
     const existingIds = new Set(allSources.map((s) => s.addonId));
-    const candidates = installedAddons.filter(
-      (a) => isAdultAddon(a) && a.manifest && !existingIds.has(a.manifest.id ?? a.transportUrl),
-    );
+    const now = Date.now();
+    const candidates = installedAddons.filter((a) => {
+      const id = a.manifest?.id ?? a.transportUrl;
+      const failedAt = failedAddonTimestamps.get(id);
+      if (failedAt && now - failedAt < FAILED_ADDON_COOLDOWN_MS) return false;
+      return isAdultAddon(a) && a.manifest && !existingIds.has(id);
+    });
     void Promise.all(
       candidates.flatMap((addon) => {
+        const addonId = addon.manifest?.id ?? addon.transportUrl;
         const resolved = { transportUrl: addon.transportUrl, manifest: addon.manifest! };
         const qLower = query.toLowerCase();
         return (addon.manifest!.catalogs ?? [])
@@ -1790,12 +1799,15 @@ function SceneDetailView({
                   .filter((meta) => meta.name.toLowerCase().includes(qLower))
                   .slice(0, 2)
                   .map((meta) => ({
-                    addonId: addon.manifest?.id ?? addon.transportUrl,
+                    addonId,
                     addonName: addon.manifest?.name ?? "Add-on",
                     meta,
                   })),
               )
-              .catch(() => [] as AdultSource[]),
+              .catch(() => {
+                failedAddonTimestamps.set(addonId, Date.now());
+                return [] as AdultSource[];
+              }),
           );
       }),
     )
