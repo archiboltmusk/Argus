@@ -619,84 +619,267 @@ function SceneDetailView({
     .filter((s) => s.key !== scene.key)
     .slice(0, 10);
   const backdrop = scene.backdrop ?? scene.poster;
+  const castPerformers = scene.performers.map((name) => {
+    const pid = slugId(name);
+    const perf = graph.performerById.get(pid);
+    return {
+      id: pid,
+      name,
+      avatar: perf?.avatar,
+      sceneCount: perf?.sceneCount ?? 1,
+    };
+  });
+  const mediaItems = [
+    ...(scene.backdrop ? [{ label: t("Backdrop"), src: scene.backdrop, ratio: "landscape" as const }] : []),
+    ...(scene.poster && scene.poster !== scene.backdrop
+      ? [{ label: t("Poster"), src: scene.poster, ratio: "landscape" as const }]
+      : []),
+  ];
 
   return (
     <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
-      <div className="relative isolate">
-        {backdrop && (
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[65vh] overflow-hidden">
-            <div
-              className="absolute inset-0 scale-110"
-              style={{
-                backgroundImage: `url(${backdrop})`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-                filter: "blur(70px) saturate(1.25)",
-                opacity: 0.4,
-              }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-canvas/40 via-canvas/75 to-canvas" />
-          </div>
+      {/* Full-bleed Hero Banner matching Movie detail view */}
+      <div className="relative isolate min-h-[54vh] w-full overflow-hidden">
+        {backdrop ? (
+          <img
+            src={backdrop}
+            alt=""
+            draggable={false}
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-55"
+          />
+        ) : (
+          <div className="absolute inset-0 -z-20 bg-gradient-to-br from-elevated to-canvas" />
         )}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(10,10,12,0.45) 0%, rgba(10,10,12,0.55) 45%, var(--color-canvas) 100%), linear-gradient(90deg, rgba(10,10,12,0.85) 0%, rgba(10,10,12,0.35) 60%, transparent 100%)",
+          }}
+        />
 
-        <div className="px-12 pt-24 pb-12">
-          <button
-            type="button"
-            onClick={onBack}
-            className="mb-8 inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated/80 px-4 py-2 text-[13px] font-medium text-ink-muted backdrop-blur-sm transition-colors hover:border-edge hover:text-ink"
-          >
-            <ArrowLeft size={14} className="dir-icon" />
-            {t("Back to index")}
-          </button>
+        <div className="flex min-h-[54vh] flex-col justify-between px-12 pb-10 pt-24">
+          <div>
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2 text-[13px] font-medium text-white/85 backdrop-blur-md transition-colors hover:border-white/30 hover:text-white"
+            >
+              <ArrowLeft size={14} className="dir-icon" />
+              {t("Back to index")}
+            </button>
+          </div>
 
-          <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
-            <div className="w-full max-w-[420px] shrink-0 overflow-hidden rounded-2xl border border-edge-soft shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)]">
-              <Poster src={scene.poster} seed={scene.key} ratio="landscape" />
+          <div className="mt-10 flex max-w-[920px] flex-col gap-4">
+            <span className="text-[11.5px] font-bold uppercase tracking-[0.22em] text-white/70">
+              {scene.studio}
+            </span>
+
+            <h1 className="font-display text-[44px] font-semibold leading-[1.03] tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.6)] sm:text-[54px]">
+              {scene.title}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/85">
+              {(scene.releaseInfo || scene.year) && (
+                <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
+                  {scene.releaseInfo ?? scene.year}
+                </span>
+              )}
+              {scene.runtime && (
+                <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
+                  {scene.runtime}
+                </span>
+              )}
+              {scene.tags.slice(0, 5).map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => onSelectTag(tag)}
+                  className="rounded-full bg-white/10 px-3 py-1 font-medium text-white/85 backdrop-blur-sm transition-colors hover:bg-white/20"
+                >
+                  {tag}
+                </button>
+              ))}
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
+            <div className="mt-2 flex flex-wrap items-center gap-2.5">
+              {scene.sources[0] && (
                 <button
                   type="button"
-                  onClick={() => onSelectStudio(scene.studioId)}
-                  className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1 font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                  onClick={() => onOpenSource(scene.sources[0].meta)}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-7 text-[14px] font-semibold text-canvas transition-opacity hover:opacity-90"
                 >
-                  {scene.studio}
+                  <Play size={15} fill="currentColor" />
+                  <span>{t("Play")}</span>
                 </button>
-                {scene.releaseInfo && <span>{scene.releaseInfo}</span>}
-                {scene.runtime && <span>· {scene.runtime}</span>}
-              </div>
-
-              <h1 className="font-display text-[42px] font-medium leading-[1.05] tracking-tight text-ink">
-                {scene.title}
-              </h1>
-
-              {scene.description && (
-                <p className="max-w-[72ch] text-[14.5px] leading-relaxed text-ink-muted">
-                  {scene.description}
-                </p>
               )}
+              {scene.sources.map((src) => (
+                <button
+                  key={`${src.addonId}:${src.meta.id}`}
+                  type="button"
+                  onClick={() => onOpenSource(src.meta)}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-5 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                >
+                  <Play size={13} fill="currentColor" />
+                  <span>{src.addonName}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
 
-              {scene.performers.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="me-1 text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-subtle">
-                    {t("Cast")}
-                  </span>
-                  {scene.performers.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      onClick={() => onSelectPerformer(slugId(name))}
-                      className="rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1 text-[13px] font-medium text-accent transition-colors hover:border-accent/60 hover:bg-accent/20"
-                    >
-                      {name}
-                    </button>
-                  ))}
+      <div className="flex flex-col gap-12 px-12 pb-24 pt-6">
+        {/* Overview & Available Sources */}
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-muted">
+            {scene.description || t("No scene description available from your metadata providers.")}
+          </p>
+          <div className="flex flex-col gap-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+              {t("Available on")}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {scene.sources.map((src) => (
+                <button
+                  key={`${src.addonId}:${src.meta.id}`}
+                  type="button"
+                  onClick={() => onOpenSource(src.meta)}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                >
+                  <Play size={12} fill="currentColor" className="text-accent" />
+                  <span>{src.addonName}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Credits & Metadata Grid */}
+        <div className="grid gap-6 border-y border-edge-soft/70 py-7 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+              {t("Studio")}
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelectStudio(scene.studioId)}
+              className="w-fit text-start text-[14.5px] font-medium text-ink transition-colors hover:text-accent"
+            >
+              {scene.studio}
+            </button>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+              {t("Release date")}
+            </span>
+            <span className="text-[14.5px] font-medium text-ink">
+              {scene.releaseInfo ?? scene.year ?? "—"}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+              {t("Duration")}
+            </span>
+            <span className="text-[14.5px] font-medium text-ink">{scene.runtime ?? "—"}</span>
+          </div>
+        </div>
+
+        {/* Cast Portrait Cards */}
+        {castPerformers.length > 0 && (
+          <section className="flex flex-col gap-4">
+            <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+              {t("Cast")} · {castPerformers.length}
+            </h2>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+              {castPerformers.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onSelectPerformer(p.id)}
+                  className="group flex flex-col gap-2 text-start"
+                >
+                  <div className="w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
+                    <Poster src={p.avatar} seed={p.id} ratio="portrait" />
+                  </div>
+                  <div className="flex flex-col gap-0.5 px-0.5">
+                    <span className="truncate text-[13.5px] font-semibold text-ink transition-colors group-hover:text-accent">
+                      {p.name}
+                    </span>
+                    <span className="truncate text-[11.5px] text-ink-muted">
+                      {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* More from Studio / More Like This */}
+        {studioScenes.length > 0 && (
+          <section className="flex flex-col gap-4">
+            <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+              {t("More from")} {scene.studio}
+            </h2>
+            <SceneGrid scenes={studioScenes} onSelect={onSelectScene} />
+          </section>
+        )}
+
+        {/* Media (Backdrops & Posters) */}
+        {mediaItems.length > 0 && (
+          <section className="flex flex-col gap-4">
+            <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+              {t("Media")}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {mediaItems.map((m) => (
+                <div key={`${m.label}:${m.src}`} className="flex flex-col gap-2">
+                  <div className="overflow-hidden rounded-2xl border border-edge-soft bg-elevated">
+                    <Poster src={m.src} seed={scene.key} ratio={m.ratio} />
+                  </div>
+                  <span className="text-[12.5px] font-medium text-ink-muted">{m.label}</span>
                 </div>
-              )}
+              ))}
+            </div>
+          </section>
+        )}
 
-              {scene.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
+        {/* Information Footer */}
+        <section className="flex flex-col gap-5 border-t border-edge-soft/70 pt-8">
+          <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+            {t("Information")}
+          </h2>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                {t("Studio")}
+              </span>
+              <span className="text-[14px] text-ink">{scene.studio}</span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                {t("Release date")}
+              </span>
+              <span className="text-[14px] text-ink">
+                {scene.releaseInfo ?? scene.year ?? "—"}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                {t("Sources")}
+              </span>
+              <span className="text-[14px] text-ink">
+                {scene.sources.map((s) => s.addonName).join(" · ")}
+              </span>
+            </div>
+            {scene.tags.length > 0 && (
+              <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-3">
+                <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                  {t("Tags")}
+                </span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
                   {scene.tags.map((tag) => (
                     <button
                       key={tag}
@@ -708,34 +891,11 @@ function SceneDetailView({
                     </button>
                   ))}
                 </div>
-              )}
-
-              <div className="mt-3 flex flex-wrap gap-2.5">
-                {scene.sources.map((src) => (
-                  <button
-                    key={`${src.addonId}:${src.meta.id}`}
-                    type="button"
-                    onClick={() => onOpenSource(src.meta)}
-                    className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 text-[14px] font-semibold text-canvas transition-opacity hover:opacity-90"
-                  >
-                    <Play size={15} fill="currentColor" />
-                    <span>{src.addonName}</span>
-                  </button>
-                ))}
               </div>
-            </div>
+            )}
           </div>
-        </div>
+        </section>
       </div>
-
-      {studioScenes.length > 0 && (
-        <div className="flex flex-col gap-4 px-12 pb-24 pt-6">
-          <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">
-            {t("More from")} {scene.studio}
-          </h2>
-          <SceneGrid scenes={studioScenes} onSelect={onSelectScene} />
-        </div>
-      )}
       <BackToTop scrollRef={scrollRef} />
     </main>
   );
