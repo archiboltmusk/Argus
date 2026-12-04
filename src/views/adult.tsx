@@ -840,7 +840,8 @@ export function AdultView({ active }: { active: boolean }) {
                       <option value="">{t("All tags")}</option>
                       {graph.tags.slice(0, 30).map((tg) => (
                         <option key={tg.name} value={tg.name}>
-                          #{tg.name} ({tg.count})
+                          #{tg.name}
+                    {tg.count > 1 ? ` (${tg.count})` : ""}
                         </option>
                       ))}
                     </select>
@@ -2326,7 +2327,8 @@ function PerformerDetailView({
                     onClick={() => onSelectTag(tg.name)}
                     className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 text-[12px] text-ink-muted transition-colors hover:border-edge hover:text-ink"
                   >
-                    #{tg.name} ({tg.count})
+                    #{tg.name}
+                    {tg.count > 1 ? ` (${tg.count})` : ""}
                   </button>
                 ))}
               </div>
@@ -2698,7 +2700,8 @@ function StudioDetailView({
                         : "border-edge-soft bg-elevated/60 text-ink-muted hover:border-edge hover:text-ink"
                     }`}
                   >
-                    #{tg.name} ({tg.count})
+                    #{tg.name}
+                    {tg.count > 1 ? ` (${tg.count})` : ""}
                   </button>
                 );
               })}

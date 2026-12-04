@@ -75,7 +75,7 @@ export function DetailLayoutEditor({ sections }: { sections: DetailSection[] }) 
 
   return (
     <>
-      <div className="detail-layout-toolbar flex items-center justify-end">
+      <div className="detail-layout-toolbar relative z-10 flex items-center justify-end pr-24">
         <div className="detail-layout-reset" data-visible={showReset} inert={!showReset} aria-hidden={!showReset}>
           <div>
             <button
