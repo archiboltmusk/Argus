@@ -69,21 +69,45 @@ export type AdultGraph = {
   tagByName: Map<string, AdultTag>;
 };
 
-function slugId(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "unknown";
+export type AdultApiConfig = {
+  id: string;
+  provider: "tpdb" | "stashdb" | "custom";
+  endpoint: string;
+  apiKey: string;
+  enabled: boolean;
+};
+
+export function slugId(raw: string): string {
+  return (
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "unknown"
+  );
 }
 
 function normalizeTitle(title: string): string {
   return title
     .toLowerCase()
-    .replace(/\b(1080p|2160p|4k|720p|mp4|mkv|xxx)\b/g, "")
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+    .replace(/\b\d{4}[-./]\d{2}[-./]\d{2}\b/g, " ")
+    .replace(
+      /\b(1080p|2160p|4k|8k|720p|480p|mp4|mkv|avi|wmv|xxx|hevc|x264|x265|h264|h265|webrip|web-dl|hdrip)\b/g,
+      " ",
+    )
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
+
+const GENERIC_STUDIO_IDS = new Set([
+  "independent",
+  "add-on",
+  "addon",
+  "local-files",
+  "local-library",
+  "unknown",
+]);
 
 function extractStudio(input: AdultSceneInput): string {
   const m = input.meta as Meta & {
@@ -132,10 +156,48 @@ function extractTags(meta: Meta): string[] {
 
 /**
  * Builds an IMDb-style connected entity graph linking Scenes <-> Performers <-> Studios <-> Tags,
- * deduplicating identical scenes across multiple adult add-ons.
+ * deduplicating identical scenes across multiple adult add-ons and metadata providers.
  */
 export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph {
   const sceneByKey = new Map<string, AdultScene>();
+  const byNormTitle = new Map<string, AdultScene[]>();
+
+  const mergeIntoScene = (
+    existing: AdultScene,
+    input: AdultSceneInput,
+    studio: string,
+    studioId: string,
+    year: number | undefined,
+    performers: string[],
+    tags: string[],
+  ) => {
+    const { meta } = input;
+    if (!existing.sources.some((s) => s.addonId === input.addonId && s.meta.id === meta.id)) {
+      existing.sources.push({ addonId: input.addonId, addonName: input.addonName, meta });
+    }
+    if (GENERIC_STUDIO_IDS.has(existing.studioId) && !GENERIC_STUDIO_IDS.has(studioId)) {
+      existing.studio = studio;
+      existing.studioId = studioId;
+    }
+    if (!existing.year && year) existing.year = year;
+    if (!existing.releaseInfo && meta.releaseInfo) {
+      existing.releaseInfo = releaseText(meta.releaseInfo) || undefined;
+    }
+    if (!existing.runtime && meta.runtime) existing.runtime = meta.runtime;
+    if (!existing.poster && meta.poster) existing.poster = meta.poster;
+    if (!existing.backdrop && meta.background) existing.backdrop = meta.background;
+    if (!existing.description && meta.description) existing.description = meta.description;
+    for (const p of performers) {
+      if (!existing.performers.some((e) => e.toLowerCase() === p.toLowerCase())) {
+        existing.performers.push(p);
+      }
+    }
+    for (const t of tags) {
+      if (!existing.tags.some((e) => e.toLowerCase() === t.toLowerCase())) {
+        existing.tags.push(t);
+      }
+    }
+  };
 
   for (const input of inputs) {
     const { meta } = input;
@@ -145,32 +207,39 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
     const normTitle = normalizeTitle(meta.name);
-    const dedupKey = normTitle ? `${studioId}:${normTitle}:${year ?? ""}` : `${input.addonId}:${meta.id}`;
+    const dedupKey = normTitle
+      ? `${studioId}:${normTitle}:${year ?? ""}`
+      : `${input.addonId}:${meta.id}`;
     const performers = extractPerformers(meta);
     const tags = extractTags(meta);
 
-    const existing = sceneByKey.get(dedupKey);
-    if (existing) {
-      if (!existing.sources.some((s) => s.addonId === input.addonId && s.meta.id === meta.id)) {
-        existing.sources.push({ addonId: input.addonId, addonName: input.addonName, meta });
-      }
-      if (!existing.poster && meta.poster) existing.poster = meta.poster;
-      if (!existing.backdrop && meta.background) existing.backdrop = meta.background;
-      if (!existing.description && meta.description) existing.description = meta.description;
-      for (const p of performers) {
-        if (!existing.performers.some((e) => e.toLowerCase() === p.toLowerCase())) {
-          existing.performers.push(p);
-        }
-      }
-      for (const t of tags) {
-        if (!existing.tags.some((e) => e.toLowerCase() === t.toLowerCase())) {
-          existing.tags.push(t);
-        }
-      }
+    const direct = sceneByKey.get(dedupKey);
+    if (direct) {
+      mergeIntoScene(direct, input, studio, studioId, year, performers, tags);
       continue;
     }
 
-    sceneByKey.set(dedupKey, {
+    // Cross-database / cross-addon deduplication: match identical normalized titles
+    // when studio or year differs across metadata providers.
+    const candidates = normTitle ? (byNormTitle.get(normTitle) ?? []) : [];
+    const crossMatch = candidates.find((c) => {
+      if (c.studioId === studioId) return true;
+      if (GENERIC_STUDIO_IDS.has(c.studioId) || GENERIC_STUDIO_IDS.has(studioId)) return true;
+      if (
+        c.studioId === slugId(input.addonName) ||
+        slugId(c.sources[0]?.addonName ?? "") === c.studioId
+      ) {
+        return true;
+      }
+      const perfSet = new Set(c.performers.map((p) => p.toLowerCase()));
+      return performers.some((p) => perfSet.has(p.toLowerCase()));
+    });
+    if (crossMatch) {
+      mergeIntoScene(crossMatch, input, studio, studioId, year, performers, tags);
+      continue;
+    }
+
+    const created: AdultScene = {
       key: dedupKey,
       title: meta.name,
       poster: meta.poster,
@@ -185,7 +254,13 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       tags,
       sources: [{ addonId: input.addonId, addonName: input.addonName, meta }],
       primaryMeta: meta,
-    });
+    };
+    sceneByKey.set(dedupKey, created);
+    if (normTitle) {
+      const list = byNormTitle.get(normTitle) ?? [];
+      list.push(created);
+      byNormTitle.set(normTitle, list);
+    }
   }
 
   const scenes = [...sceneByKey.values()].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
@@ -386,7 +461,10 @@ export function localEntryToAdultInput(entry: LocalEntry): AdultSceneInput {
   };
 }
 
-const tpdbCache = new Map<string, { performers: string[]; studio?: string; tags: string[]; poster?: string } | null>();
+const tpdbCache = new Map<
+  string,
+  { performers: string[]; studio?: string; tags: string[]; poster?: string } | null
+>();
 
 /**
  * Optionally enriches scenes missing performers/studio using ThePornDB (TPDB) API.
@@ -395,30 +473,30 @@ export async function enrichAdultInputsWithTpdb(
   inputs: readonly AdultSceneInput[],
   apiKey: string,
   maxLookups = 8,
+  baseUrl = "https://api.theporndb.net",
 ): Promise<AdultSceneInput[]> {
   const token = apiKey.trim();
   if (!token || typeof fetch !== "function") return [...inputs];
 
+  const cleanBase = baseUrl.replace(/\/+$/, "");
   const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
   let lookups = 0;
 
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
     if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
-    const key = item.meta.name.trim().toLowerCase();
-    if (!key) continue;
+    const title = item.meta.name.trim();
+    if (!title) continue;
+    const key = `${cleanBase}:${title.toLowerCase()}`;
 
     let cached = tpdbCache.get(key);
     if (cached === undefined) {
       lookups++;
       try {
-        const res = await fetch(
-          `https://api.theporndb.net/scenes?q=${encodeURIComponent(item.meta.name)}`,
-          {
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
-          },
-        );
+        const res = await fetch(`${cleanBase}/scenes?q=${encodeURIComponent(title)}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+        });
         if (res.ok) {
           const json = (await res.json()) as {
             data?: Array<{
@@ -458,4 +536,119 @@ export async function enrichAdultInputsWithTpdb(
   }
 
   return out;
+}
+
+async function enrichAdultInputsWithStashGraphql(
+  inputs: readonly AdultSceneInput[],
+  endpoint: string,
+  apiKey: string,
+  maxLookups = 6,
+): Promise<AdultSceneInput[]> {
+  const url = endpoint.trim();
+  if (!url || typeof fetch !== "function") return [...inputs];
+
+  const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
+  let lookups = 0;
+  const query = `query($term: String!) {
+    searchScene(term: $term, limit: 1) {
+      title
+      studio { name }
+      images { url }
+      performers { performer { name } }
+      tags { name }
+    }
+  }`;
+
+  for (const item of out) {
+    const m = item.meta as Meta & { cast?: string[]; studio?: string };
+    if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
+    const title = item.meta.name.trim();
+    if (!title) continue;
+    const cacheKey = `stash:${url}:${title.toLowerCase()}`;
+    let cached = tpdbCache.get(cacheKey);
+    if (cached === undefined) {
+      lookups++;
+      try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        };
+        if (apiKey.trim()) headers.ApiKey = apiKey.trim();
+        const res = await fetch(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ query, variables: { term: title } }),
+          signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+        });
+        if (res.ok) {
+          const json = (await res.json()) as {
+            data?: {
+              searchScene?: Array<{
+                studio?: { name?: string };
+                images?: Array<{ url?: string }>;
+                performers?: Array<{ performer?: { name?: string } }>;
+                tags?: Array<{ name?: string }>;
+              }>;
+            };
+          };
+          const hit = json.data?.searchScene?.[0];
+          cached = hit
+            ? {
+                performers: (hit.performers ?? [])
+                  .map((p) => p.performer?.name ?? "")
+                  .filter(Boolean),
+                studio: hit.studio?.name,
+                tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                poster: hit.images?.[0]?.url,
+              }
+            : null;
+        } else {
+          cached = null;
+        }
+      } catch {
+        cached = null;
+      }
+      tpdbCache.set(cacheKey, cached);
+    }
+    if (cached) {
+      if (cached.performers.length > 0) m.cast = cached.performers;
+      if (cached.studio && !m.studio) m.studio = cached.studio;
+      if (cached.tags.length > 0) {
+        m.genres = [...new Set([...(m.genres ?? []), ...cached.tags])];
+      }
+      if (!m.poster && cached.poster) m.poster = cached.poster;
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Enriches scenes across all configured adult metadata APIs
+ * (ThePornDB, StashDB, and custom endpoints).
+ */
+export async function enrichAdultInputsWithApis(
+  inputs: readonly AdultSceneInput[],
+  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[] },
+): Promise<AdultSceneInput[]> {
+  let current = [...inputs];
+  if (opts.tpdbApiKey?.trim()) {
+    current = await enrichAdultInputsWithTpdb(current, opts.tpdbApiKey);
+  }
+  for (const api of opts.adultMetadataApis ?? []) {
+    if (!api.enabled) continue;
+    if (api.provider === "tpdb") {
+      if (api.apiKey.trim()) {
+        current = await enrichAdultInputsWithTpdb(
+          current,
+          api.apiKey,
+          8,
+          api.endpoint || "https://api.theporndb.net",
+        );
+      }
+    } else {
+      current = await enrichAdultInputsWithStashGraphql(current, api.endpoint, api.apiKey);
+    }
+  }
+  return current;
 }

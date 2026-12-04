@@ -6,7 +6,7 @@ import { App } from "@/App";
 import { hydrateCustomThemes } from "@/lib/custom-themes";
 import { getUiLanguage } from "@/lib/i18n/store";
 import { ensureUiLocale } from "@/lib/i18n/load-locale";
-import { applyOsDataset } from "@/lib/platform";
+import { applyOsDataset, isAndroid } from "@/lib/platform";
 import { loadSecrets } from "@/lib/secret-store";
 import { initializeMusic } from "@/lib/music/player";
 import { initSubtitleCache } from "@/lib/subtitles/subtitle-cache";
@@ -46,6 +46,7 @@ function detectRemoteMode(): boolean {
 
 function detectPipMode(): boolean {
   if (new URLSearchParams(window.location.search).get("pip") === "1") return true;
+  if (isAndroid()) return false;
   try {
     const w = getCurrentWindow();
     if (w.label === "argus-pip") return true;
@@ -56,6 +57,7 @@ function detectPipMode(): boolean {
 /** The detached player window: chrome only, with the live mpv surface behind it. */
 function detectVideoPip(): boolean {
   if (new URLSearchParams(window.location.search).get("argus-video-pip") === "1") return true;
+  if (isAndroid()) return false;
   try {
     const w = getCurrentWindow();
     if (w.label === "argus-video-pip") return true;
@@ -65,6 +67,7 @@ function detectVideoPip(): boolean {
 
 function detectModalOverlay(): boolean {
   if (new URLSearchParams(window.location.search).get("argus-modal") === "1") return true;
+  if (isAndroid()) return false;
   try {
     const w = getCurrentWindow();
     if (w.label === "argus-modal-overlay") return true;
@@ -74,6 +77,7 @@ function detectModalOverlay(): boolean {
 
 function detectDjDeck(): boolean {
   if (new URLSearchParams(window.location.search).get("argus-dj") === "1") return true;
+  if (isAndroid()) return false;
   try {
     if (getCurrentWindow().label === "argus-dj") return true;
   } catch {}
@@ -82,6 +86,7 @@ function detectDjDeck(): boolean {
 
 function detectCaptions(): boolean {
   if (new URLSearchParams(window.location.search).get("argus-captions") === "1") return true;
+  if (isAndroid()) return false;
   try {
     const w = getCurrentWindow();
     if (w.label === "argus-captions") return true;
@@ -91,6 +96,7 @@ function detectCaptions(): boolean {
 
 function detectHdrOverlay(): boolean {
   if (new URLSearchParams(window.location.search).get("argus-overlay") === "1") return true;
+  if (isAndroid()) return false;
   try {
     const w = getCurrentWindow();
     if (w.label === "argus-hdr-overlay") return true;
@@ -145,6 +151,7 @@ if (import.meta.env.DEV)
     "label =",
     (() => {
       try {
+        if (isAndroid()) return "main";
         return getCurrentWindow().label;
       } catch {
         return "?";
@@ -189,7 +196,7 @@ function MainRoot() {
   // Acknowledge startup and take focus as soon as the app is mounted. The window is already on
   // screen showing the splash, and holding focus back would let the user click elsewhere first.
   useEffect(() => {
-    if (!appReady || !("__TAURI_INTERNALS__" in window)) return;
+    if (!appReady || !("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     void import("@tauri-apps/api/core").then(async ({ invoke }) => {
       await invoke("argus_startup_ready").catch(() => {});
       if (returnPreferencesReady) {
@@ -236,6 +243,7 @@ function MainRoot() {
 async function mount() {
   if (
     "__TAURI_INTERNALS__" in window &&
+    !isAndroid() &&
     !isHdrOverlay &&
     !isModal &&
     !isCaptions &&
@@ -252,7 +260,7 @@ async function mount() {
     ensureUiLocale(getUiLanguage()).catch(() => {}),
   ]).catch(() => {});
   if (!isHdrOverlay && !isModal && !isCaptions && !isDjDeck) void initSubtitleCache();
-  if (!isHdrOverlay && !isModal && !isCaptions && !isPip && !isVideoPip && !isDjDeck)
+  if (!isAndroid() && !isHdrOverlay && !isModal && !isCaptions && !isPip && !isVideoPip && !isDjDeck)
     startTaskbarProgress();
   const rootEl = document.getElementById("root");
   if (!rootEl) return;

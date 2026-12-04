@@ -1,18 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Building2, Film, Hash, Play, Search, Sparkles, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Building2,
+  ChevronRight,
+  Film,
+  Hash,
+  Play,
+  Search,
+  Settings,
+  ShieldAlert,
+  Users,
+} from "lucide-react";
+import { AgeGateModal } from "@/components/age-gate-modal";
+import { ArgusLoader } from "@/components/argus-loader";
+import { BackToTop } from "@/components/back-to-top";
+import { CinemaHero } from "@/components/cinema-hero";
+import { Poster } from "@/components/poster";
 import { fetchCatalogRow } from "@/lib/addons";
 import { isAdultText } from "@/lib/addons-store/adult-filter";
 import { isAdultAddon, useAddonsCatalog } from "@/lib/addons-store/store";
 import {
   buildAdultGraph,
-  enrichAdultInputsWithTpdb,
+  enrichAdultInputsWithApis,
   localEntryToAdultInput,
   searchAdultGraph,
+  slugId,
   type AdultPerformer,
   type AdultScene,
   type AdultSceneInput,
   type AdultStudio,
 } from "@/lib/adult/graph";
+import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useSettings } from "@/lib/settings";
@@ -26,10 +44,19 @@ type FocusEntity =
   | { kind: "tag"; name: string }
   | null;
 
+function formatCount(
+  n: number,
+  singular: string,
+  plural: string,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  return n === 1 ? t(singular, { n }) : t(plural, { n });
+}
+
 export function AdultView({ active }: { active: boolean }) {
   const t = useT();
   const { settings, update } = useSettings();
-  const { openMeta, setView } = useView();
+  const { openMeta, openSettings, setView } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
   const [inputs, setInputs] = useState<AdultSceneInput[]>([]);
@@ -39,7 +66,8 @@ export function AdultView({ active }: { active: boolean }) {
   const [focus, setFocus] = useState<FocusEntity>(null);
   const [catalogLimit, setCatalogLimit] = useState(4);
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(false);
-  const [tpdbDraft, setTpdbDraft] = useState(() => settings.tpdbApiKey ?? "");
+  const [ageGateOpen, setAgeGateOpen] = useState(false);
+  const scrollRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const onFocusEvent = (e: Event) => {
@@ -49,6 +77,10 @@ export function AdultView({ active }: { active: boolean }) {
     window.addEventListener("argus:adult-focus", onFocusEvent);
     return () => window.removeEventListener("argus:adult-focus", onFocusEvent);
   }, []);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [focus, tab]);
 
   useEffect(() => {
     if (!active || settings.hideContent.adult) return;
@@ -71,7 +103,7 @@ export function AdultView({ active }: { active: boolean }) {
                   (res.value?.metas ?? []).map((meta) => ({
                     meta,
                     addonId: addon.manifest?.id ?? addon.transportUrl,
-                    addonName: addon.manifest?.name ?? "Add-on",
+                    addonName: addon.manifest?.name ?? t("Add-on"),
                     catalogName: cat.name,
                   })),
                 )
@@ -82,11 +114,19 @@ export function AdultView({ active }: { active: boolean }) {
         if (!cancelled) setHasMoreCatalogs(extra);
         const batches = await Promise.all(tasks);
         const localInputs = localLibrary
-          .filter((entry) => isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`))
+          .filter((entry) =>
+            isAdultText(`${entry.title} ${entry.path} ${(entry.genres ?? []).join(" ")}`),
+          )
           .map(localEntryToAdultInput);
         const combined = [...batches.flat(), ...localInputs];
-        const enriched = settings.tpdbApiKey
-          ? await enrichAdultInputsWithTpdb(combined, settings.tpdbApiKey)
+        const hasApis =
+          Boolean(settings.tpdbApiKey?.trim()) ||
+          (settings.adultMetadataApis ?? []).some((a) => a.enabled);
+        const enriched = hasApis
+          ? await enrichAdultInputsWithApis(combined, {
+              tpdbApiKey: settings.tpdbApiKey,
+              adultMetadataApis: settings.adultMetadataApis,
+            })
           : combined;
         if (!cancelled) setInputs(enriched);
       } finally {
@@ -96,10 +136,30 @@ export function AdultView({ active }: { active: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [active, settings.hideContent.adult, settings.tpdbApiKey, installedAddons, localLibrary, catalogLimit]);
+  }, [
+    active,
+    settings.hideContent.adult,
+    settings.tpdbApiKey,
+    settings.adultMetadataApis,
+    installedAddons,
+    localLibrary,
+    catalogLimit,
+    t,
+  ]);
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs]);
   const filtered = useMemo(() => searchAdultGraph(graph, query), [graph, query]);
+
+  const heroSlides = useMemo<Meta[]>(() => {
+    return graph.scenes
+      .filter((s) => s.backdrop || s.poster)
+      .slice(0, 8)
+      .map((s) => ({
+        ...s.primaryMeta,
+        background: s.backdrop ?? s.poster,
+        description: s.description ?? `${s.studio}${s.year ? ` · ${s.year}` : ""}`,
+      }));
+  }, [graph.scenes]);
 
   const focusedScene = focus?.kind === "scene" ? graph.sceneByKey.get(focus.key) : undefined;
   const focusedPerformer =
@@ -108,21 +168,79 @@ export function AdultView({ active }: { active: boolean }) {
   const focusedTag =
     focus?.kind === "tag" ? graph.tagByName.get(focus.name.toLowerCase()) : undefined;
 
+  if (focusedPerformer) {
+    return (
+      <PerformerDetailView
+        performer={focusedPerformer}
+        onBack={() => setFocus(null)}
+        onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+        onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+        onSelectTag={(name) => setFocus({ kind: "tag", name })}
+        onSelectScene={(key) => setFocus({ kind: "scene", key })}
+      />
+    );
+  }
+
+  if (focusedScene) {
+    return (
+      <SceneDetailView
+        scene={focusedScene}
+        graph={graph}
+        onBack={() => setFocus(null)}
+        onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+        onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+        onSelectTag={(name) => setFocus({ kind: "tag", name })}
+        onSelectScene={(key) => setFocus({ kind: "scene", key })}
+        onOpenSource={(meta) => openMeta(meta)}
+      />
+    );
+  }
+
+  if (focusedStudio) {
+    return (
+      <StudioDetailView
+        studio={focusedStudio}
+        onBack={() => setFocus(null)}
+        onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+        onSelectTag={(name) => setFocus({ kind: "tag", name })}
+        onSelectScene={(key) => setFocus({ kind: "scene", key })}
+      />
+    );
+  }
+
+  const showHero =
+    !settings.hideContent.adult && !focus && tab === "discover" && !query.trim() && heroSlides.length > 0;
+
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 pt-24 pb-20 text-ink sm:px-10">
-      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
-        <header className="flex flex-wrap items-center justify-between gap-4">
+    <main
+      ref={scrollRef}
+      data-tv-chrome-offset
+      className="relative h-full overflow-y-auto overflow-x-hidden bg-canvas text-ink"
+    >
+      <AgeGateModal
+        open={ageGateOpen}
+        onClose={() => setAgeGateOpen(false)}
+        onPass={() => update({ hideContent: { ...settings.hideContent, adult: false } })}
+      />
+
+      {showHero && <CinemaHero slides={heroSlides} eyebrow={t("Adult Hub")} />}
+
+      <div className={`relative flex w-full flex-col gap-10 px-12 pb-28 ${showHero ? "pt-10" : "pt-24"}`}>
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-edge-soft/70 pb-5">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[28px] font-bold tracking-tight text-ink">
+            <h1 className="font-display text-[32px] font-medium leading-tight tracking-tight text-ink">
               {t("Adult Hub")}
             </h1>
-            <p className="text-[14px] text-ink-muted">
+            <p className="text-[14px] leading-relaxed text-ink-muted">
               {t("Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.")}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full max-w-[300px]">
-              <Search size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-72">
+              <Search
+                size={15}
+                className="pointer-events-none absolute top-1/2 start-3.5 -translate-y-1/2 text-ink-subtle"
+              />
               <input
                 type="search"
                 value={query}
@@ -132,28 +250,17 @@ export function AdultView({ active }: { active: boolean }) {
                 }}
                 placeholder={t("Search performers, studios, scenes, or tags...")}
                 aria-label={t("Search performers, studios, scenes, or tags...")}
-                className="h-10 w-full rounded-full border border-edge-soft bg-elevated pr-4 pl-10 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-accent"
+                className="h-10 w-full rounded-full border border-edge-soft bg-elevated pe-4 ps-10 text-[13.5px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
               />
             </div>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="password"
-                value={tpdbDraft}
-                onChange={(e) => setTpdbDraft(e.target.value)}
-                placeholder={t("TPDB API key (optional)")}
-                aria-label={t("TPDB API key (optional)")}
-                className="h-10 w-[180px] rounded-full border border-edge-soft bg-elevated px-3.5 text-[13px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-accent"
-              />
-              <button
-                type="button"
-                onClick={() => update({ tpdbApiKey: tpdbDraft.trim() })}
-                title={t("Enrich missing performers, studios, and tags via ThePornDB")}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3.5 text-[12.5px] font-semibold text-ink-muted hover:border-accent hover:text-ink"
-              >
-                <Sparkles size={13} />
-                {t("Enrich")}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => openSettings("adult")}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+            >
+              <Settings size={14} />
+              <span>{t("Adult APIs")}</span>
+            </button>
           </div>
         </header>
 
@@ -161,15 +268,15 @@ export function AdultView({ active }: { active: boolean }) {
           <button
             type="button"
             onClick={() => setFocus(null)}
-            className="inline-flex w-fit items-center gap-2 rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 text-[13px] font-medium text-ink-muted hover:border-edge hover:text-ink"
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 py-2 text-[13px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={14} className="dir-icon" />
             {t("Back to index")}
           </button>
         )}
 
-        {!focus && (
-          <div className="flex flex-wrap gap-2">
+        {!focus && !settings.hideContent.adult && (
+          <div className="flex flex-wrap gap-1.5">
             {(
               [
                 ["discover", t("Discover"), Film],
@@ -182,22 +289,41 @@ export function AdultView({ active }: { active: boolean }) {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+                className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors ${
                   tab === id
-                    ? "border-accent bg-accent text-accent-contrast"
-                    : "border-edge-soft bg-elevated text-ink-muted hover:text-ink"
+                    ? "bg-ink text-canvas"
+                    : "bg-elevated/50 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated hover:text-ink"
                 }`}
               >
-                <Icon size={14} />
+                <Icon size={14} className={tab === id ? "" : "text-accent"} />
                 <span>{label}</span>
               </button>
             ))}
           </div>
         )}
 
-        {loading && graph.scenes.length === 0 ? (
-          <div className="rounded-2xl border border-edge-soft bg-elevated/40 p-10 text-center text-[14px] text-ink-muted">
-            {t("Indexing connected scenes, performers, and studios...")}
+        {settings.hideContent.adult ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-edge-soft bg-elevated/40 p-12 text-center">
+            <ShieldAlert size={28} className="text-ink-subtle" />
+            <p className="text-[15px] font-semibold text-ink">{t("Adult content is hidden")}</p>
+            <p className="max-w-[52ch] text-[13.5px] leading-relaxed text-ink-muted">
+              {t("Unlock adult content in your profile to browse connected performers, studios, and scenes from your add-ons.")}
+            </p>
+            <button
+              type="button"
+              onClick={() => setAgeGateOpen(true)}
+              className="mt-1 rounded-full bg-ink px-5 py-2 text-[13.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
+            >
+              {t("Unlock Adult Hub")}
+            </button>
+          </div>
+        ) : loading && graph.scenes.length === 0 ? (
+          <div className="flex items-center justify-center py-24">
+            <ArgusLoader
+              size="lg"
+              caption={t("Indexing connected scenes, performers, and studios...")}
+              keyed
+            />
           </div>
         ) : graph.scenes.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-edge-soft bg-elevated/40 p-10 text-center">
@@ -210,56 +336,39 @@ export function AdultView({ active }: { active: boolean }) {
             <button
               type="button"
               onClick={() => setView("addons")}
-              className="mt-1 rounded-full bg-accent px-5 py-2 text-[13.5px] font-semibold text-accent-contrast hover:opacity-90"
+              className="mt-1 rounded-full bg-ink px-5 py-2 text-[13.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
             >
               {t("Open Add-ons")}
             </button>
           </div>
-        ) : focusedScene ? (
-          <SceneDetailPanel
-            scene={focusedScene}
-            graph={graph}
-            onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
-            onSelectStudio={(id) => setFocus({ kind: "studio", id })}
-            onSelectTag={(name) => setFocus({ kind: "tag", name })}
-            onSelectScene={(key) => setFocus({ kind: "scene", key })}
-            onOpenSource={(meta) => openMeta(meta)}
-          />
-        ) : focusedPerformer ? (
-          <PerformerDetailPanel
-            performer={focusedPerformer}
-            onSelectStudio={(id) => setFocus({ kind: "studio", id })}
-            onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
-            onSelectTag={(name) => setFocus({ kind: "tag", name })}
-            onSelectScene={(key) => setFocus({ kind: "scene", key })}
-          />
-        ) : focusedStudio ? (
-          <StudioDetailPanel
-            studio={focusedStudio}
-            onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
-            onSelectTag={(name) => setFocus({ kind: "tag", name })}
-            onSelectScene={(key) => setFocus({ kind: "scene", key })}
-          />
         ) : focusedTag ? (
-          <section className="flex flex-col gap-4">
-            <h2 className="text-[20px] font-semibold text-ink">
+          <section className="flex flex-col gap-5">
+            <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
               #{focusedTag.name} ({focusedTag.count})
             </h2>
             <SceneGrid scenes={focusedTag.scenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
           </section>
         ) : tab === "performers" ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {filtered.performers.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => setFocus({ kind: "performer", id: p.id })}
-                className="flex flex-col gap-2 rounded-xl border border-edge-soft bg-elevated/60 p-3 text-left transition-colors hover:border-accent"
+                className="group flex items-center gap-3.5 rounded-2xl border border-edge-soft bg-elevated px-4 py-3.5 text-start transition-colors hover:border-edge hover:bg-raised"
               >
-                <div className="text-[15px] font-semibold text-ink">{p.name}</div>
-                <div className="text-[12.5px] text-ink-muted">
-                  {p.sceneCount} {t("scenes")} · {p.studios[0]?.name ?? ""}
+                <PerformerAvatar name={p.name} avatar={p.avatar} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[15px] font-semibold text-ink">{p.name}</div>
+                  <div className="truncate text-[12.5px] text-ink-muted">
+                    {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                    {p.studios[0]?.name ? ` · ${p.studios[0].name}` : ""}
+                  </div>
                 </div>
+                <ChevronRight
+                  size={15}
+                  className="dir-icon shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted rtl:group-hover:-translate-x-0.5"
+                />
               </button>
             ))}
           </div>
@@ -270,12 +379,19 @@ export function AdultView({ active }: { active: boolean }) {
                 key={s.id}
                 type="button"
                 onClick={() => setFocus({ kind: "studio", id: s.id })}
-                className="flex flex-col gap-2 rounded-xl border border-edge-soft bg-elevated/60 p-4 text-left transition-colors hover:border-accent"
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-edge-soft bg-elevated px-5 py-4 text-start transition-colors hover:border-edge hover:bg-raised"
               >
-                <div className="text-[16px] font-semibold text-ink">{s.name}</div>
-                <div className="text-[13px] text-ink-muted">
-                  {s.sceneCount} {t("scenes")} · {s.performers.length} {t("performers")}
+                <div className="min-w-0">
+                  <div className="truncate text-[16px] font-semibold text-ink">{s.name}</div>
+                  <div className="truncate text-[13px] text-ink-muted">
+                    {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
+                    {formatCount(s.performers.length, "{n} performer", "{n} performers", t)}
+                  </div>
                 </div>
+                <ChevronRight
+                  size={16}
+                  className="dir-icon shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted rtl:group-hover:-translate-x-0.5"
+                />
               </button>
             ))}
           </div>
@@ -286,33 +402,50 @@ export function AdultView({ active }: { active: boolean }) {
                 key={tg.name}
                 type="button"
                 onClick={() => setFocus({ kind: "tag", name: tg.name })}
-                className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 text-[13px] text-ink-muted hover:border-accent hover:text-ink"
+                className="rounded-full border border-edge-soft bg-elevated px-4 py-2 text-[13px] font-medium text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
               >
                 #{tg.name} ({tg.count})
               </button>
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-10">
             {filtered.performers.length > 0 && (
-              <section className="flex flex-col gap-2.5">
-                <h2 className="text-[17px] font-semibold text-ink">{t("Performers")}</h2>
-                <div className="flex flex-wrap gap-2">
-                  {filtered.performers.slice(0, 16).map((p) => (
+              <section className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                    {t("Performers")}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab("performers")}
+                    className="text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink"
+                  >
+                    {t("View all")}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  {filtered.performers.slice(0, 12).map((p) => (
                     <button
                       key={p.id}
                       type="button"
                       onClick={() => setFocus({ kind: "performer", id: p.id })}
-                      className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 text-[13px] font-medium text-ink hover:border-accent"
+                      className="group flex items-center gap-3 rounded-2xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start transition-colors hover:border-edge hover:bg-raised"
                     >
-                      {p.name} ({p.sceneCount})
+                      <PerformerAvatar name={p.name} avatar={p.avatar} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13.5px] font-semibold text-ink">{p.name}</div>
+                        <div className="truncate text-[11.5px] text-ink-muted">
+                          {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                        </div>
+                      </div>
                     </button>
                   ))}
                 </div>
               </section>
             )}
-            <section className="flex flex-col gap-3">
-              <h2 className="text-[17px] font-semibold text-ink">
+            <section className="flex flex-col gap-4">
+              <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
                 {t("Scenes")} ({filtered.scenes.length})
               </h2>
               <SceneGrid scenes={filtered.scenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
@@ -321,7 +454,7 @@ export function AdultView({ active }: { active: boolean }) {
                   <button
                     type="button"
                     onClick={() => setCatalogLimit((n) => n + 4)}
-                    className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink hover:border-accent"
+                    className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
                   >
                     {t("Load more catalogs")}
                   </button>
@@ -331,6 +464,7 @@ export function AdultView({ active }: { active: boolean }) {
           </div>
         )}
       </div>
+      <BackToTop scrollRef={scrollRef} />
     </main>
   );
 }
@@ -342,27 +476,28 @@ function SceneGrid({
   scenes: readonly AdultScene[];
   onSelect: (key: string) => void;
 }) {
+  const t = useT();
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {scenes.map((sc) => (
         <button
           key={sc.key}
           type="button"
           onClick={() => onSelect(sc.key)}
-          className="group flex flex-col overflow-hidden rounded-xl border border-edge-soft bg-elevated/60 text-left transition-colors hover:border-accent"
+          className="group flex flex-col gap-2 text-start"
         >
-          <div className="relative aspect-[16/10] w-full bg-surface">
-            {sc.poster && (
-              <img src={sc.poster} alt={sc.title} loading="lazy" className="h-full w-full object-cover" />
-            )}
+          <div className="relative w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
+            <Poster src={sc.poster} seed={sc.key} ratio="landscape" />
             {sc.sources.length > 1 && (
-              <span className="absolute top-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white">
-                {sc.sources.length} sources
+              <span className="absolute top-2 end-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+                {t("{n} sources", { n: sc.sources.length })}
               </span>
             )}
           </div>
-          <div className="flex flex-col gap-1 p-3">
-            <div className="line-clamp-2 text-[13.5px] font-semibold text-ink">{sc.title}</div>
+          <div className="flex flex-col gap-0.5 px-0.5">
+            <div className="line-clamp-2 text-[14px] font-semibold text-ink group-hover:text-accent transition-colors">
+              {sc.title}
+            </div>
             <div className="truncate text-[12px] text-ink-muted">
               {sc.studio}
               {sc.year ? ` · ${sc.year}` : ""}
@@ -374,9 +509,10 @@ function SceneGrid({
   );
 }
 
-function SceneDetailPanel({
+function SceneDetailView({
   scene,
   graph,
+  onBack,
   onSelectPerformer,
   onSelectStudio,
   onSelectTag,
@@ -385,6 +521,7 @@ function SceneDetailPanel({
 }: {
   scene: AdultScene;
   graph: ReturnType<typeof buildAdultGraph>;
+  onBack: () => void;
   onSelectPerformer: (id: string) => void;
   onSelectStudio: (id: string) => void;
   onSelectTag: (name: string) => void;
@@ -392,224 +529,374 @@ function SceneDetailPanel({
   onOpenSource: (meta: AdultScene["primaryMeta"]) => void;
 }) {
   const t = useT();
+  const scrollRef = useRef<HTMLElement>(null);
   const studioScenes = (graph.studioById.get(scene.studioId)?.scenes ?? [])
     .filter((s) => s.key !== scene.key)
-    .slice(0, 5);
+    .slice(0, 10);
+  const backdrop = scene.backdrop ?? scene.poster;
 
   return (
-    <div className="flex flex-col gap-6 rounded-2xl border border-edge-soft bg-elevated/50 p-6">
-      <div className="flex flex-col gap-5 md:flex-row">
-        {scene.poster && (
-          <img
-            src={scene.poster}
-            alt={scene.title}
-            className="aspect-[16/10] w-full max-w-[360px] rounded-xl object-cover"
-          />
-        )}
-        <div className="flex flex-1 flex-col gap-3">
-          <h2 className="text-[22px] font-bold text-ink">{scene.title}</h2>
-          <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
-            <button
-              type="button"
-              onClick={() => onSelectStudio(scene.studioId)}
-              className="rounded-full border border-edge-soft bg-surface px-3 py-1 font-semibold text-ink hover:border-accent"
-            >
-              {scene.studio}
-            </button>
-            {scene.releaseInfo && <span>{scene.releaseInfo}</span>}
-            {scene.runtime && <span>· {scene.runtime}</span>}
+    <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
+      <div className="relative isolate">
+        {backdrop && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[65vh] overflow-hidden">
+            <div
+              className="absolute inset-0 scale-110"
+              style={{
+                backgroundImage: `url(${backdrop})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+                filter: "blur(70px) saturate(1.25)",
+                opacity: 0.4,
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-canvas/40 via-canvas/75 to-canvas" />
           </div>
-          {scene.description && (
-            <p className="max-w-[72ch] text-[13.5px] leading-relaxed text-ink-muted">{scene.description}</p>
-          )}
-          {scene.performers.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[12px] font-semibold uppercase tracking-wider text-ink-subtle">
-                {t("Cast")}:
-              </span>
-              {scene.performers.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() =>
-                    onSelectPerformer(
-                      name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") ||
-                        "unknown",
-                    )
-                  }
-                  className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[12.5px] font-medium text-accent hover:bg-accent/20"
-                >
-                  {name}
-                </button>
-              ))}
+        )}
+
+        <div className="px-12 pt-24 pb-12">
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-8 inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated/80 px-4 py-2 text-[13px] font-medium text-ink-muted backdrop-blur-sm transition-colors hover:border-edge hover:text-ink"
+          >
+            <ArrowLeft size={14} className="dir-icon" />
+            {t("Back to index")}
+          </button>
+
+          <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
+            <div className="w-full max-w-[420px] shrink-0 overflow-hidden rounded-2xl border border-edge-soft shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)]">
+              <Poster src={scene.poster} seed={scene.key} ratio="landscape" />
             </div>
-          )}
-          {scene.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {scene.tags.map((tag) => (
+
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
                 <button
-                  key={tag}
                   type="button"
-                  onClick={() => onSelectTag(tag)}
-                  className="rounded-full border border-edge-soft px-2.5 py-0.5 text-[12px] text-ink-muted hover:border-accent hover:text-ink"
+                  onClick={() => onSelectStudio(scene.studioId)}
+                  className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1 font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
                 >
-                  #{tag}
+                  {scene.studio}
                 </button>
-              ))}
+                {scene.releaseInfo && <span>{scene.releaseInfo}</span>}
+                {scene.runtime && <span>· {scene.runtime}</span>}
+              </div>
+
+              <h1 className="font-display text-[42px] font-medium leading-[1.05] tracking-tight text-ink">
+                {scene.title}
+              </h1>
+
+              {scene.description && (
+                <p className="max-w-[72ch] text-[14.5px] leading-relaxed text-ink-muted">
+                  {scene.description}
+                </p>
+              )}
+
+              {scene.performers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="me-1 text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-subtle">
+                    {t("Cast")}
+                  </span>
+                  {scene.performers.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => onSelectPerformer(slugId(name))}
+                      className="rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1 text-[13px] font-medium text-accent transition-colors hover:border-accent/60 hover:bg-accent/20"
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {scene.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {scene.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => onSelectTag(tag)}
+                      className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 text-[12px] text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap gap-2.5">
+                {scene.sources.map((src) => (
+                  <button
+                    key={`${src.addonId}:${src.meta.id}`}
+                    type="button"
+                    onClick={() => onOpenSource(src.meta)}
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 text-[14px] font-semibold text-canvas transition-opacity hover:opacity-90"
+                  >
+                    <Play size={15} fill="currentColor" />
+                    <span>{src.addonName}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-          <div className="mt-2 flex flex-wrap gap-2">
-            {scene.sources.map((src) => (
-              <button
-                key={`${src.addonId}:${src.meta.id}`}
-                type="button"
-                onClick={() => onOpenSource(src.meta)}
-                className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-[13px] font-semibold text-accent-contrast hover:opacity-90"
-              >
-                <Play size={14} />
-                <span>{src.addonName}</span>
-              </button>
-            ))}
           </div>
         </div>
       </div>
 
       {studioScenes.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-[16px] font-semibold text-ink">
+        <div className="flex flex-col gap-4 px-12 pb-24 pt-6">
+          <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">
             {t("More from")} {scene.studio}
-          </h3>
+          </h2>
           <SceneGrid scenes={studioScenes} onSelect={onSelectScene} />
         </div>
       )}
-    </div>
+      <BackToTop scrollRef={scrollRef} />
+    </main>
   );
 }
 
-function PerformerDetailPanel({
+function PerformerDetailView({
   performer,
+  onBack,
   onSelectStudio,
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
 }: {
   performer: AdultPerformer;
+  onBack: () => void;
   onSelectStudio: (id: string) => void;
   onSelectPerformer: (id: string) => void;
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
 }) {
   const t = useT();
+  const scrollRef = useRef<HTMLElement>(null);
+  const backdrop = performer.scenes.find((s) => s.backdrop || s.poster)?.backdrop ?? performer.avatar;
+
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-edge-soft bg-elevated/50 p-6">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-[24px] font-bold text-ink">{performer.name}</h2>
-        <p className="text-[13.5px] text-ink-muted">
-          {performer.sceneCount} {t("scenes")} · {performer.studios.length} {t("studios")}
-        </p>
+    <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
+      <div className="relative isolate">
+        {backdrop && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[70vh] overflow-hidden">
+            <div
+              className="absolute inset-0 scale-110"
+              style={{
+                backgroundImage: `url(${backdrop})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+                filter: "blur(80px) saturate(1.3)",
+                opacity: 0.45,
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-canvas/40 via-canvas/70 to-canvas" />
+          </div>
+        )}
+
+        <div className="px-12 pt-24">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated/80 px-4 py-2 text-[13px] font-medium text-ink-muted backdrop-blur-sm transition-colors hover:border-edge hover:text-ink"
+          >
+            <ArrowLeft size={14} className="dir-icon" />
+            {t("Back to index")}
+          </button>
+        </div>
+
+        <div className="relative flex flex-col gap-12 px-12 pb-12 pt-8 lg:flex-row lg:items-center lg:gap-14">
+          <div className="w-56 shrink-0 lg:w-64">
+            <div className="overflow-hidden rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)]">
+              <Poster src={performer.avatar} seed={performer.id} ratio="portrait" />
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-5 pb-2">
+            <span className="text-[12.5px] font-medium uppercase tracking-[0.22em] text-ink-subtle">
+              {t("Performer")}
+            </span>
+            <h1 className="font-display text-[56px] font-medium leading-[0.95] tracking-tight text-ink lg:text-[72px]">
+              {performer.name}
+            </h1>
+            <p className="text-[14.5px] text-ink-muted">
+              {formatCount(performer.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
+              {formatCount(performer.studios.length, "{n} studio", "{n} studios", t)}
+            </p>
+
+            {performer.studios.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-subtle">
+                  {t("Studios")}
+                </span>
+                {performer.studios.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onSelectStudio(s.id)}
+                    className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1 text-[12.5px] font-medium text-ink transition-colors hover:border-edge hover:bg-raised"
+                  >
+                    {s.name} ({s.count})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {performer.coStars.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-subtle">
+                  {t("Frequent co-stars")}
+                </span>
+                {performer.coStars.slice(0, 12).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onSelectPerformer(c.id)}
+                    className="rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1 text-[12.5px] font-medium text-accent transition-colors hover:border-accent/60 hover:bg-accent/20"
+                  >
+                    {c.name} ({c.count})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {performer.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {performer.tags.slice(0, 16).map((tg) => (
+                  <button
+                    key={tg.name}
+                    type="button"
+                    onClick={() => onSelectTag(tg.name)}
+                    className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 text-[12px] text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                  >
+                    #{tg.name} ({tg.count})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
-      {performer.studios.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-subtle">
-            {t("Studios")}:
-          </span>
-          {performer.studios.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onSelectStudio(s.id)}
-              className="rounded-full border border-edge-soft bg-surface px-3 py-1 text-[12.5px] font-medium text-ink hover:border-accent"
-            >
-              {s.name} ({s.count})
-            </button>
-          ))}
-        </div>
-      )}
-      {performer.coStars.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-subtle">
-            {t("Frequent co-stars")}:
-          </span>
-          {performer.coStars.slice(0, 12).map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => onSelectPerformer(c.id)}
-              className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[12.5px] font-medium text-accent hover:bg-accent/20"
-            >
-              {c.name} ({c.count})
-            </button>
-          ))}
-        </div>
-      )}
-      {performer.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {performer.tags.slice(0, 16).map((tg) => (
-            <button
-              key={tg.name}
-              type="button"
-              onClick={() => onSelectTag(tg.name)}
-              className="rounded-full border border-edge-soft px-2.5 py-0.5 text-[12px] text-ink-muted hover:border-accent hover:text-ink"
-            >
-              #{tg.name} ({tg.count})
-            </button>
-          ))}
-        </div>
-      )}
-      <SceneGrid scenes={performer.scenes} onSelect={onSelectScene} />
-    </div>
+
+      <div className="relative z-10 flex flex-col gap-6 px-12 pb-24 pt-6">
+        <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
+          {t("Filmography")} · {performer.scenes.length}
+        </h2>
+        <SceneGrid scenes={performer.scenes} onSelect={onSelectScene} />
+      </div>
+      <BackToTop scrollRef={scrollRef} />
+    </main>
   );
 }
 
-function StudioDetailPanel({
+function StudioDetailView({
   studio,
+  onBack,
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
 }: {
   studio: AdultStudio;
+  onBack: () => void;
   onSelectPerformer: (id: string) => void;
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
 }) {
   const t = useT();
+  const scrollRef = useRef<HTMLElement>(null);
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-edge-soft bg-elevated/50 p-6">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-[24px] font-bold text-ink">{studio.name}</h2>
-        <p className="text-[13.5px] text-ink-muted">
-          {studio.sceneCount} {t("scenes")} · {studio.performers.length} {t("performers")}
-        </p>
+    <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas px-12 pt-24 pb-24 text-ink">
+      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex w-fit items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 py-2 text-[13px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
+        >
+          <ArrowLeft size={14} className="dir-icon" />
+          {t("Back to index")}
+        </button>
+
+        <div className="flex flex-col gap-2 border-b border-edge-soft/70 pb-5">
+          <span className="text-[12px] font-medium uppercase tracking-[0.22em] text-ink-subtle">
+            {t("Studio")}
+          </span>
+          <h1 className="font-display text-[44px] font-medium leading-tight tracking-tight text-ink">
+            {studio.name}
+          </h1>
+          <p className="text-[14px] text-ink-muted">
+            {formatCount(studio.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
+            {formatCount(studio.performers.length, "{n} performer", "{n} performers", t)}
+          </p>
+        </div>
+
+        {studio.performers.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {studio.performers.slice(0, 16).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onSelectPerformer(p.id)}
+                className="rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1 text-[12.5px] font-medium text-accent transition-colors hover:border-accent/60 hover:bg-accent/20"
+              >
+                {p.name} ({p.count})
+              </button>
+            ))}
+          </div>
+        )}
+
+        {studio.tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {studio.tags.slice(0, 16).map((tg) => (
+              <button
+                key={tg.name}
+                type="button"
+                onClick={() => onSelectTag(tg.name)}
+                className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 text-[12px] text-ink-muted transition-colors hover:border-edge hover:text-ink"
+              >
+                #{tg.name} ({tg.count})
+              </button>
+            ))}
+          </div>
+        )}
+
+        <SceneGrid scenes={studio.scenes} onSelect={onSelectScene} />
       </div>
-      {studio.performers.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {studio.performers.slice(0, 16).map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onSelectPerformer(p.id)}
-              className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[12.5px] font-medium text-accent hover:bg-accent/20"
-            >
-              {p.name} ({p.count})
-            </button>
-          ))}
-        </div>
-      )}
-      {studio.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {studio.tags.slice(0, 16).map((tg) => (
-            <button
-              key={tg.name}
-              type="button"
-              onClick={() => onSelectTag(tg.name)}
-              className="rounded-full border border-edge-soft px-2.5 py-0.5 text-[12px] text-ink-muted hover:border-accent hover:text-ink"
-            >
-              #{tg.name} ({tg.count})
-            </button>
-          ))}
-        </div>
-      )}
-      <SceneGrid scenes={studio.scenes} onSelect={onSelectScene} />
-    </div>
+      <BackToTop scrollRef={scrollRef} />
+    </main>
+  );
+}
+
+function PerformerAvatar({
+  name,
+  avatar,
+  size = "md",
+}: {
+  name: string;
+  avatar?: string;
+  size?: "md" | "lg";
+}) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+  const cls = size === "lg" ? "h-14 w-14 text-[18px]" : "h-10 w-10 text-[13px]";
+  if (avatar) {
+    return (
+      <img
+        src={avatar}
+        alt=""
+        loading="lazy"
+        className={`${cls} shrink-0 rounded-full border border-edge-soft object-cover`}
+      />
+    );
+  }
+  return (
+    <span
+      className={`${cls} flex shrink-0 items-center justify-center rounded-full border border-edge-soft bg-surface font-semibold text-ink-muted`}
+    >
+      {initials || "?"}
+    </span>
   );
 }

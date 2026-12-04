@@ -132,8 +132,8 @@ export default defineConfig(({ mode }) => {
     ...(android
       ? {
           build: {
-            target: "chrome74",
-            cssTarget: "chrome74",
+            target: ["es2020", "chrome87"],
+            cssTarget: "chrome87",
             rollupOptions: {
               input: { tv: "index-tv.html", main: "index.html" } as Record<string, string>,
               output: {
@@ -197,6 +197,8 @@ export default defineConfig(({ mode }) => {
           }
         : {
             build: {
+              target: ["es2020", "chrome87"],
+              cssTarget: "chrome87",
               rollupOptions: {
                 input: {
                   main: "index.html",

@@ -230,7 +230,20 @@ export function isAdultText(...fields: Array<string | undefined | null>): boolea
 
 export function adultContentHidden(): boolean {
   try {
-    const raw = localStorage.getItem("argus.settings");
+    let key = "argus.settings";
+    const profilesRaw = localStorage.getItem("argus.profiles.v1");
+    if (profilesRaw) {
+      const profilesState = JSON.parse(profilesRaw) as {
+        profiles?: Array<{ id: string; settingsLinked?: boolean }>;
+        activeId?: string | null;
+      };
+      const activeId = profilesState.activeId;
+      const profile = activeId ? profilesState.profiles?.find((p) => p.id === activeId) : undefined;
+      if (profile && profile.settingsLinked === false) {
+        key = `argus.settings.${profile.id}`;
+      }
+    }
+    const raw = localStorage.getItem(key) ?? localStorage.getItem("argus.settings");
     if (!raw) return true;
     const parsed = JSON.parse(raw) as { hideContent?: { adult?: boolean } };
     return parsed.hideContent?.adult !== false;

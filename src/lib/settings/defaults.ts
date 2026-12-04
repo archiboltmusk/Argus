@@ -499,6 +499,7 @@ export const DEFAULT: Settings = {
   opensubtitlesApiKey: "",
   theIntroDbKey: "",
   tpdbApiKey: "",
+  adultMetadataApis: [],
   jimakuToken: "",
   subdlApiKey: "",
   subsourceApiKey: "",

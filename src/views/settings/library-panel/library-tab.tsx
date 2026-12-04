@@ -5,6 +5,8 @@ import { useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import { useSampleArtwork } from "@/lib/sample-artwork";
 import { useT } from "@/lib/i18n";
+import { useState } from "react";
+import { AgeGateModal } from "@/components/age-gate-modal";
 import { Dropdown, type DropdownOption } from "@/components/dropdown";
 import { Section, ToggleRow } from "../shared";
 import { ROW_ACTION, SettingGroup, SettingRow } from "../kit";
@@ -14,6 +16,7 @@ const MIN_SIZE_STEP_MB = 50;
 export function LibraryTab() {
   const { settings, update } = useSettings();
   const { activeProfile, updateProfile } = useProfiles();
+  const [ageGateOpen, setAgeGateOpen] = useState(false);
   const t = useT();
   const posterSizes: DropdownOption[] = [
     { value: "w342", label: t("342px (small)") },
@@ -66,11 +69,20 @@ export function LibraryTab() {
         />
         <ToggleRow
           label={t("Show adult addons")}
+          leading={<CatIcon src={adultCatIcon} />}
           sub={t("Allows adult-tagged community addons to appear in the Addons directory.")}
           value={settings.showAdultAddons}
-          onChange={(v) => update({ showAdultAddons: v })}
+          onChange={(v) => {
+            if (v) setAgeGateOpen(true);
+            else update({ showAdultAddons: false });
+          }}
         />
       </Section>
+      <AgeGateModal
+        open={ageGateOpen}
+        onClose={() => setAgeGateOpen(false)}
+        onPass={() => update({ showAdultAddons: true })}
+      />
 
       <Section
         title={t("Local library")}

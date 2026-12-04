@@ -57,7 +57,7 @@ import {
 import { synchronizeMediaServer } from "@/lib/media-server/sync";
 import { setNativeMemoryActive } from "@/lib/native-memory";
 import { useOverlayPinned } from "@/lib/overlay-pin";
-import { isIPadOS, isIOS, isLauncherRoute, isMobilePlatform, isRemoteRoute, isSmartProjector } from "@/lib/platform";
+import { isAndroid, isIPadOS, isIOS, isLauncherRoute, isMobilePlatform, isRemoteRoute, isSmartProjector } from "@/lib/platform";
 import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
 import { activeLayout } from "@/lib/theme";
 import { useThemePreview } from "@/lib/theme-preview";
@@ -980,7 +980,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
   }, [settings.streamCacheDir, settings.streamCacheRetentionHours, settings.streamCacheMaxGb]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     void Promise.all([
       import("@/lib/torrent/local-engine"),
       import("@/lib/downloads/torrent-time-policy"),
@@ -1448,12 +1448,12 @@ function Shell({ onReady }: { onReady?: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     void reconcilePendingTorrentRemovals();
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+    if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void import("@tauri-apps/api/event").then(({ listen }) =>
@@ -1839,9 +1839,18 @@ function Shell({ onReady }: { onReady?: () => void }) {
     "data-layer-inactive": !top ? "" : undefined,
   });
 
-  useEffect(() => startMediaSessionWindowTracking(), []);
-  useEffect(() => startMusicTaskbarButtons(), []);
-  useEffect(() => syncMusicTaskbarArtwork(), [settings.musicArtworkAppIcon]);
+  useEffect(() => {
+    if (isAndroid()) return;
+    return startMediaSessionWindowTracking();
+  }, []);
+  useEffect(() => {
+    if (isAndroid()) return;
+    return startMusicTaskbarButtons();
+  }, []);
+  useEffect(() => {
+    if (isAndroid()) return;
+    return syncMusicTaskbarArtwork();
+  }, [settings.musicArtworkAppIcon]);
   useEffect(() => resetMusicForProfile(), [activeProfileForMusic]);
 
   const overlayPinned = useOverlayPinned();

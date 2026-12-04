@@ -1,4 +1,4 @@
-import { ChevronRight, Loader2, Plus, Sparkles, Star, TrendingUp } from "lucide-react";
+import { ChevronRight, Loader2, Lock, Plus, Sparkles, Star, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AddonLogo, resolveAddonLogo } from "@/components/addon-logo";
 import { installAddon, isAddonSubscribed, manifestToConfigureUrl } from "@/lib/addon-store";
@@ -201,6 +201,7 @@ function RisingList({
     );
   }
   const movers = allMovers.filter((m) => {
+    if (!allowAdult && category !== "nsfw" && m.community.categories.some((c) => c.slug === "nsfw")) return false;
     if (category && !m.community.categories.some((c) => c.slug === category)) return false;
     if (q) {
       const name = (m.community.name ?? "").toLowerCase();
@@ -338,7 +339,8 @@ function CommunityRow({
           <span className="truncate text-[16px] font-semibold text-ink">{name}</span>
           {isCommercialAddon(m ?? addon.manifestUrl).isCommercial && (
             <span className="inline-flex h-5 items-center gap-1 rounded-full bg-amber-500/15 px-2 text-[10.5px] font-bold text-amber-400 ring-1 ring-amber-500/30">
-              🔒 {t("Subscription Required")}
+              <Lock size={10} strokeWidth={2.6} />
+              {t("Subscription Required")}
             </span>
           )}
           {addon.stars > 0 && (
@@ -352,7 +354,7 @@ function CommunityRow({
               <TrendingUp size={9} strokeWidth={2.6} />+{risingDelta}
               {risingWindow != null && (
                 <span className="ms-0.5 font-medium text-rose-300/70">
-                  / {risingWindow === 1 ? "24h" : `${risingWindow}d`}
+                  / {risingWindow === 1 ? t("24h") : t("{n}d", { n: risingWindow })}
                 </span>
               )}
             </span>

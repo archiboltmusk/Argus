@@ -204,7 +204,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
         if (check.isCommercial && !isAddonSubscribed(r.transportUrl)) {
           setCommercialAdvisory({
             target: { kind: "addon", addon: r },
-            name: r.manifest?.name ?? r.curated?.id ?? "Commercial Add-on",
+            name: r.manifest?.name ?? r.curated?.id ?? t("Commercial Add-on"),
             logo: r.manifest?.logo ?? null,
           });
           return;
@@ -243,7 +243,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
         if (check.isCommercial && !isAddonSubscribed(rawUrl)) {
           setCommercialAdvisory({
             target: { kind: "url", url: rawUrl },
-            name: "Commercial Add-on",
+            name: t("Commercial Add-on"),
           });
           return null;
         }
@@ -429,18 +429,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                 }`}
               >
                 {settings.showAdultAddons && (
-                  <svg
-                    width="8"
-                    height="8"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    className="text-canvas"
-                  >
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                  <Check size={10} strokeWidth={3.5} className="text-canvas" />
                 )}
               </span>
               <span>{t("Adult")}</span>
@@ -479,7 +468,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                   {t("All")}
                 </button>
                 {saCategories
-                  .filter((c) => settings.showAdultAddons || c.slug !== "nsfw")
+                  .filter((c) => c.slug !== "nsfw")
                   .map((c) => {
                     const active = categoryFilter === c.slug;
                     return (

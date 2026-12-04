@@ -18,6 +18,7 @@ import { setMdblistBatchKey } from "@/lib/providers/mdblist-batch";
 import { setSubtitleSourceOrder } from "@/lib/subtitles/candidate-ranking";
 import { setUiLanguage } from "@/lib/i18n";
 import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
+import { isAndroid } from "@/lib/platform";
 import { STORAGE_KEY } from "./settings/defaults";
 import { noteNotify } from "./render-cause";
 import { readSettingsFile, writeSettingsFile } from "./settings/file-store";
@@ -235,7 +236,7 @@ export function SettingsProvider({
     const root = document.getElementById("root") as
       | (HTMLElement & { style: CSSStyleDeclaration & { zoom?: string } })
       | null;
-    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && !isAndroid()) {
       void import("@tauri-apps/api/webview")
         .then(({ getCurrentWebview }) => getCurrentWebview().setZoom(scale))
         .catch(() => {});
@@ -345,7 +346,7 @@ export function SettingsProvider({
     void import("@/lib/privacy/blocklist").then(({ setTrackerBlocking }) => {
       setTrackerBlocking(settings.blockTrackers);
     });
-    if (settingsReady && "__TAURI_INTERNALS__" in window) {
+    if (settingsReady && "__TAURI_INTERNALS__" in window && !isAndroid()) {
       void import("@tauri-apps/api/core")
         .then(({ invoke }) => invoke("privacy_set_enabled", { enabled: settings.blockTrackers }))
         .catch((error) => console.warn("Stream blocker preference could not be applied", error));
@@ -360,7 +361,7 @@ export function SettingsProvider({
 
   useEffect(() => {
     window.__argusStremioDeeplink = settings.stremioDeeplinkInstall;
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     void import("@tauri-apps/api/core").then(({ invoke }) => {
       void invoke("deeplink_set_stremio", { enabled: settings.stremioDeeplinkInstall }).catch((e) =>
         console.warn("[argus] deeplink_set_stremio failed", e),
@@ -369,7 +370,7 @@ export function SettingsProvider({
   }, [settings.stremioDeeplinkInstall]);
 
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
       getCurrentWindow()
         .setDecorations(settings.useNativeTitleBar)
@@ -397,7 +398,7 @@ export function SettingsProvider({
   }, [settings.customAppIcon, settings.customAppIconPreset]);
 
   useEffect(() => {
-    if (!settingsReady || !("__TAURI_INTERNALS__" in window)) return;
+    if (!settingsReady || !("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     let cancelled = false;
     void import("@tauri-apps/api/core").then(({ invoke }) => {
       if (cancelled) return;
@@ -426,7 +427,7 @@ export function SettingsProvider({
   ]);
 
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!("__TAURI_INTERNALS__" in window) || isAndroid()) return;
     let cancelled = false;
     const unlisteners: Array<() => void> = [];
     const track = (rawUnlisten: () => void) => {
@@ -480,7 +481,7 @@ export function SettingsProvider({
   }, []);
 
   useEffect(() => {
-    if (!settingsReady || !trayPrefsReady || !trayListenersReady) return;
+    if (!settingsReady || !trayPrefsReady || !trayListenersReady || isAndroid()) return;
     const bridge = startTrayMenuBridge(() => settingsRef.current);
     trayBridgeRef.current = bridge;
     return () => {
@@ -494,6 +495,7 @@ export function SettingsProvider({
   }, [settings.theme, settings.customCss, settings.uiLanguage, settings.region]);
 
   useEffect(() => {
+    if (isAndroid()) return;
     let unsub: (() => void) | undefined;
     let cancelled = false;
     void import("@tauri-apps/api/core").then(({ invoke }) => {

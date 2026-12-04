@@ -55,6 +55,7 @@ export type SectionId =
   | "trackers"
   | "updates"
   | "india"
+  | "adult"
   | "advanced";
 
 export const SettingsActiveContext = createContext<{

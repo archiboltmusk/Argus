@@ -122,6 +122,9 @@ const AdvancedPanel = lazy(() =>
 const SettingsIndia = lazy(() =>
   import("./settings/settings-india").then((m) => ({ default: m.SettingsIndia })),
 );
+const AdultPanel = lazy(() =>
+  import("./settings/adult-panel").then((m) => ({ default: m.AdultPanel })),
+);
 
 const SECTION_PRELOAD: Partial<Record<SectionId, () => Promise<unknown>>> = {
   basics: () => import("./settings/basics-panel"),
@@ -157,6 +160,7 @@ const SECTION_PRELOAD: Partial<Record<SectionId, () => Promise<unknown>>> = {
   updates: () => import("./settings/updates-panel"),
   advanced: () => import("./settings/advanced-panel"),
   india: () => import("./settings/settings-india"),
+  adult: () => import("./settings/adult-panel"),
 };
 
 const preloaded = new Set<SectionId>();
@@ -320,6 +324,10 @@ const SECTION_META: Record<SectionId, { label: string; sub: string }> = {
   india: {
     label: "India & Cricket",
     sub: "Hotspot data saver, regional Indian audio dubs, live cricket commentary sync, and night-owl scheduler.",
+  },
+  adult: {
+    label: "Adult Hub",
+    sub: "Adult Hub access, isolation, and multiple adult metadata APIs (TPDB, StashDB, custom endpoints).",
   },
 };
 
@@ -759,6 +767,7 @@ export function Settings({ visible = true }: { visible?: boolean }) {
                       {active === "advanced" && <AdvancedPanel />}
 
                       {active === "india" && <SettingsIndia />}
+                      {active === "adult" && <AdultPanel />}
 
                       {active === "licenses" && <LicensesPanel />}
                       {active === "icons" && <IconsPanel />}

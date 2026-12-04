@@ -11463,6 +11463,7 @@ export function SettingsNav({
     basics: null,
     account: null,
     library: libraryKeys > 0 ? `${libraryKeys}/5` : null,
+    adult: null,
     trakt: null,
     anilist: null,
     mal: null,

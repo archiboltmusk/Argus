@@ -117,6 +117,15 @@ export type MusicSpeedPreset = {
 
 export type AccountProvider = "stremio" | "nuvio";
 
+export type AdultMetadataApi = {
+  id: string;
+  name: string;
+  provider: "tpdb" | "stashdb" | "custom";
+  endpoint: string;
+  apiKey: string;
+  enabled: boolean;
+};
+
 export type Settings = {
   accountProvider: AccountProvider;
   spooktoberBanner: "disabled" | "small" | "below-hero" | undefined;
@@ -623,6 +632,7 @@ export type Settings = {
   opensubtitlesApiKey: string;
   theIntroDbKey: string;
   tpdbApiKey: string;
+  adultMetadataApis: AdultMetadataApi[];
   jimakuToken: string;
   subdlApiKey: string;
   subsourceApiKey: string;

@@ -4,6 +4,8 @@ import {
   isCollectionCatalog,
   type CatalogExtra,
 } from "./addons";
+import { isAdultText } from "./addons-store/adult-filter";
+import { isAdultAddon } from "./addons-store/store";
 import type { Meta, MetaType } from "./cinemeta";
 import {
   extensionCatalogueBase,
@@ -88,10 +90,20 @@ export async function listBrowseCatalogs(
   const out: BrowseCatalog[] = extensionCatalogs(opts.pluginRows);
   const addons = await gatherCatalogAddons(authKey).catch(() => []);
   for (const addon of addons) {
+    if (
+      isAdultAddon({
+        manifest: addon.manifest,
+        transportUrl: addon.transportUrl,
+        source: "community",
+        installed: true,
+      })
+    )
+      continue;
     const base = addon.transportUrl.replace(/\/manifest\.json$/, "");
     for (const cat of addon.manifest.catalogs ?? []) {
       if (!cat?.name || !cat.type || !cat.id) continue;
       if (NON_CONTENT.has(cat.type.toLowerCase())) continue;
+      if (isAdultText(cat.name, cat.id, addon.manifest.name)) continue;
       const extras = cat.extra ?? [];
       if (extras.some((e) => e.isRequired && e.name === "search")) continue;
       const genre = extras.find((e) => e.name === "genre" || e.name === "Genre");

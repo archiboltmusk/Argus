@@ -1,0 +1,282 @@
+import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import adultCatIcon from "@/assets/category/adult.svg";
+import { AgeGateModal } from "@/components/age-gate-modal";
+import { useProfiles } from "@/lib/profiles";
+import { useSettings } from "@/lib/settings";
+import type { AdultMetadataApi } from "@/lib/settings/types";
+import { useT } from "@/lib/i18n";
+import { ROW_ACTION, SettingGroup } from "./kit";
+import { ExtLink, KeyField, Section, ToggleRow } from "./shared";
+
+export function AdultPanel() {
+  const t = useT();
+  const { settings, update } = useSettings();
+  const { activeProfile, updateProfile } = useProfiles();
+  const [ageGateOpen, setAgeGateOpen] = useState(false);
+
+  const [tpdbDraft, setTpdbDraft] = useState(settings.tpdbApiKey ?? "");
+  const [tpdbSaved, setTpdbSaved] = useState(false);
+
+  const stashBuiltIn = (settings.adultMetadataApis ?? []).find((a) => a.id === "stashdb-builtin");
+  const [stashDraft, setStashDraft] = useState(stashBuiltIn?.apiKey ?? "");
+  const [stashSaved, setStashSaved] = useState(false);
+
+  const customApis = (settings.adultMetadataApis ?? []).filter((a) => a.id !== "stashdb-builtin");
+  const [newName, setNewName] = useState("");
+  const [newProvider, setNewProvider] = useState<AdultMetadataApi["provider"]>("stashdb");
+  const [newEndpoint, setNewEndpoint] = useState("");
+  const [newKey, setNewKey] = useState("");
+
+  const pushHideAdult = (hide: boolean) => {
+    const next = { ...settings.hideContent, adult: hide };
+    update({ hideContent: next });
+    if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
+  };
+
+  const saveTpdb = () => {
+    update({ tpdbApiKey: tpdbDraft.trim() });
+    setTpdbSaved(true);
+    setTimeout(() => setTpdbSaved(false), 1400);
+  };
+
+  const saveStashBuiltIn = () => {
+    const trimmed = stashDraft.trim();
+    const rest = (settings.adultMetadataApis ?? []).filter((a) => a.id !== "stashdb-builtin");
+    const next: AdultMetadataApi[] = trimmed
+      ? [
+          {
+            id: "stashdb-builtin",
+            name: "StashDB",
+            provider: "stashdb",
+            endpoint: "https://stashdb.org/graphql",
+            apiKey: trimmed,
+            enabled: true,
+          },
+          ...rest,
+        ]
+      : rest;
+    update({ adultMetadataApis: next });
+    setStashSaved(true);
+    setTimeout(() => setStashSaved(false), 1400);
+  };
+
+  const addCustomApi = () => {
+    const endpoint = newEndpoint.trim();
+    const apiKey = newKey.trim();
+    if (!endpoint && !apiKey) return;
+    const entry: AdultMetadataApi = {
+      id: `adult-api-${Date.now().toString(36)}`,
+      name:
+        newName.trim() ||
+        (newProvider === "tpdb" ? "ThePornDB" : newProvider === "stashdb" ? "StashDB" : "Custom API"),
+      provider: newProvider,
+      endpoint:
+        endpoint ||
+        (newProvider === "tpdb" ? "https://api.theporndb.net" : "https://stashdb.org/graphql"),
+      apiKey,
+      enabled: true,
+    };
+    update({ adultMetadataApis: [...(settings.adultMetadataApis ?? []), entry] });
+    setNewName("");
+    setNewEndpoint("");
+    setNewKey("");
+  };
+
+  const toggleCustomApi = (id: string) => {
+    update({
+      adultMetadataApis: (settings.adultMetadataApis ?? []).map((a) =>
+        a.id === id ? { ...a, enabled: !a.enabled } : a,
+      ),
+    });
+  };
+
+  const removeCustomApi = (id: string) => {
+    update({
+      adultMetadataApis: (settings.adultMetadataApis ?? []).filter((a) => a.id !== id),
+    });
+  };
+
+  return (
+    <>
+      <Section
+        title={t("Access & isolation")}
+        subtitle={t(
+          "Adult content is strictly isolated inside Adult Hub and never appears on Home, Movies, Series, Categories, or Search.",
+        )}
+      >
+        <ToggleRow
+          label={t("Hide adult content")}
+          leading={
+            <img
+              src={adultCatIcon}
+              alt=""
+              draggable={false}
+              className="h-5 w-5 shrink-0 select-none object-contain"
+            />
+          }
+          sub={t("Locks Adult Hub and filters adult catalogs out of your profile. On by default.")}
+          value={settings.hideContent.adult}
+          onChange={(v) => {
+            if (!v) setAgeGateOpen(true);
+            else pushHideAdult(true);
+          }}
+        />
+        <ToggleRow
+          label={t("Show adult addons")}
+          sub={t("Allows adult-tagged community addons to be indexed and installed.")}
+          value={settings.showAdultAddons}
+          onChange={(v) => {
+            if (v) setAgeGateOpen(true);
+            else update({ showAdultAddons: false });
+          }}
+        />
+      </Section>
+
+      <Section
+        title={t("Adult metadata APIs")}
+        subtitle={t(
+          "Configure one or more adult metadata providers to enrich scenes, performers, studios, and tags inside Adult Hub.",
+        )}
+      >
+        <SettingGroup label={t("Primary providers")}>
+          <KeyField
+            label={t("ThePornDB (TPDB) API key")}
+            placeholder={t("Paste your TPDB bearer token")}
+            value={tpdbDraft}
+            onChange={setTpdbDraft}
+            onSave={saveTpdb}
+            saved={tpdbSaved}
+            help={
+              <>
+                {t("Enriches scene cast, studio, tags, and artwork from ThePornDB.")}{" "}
+                <ExtLink href="https://theporndb.net">theporndb.net</ExtLink>
+              </>
+            }
+          />
+          <KeyField
+            label={t("StashDB API key")}
+            placeholder={t("Paste your StashDB ApiKey")}
+            value={stashDraft}
+            onChange={setStashDraft}
+            onSave={saveStashBuiltIn}
+            saved={stashSaved}
+            help={
+              <>
+                {t("Queries StashDB GraphQL for performer portraits, studios, and scene credits.")}{" "}
+                <ExtLink href="https://stashdb.org">stashdb.org</ExtLink>
+              </>
+            }
+          />
+        </SettingGroup>
+
+        <SettingGroup label={t("Additional API endpoints")}>
+          <div className="flex flex-col gap-3 rounded-xl border border-edge-soft bg-elevated/40 p-4">
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={t("Provider name (e.g. Local Stash)")}
+                className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+              />
+              <select
+                value={newProvider}
+                onChange={(e) => setNewProvider(e.target.value as AdultMetadataApi["provider"])}
+                className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none focus-visible:border-edge"
+              >
+                <option value="stashdb">{t("StashDB / Stash GraphQL")}</option>
+                <option value="tpdb">{t("ThePornDB compatible")}</option>
+                <option value="custom">{t("Custom JSON / GraphQL")}</option>
+              </select>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input
+                type="url"
+                value={newEndpoint}
+                onChange={(e) => setNewEndpoint(e.target.value)}
+                placeholder={
+                  newProvider === "tpdb"
+                    ? "https://api.theporndb.net"
+                    : "https://stashdb.org/graphql"
+                }
+                className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+              />
+              <input
+                type="password"
+                value={newKey}
+                onChange={(e) => setNewKey(e.target.value)}
+                placeholder={t("API key / Bearer token")}
+                className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+              />
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={addCustomApi}
+                disabled={!newEndpoint.trim() && !newKey.trim()}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
+              >
+                <Plus size={14} strokeWidth={2.5} />
+                {t("Add API")}
+              </button>
+            </div>
+          </div>
+
+          {customApis.length > 0 && (
+            <div className="mt-2 flex flex-col gap-2">
+              {customApis.map((api) => (
+                <div
+                  key={api.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[14.5px] font-semibold text-ink">
+                        {api.name}
+                      </span>
+                      <span className="rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                        {api.provider}
+                      </span>
+                    </div>
+                    <p className="truncate text-[12.5px] text-ink-muted">{api.endpoint}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleCustomApi(api.id)}
+                      className={`h-8 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                        api.enabled
+                          ? "bg-ink text-canvas"
+                          : "border border-edge-soft text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {api.enabled ? t("Enabled") : t("Disabled")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeCustomApi(api.id)}
+                      aria-label={t("Remove")}
+                      className={ROW_ACTION}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </SettingGroup>
+      </Section>
+
+      <AgeGateModal
+        open={ageGateOpen}
+        onClose={() => setAgeGateOpen(false)}
+        onPass={() => {
+          pushHideAdult(false);
+          update({ showAdultAddons: true });
+        }}
+      />
+    </>
+  );
+}
