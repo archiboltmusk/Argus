@@ -4,6 +4,7 @@ import { releaseText, releaseYear } from "@/lib/release-info";
 import {
   loadPersistentAdultCache,
   savePersistentAdultCache,
+  type CachedPerformerProfile,
   type CachedSceneEnrichment,
 } from "./cache";
 
@@ -76,7 +77,7 @@ export type AdultGraph = {
 
 export type AdultApiConfig = {
   id: string;
-  provider: "tpdb" | "stashdb" | "custom";
+  provider: "tpdb" | "stashdb" | "stash" | "custom";
   endpoint: string;
   apiKey: string;
   enabled: boolean;
@@ -379,8 +380,10 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       else st.tags.set(tKey, { name: tag, count: 1 });
     }
 
+    const perfCache = loadPersistentAdultCache().performers;
     for (const perfName of scene.performers) {
       const pid = slugId(perfName);
+      const cachedAvatar = perfCache[pid]?.avatar ?? undefined;
       let perf = performerAcc.get(pid);
       if (!perf) {
         perf = {
@@ -390,12 +393,14 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
           studios: new Map(),
           coStars: new Map(),
           tags: new Map(),
-          avatar: scene.poster,
+          avatar: cachedAvatar ?? scene.poster,
         };
         performerAcc.set(pid, perf);
       }
       perf.scenes.push(scene);
-      if (!perf.avatar && scene.poster) perf.avatar = scene.poster;
+      if (!perf.avatar && (cachedAvatar || scene.poster)) {
+        perf.avatar = cachedAvatar ?? scene.poster;
+      }
 
       const pStudio = perf.studios.get(scene.studioId);
       if (pStudio) pStudio.count++;
@@ -559,6 +564,26 @@ const tpdbCache = {
   },
 };
 
+function cachePerformerPortrait(name: string, avatar: string | undefined | null): void {
+  if (!name || !avatar) return;
+  const pid = slugId(normalizePerformerName(name));
+  const store = loadPersistentAdultCache().performers;
+  const existing = store[pid];
+  if (existing?.avatar) return;
+  store[pid] = { ...(existing ?? { avatar: null, ts: Date.now() }), avatar, ts: Date.now() };
+  savePersistentAdultCache();
+}
+
+function resolveEndpointAsset(endpoint: string, path: string | undefined | null): string | undefined {
+  if (!path) return undefined;
+  if (/^https?:/i.test(path)) return path;
+  try {
+    return new URL(path, endpoint).toString();
+  } catch {
+    return path;
+  }
+}
+
 /**
  * Optionally enriches scenes missing performers/studio using ThePornDB (TPDB) API.
  */
@@ -596,14 +621,28 @@ export async function enrichAdultInputsWithTpdb(
               title?: string;
               poster?: string;
               site?: { name?: string };
-              performers?: Array<{ name?: string }>;
+              performers?: Array<{
+                name?: string;
+                image?: string;
+                thumbnail?: string;
+                parent?: { name?: string; image?: string };
+              }>;
               tags?: Array<{ name?: string }>;
             }>;
           };
           const hit = json.data?.[0];
+          if (hit) {
+            for (const p of hit.performers ?? []) {
+              const pName = p.parent?.name ?? p.name;
+              const pImg = p.parent?.image ?? p.image ?? p.thumbnail;
+              if (pName && pImg) cachePerformerPortrait(pName, pImg);
+            }
+          }
           cached = hit
             ? {
-                performers: (hit.performers ?? []).map((p) => p.name ?? "").filter(Boolean),
+                performers: (hit.performers ?? [])
+                  .map((p) => p.parent?.name ?? p.name ?? "")
+                  .filter(Boolean),
                 studio: hit.site?.name,
                 tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
                 poster: hit.poster,
@@ -635,6 +674,7 @@ async function enrichAdultInputsWithStashGraphql(
   inputs: readonly AdultSceneInput[],
   endpoint: string,
   apiKey: string,
+  isLocalStash = false,
   maxLookups = 6,
 ): Promise<AdultSceneInput[]> {
   const url = endpoint.trim();
@@ -642,15 +682,27 @@ async function enrichAdultInputsWithStashGraphql(
 
   const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
   let lookups = 0;
-  const query = `query($term: String!) {
-    searchScene(term: $term, limit: 1) {
-      title
-      studio { name }
-      images { url }
-      performers { performer { name } }
-      tags { name }
-    }
-  }`;
+  const query = isLocalStash
+    ? `query($term: String!) {
+        findScenes(scene_filter: { title: { value: $term, modifier: INCLUDES } }, filter: { per_page: 1 }) {
+          scenes {
+            title
+            studio { name }
+            paths { screenshot }
+            performers { name image_path }
+            tags { name }
+          }
+        }
+      }`
+    : `query($term: String!) {
+        searchScene(term: $term, limit: 1) {
+          title
+          studio { name }
+          images { url }
+          performers { performer { name images { url } } }
+          tags { name }
+        }
+      }`;
 
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
@@ -674,27 +726,67 @@ async function enrichAdultInputsWithStashGraphql(
           signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
         });
         if (res.ok) {
-          const json = (await res.json()) as {
-            data?: {
-              searchScene?: Array<{
-                studio?: { name?: string };
-                images?: Array<{ url?: string }>;
-                performers?: Array<{ performer?: { name?: string } }>;
-                tags?: Array<{ name?: string }>;
-              }>;
+          if (isLocalStash) {
+            const json = (await res.json()) as {
+              data?: {
+                findScenes?: {
+                  scenes?: Array<{
+                    studio?: { name?: string };
+                    paths?: { screenshot?: string };
+                    performers?: Array<{ name?: string; image_path?: string }>;
+                    tags?: Array<{ name?: string }>;
+                  }>;
+                };
+              };
             };
-          };
-          const hit = json.data?.searchScene?.[0];
-          cached = hit
-            ? {
-                performers: (hit.performers ?? [])
-                  .map((p) => p.performer?.name ?? "")
-                  .filter(Boolean),
-                studio: hit.studio?.name,
-                tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
-                poster: hit.images?.[0]?.url,
+            const hit = json.data?.findScenes?.scenes?.[0];
+            if (hit) {
+              for (const p of hit.performers ?? []) {
+                if (p.name && p.image_path) {
+                  cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+                }
               }
-            : null;
+            }
+            cached = hit
+              ? {
+                  performers: (hit.performers ?? []).map((p) => p.name ?? "").filter(Boolean),
+                  studio: hit.studio?.name,
+                  tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                  poster: resolveEndpointAsset(url, hit.paths?.screenshot),
+                }
+              : null;
+          } else {
+            const json = (await res.json()) as {
+              data?: {
+                searchScene?: Array<{
+                  studio?: { name?: string };
+                  images?: Array<{ url?: string }>;
+                  performers?: Array<{
+                    performer?: { name?: string; images?: Array<{ url?: string }> };
+                  }>;
+                  tags?: Array<{ name?: string }>;
+                }>;
+              };
+            };
+            const hit = json.data?.searchScene?.[0];
+            if (hit) {
+              for (const p of hit.performers ?? []) {
+                const pName = p.performer?.name;
+                const pImg = p.performer?.images?.[0]?.url;
+                if (pName && pImg) cachePerformerPortrait(pName, pImg);
+              }
+            }
+            cached = hit
+              ? {
+                  performers: (hit.performers ?? [])
+                    .map((p) => p.performer?.name ?? "")
+                    .filter(Boolean),
+                  studio: hit.studio?.name,
+                  tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                  poster: hit.images?.[0]?.url,
+                }
+              : null;
+          }
         } else {
           cached = null;
         }
@@ -718,7 +810,7 @@ async function enrichAdultInputsWithStashGraphql(
 
 /**
  * Enriches scenes across all configured adult metadata APIs
- * (ThePornDB, StashDB, and custom endpoints).
+ * (ThePornDB, StashDB, Local Stash, and custom endpoints).
  */
 export async function enrichAdultInputsWithApis(
   inputs: readonly AdultSceneInput[],
@@ -740,8 +832,310 @@ export async function enrichAdultInputsWithApis(
         );
       }
     } else {
-      current = await enrichAdultInputsWithStashGraphql(current, api.endpoint, api.apiKey);
+      current = await enrichAdultInputsWithStashGraphql(
+        current,
+        api.endpoint,
+        api.apiKey,
+        api.provider === "stash",
+      );
     }
   }
   return current;
+}
+
+/**
+ * Fetches and caches a detailed performer profile (portrait, bio, birthdate, measurements, aliases)
+ * from Local Stash, StashDB, and/or ThePornDB — mirroring PersonView's on-demand TMDB lookup.
+ */
+export async function fetchAdultPerformerProfile(
+  name: string,
+  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[] },
+): Promise<CachedPerformerProfile | null> {
+  const cleanName = normalizePerformerName(name);
+  if (!cleanName || typeof fetch !== "function") return null;
+  const pid = slugId(cleanName);
+  const perfCache = loadPersistentAdultCache().performers;
+  const existing = perfCache[pid];
+  if (existing?.profileFetched) return existing;
+
+  const merged: CachedPerformerProfile = {
+    ...existing,
+    avatar: existing?.avatar ?? null,
+    profileFetched: true,
+    ts: Date.now(),
+  };
+
+  const mergeFields = (patch: Partial<CachedPerformerProfile>) => {
+    if (!merged.avatar && patch.avatar) merged.avatar = patch.avatar;
+    if (!merged.bio && patch.bio) merged.bio = patch.bio;
+    if (!merged.birthdate && patch.birthdate) merged.birthdate = patch.birthdate;
+    if (!merged.deathdate && patch.deathdate) merged.deathdate = patch.deathdate;
+    if (!merged.country && patch.country) merged.country = patch.country;
+    if (!merged.birthplace && patch.birthplace) merged.birthplace = patch.birthplace;
+    if (!merged.ethnicity && patch.ethnicity) merged.ethnicity = patch.ethnicity;
+    if (!merged.hairColor && patch.hairColor) merged.hairColor = patch.hairColor;
+    if (!merged.eyeColor && patch.eyeColor) merged.eyeColor = patch.eyeColor;
+    if (!merged.heightCm && patch.heightCm) merged.heightCm = patch.heightCm;
+    if (!merged.measurements && patch.measurements) merged.measurements = patch.measurements;
+    if (!merged.careerLength && patch.careerLength) merged.careerLength = patch.careerLength;
+    if (!merged.tattoos && patch.tattoos) merged.tattoos = patch.tattoos;
+    if (!merged.piercings && patch.piercings) merged.piercings = patch.piercings;
+    if (patch.aliases?.length) {
+      merged.aliases = [...new Set([...(merged.aliases ?? []), ...patch.aliases])];
+    }
+    if (patch.urls?.length) {
+      merged.urls = [...new Set([...(merged.urls ?? []), ...patch.urls])];
+    }
+  };
+
+  const apis = [...(opts.adultMetadataApis ?? [])].filter((a) => a.enabled);
+  const stashApis = apis.filter((a) => a.provider === "stash");
+  const stashDbApis = apis.filter((a) => a.provider === "stashdb" || a.provider === "custom");
+  const tpdbEndpoints: Array<{ endpoint: string; apiKey: string }> = [];
+  if (opts.tpdbApiKey?.trim()) {
+    tpdbEndpoints.push({ endpoint: "https://api.theporndb.net", apiKey: opts.tpdbApiKey.trim() });
+  }
+  for (const a of apis) {
+    if (a.provider === "tpdb" && a.apiKey.trim()) {
+      tpdbEndpoints.push({
+        endpoint: a.endpoint || "https://api.theporndb.net",
+        apiKey: a.apiKey.trim(),
+      });
+    }
+  }
+
+  for (const api of stashApis) {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (api.apiKey.trim()) headers.ApiKey = api.apiKey.trim();
+      const query = `query($name: String!) {
+        findPerformers(performer_filter: { name: { value: $name, modifier: EQUALS } }, filter: { per_page: 1 }) {
+          performers {
+            name
+            alias_list
+            birthdate
+            death_date
+            country
+            ethnicity
+            hair_color
+            eye_color
+            height_cm
+            measurements
+            career_length
+            tattoos
+            piercings
+            details
+            image_path
+            url
+            twitter
+            instagram
+          }
+        }
+      }`;
+      const res = await fetch(api.endpoint.trim(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ query, variables: { name: cleanName } }),
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: {
+          findPerformers?: {
+            performers?: Array<{
+              alias_list?: string[];
+              birthdate?: string;
+              death_date?: string;
+              country?: string;
+              ethnicity?: string;
+              hair_color?: string;
+              eye_color?: string;
+              height_cm?: number;
+              measurements?: string;
+              career_length?: string;
+              tattoos?: string;
+              piercings?: string;
+              details?: string;
+              image_path?: string;
+              url?: string;
+              twitter?: string;
+              instagram?: string;
+            }>;
+          };
+        };
+      };
+      const p = json.data?.findPerformers?.performers?.[0];
+      if (p) {
+        mergeFields({
+          avatar: resolveEndpointAsset(api.endpoint, p.image_path),
+          bio: p.details,
+          birthdate: p.birthdate,
+          deathdate: p.death_date,
+          country: p.country,
+          aliases: p.alias_list,
+          ethnicity: p.ethnicity,
+          hairColor: p.hair_color,
+          eyeColor: p.eye_color,
+          heightCm: p.height_cm,
+          measurements: p.measurements,
+          careerLength: p.career_length,
+          tattoos: p.tattoos,
+          piercings: p.piercings,
+          urls: [p.url, p.twitter, p.instagram].filter((u): u is string => Boolean(u)),
+        });
+      }
+    } catch {
+      /* ignore provider errors */
+    }
+  }
+
+  for (const api of stashDbApis) {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (api.apiKey.trim()) headers.ApiKey = api.apiKey.trim();
+      const query = `query($term: String!) {
+        searchPerformer(term: $term, limit: 1) {
+          name
+          aliases
+          birth_date
+          death_date
+          country
+          ethnicity
+          hair_color
+          eye_color
+          height
+          measurements { band_size cup_size waist hip }
+          career_start_year
+          career_end_year
+          tattoos { description }
+          piercings { description }
+          images { url }
+          urls { url }
+        }
+      }`;
+      const res = await fetch(api.endpoint.trim(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ query, variables: { term: cleanName } }),
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: {
+          searchPerformer?: Array<{
+            aliases?: string[];
+            birth_date?: string;
+            death_date?: string;
+            country?: string;
+            ethnicity?: string;
+            hair_color?: string;
+            eye_color?: string;
+            height?: number;
+            measurements?: { band_size?: number; cup_size?: string; waist?: number; hip?: number };
+            career_start_year?: number;
+            career_end_year?: number;
+            tattoos?: Array<{ description?: string }>;
+            piercings?: Array<{ description?: string }>;
+            images?: Array<{ url?: string }>;
+            urls?: Array<{ url?: string }>;
+          }>;
+        };
+      };
+      const p = json.data?.searchPerformer?.[0];
+      if (p) {
+        const m = p.measurements;
+        const measStr =
+          m && (m.band_size || m.waist || m.hip)
+            ? `${m.band_size ?? ""}${m.cup_size ?? ""}-${m.waist ?? ""}-${m.hip ?? ""}`
+            : undefined;
+        const careerStr = p.career_start_year
+          ? `${p.career_start_year}–${p.career_end_year ?? "Present"}`
+          : undefined;
+        mergeFields({
+          avatar: p.images?.[0]?.url,
+          birthdate: p.birth_date,
+          deathdate: p.death_date,
+          country: p.country,
+          aliases: p.aliases,
+          ethnicity: p.ethnicity,
+          hairColor: p.hair_color,
+          eyeColor: p.eye_color,
+          heightCm: p.height,
+          measurements: measStr,
+          careerLength: careerStr,
+          tattoos: (p.tattoos ?? []).map((t) => t.description).filter(Boolean).join(", ") || undefined,
+          piercings: (p.piercings ?? []).map((t) => t.description).filter(Boolean).join(", ") || undefined,
+          urls: (p.urls ?? []).map((u) => u.url).filter((u): u is string => Boolean(u)),
+        });
+      }
+    } catch {
+      /* ignore provider errors */
+    }
+  }
+
+  for (const tpdb of tpdbEndpoints) {
+    try {
+      const cleanBase = tpdb.endpoint.replace(/\/+$/, "");
+      const res = await fetch(`${cleanBase}/performers?q=${encodeURIComponent(cleanName)}`, {
+        headers: { Authorization: `Bearer ${tpdb.apiKey}`, Accept: "application/json" },
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        data?: Array<{
+          name?: string;
+          bio?: string;
+          image?: string;
+          thumbnail?: string;
+          aliases?: string[];
+          extras?: {
+            birthday?: string;
+            birthplace?: string;
+            nationality?: string;
+            ethnicity?: string;
+            hair_colour?: string;
+            eye_colour?: string;
+            height?: string | number;
+            measurements?: string;
+            tattoos?: string;
+            piercings?: string;
+          };
+          links?: Record<string, string | null>;
+        }>;
+      };
+      const p = json.data?.[0];
+      if (p) {
+        const ex = p.extras;
+        const hNum = typeof ex?.height === "number" ? ex.height : Number.parseInt(String(ex?.height ?? ""), 10);
+        mergeFields({
+          avatar: p.image ?? p.thumbnail,
+          bio: p.bio,
+          birthdate: ex?.birthday,
+          birthplace: ex?.birthplace,
+          country: ex?.nationality,
+          aliases: p.aliases,
+          ethnicity: ex?.ethnicity,
+          hairColor: ex?.hair_colour,
+          eyeColor: ex?.eye_colour,
+          heightCm: Number.isFinite(hNum) && hNum > 0 ? hNum : undefined,
+          measurements: ex?.measurements,
+          tattoos: ex?.tattoos,
+          piercings: ex?.piercings,
+          urls: Object.values(p.links ?? {}).filter((u): u is string => Boolean(u)),
+        });
+      }
+    } catch {
+      /* ignore provider errors */
+    }
+  }
+
+  perfCache[pid] = merged;
+  savePersistentAdultCache();
+  return merged;
 }

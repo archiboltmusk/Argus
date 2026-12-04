@@ -7,14 +7,32 @@ export type CachedSceneEnrichment = {
   ts: number;
 };
 
-export type CachedPerformerAvatar = {
+export type CachedPerformerProfile = {
   avatar: string | null;
+  bio?: string;
+  birthdate?: string;
+  deathdate?: string;
+  country?: string;
+  birthplace?: string;
+  aliases?: string[];
+  ethnicity?: string;
+  hairColor?: string;
+  eyeColor?: string;
+  heightCm?: number;
+  measurements?: string;
+  careerLength?: string;
+  tattoos?: string;
+  piercings?: string;
+  urls?: string[];
+  profileFetched?: boolean;
   ts: number;
 };
 
+export type CachedPerformerAvatar = CachedPerformerProfile;
+
 type PersistentAdultCache = {
   scenes: Record<string, CachedSceneEnrichment>;
-  performers: Record<string, CachedPerformerAvatar>;
+  performers: Record<string, CachedPerformerProfile>;
 };
 
 const ENRICH_CACHE_KEY = "argus.adult.enrichment.v1";
@@ -70,7 +88,7 @@ export function savePersistentAdultCache(): void {
 }
 
 export async function testAdultApiConnection(config: {
-  provider: "tpdb" | "stashdb" | "custom";
+  provider: "tpdb" | "stashdb" | "stash" | "custom";
   endpoint: string;
   apiKey: string;
 }): Promise<{ ok: boolean; message: string }> {

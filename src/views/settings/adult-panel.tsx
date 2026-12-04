@@ -23,7 +23,18 @@ export function AdultPanel() {
   const [stashDraft, setStashDraft] = useState(stashBuiltIn?.apiKey ?? "");
   const [stashSaved, setStashSaved] = useState(false);
 
-  const customApis = (settings.adultMetadataApis ?? []).filter((a) => a.id !== "stashdb-builtin");
+  const localStashBuiltIn = (settings.adultMetadataApis ?? []).find(
+    (a) => a.id === "stash-local-builtin",
+  );
+  const [localStashEndpoint, setLocalStashEndpoint] = useState(
+    localStashBuiltIn?.endpoint ?? "http://localhost:9999/graphql",
+  );
+  const [localStashKey, setLocalStashKey] = useState(localStashBuiltIn?.apiKey ?? "");
+  const [localStashSaved, setLocalStashSaved] = useState(false);
+
+  const customApis = (settings.adultMetadataApis ?? []).filter(
+    (a) => a.id !== "stashdb-builtin" && a.id !== "stash-local-builtin",
+  );
   const [newName, setNewName] = useState("");
   const [newProvider, setNewProvider] = useState<AdultMetadataApi["provider"]>("stashdb");
   const [newEndpoint, setNewEndpoint] = useState("");
@@ -75,6 +86,27 @@ export function AdultPanel() {
     setTimeout(() => setStashSaved(false), 1400);
   };
 
+  const saveLocalStash = () => {
+    const endpoint = localStashEndpoint.trim();
+    const rest = (settings.adultMetadataApis ?? []).filter((a) => a.id !== "stash-local-builtin");
+    const next: AdultMetadataApi[] = endpoint
+      ? [
+          {
+            id: "stash-local-builtin",
+            name: "Local Stash",
+            provider: "stash",
+            endpoint,
+            apiKey: localStashKey.trim(),
+            enabled: true,
+          },
+          ...rest,
+        ]
+      : rest;
+    update({ adultMetadataApis: next });
+    setLocalStashSaved(true);
+    setTimeout(() => setLocalStashSaved(false), 1400);
+  };
+
   const addCustomApi = () => {
     const endpoint = newEndpoint.trim();
     const apiKey = newKey.trim();
@@ -83,11 +115,21 @@ export function AdultPanel() {
       id: `adult-api-${Date.now().toString(36)}`,
       name:
         newName.trim() ||
-        (newProvider === "tpdb" ? "ThePornDB" : newProvider === "stashdb" ? "StashDB" : "Custom API"),
+        (newProvider === "tpdb"
+          ? "ThePornDB"
+          : newProvider === "stashdb"
+            ? "StashDB"
+            : newProvider === "stash"
+              ? "Local Stash"
+              : "Custom API"),
       provider: newProvider,
       endpoint:
         endpoint ||
-        (newProvider === "tpdb" ? "https://api.theporndb.net" : "https://stashdb.org/graphql"),
+        (newProvider === "tpdb"
+          ? "https://api.theporndb.net"
+          : newProvider === "stash"
+            ? "http://localhost:9999/graphql"
+            : "https://stashdb.org/graphql"),
       apiKey,
       enabled: true,
     };
@@ -298,6 +340,59 @@ export function AdultPanel() {
               </button>
             </div>
           </div>
+          <div className="flex flex-col gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13.5px] font-medium text-ink">
+                {t("Local Stash (stashapp)")}
+              </span>
+              <ExtLink href="https://github.com/stashapp/stash">github.com/stashapp/stash</ExtLink>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-[1.4fr_1fr_auto]">
+              <input
+                type="url"
+                value={localStashEndpoint}
+                onChange={(e) => setLocalStashEndpoint(e.target.value)}
+                placeholder="http://localhost:9999/graphql"
+                className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+              />
+              <input
+                type="password"
+                value={localStashKey}
+                onChange={(e) => setLocalStashKey(e.target.value)}
+                placeholder={t("Optional Stash ApiKey")}
+                className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+              />
+              <button
+                type="button"
+                onClick={saveLocalStash}
+                className="h-10 rounded-full bg-ink px-4 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+              >
+                {localStashSaved ? t("Saved") : t("Save")}
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-[12px] text-ink-muted">
+                {t("Pulls performer portraits, bios, measurements, and scene credits from your local Stash server.")}
+              </span>
+              <div className="flex items-center gap-2">
+                <StatusPill state={testResults.stashLocal} t={t} />
+                <button
+                  type="button"
+                  disabled={!localStashEndpoint.trim() || testResults.stashLocal === "testing"}
+                  onClick={() =>
+                    void runTest("stashLocal", {
+                      provider: "stash",
+                      endpoint: localStashEndpoint,
+                      apiKey: localStashKey,
+                    })
+                  }
+                  className="h-8 rounded-full border border-edge-soft px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink disabled:opacity-40"
+                >
+                  {testResults.stashLocal === "testing" ? t("Testing...") : t("Test connection")}
+                </button>
+              </div>
+            </div>
+          </div>
         </SettingGroup>
 
         <SettingGroup label={t("Additional API endpoints")}>
@@ -315,7 +410,8 @@ export function AdultPanel() {
                 onChange={(e) => setNewProvider(e.target.value as AdultMetadataApi["provider"])}
                 className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none focus-visible:border-edge"
               >
-                <option value="stashdb">{t("StashDB / Stash GraphQL")}</option>
+                <option value="stashdb">{t("StashDB GraphQL")}</option>
+                <option value="stash">{t("Local Stash (stashapp) GraphQL")}</option>
                 <option value="tpdb">{t("ThePornDB compatible")}</option>
                 <option value="custom">{t("Custom JSON / GraphQL")}</option>
               </select>
@@ -328,7 +424,9 @@ export function AdultPanel() {
                 placeholder={
                   newProvider === "tpdb"
                     ? "https://api.theporndb.net"
-                    : "https://stashdb.org/graphql"
+                    : newProvider === "stash"
+                      ? "http://localhost:9999/graphql"
+                      : "https://stashdb.org/graphql"
                 }
                 className="h-10 rounded-[10px] border border-edge-soft bg-elevated px-3.5 text-[14px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
               />

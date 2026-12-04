@@ -120,7 +120,7 @@ export type AccountProvider = "stremio" | "nuvio";
 export type AdultMetadataApi = {
   id: string;
   name: string;
-  provider: "tpdb" | "stashdb" | "custom";
+  provider: "tpdb" | "stashdb" | "stash" | "custom";
   endpoint: string;
   apiKey: string;
   enabled: boolean;

@@ -32,9 +32,11 @@ import { isAdultLocalEntry } from "@/lib/addons-store/adult-filter";
 import { isAdultAddon, useAddonsCatalog, type ResolvedAddon } from "@/lib/addons-store/store";
 import { addonSiteUrl, listAddons, type SAAddon } from "@/lib/providers/stremio-addons";
 import { openUrl } from "@/lib/window";
+import { type CachedPerformerProfile } from "@/lib/adult/cache";
 import {
   buildAdultGraph,
   enrichAdultInputsWithApis,
+  fetchAdultPerformerProfile,
   localEntryToAdultInput,
   searchAdultGraph,
   slugId,
@@ -247,6 +249,7 @@ export function AdultView({ active }: { active: boolean }) {
     return (
       <PerformerDetailView
         performer={focusedPerformer}
+        graph={graph}
         onBack={() => setFocus(null)}
         onSelectStudio={(id) => setFocus({ kind: "studio", id })}
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
@@ -923,8 +926,21 @@ function SceneDetailView({
   );
 }
 
+function calcPerformerAge(birthdate?: string, deathdate?: string): number | null {
+  if (!birthdate) return null;
+  const birth = new Date(birthdate);
+  if (Number.isNaN(birth.getTime())) return null;
+  const end = deathdate ? new Date(deathdate) : new Date();
+  if (Number.isNaN(end.getTime())) return null;
+  let age = end.getFullYear() - birth.getFullYear();
+  const m = end.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && end.getDate() < birth.getDate())) age--;
+  return age >= 0 && age < 120 ? age : null;
+}
+
 function PerformerDetailView({
   performer,
+  graph,
   onBack,
   onSelectStudio,
   onSelectPerformer,
@@ -932,6 +948,7 @@ function PerformerDetailView({
   onSelectScene,
 }: {
   performer: AdultPerformer;
+  graph: ReturnType<typeof buildAdultGraph>;
   onBack: () => void;
   onSelectStudio: (id: string) => void;
   onSelectPerformer: (id: string) => void;
@@ -939,8 +956,61 @@ function PerformerDetailView({
   onSelectScene: (key: string) => void;
 }) {
   const t = useT();
+  const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
-  const backdrop = performer.scenes.find((s) => s.backdrop || s.poster)?.backdrop ?? performer.avatar;
+  const [profile, setProfile] = useState<CachedPerformerProfile | null>(null);
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const [sortBy, setSortBy] = useState<"newest" | "title" | "sources">("newest");
+  const [studioFilter, setStudioFilter] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProfile(null);
+    setBioExpanded(false);
+    setStudioFilter(null);
+    void fetchAdultPerformerProfile(performer.name, {
+      tpdbApiKey: settings.tpdbApiKey,
+      adultMetadataApis: settings.adultMetadataApis,
+    }).then((res) => {
+      if (!cancelled && res) setProfile(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [performer.id, performer.name, settings.tpdbApiKey, settings.adultMetadataApis]);
+
+  const portrait = profile?.avatar ?? performer.avatar;
+  const backdrop = performer.scenes.find((s) => s.backdrop || s.poster)?.backdrop ?? portrait;
+  const age = calcPerformerAge(profile?.birthdate, profile?.deathdate);
+  const aliases = (profile?.aliases ?? []).filter(
+    (a) => a.toLowerCase() !== performer.name.toLowerCase(),
+  );
+
+  const attributes = [
+    profile?.heightCm ? { label: t("Height"), value: `${profile.heightCm} cm` } : null,
+    profile?.measurements ? { label: t("Measurements"), value: profile.measurements } : null,
+    profile?.hairColor ? { label: t("Hair"), value: profile.hairColor } : null,
+    profile?.eyeColor ? { label: t("Eyes"), value: profile.eyeColor } : null,
+    profile?.ethnicity ? { label: t("Ethnicity"), value: profile.ethnicity } : null,
+    profile?.careerLength ? { label: t("Career"), value: profile.careerLength } : null,
+    profile?.tattoos ? { label: t("Tattoos"), value: profile.tattoos } : null,
+    profile?.piercings ? { label: t("Piercings"), value: profile.piercings } : null,
+  ].filter((x): x is { label: string; value: string } => x !== null);
+
+  const filmography = useMemo(() => {
+    const base = studioFilter
+      ? performer.scenes.filter((s) => s.studioId === studioFilter)
+      : performer.scenes;
+    const copy = [...base];
+    if (sortBy === "title") {
+      copy.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (sortBy === "sources") {
+      copy.sort((a, b) => b.sources.length - a.sources.length || (b.year ?? 0) - (a.year ?? 0));
+    } else {
+      copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+    }
+    return copy;
+  }, [performer.scenes, studioFilter, sortBy]);
 
   return (
     <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
@@ -975,21 +1045,77 @@ function PerformerDetailView({
         <div className="relative flex flex-col gap-12 px-12 pb-12 pt-8 lg:flex-row lg:items-center lg:gap-14">
           <div className="w-56 shrink-0 lg:w-64">
             <div className="overflow-hidden rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)]">
-              <Poster src={performer.avatar} seed={performer.id} ratio="portrait" />
+              <Poster src={portrait} seed={performer.id} ratio="portrait" />
             </div>
           </div>
 
           <div className="flex min-w-0 flex-1 flex-col gap-5 pb-2">
-            <span className="text-[12.5px] font-medium uppercase tracking-[0.22em] text-ink-subtle">
-              {t("Performer")}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-[12.5px] font-medium uppercase tracking-[0.22em] text-ink-subtle">
+                {t("Performer")}
+              </span>
+              {aliases.length > 0 && (
+                <span className="text-[12.5px] text-ink-muted">
+                  {t("aka {names}", { names: aliases.slice(0, 4).join(", ") })}
+                </span>
+              )}
+            </div>
+
             <h1 className="font-display text-[56px] font-medium leading-[0.95] tracking-tight text-ink lg:text-[72px]">
               {performer.name}
             </h1>
-            <p className="text-[14.5px] text-ink-muted">
-              {formatCount(performer.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
-              {formatCount(performer.studios.length, "{n} studio", "{n} studios", t)}
-            </p>
+
+            <div className="flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-ink-muted">
+              <span>
+                {formatCount(performer.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
+                {formatCount(performer.studios.length, "{n} studio", "{n} studios", t)}
+              </span>
+              {profile?.birthdate && (
+                <span>
+                  {t("Born {date}", { date: profile.birthdate })}
+                  {age !== null ? ` (${t("age {n}", { n: age })})` : ""}
+                </span>
+              )}
+              {(profile?.birthplace || profile?.country) && (
+                <span>{[profile.birthplace, profile.country].filter(Boolean).join(", ")}</span>
+              )}
+            </div>
+
+            {profile?.bio && (
+              <div className="max-w-[72ch]">
+                <p
+                  className={`text-[14.5px] leading-relaxed text-ink-muted ${
+                    bioExpanded ? "" : "line-clamp-3"
+                  }`}
+                >
+                  {profile.bio}
+                </p>
+                {profile.bio.length > 220 && (
+                  <button
+                    type="button"
+                    onClick={() => setBioExpanded((v) => !v)}
+                    className="mt-1 text-[12.5px] font-semibold text-accent hover:underline"
+                  >
+                    {bioExpanded ? t("Show less") : t("Read more")}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {attributes.length > 0 && (
+              <div className="grid max-w-[780px] grid-cols-2 gap-x-6 gap-y-3 border-y border-edge-soft/70 py-4 sm:grid-cols-4">
+                {attributes.map((attr) => (
+                  <div key={attr.label} className="flex flex-col gap-0.5">
+                    <span className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-ink-subtle">
+                      {attr.label}
+                    </span>
+                    <span className="truncate text-[13.5px] font-medium text-ink" title={attr.value}>
+                      {attr.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {performer.studios.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
@@ -1009,24 +1135,6 @@ function PerformerDetailView({
               </div>
             )}
 
-            {performer.coStars.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-subtle">
-                  {t("Frequent co-stars")}
-                </span>
-                {performer.coStars.slice(0, 12).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => onSelectPerformer(c.id)}
-                    className="rounded-full border border-accent/30 bg-accent/10 px-3.5 py-1 text-[12.5px] font-medium text-accent transition-colors hover:border-accent/60 hover:bg-accent/20"
-                  >
-                    {c.name} ({c.count})
-                  </button>
-                ))}
-              </div>
-            )}
-
             {performer.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {performer.tags.slice(0, 16).map((tg) => (
@@ -1041,15 +1149,113 @@ function PerformerDetailView({
                 ))}
               </div>
             )}
+
+            {profile?.urls && profile.urls.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {profile.urls.slice(0, 4).map((u) => {
+                  let label = u;
+                  try {
+                    label = new URL(u).hostname.replace(/^www\./, "");
+                  } catch {
+                    /* keep raw */
+                  }
+                  return (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => openUrl(u)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                    >
+                      <ExternalLink size={11} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="relative z-10 flex flex-col gap-6 px-12 pb-24 pt-6">
-        <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
-          {t("Filmography")} · {performer.scenes.length}
-        </h2>
-        <SceneGrid scenes={performer.scenes} onSelect={onSelectScene} />
+      <div className="relative z-10 flex flex-col gap-12 px-12 pb-24 pt-6">
+        {performer.coStars.length > 0 && (
+          <section className="flex flex-col gap-4">
+            <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">
+              {t("Frequent co-stars")} · {performer.coStars.length}
+            </h2>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+              {performer.coStars.slice(0, 16).map((c) => {
+                const coPerf = graph.performerById.get(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onSelectPerformer(c.id)}
+                    className="group flex flex-col gap-2 text-start"
+                  >
+                    <div className="w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
+                      <Poster src={coPerf?.avatar} seed={c.id} ratio="portrait" />
+                    </div>
+                    <div className="flex flex-col gap-0.5 px-0.5">
+                      <span className="truncate text-[13.5px] font-semibold text-ink transition-colors group-hover:text-accent">
+                        {c.name}
+                      </span>
+                      <span className="truncate text-[11.5px] text-ink-muted">
+                        {formatCount(c.count, "{n} scene", "{n} scenes", t)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <section className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-edge-soft/70 pb-4">
+            <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
+              {t("Filmography")} · {filmography.length}
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {performer.studios.length > 1 && (
+                <select
+                  value={studioFilter ?? ""}
+                  onChange={(e) => setStudioFilter(e.target.value || null)}
+                  aria-label={t("Filter by studio")}
+                  className="h-9 rounded-full border border-edge-soft bg-elevated px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                >
+                  <option value="">{t("All studios")}</option>
+                  {performer.studios.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.count})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(
+                [
+                  ["newest", t("Newest")],
+                  ["title", t("Title")],
+                  ["sources", t("Most sources")],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSortBy(id)}
+                  className={`h-9 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
+                    sortBy === id
+                      ? "bg-ink text-canvas"
+                      : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <SceneGrid scenes={filmography} onSelect={onSelectScene} />
+        </section>
       </div>
       <BackToTop scrollRef={scrollRef} />
     </main>
