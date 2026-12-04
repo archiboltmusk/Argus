@@ -1797,7 +1797,6 @@ function SceneDetailView({
       .then((batches) => setExtraSources(batches.flat()))
       .finally(() => setSearchingSources(false));
   };
-  const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
   const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
