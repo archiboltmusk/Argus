@@ -18,12 +18,16 @@ export type AdultSceneInput = {
   addonId: string;
   addonName: string;
   catalogName?: string;
+  streamUrl?: string;
+  streamHeaders?: Record<string, string>;
 };
 
 export type AdultSource = {
   addonId: string;
   addonName: string;
   meta: Meta;
+  streamUrl?: string;
+  streamHeaders?: Record<string, string>;
 };
 
 export type AdultScene = {
@@ -239,7 +243,13 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   ) => {
     const { meta } = input;
     if (!existing.sources.some((s) => s.addonId === input.addonId && s.meta.id === meta.id)) {
-      existing.sources.push({ addonId: input.addonId, addonName: input.addonName, meta });
+      existing.sources.push({
+        addonId: input.addonId,
+        addonName: input.addonName,
+        meta,
+        streamUrl: input.streamUrl,
+        streamHeaders: input.streamHeaders,
+      });
     }
     if (GENERIC_STUDIO_IDS.has(existing.studioId) && !GENERIC_STUDIO_IDS.has(studioId)) {
       existing.studio = studio;
@@ -318,7 +328,15 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       studioId,
       performers,
       tags,
-      sources: [{ addonId: input.addonId, addonName: input.addonName, meta }],
+      sources: [
+        {
+          addonId: input.addonId,
+          addonName: input.addonName,
+          meta,
+          streamUrl: input.streamUrl,
+          streamHeaders: input.streamHeaders,
+        },
+      ],
       primaryMeta: meta,
     };
     sceneByKey.set(dedupKey, created);
@@ -819,11 +837,12 @@ async function enrichAdultInputsWithStashGraphql(
  */
 export async function enrichAdultInputsWithApis(
   inputs: readonly AdultSceneInput[],
-  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[] },
+  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; maxLookups?: number },
 ): Promise<AdultSceneInput[]> {
+  const cap = opts.maxLookups ?? 8;
   let current = [...inputs];
   if (opts.tpdbApiKey?.trim()) {
-    current = await enrichAdultInputsWithTpdb(current, opts.tpdbApiKey);
+    current = await enrichAdultInputsWithTpdb(current, opts.tpdbApiKey, cap);
   }
   for (const api of opts.adultMetadataApis ?? []) {
     if (!api.enabled) continue;
@@ -832,7 +851,7 @@ export async function enrichAdultInputsWithApis(
         current = await enrichAdultInputsWithTpdb(
           current,
           api.apiKey,
-          8,
+          cap,
           api.endpoint || "https://api.theporndb.net",
         );
       }
@@ -842,6 +861,7 @@ export async function enrichAdultInputsWithApis(
         api.endpoint,
         api.apiKey,
         api.provider === "stash",
+        cap,
       );
     }
   }
@@ -849,8 +869,118 @@ export async function enrichAdultInputsWithApis(
 }
 
 /**
+ * Fetches playable scenes directly from a local stashapp/stash GraphQL server.
+ */
+export async function fetchStashServerScenes(
+  endpoint: string,
+  apiKey: string,
+  limit = 80,
+): Promise<AdultSceneInput[]> {
+  const url = endpoint.trim();
+  if (!url || typeof fetch !== "function") return [];
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    };
+    if (apiKey.trim()) headers.ApiKey = apiKey.trim();
+    const query = `query($perPage: Int!) {
+      findScenes(filter: { per_page: $perPage, sort: "date", direction: DESC }) {
+        scenes {
+          id
+          title
+          details
+          date
+          studio { name }
+          paths { screenshot stream }
+          files { duration basename }
+          performers { name image_path }
+          tags { name }
+        }
+      }
+    }`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query, variables: { perPage: limit } }),
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: {
+        findScenes?: {
+          scenes?: Array<{
+            id: string;
+            title?: string;
+            details?: string;
+            date?: string;
+            studio?: { name?: string };
+            paths?: { screenshot?: string; stream?: string };
+            files?: Array<{ duration?: number; basename?: string }>;
+            performers?: Array<{ name?: string; image_path?: string }>;
+            tags?: Array<{ name?: string }>;
+          }>;
+        };
+      };
+    };
+    const scenes = json.data?.findScenes?.scenes ?? [];
+    const streamHeaders = apiKey.trim() ? { ApiKey: apiKey.trim() } : undefined;
+    const out: AdultSceneInput[] = [];
+    for (const s of scenes) {
+      const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
+      if (!title) continue;
+      const poster = resolveEndpointAsset(url, s.paths?.screenshot);
+      const streamUrl = resolveEndpointAsset(url, s.paths?.stream);
+      const durMin = s.files?.[0]?.duration ? Math.round(s.files[0].duration / 60) : undefined;
+      for (const p of s.performers ?? []) {
+        if (p.name && p.image_path) {
+          cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+        }
+      }
+      const meta: Meta & { cast?: string[]; studio?: string } = {
+        id: `stash:${s.id}`,
+        type: "movie",
+        name: title,
+        poster,
+        background: poster,
+        description: s.details || undefined,
+        releaseInfo: s.date || undefined,
+        runtime: durMin && durMin > 0 ? `${durMin} min` : undefined,
+        genres: (s.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+        cast: (s.performers ?? []).map((p) => normalizePerformerName(p.name ?? "")).filter(Boolean),
+        studio: s.studio?.name ? normalizeStudioName(s.studio.name) : undefined,
+      };
+      out.push({
+        meta,
+        addonId: `stash:${url}`,
+        addonName: "Local Stash",
+        catalogName: meta.studio ?? "Local Stash",
+        streamUrl,
+        streamHeaders,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function computeAdultProviderSig(opts: {
+  tpdbApiKey?: string;
+  adultMetadataApis?: readonly AdultApiConfig[];
+  tmdbKey?: string;
+}): string {
+  const apis = (opts.adultMetadataApis ?? [])
+    .filter((a) => a.enabled)
+    .map((a) => `${a.provider}:${a.endpoint}:${Boolean(a.apiKey.trim())}`)
+    .sort()
+    .join("|");
+  return `${Boolean(opts.tpdbApiKey?.trim())}|${Boolean(opts.tmdbKey?.trim())}|${apis}`;
+}
+
+/**
  * Fetches and caches a detailed performer profile (portrait, bio, birthdate, measurements, aliases)
- * from Local Stash, StashDB, and/or ThePornDB — mirroring PersonView's on-demand TMDB lookup.
+ * from Local Stash, StashDB, ThePornDB, and public fallbacks — invalidating when providers change.
  */
 export async function fetchAdultPerformerProfile(
   name: string,
@@ -859,13 +989,15 @@ export async function fetchAdultPerformerProfile(
   const cleanName = normalizePerformerName(name);
   if (!cleanName || typeof fetch !== "function") return null;
   const pid = slugId(cleanName);
+  const providerSig = computeAdultProviderSig(opts);
   const perfCache = loadPersistentAdultCache().performers;
   const existing = perfCache[pid];
-  if (existing?.profileFetched) return existing;
+  if (existing?.profileFetched && existing.providerSig === providerSig) return existing;
 
   const merged: CachedPerformerProfile = {
     ...existing,
     avatar: existing?.avatar ?? null,
+    providerSig,
     profileFetched: true,
     ts: Date.now(),
   };
@@ -1162,7 +1294,13 @@ export async function fetchAdultPerformerProfile(
     mergeFields(pub);
   }
 
+  const prevAvatar = existing?.avatar ?? null;
   perfCache[pid] = merged;
   savePersistentAdultCache();
+  if (typeof window !== "undefined" && merged.avatar && merged.avatar !== prevAvatar) {
+    window.dispatchEvent(
+      new CustomEvent("argus:adult-profile-updated", { detail: { id: pid, avatar: merged.avatar } }),
+    );
+  }
   return merged;
 }

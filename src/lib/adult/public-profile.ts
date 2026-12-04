@@ -3,6 +3,11 @@ import type { CachedPerformerProfile } from "./cache";
 
 type PartialProfile = Partial<CachedPerformerProfile>;
 
+const OCCUPATION_HINT_RX =
+  /\b(pornographic|adult\s+film|actress|actor|model|erotic|onlyfans|entertainer|film|avn|xbiz|webcam|glamour)\b/i;
+const NON_PERSON_DESC_RX =
+  /\b(politician|footballer|cricketer|baseball|basketball|soccer|hockey|municipality|commune|village|town|city|album|single|song|band|company|corporation|species|genus|asteroid|river|mountain)\b/i;
+
 function timeoutSignal(ms = 4000): AbortSignal | undefined {
   return typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(ms) : undefined;
 }
@@ -48,12 +53,21 @@ async function fetchTmdbAdultPerson(name: string, tmdbKey: string): Promise<Part
     const sRes = await safeFetch(searchUrl, { signal: timeoutSignal() });
     if (!sRes.ok) return {};
     const sJson = (await sRes.json()) as {
-      results?: Array<{ id?: number; name?: string; popularity?: number }>;
+      results?: Array<{
+        id?: number;
+        name?: string;
+        adult?: boolean;
+        known_for_department?: string;
+        popularity?: number;
+      }>;
     };
-    const exact = sJson.results?.find(
-      (r) => r.name?.toLowerCase() === name.toLowerCase(),
+    const exactAdultActing = sJson.results?.find(
+      (r) =>
+        r.name?.toLowerCase() === name.toLowerCase() &&
+        (r.adult || r.known_for_department === "Acting"),
     );
-    const hit = exact ?? sJson.results?.[0];
+    const exact = sJson.results?.find((r) => r.name?.toLowerCase() === name.toLowerCase());
+    const hit = exactAdultActing ?? exact ?? sJson.results?.[0];
     if (!hit?.id) return {};
 
     const detailUrl = `https://api.themoviedb.org/3/person/${hit.id}?api_key=${encodeURIComponent(key)}&append_to_response=external_ids`;
@@ -130,6 +144,8 @@ async function fetchWikipediaPerson(name: string): Promise<PartialProfile> {
       content_urls?: { desktop?: { page?: string } };
     };
     if (data.type && data.type !== "standard") return {};
+    const combined = `${data.description ?? ""} ${data.extract ?? ""}`;
+    if (NON_PERSON_DESC_RX.test(combined) && !OCCUPATION_HINT_RX.test(combined)) return {};
     const bio = data.extract?.trim();
     const pageUrl = data.content_urls?.desktop?.page;
     return {
@@ -187,14 +203,29 @@ async function fetchWikidataPerson(name: string): Promise<PartialProfile> {
       >;
     };
 
-    const humanEntity = ids
-      .map((id) => eJson.entities?.[id])
-      .find((ent) => {
+    const searchDescById = new Map(
+      (sJson.search ?? []).map((s) => [s.id, s.description ?? ""]),
+    );
+    const scoredHumans = ids
+      .map((id) => ({ id, ent: eJson.entities?.[id], desc: searchDescById.get(id) ?? "" }))
+      .filter(({ ent, desc }) => {
         const p31 = ent?.claims?.P31?.[0]?.mainsnak?.datavalue?.value as
           | { id?: string }
           | undefined;
-        return p31?.id === "Q5";
-      });
+        if (p31?.id !== "Q5") return false;
+        if (NON_PERSON_DESC_RX.test(desc) && !OCCUPATION_HINT_RX.test(desc)) return false;
+        return true;
+      })
+      .map((item) => {
+        let score = 0;
+        if (OCCUPATION_HINT_RX.test(item.desc)) score += 10;
+        if (item.ent?.claims?.P345?.length) score += 4;
+        if (item.ent?.claims?.P4985?.length) score += 4;
+        if (item.ent?.claims?.P166?.length) score += 2;
+        return { ...item, score };
+      })
+      .sort((a, b) => b.score - a.score);
+    const humanEntity = scoredHumans[0]?.ent;
     if (!humanEntity?.claims) return {};
 
     const claims = humanEntity.claims;
