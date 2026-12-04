@@ -79,6 +79,7 @@ import { useSettings } from "@/lib/settings";
 import { useView } from "@/lib/view";
 
 const ADULT_CACHE_TTL_MS = 10 * 60 * 1000;
+const ADULT_PERSISTED_SNAPSHOT_KEY = "argus.adult.snapshot.v1";
 
 type AdultSnapshot = {
   signature: string;
@@ -87,7 +88,33 @@ type AdultSnapshot = {
   fetchedAt: number;
 };
 
-let cachedAdultSnapshot: AdultSnapshot | null = null;
+function readPersistedAdultSnapshot(): AdultSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ADULT_PERSISTED_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AdultSnapshot;
+    if (!parsed || !Array.isArray(parsed.inputs)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
+  if (typeof window === "undefined") return;
+  try {
+    const trimmed: AdultSnapshot = {
+      ...snap,
+      inputs: snap.inputs.slice(0, 200),
+    };
+    window.localStorage.setItem(ADULT_PERSISTED_SNAPSHOT_KEY, JSON.stringify(trimmed));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+let cachedAdultSnapshot: AdultSnapshot | null = readPersistedAdultSnapshot();
 
 type HubTab = "discover" | "performers" | "studios" | "tags" | "addons";
 type FocusEntity =
@@ -288,6 +315,7 @@ export function AdultView({ active }: { active: boolean }) {
           hasMoreCatalogs: extra,
           fetchedAt: Date.now(),
         };
+        writePersistedAdultSnapshot(cachedAdultSnapshot);
         setInputs(combined);
         setLoading(false);
 
@@ -303,6 +331,7 @@ export function AdultView({ active }: { active: boolean }) {
               hasMoreCatalogs: extra,
               fetchedAt: Date.now(),
             };
+            writePersistedAdultSnapshot(cachedAdultSnapshot);
             setInputs(enriched);
           }
         }
