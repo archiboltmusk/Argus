@@ -1067,6 +1067,20 @@ export async function fetchAdultPerformerProfile(
     if (patch.awards?.length) {
       merged.awards = [...new Set([...(merged.awards ?? []), ...patch.awards])];
     }
+    if (patch.awardDetails?.length) {
+      const existingList = merged.awardDetails ?? [];
+      const seen = new Set(
+        existingList.map((a) => `${a.ceremony}:${a.year ?? ""}:${a.category.toLowerCase()}`),
+      );
+      const next = [...existingList];
+      for (const a of patch.awardDetails) {
+        const k = `${a.ceremony}:${a.year ?? ""}:${a.category.toLowerCase()}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        next.push(a);
+      }
+      merged.awardDetails = next;
+    }
     if (patch.socialLinks?.length) {
       merged.socialLinks = mergeSocialLinks(merged.socialLinks, patch.socialLinks);
     }
@@ -1332,6 +1346,7 @@ export async function fetchAdultPerformerProfile(
     !merged.birthdate ||
     !merged.measurements ||
     !merged.awards?.length ||
+    !merged.awardDetails?.length ||
     !merged.socialLinks?.length
   ) {
     const pub = await fetchPublicPerformerFallback(cleanName, opts.tmdbKey);
@@ -1393,4 +1408,33 @@ export async function prefetchAdultPerformerProfiles(
     }
   });
   await Promise.all(workers);
+}
+
+export type AdultCollection = {
+  id: string;
+  title: string;
+  scenes: AdultScene[];
+};
+
+export function buildAdultCollections(scenes: readonly AdultScene[]): AdultCollection[] {
+  const byStem = new Map<string, { title: string; scenes: AdultScene[] }>();
+  for (const sc of scenes) {
+    const cleaned = sc.title
+      .replace(/\s*(?:part|pt\.?|vol\.?|volume|episode|ep\.?|chapter)\s*\d+\b.*$/i, "")
+      .replace(/\s*#\d+\b.*$/i, "")
+      .replace(/\s*[-–:]\s*(?:part|pt\.?|vol\.?|ep\.?)\s*\d+.*$/i, "")
+      .trim();
+    if (!cleaned || cleaned.length < 4 || cleaned === sc.title.trim()) continue;
+    const key = slugId(cleaned);
+    const entry = byStem.get(key);
+    if (entry) {
+      entry.scenes.push(sc);
+    } else {
+      byStem.set(key, { title: cleaned, scenes: [sc] });
+    }
+  }
+  return [...byStem.entries()]
+    .filter(([, v]) => v.scenes.length >= 2)
+    .map(([id, v]) => ({ id, title: v.title, scenes: v.scenes }))
+    .sort((a, b) => b.scenes.length - a.scenes.length);
 }

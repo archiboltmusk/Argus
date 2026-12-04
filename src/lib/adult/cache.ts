@@ -7,6 +7,14 @@ export type CachedSceneEnrichment = {
   ts: number;
 };
 
+export type AdultAwardEntry = {
+  ceremony: string;
+  year?: number;
+  category: string;
+  result?: "win" | "nomination";
+  work?: string;
+};
+
 export type CachedPerformerProfile = {
   avatar: string | null;
   bio?: string;
@@ -26,6 +34,7 @@ export type CachedPerformerProfile = {
   urls?: string[];
   socialLinks?: Array<{ label: string; url: string }>;
   awards?: string[];
+  awardDetails?: AdultAwardEntry[];
   providerSig?: string;
   profileFetched?: boolean;
   ts: number;
@@ -179,4 +188,122 @@ export function toggleAdultFavoritePerformer(performerId: string): AdultFavorite
   };
   saveAdultFavorites(next);
   return next;
+}
+
+const ADULT_PREFS_KEY = "argus.adult.prefs.v1";
+
+export type AdultPrefs = {
+  likedSceneKeys: string[];
+  dislikedSceneKeys: string[];
+  likedPerformers: string[];
+  likedStudios: string[];
+  likedTags: string[];
+};
+
+export function loadAdultPrefs(): AdultPrefs {
+  try {
+    const raw = localStorage.getItem(ADULT_PREFS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<AdultPrefs>;
+      const arr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+      return {
+        likedSceneKeys: arr(p.likedSceneKeys),
+        dislikedSceneKeys: arr(p.dislikedSceneKeys),
+        likedPerformers: arr(p.likedPerformers),
+        likedStudios: arr(p.likedStudios),
+        likedTags: arr(p.likedTags),
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { likedSceneKeys: [], dislikedSceneKeys: [], likedPerformers: [], likedStudios: [], likedTags: [] };
+}
+
+function saveAdultPrefs(prefs: AdultPrefs): void {
+  try {
+    localStorage.setItem(ADULT_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function toggleAdultSceneReaction(
+  sceneKey: string,
+  reaction: "up" | "down",
+  meta?: { performers?: string[]; studio?: string; tags?: string[] },
+): AdultPrefs {
+  const cur = loadAdultPrefs();
+  const uniq = (list: string[]) => [...new Set(list)].slice(0, 120);
+  let liked = cur.likedSceneKeys;
+  let disliked = cur.dislikedSceneKeys;
+  let likedPerformers = cur.likedPerformers;
+  let likedStudios = cur.likedStudios;
+  let likedTags = cur.likedTags;
+
+  if (reaction === "up") {
+    const wasLiked = liked.includes(sceneKey);
+    liked = wasLiked ? liked.filter((k) => k !== sceneKey) : uniq([sceneKey, ...liked]);
+    disliked = disliked.filter((k) => k !== sceneKey);
+    if (!wasLiked && meta) {
+      if (meta.performers?.length) likedPerformers = uniq([...meta.performers, ...likedPerformers]);
+      if (meta.studio) likedStudios = uniq([meta.studio, ...likedStudios]);
+      if (meta.tags?.length) likedTags = uniq([...meta.tags.slice(0, 6), ...likedTags]);
+    }
+  } else {
+    const wasDisliked = disliked.includes(sceneKey);
+    disliked = wasDisliked ? disliked.filter((k) => k !== sceneKey) : uniq([sceneKey, ...disliked]);
+    liked = liked.filter((k) => k !== sceneKey);
+  }
+
+  const next: AdultPrefs = { likedSceneKeys: liked, dislikedSceneKeys: disliked, likedPerformers, likedStudios, likedTags };
+  saveAdultPrefs(next);
+  return next;
+}
+
+const ADULT_HISTORY_KEY = "argus.adult.history.v1";
+const ADULT_HISTORY_MAX = 30;
+
+export type AdultHistoryEntry = {
+  key: string;
+  title: string;
+  poster?: string;
+  studio: string;
+  year?: number;
+  ts: number;
+};
+
+export function loadAdultHistory(): AdultHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(ADULT_HISTORY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((x): x is AdultHistoryEntry => Boolean(x && typeof x === "object" && typeof (x as AdultHistoryEntry).key === "string"));
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+export function recordAdultSceneView(entry: Omit<AdultHistoryEntry, "ts">): AdultHistoryEntry[] {
+  const cur = loadAdultHistory().filter((x) => x.key !== entry.key);
+  const next = [{ ...entry, ts: Date.now() }, ...cur].slice(0, ADULT_HISTORY_MAX);
+  try {
+    localStorage.setItem(ADULT_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+  return next;
+}
+
+export function clearAdultHistory(): AdultHistoryEntry[] {
+  try {
+    localStorage.removeItem(ADULT_HISTORY_KEY);
+  } catch {
+    /* ignore */
+  }
+  return [];
 }

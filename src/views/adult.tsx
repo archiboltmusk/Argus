@@ -10,6 +10,7 @@ import {
   Film,
   Hash,
   Heart,
+  History,
   Loader2,
   Package,
   Play,
@@ -18,11 +19,15 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Shuffle,
   SlidersHorizontal,
   Sparkles,
   Star,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { AgeGateModal } from "@/components/age-gate-modal";
 import { ArgusLoader } from "@/components/argus-loader";
@@ -36,13 +41,23 @@ import { isAdultAddon, useAddonsCatalog, type ResolvedAddon } from "@/lib/addons
 import { addonSiteUrl, listAddons, type SAAddon } from "@/lib/providers/stremio-addons";
 import { openUrl } from "@/lib/window";
 import {
+  clearAdultHistory,
   loadAdultFavorites,
+  loadAdultHistory,
+  loadAdultPrefs,
+  loadPersistentAdultCache,
+  recordAdultSceneView,
   toggleAdultFavoritePerformer,
   toggleAdultFavoriteScene,
+  toggleAdultSceneReaction,
+  type AdultAwardEntry,
   type AdultFavorites,
+  type AdultHistoryEntry,
+  type AdultPrefs,
   type CachedPerformerProfile,
 } from "@/lib/adult/cache";
 import {
+  buildAdultCollections,
   buildAdultGraph,
   enrichAdultInputsWithApis,
   fetchAdultPerformerProfile,
@@ -110,9 +125,29 @@ export function AdultView({ active }: { active: boolean }) {
   const [refreshTick, setRefreshTick] = useState(0);
   const [profileTick, setProfileTick] = useState(0);
   const [favorites, setFavorites] = useState<AdultFavorites>(() => loadAdultFavorites());
+  const [prefs, setPrefs] = useState<AdultPrefs>(() => loadAdultPrefs());
+  const [history, setHistory] = useState<AdultHistoryEntry[]>(() => loadAdultHistory());
   const [savedOnly, setSavedOnly] = useState(false);
+  const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
+  const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
+
+  const openSceneFocus = (sceneKey: string) => {
+    const sc = graph.sceneByKey.get(sceneKey);
+    if (sc) {
+      setHistory(
+        recordAdultSceneView({
+          key: sc.key,
+          title: sc.title,
+          poster: sc.poster,
+          studio: sc.studio,
+          year: sc.year,
+        }),
+      );
+    }
+    setFocus({ kind: "scene", key: sceneKey });
+  };
 
   const setFocus = (next: FocusEntity) => {
     setFocusState((prev) => {
@@ -317,15 +352,50 @@ export function AdultView({ active }: { active: boolean }) {
     settings.tmdbKey,
   ]);
 
-  const heroScenes = useMemo(
-    () => graph.scenes.filter((s) => s.backdrop || s.poster).slice(0, 8),
-    [graph.scenes],
-  );
+  const heroScenes = useMemo(() => {
+    const disliked = new Set(prefs.dislikedSceneKeys);
+    const likedPerfs = new Set(prefs.likedPerformers);
+    const likedStudios = new Set(prefs.likedStudios);
+    const likedTags = new Set(prefs.likedTags);
+    return graph.scenes
+      .filter((s) => (s.backdrop || s.poster) && !disliked.has(s.key))
+      .map((s) => {
+        let score = 0;
+        if (likedStudios.has(s.studio)) score += 2;
+        for (const p of s.performers) if (likedPerfs.has(p)) score += 3;
+        for (const tg of s.tags) if (likedTags.has(tg)) score += 1;
+        return { s, score };
+      })
+      .sort((a, b) => b.score - a.score || (b.s.year ?? 0) - (a.s.year ?? 0))
+      .slice(0, 8)
+      .map((x) => x.s);
+  }, [graph.scenes, prefs]);
+
   const discoverScenes = useMemo(() => {
-    if (!savedOnly) return filtered.scenes;
-    const savedSet = new Set(favorites.scenes);
-    return filtered.scenes.filter((sc) => savedSet.has(sc.key));
-  }, [filtered.scenes, savedOnly, favorites.scenes]);
+    let base = filtered.scenes;
+    if (savedOnly) {
+      const savedSet = new Set(favorites.scenes);
+      base = base.filter((sc) => savedSet.has(sc.key));
+    }
+    if (studioQuickFilter) {
+      base = base.filter((sc) => sc.studioId === studioQuickFilter);
+    }
+    if (tagQuickFilter) {
+      base = base.filter((sc) => sc.tags.some((tg) => tg.toLowerCase() === tagQuickFilter.toLowerCase()));
+    }
+    return base;
+  }, [filtered.scenes, savedOnly, favorites.scenes, studioQuickFilter, tagQuickFilter]);
+
+  const collections = useMemo(() => buildAdultCollections(graph.scenes), [graph.scenes]);
+
+  const spotlightPerformer = useMemo(() => {
+    const cache = loadPersistentAdultCache().performers;
+    return (
+      graph.performers.find((p) => cache[p.id]?.bio && (cache[p.id]?.avatar || p.avatar)) ??
+      graph.performers[0] ??
+      null
+    );
+  }, [graph.performers, profileTick]);
 
   const focusedScene = focus?.kind === "scene" ? graph.sceneByKey.get(focus.key) : undefined;
   const focusedPerformer =
@@ -420,11 +490,23 @@ export function AdultView({ active }: { active: boolean }) {
       {showHero && (
         <AdultHero
           scenes={heroScenes}
+          allScenes={graph.scenes}
           favoriteSceneKeys={favorites.scenes}
-          onOpenScene={(key) => setFocus({ kind: "scene", key })}
+          likedSceneKeys={prefs.likedSceneKeys}
+          dislikedSceneKeys={prefs.dislikedSceneKeys}
+          onOpenScene={openSceneFocus}
           onSelectPerformer={(name) => setFocus({ kind: "performer", id: slugId(name) })}
           onSelectStudio={(id) => setFocus({ kind: "studio", id })}
           onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+          onReact={(sc, reaction) =>
+            setPrefs(
+              toggleAdultSceneReaction(sc.key, reaction, {
+                performers: sc.performers,
+                studio: sc.studio,
+                tags: sc.tags,
+              }),
+            )
+          }
         />
       )}
 
@@ -615,27 +697,40 @@ export function AdultView({ active }: { active: boolean }) {
             ))}
           </div>
         ) : tab === "studios" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.studios.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setFocus({ kind: "studio", id: s.id })}
-                className="group flex items-center justify-between gap-3 rounded-2xl border border-edge-soft bg-elevated px-5 py-4 text-start transition-colors hover:border-edge hover:bg-raised"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-[16px] font-semibold text-ink">{s.name}</div>
-                  <div className="truncate text-[13px] text-ink-muted">
-                    {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
-                    {formatCount(s.performers.length, "{n} performer", "{n} performers", t)}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.studios.map((s) => {
+              const thumbs = s.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)).slice(0, 4);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setFocus({ kind: "studio", id: s.id })}
+                  className="group relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-5 text-start transition-colors hover:border-edge"
+                >
+                  {thumbs.length > 0 && (
+                    <div className="absolute inset-0 -z-0 grid grid-cols-2 opacity-30 transition-opacity group-hover:opacity-45">
+                      {thumbs.map((src, i) => (
+                        <img key={`${s.id}:${i}`} src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      ))}
+                    </div>
+                  )}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/20" />
+                  <div className="relative z-10 flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-[17px] font-semibold text-white">{s.name}</div>
+                      <div className="truncate text-[12.5px] text-white/75">
+                        {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
+                        {formatCount(s.performers.length, "{n} performer", "{n} performers", t)}
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={16}
+                      className="dir-icon shrink-0 text-white/70 transition-transform group-hover:translate-x-0.5 group-hover:text-white rtl:group-hover:-translate-x-0.5"
+                    />
                   </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  className="dir-icon shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted rtl:group-hover:-translate-x-0.5"
-                />
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         ) : tab === "tags" ? (
           <div className="flex flex-wrap gap-2">
@@ -652,6 +747,128 @@ export function AdultView({ active }: { active: boolean }) {
           </div>
         ) : (
           <div className="flex flex-col gap-10">
+            {/* Quick Filters & Surprise Me Bar */}
+            {graph.scenes.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-edge-soft bg-elevated/70 p-2">
+                  {graph.studios.length > 1 && (
+                    <select
+                      value={studioQuickFilter ?? ""}
+                      onChange={(e) => setStudioQuickFilter(e.target.value || null)}
+                      aria-label={t("Filter by studio")}
+                      className="h-9 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                    >
+                      <option value="">{t("All studios")}</option>
+                      {graph.studios.slice(0, 30).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.sceneCount})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {graph.tags.length > 0 && (
+                    <select
+                      value={tagQuickFilter ?? ""}
+                      onChange={(e) => setTagQuickFilter(e.target.value || null)}
+                      aria-label={t("Filter by tag")}
+                      className="h-9 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                    >
+                      <option value="">{t("All tags")}</option>
+                      {graph.tags.slice(0, 30).map((tg) => (
+                        <option key={tg.name} value={tg.name}>
+                          #{tg.name} ({tg.count})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {(studioQuickFilter || tagQuickFilter || savedOnly) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudioQuickFilter(null);
+                        setTagQuickFilter(null);
+                        setSavedOnly(false);
+                      }}
+                      className="h-9 rounded-full px-3 text-[12px] font-semibold text-accent hover:underline"
+                    >
+                      {t("Reset")}
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pool = discoverScenes.length > 0 ? discoverScenes : graph.scenes;
+                    const pick = pool[Math.floor(Math.random() * pool.length)];
+                    if (pick) openSceneFocus(pick.key);
+                  }}
+                  className="group flex items-center gap-3 rounded-2xl border border-edge-soft bg-elevated/80 px-4 py-2 transition-colors hover:border-edge hover:bg-raised"
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-surface text-ink">
+                    <Shuffle size={14} />
+                  </span>
+                  <div className="text-start">
+                    <div className="text-[13px] font-semibold text-ink">{t("Surprise me")}</div>
+                    <div className="text-[11.5px] text-ink-muted">{t("Pick a random scene")}</div>
+                  </div>
+                  <div className="hidden -space-x-2 sm:flex ps-2">
+                    {graph.scenes.slice(0, 5).map((sc) =>
+                      sc.poster ? (
+                        <img
+                          key={sc.key}
+                          src={sc.poster}
+                          alt=""
+                          loading="lazy"
+                          className="h-8 w-12 rounded-md border border-canvas object-cover"
+                        />
+                      ) : null,
+                    )}
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {/* Recently Viewed (Isolated Adult History) */}
+            {history.length > 0 && !query.trim() && (
+              <section className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    <History size={16} className="text-accent" />
+                    <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                      {t("Recently Viewed")}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHistory(clearAdultHistory())}
+                    className="text-[12.5px] font-semibold text-ink-muted transition-colors hover:text-ink"
+                  >
+                    {t("Clear")}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  {history.slice(0, 6).map((h) => (
+                    <button
+                      key={h.key}
+                      type="button"
+                      onClick={() => openSceneFocus(h.key)}
+                      className="group flex flex-col gap-1.5 text-start"
+                    >
+                      <div className="overflow-hidden rounded-xl border border-edge-soft bg-elevated transition-colors group-hover:border-edge">
+                        <Poster src={h.poster} seed={h.key} ratio="landscape" />
+                      </div>
+                      <div className="truncate text-[13px] font-semibold text-ink group-hover:text-accent">
+                        {h.title}
+                      </div>
+                      <div className="truncate text-[11.5px] text-ink-muted">{h.studio}</div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Top Performers */}
             {filtered.performers.length > 0 && (
               <section className="flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-4">
@@ -686,6 +903,146 @@ export function AdultView({ active }: { active: boolean }) {
                 </div>
               </section>
             )}
+
+            {/* Performer Spotlight */}
+            {spotlightPerformer && !query.trim() && (
+              <PerformerSpotlightCard
+                performer={spotlightPerformer}
+                onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+                onOpenScene={openSceneFocus}
+              />
+            )}
+
+            {/* Top Studios Collage Cards */}
+            {filtered.studios.length > 1 && !query.trim() && (
+              <section className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                    {t("Top studios")}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab("studios")}
+                    className="text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink"
+                  >
+                    {t("See all")}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+                  {filtered.studios.slice(0, 6).map((s) => {
+                    const thumbs = s.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)).slice(0, 3);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setFocus({ kind: "studio", id: s.id })}
+                        className="group relative flex h-28 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-3.5 text-start transition-colors hover:border-edge"
+                      >
+                        {thumbs.length > 0 && (
+                          <div className="absolute inset-0 grid grid-cols-3 opacity-35 transition-opacity group-hover:opacity-50">
+                            {thumbs.map((src, i) => (
+                              <img key={`${s.id}:top:${i}`} src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                            ))}
+                          </div>
+                        )}
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+                        <div className="relative z-10 min-w-0">
+                          <div className="truncate text-[14px] font-semibold text-white">{s.name}</div>
+                          <div className="truncate text-[11.5px] text-white/75">
+                            {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Browse by Tag Collage Cards */}
+            {filtered.tags.length > 0 && !query.trim() && (
+              <section className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                    {t("Browse by Tag")}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab("tags")}
+                    className="text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink"
+                  >
+                    {t("View all")}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+                  {filtered.tags.slice(0, 6).map((tg) => {
+                    const thumbs = tg.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)).slice(0, 2);
+                    return (
+                      <button
+                        key={tg.name}
+                        type="button"
+                        onClick={() => setFocus({ kind: "tag", name: tg.name })}
+                        className="group relative flex h-24 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-3.5 text-start transition-colors hover:border-edge"
+                      >
+                        {thumbs.length > 0 && (
+                          <div className="absolute inset-0 grid grid-cols-2 opacity-35 transition-opacity group-hover:opacity-50">
+                            {thumbs.map((src, i) => (
+                              <img key={`${tg.name}:${i}`} src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+                            ))}
+                          </div>
+                        )}
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+                        <div className="relative z-10 min-w-0">
+                          <div className="truncate text-[14px] font-semibold text-white">#{tg.name}</div>
+                          <div className="truncate text-[11.5px] text-white/75">
+                            {formatCount(tg.count, "{n} scene", "{n} scenes", t)}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Multi-part Collections */}
+            {collections.length > 0 && !query.trim() && (
+              <section className="flex flex-col gap-3">
+                <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                  {t("Collections")}
+                </h2>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                  {collections.slice(0, 4).map((col) => {
+                    const cover = col.scenes[0]?.backdrop ?? col.scenes[0]?.poster;
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => setQuery(col.title)}
+                        className="group relative flex h-28 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-4 text-start transition-colors hover:border-edge"
+                      >
+                        {cover && (
+                          <img
+                            src={cover}
+                            alt=""
+                            loading="lazy"
+                            className="absolute inset-0 h-full w-full object-cover opacity-45 transition-opacity group-hover:opacity-60"
+                          />
+                        )}
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
+                        <div className="relative z-10 flex flex-col gap-1">
+                          <span className="w-fit rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                            {t("{n} parts", { n: col.scenes.length })}
+                          </span>
+                          <div className="truncate text-[15px] font-semibold text-white">{col.title}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -706,7 +1063,11 @@ export function AdultView({ active }: { active: boolean }) {
                   </button>
                 )}
               </div>
-              <SceneGrid scenes={discoverScenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
+              <SceneGrid
+                scenes={discoverScenes}
+                favoriteSceneKeys={favorites.scenes}
+                onSelect={openSceneFocus}
+              />
               {hasMoreCatalogs && (
                 <div className="flex justify-center pt-2">
                   <button
@@ -727,20 +1088,93 @@ export function AdultView({ active }: { active: boolean }) {
   );
 }
 
+function PerformerSpotlightCard({
+  performer,
+  onSelectPerformer,
+  onOpenScene,
+}: {
+  performer: AdultPerformer;
+  onSelectPerformer: (id: string) => void;
+  onOpenScene: (key: string) => void;
+}) {
+  const t = useT();
+  const cached = loadPersistentAdultCache().performers[performer.id];
+  const avatar = cached?.avatar ?? performer.avatar;
+  const bio = cached?.bio;
+  const awardCount = cached?.awardDetails?.length ?? cached?.awards?.length ?? 0;
+  const topScene = performer.scenes[0];
+
+  return (
+    <section className="relative overflow-hidden rounded-3xl border border-edge-soft bg-elevated/70 p-6 sm:p-8">
+      <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+        <button
+          type="button"
+          onClick={() => onSelectPerformer(performer.id)}
+          className="w-28 shrink-0 overflow-hidden rounded-2xl border border-edge-soft bg-surface transition-transform hover:scale-[1.02] sm:w-36"
+        >
+          <Poster src={avatar} seed={performer.id} ratio="portrait" />
+        </button>
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-accent">
+            <span>{t("Performer Spotlight")}</span>
+            {awardCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[10.5px] text-amber-300">
+                <Award size={11} />
+                {awardCount}
+              </span>
+            )}
+          </div>
+          <h3 className="font-display text-[28px] font-semibold leading-tight text-ink">
+            {performer.name}
+          </h3>
+          {bio && <p className="line-clamp-2 max-w-[68ch] text-[13.5px] leading-relaxed text-ink-muted">{bio}</p>}
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onSelectPerformer(performer.id)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
+            >
+              <span>{t("View profile")}</span>
+            </button>
+            {topScene && (
+              <button
+                type="button"
+                onClick={() => onOpenScene(topScene.key)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-4 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+              >
+                <Play size={12} fill="currentColor" />
+                <span className="max-w-[240px] truncate">{topScene.title}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function AdultHero({
   scenes,
+  allScenes,
   favoriteSceneKeys,
+  likedSceneKeys,
+  dislikedSceneKeys,
   onOpenScene,
   onSelectPerformer,
   onSelectStudio,
   onToggleFavorite,
+  onReact,
 }: {
   scenes: readonly AdultScene[];
+  allScenes: readonly AdultScene[];
   favoriteSceneKeys: readonly string[];
+  likedSceneKeys: readonly string[];
+  dislikedSceneKeys: readonly string[];
   onOpenScene: (key: string) => void;
   onSelectPerformer: (name: string) => void;
   onSelectStudio: (id: string) => void;
   onToggleFavorite: (key: string) => void;
+  onReact: (scene: AdultScene, reaction: "up" | "down") => void;
 }) {
   const t = useT();
   const [idx, setIdx] = useState(0);
@@ -749,9 +1183,22 @@ function AdultHero({
   if (!scene) return null;
   const backdrop = scene.backdrop ?? scene.poster;
   const isFav = favoriteSceneKeys.includes(scene.key);
+  const isLiked = likedSceneKeys.includes(scene.key);
+  const isDisliked = dislikedSceneKeys.includes(scene.key);
+
+  const previewThumbs = [
+    scene.backdrop,
+    scene.poster,
+    ...allScenes
+      .filter((s) => s.key !== scene.key && (s.studioId === scene.studioId || s.performers.some((p) => scene.performers.includes(p))))
+      .map((s) => s.poster ?? s.backdrop),
+  ]
+    .filter((u): u is string => Boolean(u))
+    .filter((u, i, arr) => arr.indexOf(u) === i)
+    .slice(0, 4);
 
   return (
-    <section className="relative isolate min-h-[48vh] w-full overflow-hidden">
+    <section className="relative isolate min-h-[50vh] w-full overflow-hidden">
       {backdrop ? (
         <img
           src={backdrop}
@@ -767,11 +1214,11 @@ function AdultHero({
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
           background:
-            "linear-gradient(180deg, rgba(10,10,12,0.35) 0%, rgba(10,10,12,0.55) 45%, var(--color-canvas) 100%), linear-gradient(90deg, rgba(10,10,12,0.88) 0%, rgba(10,10,12,0.4) 58%, transparent 100%)",
+            "linear-gradient(180deg, rgba(10,10,12,0.35) 0%, rgba(10,10,12,0.55) 45%, var(--color-canvas) 100%), linear-gradient(90deg, rgba(10,10,12,0.9) 0%, rgba(10,10,12,0.45) 58%, rgba(10,10,12,0.3) 100%)",
         }}
       />
 
-      <div className="flex min-h-[48vh] flex-col justify-end px-12 pb-10 pt-28">
+      <div className="grid min-h-[50vh] items-end gap-8 px-12 pb-10 pt-28 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex max-w-[780px] flex-col gap-3.5">
           <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.2em] text-white/75">
             <span>{t("Adult Hub")}</span>
@@ -800,6 +1247,9 @@ function AdultHero({
                 {scene.runtime}
               </span>
             )}
+            <span className="rounded-full bg-white/10 px-3 py-1 font-semibold backdrop-blur-sm">
+              S {scene.sources.length}
+            </span>
             {scene.performers.slice(0, 4).map((name) => (
               <button
                 key={name}
@@ -834,6 +1284,32 @@ function AdultHero({
                 <Heart size={14} className={isFav ? "fill-current text-accent" : ""} />
                 <span>{isFav ? t("Saved") : t("Save")}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onReact(scene, "up")}
+                title={t("More like this")}
+                aria-label={t("More like this")}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
+                  isLiked
+                    ? "border-emerald-400/60 bg-emerald-400/20 text-emerald-300"
+                    : "border-white/15 bg-black/40 text-white/80 hover:bg-black/60 hover:text-white"
+                }`}
+              >
+                <ThumbsUp size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onReact(scene, "down")}
+                title={t("Hide from recommendations")}
+                aria-label={t("Hide from recommendations")}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
+                  isDisliked
+                    ? "border-rose-400/60 bg-rose-400/20 text-rose-300"
+                    : "border-white/15 bg-black/40 text-white/80 hover:bg-black/60 hover:text-white"
+                }`}
+              >
+                <ThumbsDown size={14} />
+              </button>
             </div>
 
             {scenes.length > 1 && (
@@ -861,6 +1337,31 @@ function AdultHero({
             )}
           </div>
         </div>
+
+        {/* Right-hand 2x2 Still Preview Card */}
+        <div className="hidden flex-col gap-3 rounded-2xl border border-white/10 bg-black/55 p-4 backdrop-blur-xl lg:flex">
+          <div className="flex items-center justify-between text-[11.5px] font-medium text-white/70">
+            <span className="truncate font-semibold text-white">{scene.studio}</span>
+            <span>{String(safeIdx + 1).padStart(2, "0")} / {String(scenes.length).padStart(2, "0")}</span>
+          </div>
+          {previewThumbs.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {previewThumbs.map((src, i) => (
+                <button
+                  key={`${scene.key}:prev:${i}`}
+                  type="button"
+                  onClick={() => onOpenScene(scene.key)}
+                  className="aspect-video overflow-hidden rounded-lg bg-elevated"
+                >
+                  <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition-transform hover:scale-105" />
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="line-clamp-3 text-[12px] leading-relaxed text-white/75">
+            {scene.description || scene.tags.slice(0, 6).map((tg) => `#${tg}`).join(" · ") || scene.title}
+          </p>
+        </div>
       </div>
     </section>
   );
@@ -868,40 +1369,55 @@ function AdultHero({
 
 function SceneGrid({
   scenes,
+  favoriteSceneKeys,
   onSelect,
 }: {
   scenes: readonly AdultScene[];
+  favoriteSceneKeys?: readonly string[];
   onSelect: (key: string) => void;
 }) {
-  const t = useT();
+  const currentYear = new Date().getFullYear();
+  const favSet = favoriteSceneKeys ? new Set(favoriteSceneKeys) : null;
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-      {scenes.map((sc) => (
-        <button
-          key={sc.key}
-          type="button"
-          onClick={() => onSelect(sc.key)}
-          className="group flex flex-col gap-2 text-start"
-        >
-          <div className="relative w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
-            <Poster src={sc.poster} seed={sc.key} ratio="landscape" />
-            {sc.sources.length > 1 && (
-              <span className="absolute top-2 end-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-                {t("{n} sources", { n: sc.sources.length })}
+      {scenes.map((sc) => {
+        const isNew = Boolean(sc.year && sc.year >= currentYear - 1);
+        const isSaved = Boolean(favSet?.has(sc.key));
+        return (
+          <button
+            key={sc.key}
+            type="button"
+            onClick={() => onSelect(sc.key)}
+            className="group flex flex-col gap-2 text-start"
+          >
+            <div className="relative w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
+              <Poster src={sc.poster} seed={sc.key} ratio="landscape" />
+              {isNew && (
+                <span className="absolute top-2 start-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                  NEW
+                </span>
+              )}
+              {isSaved && (
+                <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
+                  <Check size={12} strokeWidth={3} />
+                </span>
+              )}
+              <span className="absolute bottom-2 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
+                S {sc.sources.length}
               </span>
-            )}
-          </div>
-          <div className="flex flex-col gap-0.5 px-0.5">
-            <div className="line-clamp-2 text-[14px] font-semibold text-ink group-hover:text-accent transition-colors">
-              {sc.title}
             </div>
-            <div className="truncate text-[12px] text-ink-muted">
-              {sc.studio}
-              {sc.year ? ` · ${sc.year}` : ""}
+            <div className="flex flex-col gap-0.5 px-0.5">
+              <div className="line-clamp-2 text-[14px] font-semibold text-ink group-hover:text-accent transition-colors">
+                {sc.title}
+              </div>
+              <div className="truncate text-[12px] text-ink-muted">
+                {sc.studio}
+                {sc.year ? ` · ${sc.year}` : ""}
+              </div>
             </div>
-          </div>
-        </button>
-      ))}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -932,6 +1448,13 @@ function SceneDetailView({
   const t = useT();
   const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
+  const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMediaTab("all");
+    setLightboxSrc(null);
+  }, [scene.key]);
 
   useEffect(() => {
     if (scene.performers.length === 0) return;
@@ -968,11 +1491,16 @@ function SceneDetailView({
     };
   });
   const mediaItems = [
-    ...(scene.backdrop ? [{ label: t("Backdrop"), src: scene.backdrop, ratio: "landscape" as const }] : []),
+    ...(scene.backdrop
+      ? [{ kind: "backdrop" as const, label: t("Backdrop"), src: scene.backdrop, ratio: "landscape" as const }]
+      : []),
     ...(scene.poster && scene.poster !== scene.backdrop
-      ? [{ label: t("Poster"), src: scene.poster, ratio: "landscape" as const }]
+      ? [{ kind: "poster" as const, label: t("Poster"), src: scene.poster, ratio: "landscape" as const }]
       : []),
   ];
+  const backdropCount = mediaItems.filter((m) => m.kind === "backdrop").length;
+  const posterCount = mediaItems.filter((m) => m.kind === "poster").length;
+  const visibleMedia = mediaTab === "all" ? mediaItems : mediaItems.filter((m) => m.kind === mediaTab);
 
   return (
     <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
@@ -1182,20 +1710,75 @@ function SceneDetailView({
         {/* Media (Backdrops & Posters) */}
         {mediaItems.length > 0 && (
           <section className="flex flex-col gap-4">
-            <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-              {t("Media")}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                {t("Media")}
+              </h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["all", `${t("All")} (${mediaItems.length})`],
+                    ...(backdropCount > 0 ? [["backdrop", `${t("Backdrops")} (${backdropCount})`] as const] : []),
+                    ...(posterCount > 0 ? [["poster", `${t("Posters")} (${posterCount})`] as const] : []),
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setMediaTab(id)}
+                    className={`h-8 rounded-full px-3.5 text-[12px] font-semibold transition-colors ${
+                      mediaTab === id
+                        ? "bg-ink text-canvas"
+                        : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {mediaItems.map((m) => (
-                <div key={`${m.label}:${m.src}`} className="flex flex-col gap-2">
-                  <div className="overflow-hidden rounded-2xl border border-edge-soft bg-elevated">
+              {visibleMedia.map((m) => (
+                <button
+                  key={`${m.label}:${m.src}`}
+                  type="button"
+                  onClick={() => setLightboxSrc(m.src)}
+                  className="group flex flex-col gap-2 text-start"
+                >
+                  <div className="w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
                     <Poster src={m.src} seed={scene.key} ratio={m.ratio} />
                   </div>
-                  <span className="text-[12.5px] font-medium text-ink-muted">{m.label}</span>
-                </div>
+                  <span className="text-[12.5px] font-medium text-ink-muted group-hover:text-ink">
+                    {m.label}
+                  </span>
+                </button>
               ))}
             </div>
           </section>
+        )}
+
+        {lightboxSrc && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setLightboxSrc(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-6 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxSrc(null)}
+              aria-label={t("Close")}
+              className="absolute top-6 end-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white transition-colors hover:bg-white/20"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={lightboxSrc}
+              alt=""
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+            />
+          </div>
         )}
 
         {/* Information Footer */}
@@ -1345,6 +1928,32 @@ function PerformerDetailView({
     profile?.tattoos ? { label: t("Tattoos"), value: profile.tattoos } : null,
     profile?.piercings ? { label: t("Piercings"), value: profile.piercings } : null,
   ].filter((x): x is { label: string; value: string } => x !== null);
+
+  const groupedAwards = useMemo(() => {
+    const details = profile?.awardDetails ?? [];
+    if (details.length === 0) return [];
+    const byCeremony = new Map<
+      string,
+      { ceremony: string; wins: number; nominations: number; entries: AdultAwardEntry[] }
+    >();
+    for (const item of details) {
+      const key = item.ceremony || t("Awards");
+      let group = byCeremony.get(key);
+      if (!group) {
+        group = { ceremony: key, wins: 0, nominations: 0, entries: [] };
+        byCeremony.set(key, group);
+      }
+      if (item.result === "win") group.wins++;
+      else group.nominations++;
+      group.entries.push(item);
+    }
+    return Array.from(byCeremony.values())
+      .map((g) => ({
+        ...g,
+        entries: [...g.entries].sort((a, b) => (b.year ?? 0) - (a.year ?? 0)),
+      }))
+      .sort((a, b) => b.wins - a.wins || b.entries.length - a.entries.length);
+  }, [profile?.awardDetails, t]);
 
   const filmography = useMemo(() => {
     const base = studioFilter
@@ -1563,6 +2172,60 @@ function PerformerDetailView({
       </div>
 
       <div className="relative z-10 flex flex-col gap-12 px-12 pb-24 pt-6">
+        {groupedAwards.length > 0 && (
+          <section className="flex flex-col gap-4">
+            <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">
+              {t("Awards & Recognition")}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {groupedAwards.map((group) => (
+                <div
+                  key={group.ceremony}
+                  className="flex flex-col gap-3 rounded-2xl border border-edge-soft bg-elevated/70 p-5"
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-edge-soft/60 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full border border-amber-400/30 bg-amber-400/10 text-amber-300">
+                        <Award size={15} />
+                      </span>
+                      <h3 className="text-[16px] font-semibold text-ink">{group.ceremony}</h3>
+                    </div>
+                    <span className="text-[11.5px] font-bold uppercase tracking-wider text-ink-muted">
+                      {group.wins > 0 ? t("{n} wins", { n: group.wins }) : ""}
+                      {group.wins > 0 && group.nominations > 0 ? " · " : ""}
+                      {group.nominations > 0 ? t("{n} nominations", { n: group.nominations }) : ""}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {group.entries.slice(0, 10).map((entry, idx) => (
+                      <div
+                        key={`${group.ceremony}:${entry.year ?? ""}:${entry.category}:${idx}`}
+                        className="flex items-start justify-between gap-3 text-[13px]"
+                      >
+                        <div className="flex min-w-0 items-baseline gap-2.5">
+                          <span className="w-11 shrink-0 font-mono text-[12px] text-ink-subtle">
+                            {entry.year ?? "—"}
+                          </span>
+                          <span className="text-ink">{entry.category}</span>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            entry.result === "win"
+                              ? "border border-amber-400/30 bg-amber-400/15 text-amber-300"
+                              : "border border-edge-soft bg-surface text-ink-muted"
+                          }`}
+                        >
+                          {entry.result === "win" ? t("Won") : t("Nominated")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {performer.coStars.length > 0 && (
           <section className="flex flex-col gap-4">
             <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">

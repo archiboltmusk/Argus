@@ -1,5 +1,5 @@
 import { safeFetch } from "@/lib/safe-fetch";
-import type { CachedPerformerProfile } from "./cache";
+import type { AdultAwardEntry, CachedPerformerProfile } from "./cache";
 
 type PartialProfile = Partial<CachedPerformerProfile>;
 
@@ -155,6 +155,107 @@ async function fetchTmdbAdultPerson(name: string, tmdbKey: string): Promise<Part
   }
 }
 
+const AWARD_CEREMONY_RX =
+  /\b(AVN\s*Awards?|XBIZ\s*Awards?|XRCO\s*Awards?|NightMoves\s*Awards?|F\.A\.M\.E\.\s*Awards?|Urban\s*X\s*Awards?|TEA\s*Awards?|Venus\s*Awards?)\b/i;
+
+function normalizeCeremonyName(raw: string): string {
+  const s = raw.trim();
+  if (/^avn/i.test(s)) return "AVN Awards";
+  if (/^xbiz/i.test(s)) return "XBIZ Awards";
+  if (/^xrco/i.test(s)) return "XRCO Awards";
+  if (/^nightmoves/i.test(s)) return "NightMoves Awards";
+  if (/^f\.?a\.?m\.?e/i.test(s)) return "F.A.M.E. Awards";
+  if (/^urban\s*x/i.test(s)) return "Urban X Awards";
+  if (/^tea/i.test(s)) return "TEA Awards";
+  if (/^venus/i.test(s)) return "Venus Awards";
+  return s;
+}
+
+function parseWikipediaHtml(html: string): {
+  careerLength?: string;
+  aliases?: string[];
+  awardDetails?: AdultAwardEntry[];
+} {
+  if (!html) return {};
+  let careerLength: string | undefined;
+  const careerMatch = html.match(
+    /<th[^>]*>\s*Years\s*active\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/i,
+  );
+  if (careerMatch?.[1]) {
+    const cleaned = stripTags(careerMatch[1]).replace(/\[[^\]]*\]/g, "").trim();
+    if (cleaned && cleaned.length < 40) careerLength = cleaned;
+  }
+
+  let aliases: string[] | undefined;
+  const aliasMatch = html.match(
+    /<th[^>]*>\s*(?:Other\s*names|Known\s*as)\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/i,
+  );
+  if (aliasMatch?.[1]) {
+    const list = stripTags(aliasMatch[1].replace(/<br\s*\/?>|<\/li>/gi, ", "))
+      .replace(/\[[^\]]*\]/g, "")
+      .split(/,|;|\n/)
+      .map((x) => x.trim())
+      .filter((x) => x.length > 1 && x.length < 50);
+    if (list.length > 0) aliases = [...new Set(list)];
+  }
+
+  const awardDetails: AdultAwardEntry[] = [];
+  const seenAwards = new Set<string>();
+  const tableRx = /<table[^>]*class=["'][^"']*wikitable[^"']*["'][^>]*>([\s\S]*?)<\/table>/gi;
+  let tMatch: RegExpExecArray | null;
+  while ((tMatch = tableRx.exec(html)) !== null) {
+    const tableHtml = tMatch[1];
+    if (!AWARD_CEREMONY_RX.test(tableHtml)) continue;
+    const rowRx = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+    let rMatch: RegExpExecArray | null;
+    let lastYear: number | undefined;
+    let lastCeremony: string | undefined;
+    while ((rMatch = rowRx.exec(tableHtml)) !== null) {
+      const cells = [...rMatch[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((m) =>
+        stripTags(m[1]).replace(/\[[^\]]*\]/g, "").trim(),
+      );
+      if (cells.length < 2) continue;
+      if (/^(year|award|category|result)/i.test(cells[0])) continue;
+      const joined = cells.join(" ");
+      const yMatch = joined.match(/\b(19\d{2}|20\d{2})\b/);
+      if (yMatch) lastYear = Number.parseInt(yMatch[1], 10);
+      const cMatch = joined.match(AWARD_CEREMONY_RX);
+      if (cMatch) lastCeremony = normalizeCeremonyName(cMatch[1]);
+      const ceremony = lastCeremony;
+      if (!ceremony) continue;
+      const resultCell = cells.find((c) => /^won$/i.test(c) || /^nominated$/i.test(c));
+      const result: "win" | "nomination" | undefined = resultCell
+        ? /^won$/i.test(resultCell)
+          ? "win"
+          : "nomination"
+        : /\bwon\b/i.test(joined)
+          ? "win"
+          : /\bnominated\b/i.test(joined)
+            ? "nomination"
+            : undefined;
+      const category =
+        cells.find(
+          (c) =>
+            c.length > 4 &&
+            !AWARD_CEREMONY_RX.test(c) &&
+            !/^\d{4}$/.test(c) &&
+            !/^(won|nominated|pending|runner-up)$/i.test(c),
+        ) ?? "Award";
+      const key = `${ceremony}:${lastYear ?? ""}:${category.toLowerCase()}`;
+      if (seenAwards.has(key)) continue;
+      seenAwards.add(key);
+      awardDetails.push({ ceremony, year: lastYear, category, result });
+      if (awardDetails.length >= 24) break;
+    }
+  }
+
+  return {
+    careerLength,
+    aliases,
+    awardDetails: awardDetails.length > 0 ? awardDetails : undefined,
+  };
+}
+
 async function fetchWikipediaPerson(name: string): Promise<PartialProfile> {
   try {
     const slug = encodeURIComponent(name.trim().replace(/\s+/g, "_"));
@@ -177,9 +278,29 @@ async function fetchWikipediaPerson(name: string): Promise<PartialProfile> {
     if (NON_PERSON_DESC_RX.test(combined) && !OCCUPATION_HINT_RX.test(combined)) return {};
     const bio = data.extract?.trim();
     const pageUrl = data.content_urls?.desktop?.page;
+
+    let extra: ReturnType<typeof parseWikipediaHtml> = {};
+    try {
+      const parseSlug = encodeURIComponent((data.title ?? name).trim().replace(/\s+/g, "_"));
+      const pRes = await safeFetch(
+        `https://en.wikipedia.org/w/api.php?action=parse&page=${parseSlug}&prop=text&format=json&origin=*`,
+        { signal: timeoutSignal(4500) },
+      );
+      if (pRes.ok) {
+        const pJson = (await pRes.json()) as { parse?: { text?: { "*"?: string } } };
+        const html = pJson.parse?.text?.["*"] ?? "";
+        extra = parseWikipediaHtml(html);
+      }
+    } catch {
+      /* optional full-page enrichment */
+    }
+
     return {
       avatar: data.originalimage?.source ?? data.thumbnail?.source,
       bio: bio || undefined,
+      careerLength: extra.careerLength,
+      aliases: extra.aliases,
+      awardDetails: extra.awardDetails,
       socialLinks: pageUrl ? [{ label: "Wikipedia", url: pageUrl }] : undefined,
     };
   } catch {
@@ -399,22 +520,25 @@ export async function fetchPublicPerformerFallback(
     }
   }
 
+  const aliases = [...new Set([...(tmdb.aliases ?? []), ...(wiki.aliases ?? [])])];
+
   return {
     avatar: tmdb.avatar ?? wiki.avatar ?? babepedia.avatar,
     bio: wiki.bio ?? tmdb.bio,
     birthdate: tmdb.birthdate ?? wikidata.birthdate,
     deathdate: tmdb.deathdate ?? wikidata.deathdate,
     birthplace: tmdb.birthplace ?? babepedia.birthplace,
-    aliases: tmdb.aliases,
+    aliases: aliases.length > 0 ? aliases : undefined,
     ethnicity: babepedia.ethnicity,
     hairColor: babepedia.hairColor,
     eyeColor: babepedia.eyeColor,
     heightCm: wikidata.heightCm,
     measurements: babepedia.measurements,
-    careerLength: babepedia.careerLength,
+    careerLength: wiki.careerLength ?? babepedia.careerLength,
     tattoos: babepedia.tattoos,
     piercings: babepedia.piercings,
     awards: wikidata.awards,
+    awardDetails: wiki.awardDetails,
     socialLinks: socialLinks.length > 0 ? socialLinks : undefined,
   };
 }
