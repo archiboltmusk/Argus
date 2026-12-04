@@ -394,9 +394,12 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
             );
           }
         }
-        if (!cancelled) setHasMoreCatalogs(extra);
+        const hasCanonicalIndex = tpdbCatalogTasks.length > 0 || stashTasks.length > 0;
+        if (!cancelled) setHasMoreCatalogs(extra || (hasCanonicalIndex && tasks.length > 0));
 
-        await Promise.all([...tpdbCatalogTasks, ...tasks, ...stashTasks]);
+        await Promise.all(
+          hasCanonicalIndex ? [...tpdbCatalogTasks, ...stashTasks] : [...tasks],
+        );
         if (cancelled) return;
 
         const combined = [...accumulated];
