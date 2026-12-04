@@ -23,6 +23,16 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="3.17.24" date="2026-12-04">
+      <description>
+        <p>Argus 3.17.24 release:</p>
+        <ul>
+          <li>Added an IMDb-style Connected Adult Hub linking scenes, performers, studios, and tags with cross-source deduplication and strict privacy isolation</li>
+          <li>Streamlined Music UI by removing heavy home bands and window-focus background refetching</li>
+          <li>Fixed feed ranking crash on numeric release years, added ASS/SSA style rendering, Web Cast, Desktop companion bridge, Custom CSS, Add-on Bundle import/export, Homebrew Cask, and winget manifests</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.17.23" date="2026-11-27">
       <description>
         <p>Argus 3.17.23 release:</p>
