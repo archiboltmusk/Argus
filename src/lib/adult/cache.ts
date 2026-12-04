@@ -24,6 +24,8 @@ export type CachedPerformerProfile = {
   tattoos?: string;
   piercings?: string;
   urls?: string[];
+  socialLinks?: Array<{ label: string; url: string }>;
+  awards?: string[];
   profileFetched?: boolean;
   ts: number;
 };

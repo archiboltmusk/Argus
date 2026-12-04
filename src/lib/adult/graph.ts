@@ -7,6 +7,11 @@ import {
   type CachedPerformerProfile,
   type CachedSceneEnrichment,
 } from "./cache";
+import {
+  fetchPublicPerformerFallback,
+  labelForSocialUrl,
+  mergeSocialLinks,
+} from "./public-profile";
 
 export type AdultSceneInput = {
   meta: Meta;
@@ -849,7 +854,7 @@ export async function enrichAdultInputsWithApis(
  */
 export async function fetchAdultPerformerProfile(
   name: string,
-  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[] },
+  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; tmdbKey?: string },
 ): Promise<CachedPerformerProfile | null> {
   const cleanName = normalizePerformerName(name);
   if (!cleanName || typeof fetch !== "function") return null;
@@ -883,8 +888,18 @@ export async function fetchAdultPerformerProfile(
     if (patch.aliases?.length) {
       merged.aliases = [...new Set([...(merged.aliases ?? []), ...patch.aliases])];
     }
+    if (patch.awards?.length) {
+      merged.awards = [...new Set([...(merged.awards ?? []), ...patch.awards])];
+    }
+    if (patch.socialLinks?.length) {
+      merged.socialLinks = mergeSocialLinks(merged.socialLinks, patch.socialLinks);
+    }
     if (patch.urls?.length) {
       merged.urls = [...new Set([...(merged.urls ?? []), ...patch.urls])];
+      merged.socialLinks = mergeSocialLinks(
+        merged.socialLinks,
+        patch.urls.map((url) => ({ label: labelForSocialUrl(url), url })),
+      );
     }
   };
 
@@ -1133,6 +1148,18 @@ export async function fetchAdultPerformerProfile(
     } catch {
       /* ignore provider errors */
     }
+  }
+
+  if (
+    !merged.avatar ||
+    !merged.bio ||
+    !merged.birthdate ||
+    !merged.measurements ||
+    !merged.awards?.length ||
+    !merged.socialLinks?.length
+  ) {
+    const pub = await fetchPublicPerformerFallback(cleanName, opts.tmdbKey);
+    mergeFields(pub);
   }
 
   perfCache[pid] = merged;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Award,
   Building2,
   Check,
   ChevronRight,
@@ -971,13 +972,14 @@ function PerformerDetailView({
     void fetchAdultPerformerProfile(performer.name, {
       tpdbApiKey: settings.tpdbApiKey,
       adultMetadataApis: settings.adultMetadataApis,
+      tmdbKey: settings.tmdbKey,
     }).then((res) => {
       if (!cancelled && res) setProfile(res);
     });
     return () => {
       cancelled = true;
     };
-  }, [performer.id, performer.name, settings.tpdbApiKey, settings.adultMetadataApis]);
+  }, [performer.id, performer.name, settings.tpdbApiKey, settings.adultMetadataApis, settings.tmdbKey]);
 
   const portrait = profile?.avatar ?? performer.avatar;
   const backdrop = performer.scenes.find((s) => s.backdrop || s.poster)?.backdrop ?? portrait;
@@ -1150,27 +1152,47 @@ function PerformerDetailView({
               </div>
             )}
 
-            {profile?.urls && profile.urls.length > 0 && (
+            {profile?.awards && profile.awards.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {profile.awards.slice(0, 8).map((aw) => (
+                  <span
+                    key={aw}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[12px] font-medium text-amber-300"
+                  >
+                    <Award size={12} />
+                    <span>{aw}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {((profile?.socialLinks && profile.socialLinks.length > 0) ||
+              (profile?.urls && profile.urls.length > 0)) && (
               <div className="flex flex-wrap gap-2">
-                {profile.urls.slice(0, 4).map((u) => {
-                  let label = u;
-                  try {
-                    label = new URL(u).hostname.replace(/^www\./, "");
-                  } catch {
-                    /* keep raw */
-                  }
-                  return (
+                {(profile.socialLinks && profile.socialLinks.length > 0
+                  ? profile.socialLinks
+                  : (profile.urls ?? []).map((u) => {
+                      let label = u;
+                      try {
+                        label = new URL(u).hostname.replace(/^www\./, "");
+                      } catch {
+                        /* keep raw */
+                      }
+                      return { label, url: u };
+                    })
+                )
+                  .slice(0, 8)
+                  .map((link) => (
                     <button
-                      key={u}
+                      key={link.url}
                       type="button"
-                      onClick={() => openUrl(u)}
+                      onClick={() => openUrl(link.url)}
                       className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
                     >
                       <ExternalLink size={11} />
-                      <span>{label}</span>
+                      <span>{link.label}</span>
                     </button>
-                  );
-                })}
+                  ))}
               </div>
             )}
           </div>

@@ -1,0 +1,360 @@
+import { safeFetch } from "@/lib/safe-fetch";
+import type { CachedPerformerProfile } from "./cache";
+
+type PartialProfile = Partial<CachedPerformerProfile>;
+
+function timeoutSignal(ms = 4000): AbortSignal | undefined {
+  return typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(ms) : undefined;
+}
+
+export function labelForSocialUrl(rawUrl: string): string {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    if (host.includes("wikipedia.org")) return "Wikipedia";
+    if (host.includes("imdb.com")) return "IMDb";
+    if (host.includes("themoviedb.org")) return "TMDB";
+    if (host.includes("instagram.com")) return "Instagram";
+    if (host === "x.com" || host.includes("twitter.com")) return "X";
+    if (host.includes("youtube.com") || host.includes("youtu.be")) return "YouTube";
+    if (host.includes("onlyfans.com")) return "OnlyFans";
+    if (host.includes("babepedia.com")) return "Babepedia";
+    if (host.includes("data18.com")) return "Data18";
+    if (host.includes("iafd.com")) return "IAFD";
+    return host;
+  } catch {
+    return rawUrl;
+  }
+}
+
+export function mergeSocialLinks(
+  existing: Array<{ label: string; url: string }> | undefined,
+  incoming: Array<{ label: string; url: string }>,
+): Array<{ label: string; url: string }> {
+  const out = [...(existing ?? [])];
+  const seenUrls = new Set(out.map((l) => l.url.toLowerCase()));
+  for (const item of incoming) {
+    if (!item.url || seenUrls.has(item.url.toLowerCase())) continue;
+    seenUrls.add(item.url.toLowerCase());
+    out.push(item);
+  }
+  return out;
+}
+
+async function fetchTmdbAdultPerson(name: string, tmdbKey: string): Promise<PartialProfile> {
+  const key = tmdbKey.trim();
+  if (!key) return {};
+  try {
+    const searchUrl = `https://api.themoviedb.org/3/search/person?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(name)}&include_adult=true`;
+    const sRes = await safeFetch(searchUrl, { signal: timeoutSignal() });
+    if (!sRes.ok) return {};
+    const sJson = (await sRes.json()) as {
+      results?: Array<{ id?: number; name?: string; popularity?: number }>;
+    };
+    const exact = sJson.results?.find(
+      (r) => r.name?.toLowerCase() === name.toLowerCase(),
+    );
+    const hit = exact ?? sJson.results?.[0];
+    if (!hit?.id) return {};
+
+    const detailUrl = `https://api.themoviedb.org/3/person/${hit.id}?api_key=${encodeURIComponent(key)}&append_to_response=external_ids`;
+    const dRes = await safeFetch(detailUrl, { signal: timeoutSignal() });
+    if (!dRes.ok) return {};
+    const p = (await dRes.json()) as {
+      id: number;
+      name?: string;
+      biography?: string;
+      birthday?: string | null;
+      deathday?: string | null;
+      place_of_birth?: string | null;
+      profile_path?: string | null;
+      also_known_as?: string[];
+      imdb_id?: string | null;
+      external_ids?: {
+        imdb_id?: string | null;
+        instagram_id?: string | null;
+        twitter_id?: string | null;
+        youtube_id?: string | null;
+      };
+    };
+
+    const links: Array<{ label: string; url: string }> = [
+      { label: "TMDB", url: `https://www.themoviedb.org/person/${p.id}` },
+    ];
+    const imdbId = p.external_ids?.imdb_id ?? p.imdb_id;
+    if (imdbId) links.push({ label: "IMDb", url: `https://www.imdb.com/name/${imdbId}/` });
+    if (p.external_ids?.instagram_id) {
+      links.push({
+        label: "Instagram",
+        url: `https://www.instagram.com/${p.external_ids.instagram_id}/`,
+      });
+    }
+    if (p.external_ids?.twitter_id) {
+      links.push({ label: "X", url: `https://x.com/${p.external_ids.twitter_id}` });
+    }
+    if (p.external_ids?.youtube_id) {
+      links.push({
+        label: "YouTube",
+        url: `https://www.youtube.com/channel/${p.external_ids.youtube_id}`,
+      });
+    }
+
+    return {
+      avatar: p.profile_path ? `https://image.tmdb.org/t/p/h632${p.profile_path}` : undefined,
+      bio: p.biography?.trim() || undefined,
+      birthdate: p.birthday || undefined,
+      deathdate: p.deathday || undefined,
+      birthplace: p.place_of_birth || undefined,
+      aliases: p.also_known_as?.filter(Boolean),
+      socialLinks: links,
+    };
+  } catch {
+    return {};
+  }
+}
+
+async function fetchWikipediaPerson(name: string): Promise<PartialProfile> {
+  try {
+    const slug = encodeURIComponent(name.trim().replace(/\s+/g, "_"));
+    const res = await safeFetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${slug}`, {
+      headers: { Accept: "application/json" },
+      signal: timeoutSignal(),
+    });
+    if (!res.ok) return {};
+    const data = (await res.json()) as {
+      type?: string;
+      title?: string;
+      description?: string;
+      extract?: string;
+      thumbnail?: { source?: string };
+      originalimage?: { source?: string };
+      content_urls?: { desktop?: { page?: string } };
+    };
+    if (data.type && data.type !== "standard") return {};
+    const bio = data.extract?.trim();
+    const pageUrl = data.content_urls?.desktop?.page;
+    return {
+      avatar: data.originalimage?.source ?? data.thumbnail?.source,
+      bio: bio || undefined,
+      socialLinks: pageUrl ? [{ label: "Wikipedia", url: pageUrl }] : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function claimString(
+  claims: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>> | undefined,
+  prop: string,
+): string | undefined {
+  const val = claims?.[prop]?.[0]?.mainsnak?.datavalue?.value;
+  return typeof val === "string" && val.trim() ? val.trim() : undefined;
+}
+
+function claimTime(
+  claims: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>> | undefined,
+  prop: string,
+): string | undefined {
+  const val = claims?.[prop]?.[0]?.mainsnak?.datavalue?.value as { time?: string } | undefined;
+  const raw = val?.time;
+  if (!raw) return undefined;
+  const m = raw.match(/^\+?(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : undefined;
+}
+
+async function fetchWikidataPerson(name: string): Promise<PartialProfile> {
+  try {
+    const searchUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(name)}&language=en&format=json&limit=3&origin=*`;
+    const sRes = await safeFetch(searchUrl, { signal: timeoutSignal() });
+    if (!sRes.ok) return {};
+    const sJson = (await sRes.json()) as {
+      search?: Array<{ id: string; label?: string; description?: string }>;
+    };
+    const ids = (sJson.search ?? []).map((s) => s.id).filter(Boolean);
+    if (ids.length === 0) return {};
+
+    const entUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join("|")}&props=claims|labels&languages=en&format=json&origin=*`;
+    const eRes = await safeFetch(entUrl, { signal: timeoutSignal() });
+    if (!eRes.ok) return {};
+    const eJson = (await eRes.json()) as {
+      entities?: Record<
+        string,
+        {
+          claims?: Record<
+            string,
+            Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>
+          >;
+        }
+      >;
+    };
+
+    const humanEntity = ids
+      .map((id) => eJson.entities?.[id])
+      .find((ent) => {
+        const p31 = ent?.claims?.P31?.[0]?.mainsnak?.datavalue?.value as
+          | { id?: string }
+          | undefined;
+        return p31?.id === "Q5";
+      });
+    if (!humanEntity?.claims) return {};
+
+    const claims = humanEntity.claims;
+    const links: Array<{ label: string; url: string }> = [];
+    const imdb = claimString(claims, "P345");
+    if (imdb) links.push({ label: "IMDb", url: `https://www.imdb.com/name/${imdb}/` });
+    const tmdb = claimString(claims, "P4985");
+    if (tmdb) links.push({ label: "TMDB", url: `https://www.themoviedb.org/person/${tmdb}` });
+    const ig = claimString(claims, "P2003");
+    if (ig) links.push({ label: "Instagram", url: `https://www.instagram.com/${ig}/` });
+    const tw = claimString(claims, "P2002");
+    if (tw) links.push({ label: "X", url: `https://x.com/${tw}` });
+    const yt = claimString(claims, "P2397");
+    if (yt) links.push({ label: "YouTube", url: `https://www.youtube.com/channel/${yt}` });
+    const site = claimString(claims, "P856");
+    if (site) links.push({ label: labelForSocialUrl(site), url: site });
+
+    const heightVal = claims.P2048?.[0]?.mainsnak?.datavalue?.value as
+      | { amount?: string; unit?: string }
+      | undefined;
+    let heightCm: number | undefined;
+    if (heightVal?.amount) {
+      const n = Number.parseFloat(heightVal.amount.replace(/^\+/, ""));
+      if (Number.isFinite(n) && n > 0) {
+        heightCm = n < 3 ? Math.round(n * 100) : Math.round(n);
+      }
+    }
+
+    const awardIds = (claims.P166 ?? [])
+      .slice(0, 8)
+      .map((c) => (c.mainsnak?.datavalue?.value as { id?: string } | undefined)?.id)
+      .filter((id): id is string => Boolean(id));
+
+    let awards: string[] | undefined;
+    if (awardIds.length > 0) {
+      try {
+        const awUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${awardIds.join("|")}&props=labels&languages=en&format=json&origin=*`;
+        const awRes = await safeFetch(awUrl, { signal: timeoutSignal(3000) });
+        if (awRes.ok) {
+          const awJson = (await awRes.json()) as {
+            entities?: Record<string, { labels?: { en?: { value?: string } } }>;
+          };
+          const labels = awardIds
+            .map((id) => awJson.entities?.[id]?.labels?.en?.value)
+            .filter((v): v is string => Boolean(v));
+          if (labels.length > 0) awards = [...new Set(labels)];
+        }
+      } catch {
+        /* optional */
+      }
+    }
+
+    return {
+      birthdate: claimTime(claims, "P569"),
+      deathdate: claimTime(claims, "P570"),
+      heightCm,
+      awards,
+      socialLinks: links.length > 0 ? links : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function stripTags(html: string): string {
+  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+async function fetchBabepediaDesktop(name: string): Promise<PartialProfile> {
+  const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  if (!isTauri) return {};
+  try {
+    const slug = encodeURIComponent(name.trim().replace(/\s+/g, "_"));
+    const pageUrl = `https://www.babepedia.com/babe/${slug}`;
+    const res = await safeFetch(pageUrl, { signal: timeoutSignal() });
+    if (!res.ok) return {};
+    const html = await res.text();
+    if (!html || html.length < 500) return {};
+
+    const ogImgMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i);
+    const avatar = ogImgMatch?.[1]
+      ? ogImgMatch[1].startsWith("http")
+        ? ogImgMatch[1]
+        : `https://www.babepedia.com${ogImgMatch[1]}`
+      : undefined;
+
+    const extractRow = (label: string): string | undefined => {
+      const rx = new RegExp(
+        `<span[^>]*class=["'][^"']*label[^"']*["'][^>]*>\\s*${label}\\s*:?\\s*<\\/span>\\s*(?:<span[^>]*>)?([^<]+)`,
+        "i",
+      );
+      const m = html.match(rx);
+      const val = m?.[1] ? stripTags(m[1]) : "";
+      return val && val !== "-" && val.toLowerCase() !== "unknown" ? val : undefined;
+    };
+
+    const meas = extractRow("Measurements");
+    const hair = extractRow("Hair color");
+    const eyes = extractRow("Eye color");
+    const ethnicity = extractRow("Ethnicity");
+    const birthplace = extractRow("Birthplace");
+    const career = extractRow("Years active");
+    const tattoos = extractRow("Tattoos");
+    const piercings = extractRow("Piercings");
+
+    return {
+      avatar,
+      measurements: meas,
+      hairColor: hair,
+      eyeColor: eyes,
+      ethnicity,
+      birthplace,
+      careerLength: career,
+      tattoos,
+      piercings,
+      socialLinks: [{ label: "Babepedia", url: pageUrl }],
+    };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Queries zero-config public metadata sources (TMDB adult search, Wikipedia, Wikidata,
+ * and desktop Babepedia fallback) to fill missing performer details.
+ */
+export async function fetchPublicPerformerFallback(
+  name: string,
+  tmdbKey?: string,
+): Promise<PartialProfile> {
+  const [tmdb, wiki, wikidata, babepedia] = await Promise.all([
+    tmdbKey?.trim() ? fetchTmdbAdultPerson(name, tmdbKey) : Promise.resolve({} as PartialProfile),
+    fetchWikipediaPerson(name),
+    fetchWikidataPerson(name),
+    fetchBabepediaDesktop(name),
+  ]);
+
+  let socialLinks: Array<{ label: string; url: string }> = [];
+  for (const src of [tmdb, wiki, wikidata, babepedia]) {
+    if (src.socialLinks?.length) {
+      socialLinks = mergeSocialLinks(socialLinks, src.socialLinks);
+    }
+  }
+
+  return {
+    avatar: tmdb.avatar ?? wiki.avatar ?? babepedia.avatar,
+    bio: wiki.bio ?? tmdb.bio,
+    birthdate: tmdb.birthdate ?? wikidata.birthdate,
+    deathdate: tmdb.deathdate ?? wikidata.deathdate,
+    birthplace: tmdb.birthplace ?? babepedia.birthplace,
+    aliases: tmdb.aliases,
+    ethnicity: babepedia.ethnicity,
+    hairColor: babepedia.hairColor,
+    eyeColor: babepedia.eyeColor,
+    heightCm: wikidata.heightCm,
+    measurements: babepedia.measurements,
+    careerLength: babepedia.careerLength,
+    tattoos: babepedia.tattoos,
+    piercings: babepedia.piercings,
+    awards: wikidata.awards,
+    socialLinks: socialLinks.length > 0 ? socialLinks : undefined,
+  };
+}
