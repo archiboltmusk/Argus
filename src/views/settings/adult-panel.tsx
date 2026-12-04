@@ -7,7 +7,7 @@ import { useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import type { AdultMetadataApi } from "@/lib/settings/types";
 import { useT } from "@/lib/i18n";
-import { ROW_ACTION, SettingGroup } from "./kit";
+import { ROW_ACTION, SettingGroup, SettingRow } from "./kit";
 import { ExtLink, KeyField, Section, ToggleRow } from "./shared";
 
 export function AdultPanel() {

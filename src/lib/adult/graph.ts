@@ -226,13 +226,6 @@ export function parsePhoenixAdultFilename(filename: string): {
   return {};
 }
 
-function stripCatalogNoise(name: string): string {
-  return name
-    .replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/i, "")
-    .replace(/\s*\[(?:4k|8k|1080p|720p|hd)\]\s*$/i, "")
-    .trim();
-}
-
 const NON_STUDIO_TERMS = new Set([
   "recent",
   "newest",
