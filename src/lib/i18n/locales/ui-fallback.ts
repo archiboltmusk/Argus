@@ -1,5 +1,8 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "Searching add-ons...": "Searching add-ons...",
+  "Find more sources": "Find more sources",
+  "Moment label": "Moment label",
   "Enriching...": "Enriching...",
   "Enrich all": "Enrich all",
   "Add-ons": "Add-ons",

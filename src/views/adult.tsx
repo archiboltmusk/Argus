@@ -73,7 +73,9 @@ import {
   type AdultStudio,
 } from "@/lib/adult/graph";
 import {
+  addSceneBookmark,
   readAdultCollections,
+  removeSceneBookmark,
   toggleFollowPerformer,
   toggleFollowStudio,
 } from "@/lib/adult/collections";
@@ -1523,6 +1525,56 @@ function SceneDetailView({
   onOpenSource: (src: AdultSource) => void;
 }) {
   const t = useT();
+  const { installedAddons } = useAddonsCatalog(true);
+  const [extraSources, setExtraSources] = useState<AdultSource[]>([]);
+  const [searchingSources, setSearchingSources] = useState(false);
+  const [bookmarks, setBookmarks] = useState(() => readAdultCollections().bookmarks[scene.key] ?? []);
+  const [bmTime, setBmTime] = useState("");
+  const [bmLabel, setBmLabel] = useState("");
+
+  useEffect(() => {
+    setExtraSources([]);
+    setBookmarks(readAdultCollections().bookmarks[scene.key] ?? []);
+  }, [scene.key]);
+
+  const allSources = useMemo(() => {
+    const seen = new Set(scene.sources.map((s) => `${s.addonId}:${s.meta.id}`));
+    return [...scene.sources, ...extraSources.filter((s) => !seen.has(`${s.addonId}:${s.meta.id}`))];
+  }, [scene.sources, extraSources]);
+
+  const findMoreSources = () => {
+    if (searchingSources) return;
+    setSearchingSources(true);
+    const query = scene.code ?? scene.title;
+    const existingIds = new Set(allSources.map((s) => s.addonId));
+    const candidates = installedAddons.filter(
+      (a) => isAdultAddon(a) && a.manifest && !existingIds.has(a.manifest.id ?? a.transportUrl),
+    );
+    void Promise.all(
+      candidates.flatMap((addon) => {
+        const resolved = { transportUrl: addon.transportUrl, manifest: addon.manifest! };
+        const qLower = query.toLowerCase();
+        return (addon.manifest!.catalogs ?? [])
+          .slice(0, 2)
+          .map((cat) =>
+            fetchCatalogRow(resolved, cat)
+              .then((res) =>
+                (res.value?.metas ?? [])
+                  .filter((meta) => meta.name.toLowerCase().includes(qLower))
+                  .slice(0, 2)
+                  .map((meta) => ({
+                    addonId: addon.manifest?.id ?? addon.transportUrl,
+                    addonName: addon.manifest?.name ?? "Add-on",
+                    meta,
+                  })),
+              )
+              .catch(() => [] as AdultSource[]),
+          );
+      }),
+    )
+      .then((batches) => setExtraSources(batches.flat()))
+      .finally(() => setSearchingSources(false));
+  };
   const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
   const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
@@ -1703,7 +1755,7 @@ function SceneDetailView({
               {t("Available on")}
             </span>
             <div className="flex flex-wrap gap-2">
-              {scene.sources.map((src) => (
+              {allSources.map((src) => (
                 <button
                   key={`${src.addonId}:${src.meta.id}`}
                   type="button"
@@ -1714,6 +1766,79 @@ function SceneDetailView({
                   <span>{src.addonName}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={findMoreSources}
+                disabled={searchingSources}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-4 text-[13px] font-semibold text-accent hover:bg-accent/20 disabled:opacity-60"
+              >
+                <Search size={12} />
+                <span>{searchingSources ? t("Searching add-ons...") : t("Find more sources")}</span>
+              </button>
+            </div>
+            <div className="mt-4 flex flex-col gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                {t("Bookmarks")}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  type="text"
+                  value={bmTime}
+                  onChange={(e) => setBmTime(e.target.value)}
+                  placeholder="mm:ss"
+                  className="h-8 w-20 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
+                />
+                <input
+                  type="text"
+                  value={bmLabel}
+                  onChange={(e) => setBmLabel(e.target.value)}
+                  placeholder={t("Moment label")}
+                  className="h-8 w-36 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parts = bmTime.trim().split(":").map(Number);
+                    const sec =
+                      parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])
+                        ? parts[0] * 60 + parts[1]
+                        : Number(bmTime) || 0;
+                    const next = addSceneBookmark(scene.key, sec, bmLabel);
+                    setBookmarks(next.bookmarks[scene.key] ?? []);
+                    setBmTime("");
+                    setBmLabel("");
+                  }}
+                  className="h-8 rounded-full bg-accent px-3 text-[12px] font-semibold text-accent-contrast hover:opacity-90"
+                >
+                  {t("Add")}
+                </button>
+              </div>
+              {bookmarks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bookmarks.map((bm) => (
+                    <span
+                      key={bm.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] text-ink"
+                    >
+                      <span className="font-mono text-accent">
+                        {Math.floor(bm.timeSec / 60)}:{String(bm.timeSec % 60).padStart(2, "0")}
+                      </span>
+                      <span>{bm.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = removeSceneBookmark(scene.key, bm.id);
+                          setBookmarks(next.bookmarks[scene.key] ?? []);
+                        }}
+                        aria-label={t("Remove bookmark")}
+                        className="text-ink-subtle hover:text-ink"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
