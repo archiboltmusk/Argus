@@ -539,7 +539,7 @@ export function filterLibrary(
 ): LibraryItem[] {
   return items.filter((i) => {
     if (i.removed) return false;
-    if (isAdultText(i.name, i._id)) return false;
+    if (typeof isAdultText === "function" && isAdultText(i.name, i._id)) return false;
     // Watchlist contains explicit bookmarks; temporary browse/history entries
     // can still appear in Library when its bookmarked-only filter is disabled.
     if ((bookmarkedOnly || mode === "watchlist") && i.temp) return false;
@@ -637,7 +637,7 @@ export function mergeWatchlist(
     }
   };
   for (const item of stremio) {
-    if (isAdultText(item.name, item._id)) continue;
+    if (typeof isAdultText === "function" && isAdultText(item.name, item._id)) continue;
     const meta: Meta = {
       id: item._id,
       type: libraryMetaType(item.type),
@@ -725,7 +725,7 @@ export function mergeWatchlist(
     }
   } else {
     for (const e of localEntries) {
-      if (isAdultText(e.name, e.id)) continue;
+      if (typeof isAdultText === "function" && isAdultText(e.name, e.id)) continue;
       place(
         {
           key: e.id,

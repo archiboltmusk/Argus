@@ -17,7 +17,7 @@ export type HistoryEntry = WatchlistMerged & {
 export function filterHistory(items: LibraryItem[]): LibraryItem[] {
   return items
     .filter((i) => !i.removed || i.temp)
-    .filter((i) => !isAdultText(i.name, i._id))
+    .filter((i) => !(typeof isAdultText === "function" && isAdultText(i.name, i._id)))
     .filter(
       (i) =>
         (i.state?.flaggedWatched ?? 0) > 0 ||
