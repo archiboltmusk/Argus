@@ -1110,6 +1110,43 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
               </div>
             )}
 
+            {/* Discover Categories Pill Bar (Home / Discover Parity) */}
+            {graph.tags.length > 0 && !query.trim() && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTagQuickFilter(null);
+                    setStudioQuickFilter(null);
+                  }}
+                  className={`shrink-0 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                    !tagQuickFilter && !studioQuickFilter
+                      ? "bg-ink text-canvas"
+                      : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                  }`}
+                >
+                  {t("All")}
+                </button>
+                {graph.tags.slice(0, 14).map((tg) => {
+                  const activeCat = tagQuickFilter?.toLowerCase() === tg.name.toLowerCase();
+                  return (
+                    <button
+                      key={`cat:${tg.name}`}
+                      type="button"
+                      onClick={() => setTagQuickFilter(activeCat ? null : tg.name)}
+                      className={`shrink-0 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-colors ${
+                        activeCat
+                          ? "bg-ink text-canvas font-semibold"
+                          : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                      }`}
+                    >
+                      {tg.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Recently Viewed (Isolated Adult History) */}
             {history.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
