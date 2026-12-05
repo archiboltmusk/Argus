@@ -7,6 +7,7 @@ import { RatingMark } from "./game-discovery-ratings";
 import { HoverTooltip } from "@/components/hover-tooltip";
 import { decodeGameLogo, gameLogoSource, type GameLogoArt } from "@/lib/games/logo-art";
 import { launcherTitleLogo } from "@/lib/games/launcher-title-art";
+import { loadSteamHeroLogo } from "@/lib/games/hero-logo";
 import { AudiencePlatformMark } from "./game-audience-marks";
 
 type FeatureGame = GameSummary & { hero?: string; logo?: string; description?: string; sourceUrl?: string; openGame?: GameSummary };
@@ -57,7 +58,6 @@ async function loadFeatureLogo(game: FeatureGame, detail: GameDetail | undefined
   const supplied = launcherTitleLogo(game.igdbId) || game.logo || (game.steamId ? gameLogoSource(game.steamId, "") : undefined);
   if (supplied) { const art = await decodeGameLogo(supplied, game.steamId); if (art) return art; }
   if (game.steamId && !signal.aborted) {
-    const { loadSteamHeroLogo } = await import("@/lib/games/hero-logo");
     const src = await loadSteamHeroLogo(game.steamId, AbortSignal.any([signal, AbortSignal.timeout(10_000)])).catch(() => undefined);
     if (src) { const art = await decodeGameLogo(src, game.steamId); if (art) return art; }
   }

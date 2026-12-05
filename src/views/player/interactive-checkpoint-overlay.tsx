@@ -90,9 +90,14 @@ export function InteractiveCheckpointOverlay({
     }
   };
 
-  // Keyboard shortcut listener (1-4 for options, Enter to continue)
+  // Keyboard shortcut listener (Escape to dismiss, 1-4 for options, Enter to continue)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onContinue();
+        return;
+      }
       if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
 
       if (!isSubmitted) {
@@ -159,7 +164,14 @@ export function InteractiveCheckpointOverlay({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onContinue();
+      }}
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md animate-in fade-in duration-200"
+    >
       <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#121316] p-6 shadow-2xl text-white">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-white/10">

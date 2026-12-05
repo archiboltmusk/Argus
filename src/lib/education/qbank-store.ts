@@ -11,6 +11,7 @@ import { classifyInicetQuestion } from "./inicet-classifier";
 import { cleanExplanationPayload } from "./explanation-cleaner";
 
 import { parseQuestionCore, type ImportReport } from "./question-integrity";
+import { readEducationalFileText } from "./json-gz-importer";
 
 export type QBankImportResult = {
   success: boolean;
@@ -470,7 +471,6 @@ export async function importFromGitHubUrl(url: string, title?: string): Promise<
     }
 
     const buffer = await res.arrayBuffer();
-    const { readEducationalFileText } = await import("./json-gz-importer");
     const text = await readEducationalFileText(buffer);
     return importQBankPack(text, title);
   } catch (err: any) {

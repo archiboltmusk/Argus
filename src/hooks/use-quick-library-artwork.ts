@@ -1,5 +1,4 @@
 import { useEffect, useState, type RefObject } from "react";
-import { loadAtlasGame } from "@/lib/games/atlas";
 import { launcherCatalogLookup } from "@/lib/games/launcher-catalog";
 import type { QuickGame } from "@/lib/games/quick-library";
 
@@ -27,6 +26,7 @@ export function useQuickLibraryArtwork(items: QuickGame[], root: RefObject<HTMLE
         pending = pending.then(async () => {
           if (controller.signal.aborted) return;
           try {
+            const { loadAtlasGame } = await import("@/lib/games/atlas");
             const value = await loadAtlasGame(item.game!, controller.signal);
             const image = value?.portrait || value?.capsule;
             if (image && !controller.signal.aborted) setCovers(previous => ({ ...previous, [id]: image }));

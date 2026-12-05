@@ -21,8 +21,6 @@ import { PageActionsProvider, type PageActionReg } from "./settings/page-actions
 import { SettingsFooter } from "./settings/settings-footer";
 import { SettingsActiveContext, type SectionId } from "./settings/shared";
 import { SectionCards } from "./settings/section-cards";
-import { LicensesPanel } from "./settings/licenses-panel";
-import { IconsPanel } from "./settings/icons-panel";
 import "./settings/tv-panel/store";
 import { useThemeLibraryOpen } from "./settings/theme-panel/library-open-store";
 import { BackToTop } from "@/components/back-to-top";
@@ -90,6 +88,12 @@ const StreamBadgesPanel = lazy(() =>
 );
 const AwardIconsPanel = lazy(() =>
   import("./settings/award-icons-panel").then((m) => ({ default: m.AwardIconsPanel })),
+);
+const LicensesPanel = lazy(() =>
+  import("./settings/licenses-panel").then((m) => ({ default: m.LicensesPanel })),
+);
+const IconsPanel = lazy(() =>
+  import("./settings/icons-panel").then((m) => ({ default: m.IconsPanel })),
 );
 const WebhooksPanel = lazy(() =>
   import("./settings/webhooks-panel").then((m) => ({ default: m.WebhooksPanel })),

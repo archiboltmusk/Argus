@@ -3,6 +3,7 @@ import type { Meta } from "@/lib/cinemeta";
 import { useSettings } from "@/lib/settings";
 import { useView } from "@/lib/view";
 import type { AmbientItem } from "@/components/screensaver/ambient-overlay";
+import { fetchHeroFeed } from "@/lib/feed/hero-pool";
 import { useBpT } from "./bp-i18n";
 
 const TICK_MS = 4000;
@@ -89,8 +90,7 @@ export function useBpScreensaver(blocked: boolean): {
     const release = () => {
       if (fetchedRef.current === source) fetchedRef.current = "";
     };
-    void import("@/lib/feed/hero-pool")
-      .then((m) => m.fetchHeroFeed(source))
+    void fetchHeroFeed(source)
       .then((metas) => {
         const next = toItems(metas, (m) =>
           typeof m.rank === "number" && m.rankLabel

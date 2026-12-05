@@ -182,7 +182,7 @@ test("Lottie waits for loaded frames, pauses offscreen, and cleans up", () => {
         useRef: (value) => ({ current: refs++ === 0 ? {} : value }),
         useEffect: (fn) => effects.push(fn),
       },
-      "lottie-web": { default: { loadAnimation: () => anim } },
+      "lottie-web/build/player/lottie_light": { default: { loadAnimation: () => anim } },
       "@/lib/use-reduced-motion": { useReducedMotion: () => false },
       "@/lib/visibility": {
         observeWithin: (_el, _margin, fn) => {

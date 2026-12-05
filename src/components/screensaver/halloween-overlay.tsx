@@ -26,7 +26,7 @@ export function HalloweenOverlay({
     let cancelled = false;
     void (async () => {
       const [{ default: lottie }, { default: data }] = await Promise.all([
-        import("lottie-web"),
+        import("lottie-web/build/player/lottie_light"),
         import("@/assets/lottie/screensaver/halloween.json"),
       ]);
       if (cancelled || !host.current) return;

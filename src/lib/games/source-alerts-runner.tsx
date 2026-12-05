@@ -10,6 +10,7 @@ import { claimSourceAlert, readSourceAlerts, recordSourceAlertCheck, SOURCE_ALER
 import { checkSourceAlerts, SOURCE_ALERT_INTERVAL } from "./source-alert-check";
 import { fetchGameSource, fetchWebsiteSource } from "./source-fetch";
 import { readSourceCatalogs, readSourceSubscriptions, subscribeSourceStore } from "./source-store";
+import { hasDesktopNotifyPermission, sendDesktopNotification } from "@/lib/calendar";
 
 /** App lifetime, not Games-page lifetime. Closed applications cannot poll local sources. */
 export function GameSourceAlertsRunner() {
@@ -49,7 +50,6 @@ export function GameSourceAlertsRunner() {
           const title = translate.current("games.sourceAlerts.noticeTitle", { name: notice.game.name });
           const body = translate.current("games.sourceAlerts.noticeBody", { source: notice.sourceName, title: notice.releaseTitle });
           if (!document.hidden) emitListToast(title);
-          const { hasDesktopNotifyPermission, sendDesktopNotification } = await import("@/lib/calendar");
           if (current() && await hasDesktopNotifyPermission() && current()) await sendDesktopNotification(title, body);
         }, cursors);
         if (current()) recordSourceAlertCheck(profile, result.pending, result.failed);

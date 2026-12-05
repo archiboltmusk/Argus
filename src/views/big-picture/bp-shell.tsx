@@ -10,7 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import type { Meta } from "@/lib/cinemeta";
 import { useT } from "@/lib/i18n";
-import { isAnimeRow } from "@/views/anime";
+import { isAnimeRow } from "@/views/anime/anime-rows";
 import type { HomeRow } from "@/views/home/home-types";
 import { SFX } from "@/lib/sfx";
 import { useView, type PlayEpisode } from "@/lib/view";

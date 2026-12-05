@@ -2,6 +2,7 @@ import { queueTrackKey } from "./queue-order";
 import { musicTrackIdentity } from "./track-identity";
 import type { MusicPlaybackOrigin } from "./playback-origin";
 import type { MusicCatalogItem, MusicTrack } from "./types";
+import { loadSpotifyLibraryPage } from "./spotify-library";
 
 export type MusicContinuationMode = "context" | "discover";
 type CatalogItem = Exclude<MusicCatalogItem, { kind: "track" }>;
@@ -26,7 +27,7 @@ const dependencies: ContinuationDependencies = {
       : item.kind === "playlist" ? api.catalogPlaylistTracks(item)
         : item.kind === "artist" ? api.artistTop(item) : api.stationTracks(item);
   },
-  spotify: async (kind, offset, id) => (await import("./spotify-library")).loadSpotifyLibraryPage(kind, offset, id),
+  spotify: (kind, offset, id) => loadSpotifyLibraryPage(kind, offset, id),
   discover: async (seed, excluded) => (await import("./radio")).loadUnheardMusic(seed, excluded),
   source: async (seed, connector) => (await (await import("./catalog")).searchTyped(seed.artist, 40, connector)).tracks,
 };

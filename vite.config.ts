@@ -87,6 +87,21 @@ function androidLegacyCssPlugin() {
   };
 }
 
+function manualChunks(id: string) {
+  if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
+    return "react-vendor";
+  }
+  if (id.includes("node_modules/hls.js") || id.includes("node_modules/mpegts.js")) {
+    return "media-streams";
+  }
+  if (id.includes("node_modules/pdfmake") || id.includes("node_modules/html-to-pdfmake")) {
+    return "pdf-export";
+  }
+  if (id.includes("node_modules/skinview3d")) {
+    return "skinview3d";
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const android = mode === "android" || process.env.ARGUS_TARGET === "android";
   // Static browser build: main entry only, no Tauri windows. The base path is
@@ -136,28 +151,7 @@ export default defineConfig(({ mode }) => {
             cssTarget: "chrome87",
             rollupOptions: {
               input: { tv: "index-tv.html", main: "index.html" } as Record<string, string>,
-              output: {
-                manualChunks(id: string) {
-                  if (
-                    id.includes("node_modules/react/") ||
-                    id.includes("node_modules/react-dom/")
-                  ) {
-                    return "react-vendor";
-                  }
-                  if (id.includes("node_modules/hls.js") || id.includes("node_modules/mpegts.js")) {
-                    return "media-streams";
-                  }
-                  if (
-                    id.includes("node_modules/pdfmake") ||
-                    id.includes("node_modules/html-to-pdfmake")
-                  ) {
-                    return "pdf-export";
-                  }
-                  if (id.includes("node_modules/skinview3d")) {
-                    return "skinview3d";
-                  }
-                },
-              },
+              output: { manualChunks },
             },
           },
         }
@@ -167,31 +161,7 @@ export default defineConfig(({ mode }) => {
               outDir: "dist-web",
               rollupOptions: {
                 input: { main: "index.html" } as Record<string, string>,
-                output: {
-                  manualChunks(id: string) {
-                    if (
-                      id.includes("node_modules/react/") ||
-                      id.includes("node_modules/react-dom/")
-                    ) {
-                      return "react-vendor";
-                    }
-                    if (
-                      id.includes("node_modules/hls.js") ||
-                      id.includes("node_modules/mpegts.js")
-                    ) {
-                      return "media-streams";
-                    }
-                    if (
-                      id.includes("node_modules/pdfmake") ||
-                      id.includes("node_modules/html-to-pdfmake")
-                    ) {
-                      return "pdf-export";
-                    }
-                    if (id.includes("node_modules/skinview3d")) {
-                      return "skinview3d";
-                    }
-                  },
-                },
+                output: { manualChunks },
               },
             },
           }
@@ -205,6 +175,7 @@ export default defineConfig(({ mode }) => {
                   ...(process.platform !== "darwin" ? { retro: "retro-player.html" } : {}),
                   tray: "tray.html",
                 } as Record<string, string>,
+                output: { manualChunks },
               },
             },
           }),

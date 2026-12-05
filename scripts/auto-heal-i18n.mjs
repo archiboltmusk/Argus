@@ -93,11 +93,22 @@ for (const lang of LANGS) {
   }
 }
 
+const CHECK_ONLY = process.argv.includes("--check");
+
 const missing = Array.from(missingMap.keys());
 
 if (missing.length === 0) {
   console.log("✓ All UI strings are 100% covered across all languages.");
   process.exit(0);
+}
+
+if (CHECK_ONLY) {
+  console.error(`✗ Found ${missing.length} missing UI string(s) across languages:`);
+  for (const s of missing.slice(0, 10)) {
+    console.error(`  + ${JSON.stringify(s)}`);
+  }
+  if (missing.length > 10) console.error(`  ... and ${missing.length - 10} more`);
+  process.exit(1);
 }
 
 console.log(`Auto-healing: Found ${missing.length} missing UI string(s) across languages:`);

@@ -7,7 +7,7 @@ import {
   isStreamingServiceRow,
   mergeRows,
 } from "@/views/home/home-rows";
-import { isAnimeRow } from "@/views/anime";
+import { isAnimeRow } from "@/views/anime/anime-rows";
 import { loadAddonRows, type AddonRow } from "@/lib/addons";
 import { applyHomeRowCustomization } from "@/lib/home-customization";
 import { bpHomeCacheLoad, bpHomeCacheSave } from "./bp-home-cache";

@@ -12,6 +12,8 @@ import { AvatarDropOverlay, AvatarImportProgress } from "./avatar-pack-import";
 import { entriesFromFileList } from "./avatar-import";
 import { useAvatarImport } from "./use-avatar-import";
 import { AvatarPackHelp } from "./avatar-pack-help";
+import { savePackJson } from "./avatar-pack-file";
+import { avatarPackToJson, packFileName } from "@/lib/avatars/pack-json";
 import { useT } from "@/lib/i18n";
 
 type ViewGroup = { id: string; label: string; transparent?: boolean; packId?: string; items: GridItem[] };
@@ -66,8 +68,6 @@ export function AvatarCatalogModal({
   const exportPack = async (packId: string) => {
     const pack = packs.find((p) => p.id === packId);
     if (!pack) return;
-    const { avatarPackToJson, packFileName } = await import("@/lib/avatars/pack-json");
-    const { savePackJson } = await import("./avatar-pack-file");
     await savePackJson(packFileName(pack), avatarPackToJson(pack));
   };
 

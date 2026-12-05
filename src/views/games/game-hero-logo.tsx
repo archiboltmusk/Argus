@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { decodeGameLogo, gameLogoSource, type GameLogoArt } from "@/lib/games/logo-art";
 import { retroHeroLogos, RETRO_LOGO_FOLDERS } from "@/lib/games/hero-logo-data";
+import { loadSteamHeroLogo } from "@/lib/games/hero-logo";
 
 export function GameHeroLogo({ sources, name, steamId, platformIds, alternativeNames = [], gameType, ready, active, className = "games-game-logo", preferCurrentSteamLogo = false }: {
   sources: (string | undefined)[]; name: string; steamId?: number; platformIds: number[];
@@ -32,7 +33,7 @@ export function GameHeroLogo({ sources, name, steamId, platformIds, alternativeN
     if (!needsRemote) return;
     const request = new AbortController();
     if (steamId) {
-      void import("@/lib/games/hero-logo").then(module => module.loadSteamHeroLogo(steamId, request.signal)).then(src => {
+      void loadSteamHeroLogo(steamId, request.signal).then(src => {
         if (!request.signal.aborted && src) setRemote([src]);
       }).catch(() => {});
     } else if (platforms.split(",").some(id => Object.hasOwn(RETRO_LOGO_FOLDERS, id))) {

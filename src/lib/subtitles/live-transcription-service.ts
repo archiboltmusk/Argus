@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { setTranscriptCues } from "./transcript-store";
 
 const isTauri = typeof window !== "undefined" && ("__TAURI__" in window || "__TAURI_INTERNALS__" in window);
 
@@ -273,7 +274,6 @@ class LiveTranscriptionManager {
         if (event.payload.srt) {
           try {
             const { parseSubtitle } = await import("./parser");
-            const { setTranscriptCues } = await import("./transcript-store");
             const parsed = parseSubtitle(event.payload.srt);
             if (parsed.length > 0) {
               setTranscriptCues(parsed, options.mediaUrl);
@@ -419,7 +419,6 @@ class LiveTranscriptionManager {
       });
       source.srt = srt;
       const cues = parseSubtitle(srt, "srt");
-      const { setTranscriptCues } = await import("./transcript-store");
       setTranscriptCues(cues, mediaUrl);
       if (!this.trackMounted && cues.length && this.onAddTrackCallback) {
         try {

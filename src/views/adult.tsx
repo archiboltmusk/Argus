@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   Award,
@@ -3312,29 +3313,32 @@ function SceneDetailView({
           </section>
         )}
 
-        {lightboxSrc && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setLightboxSrc(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-6 backdrop-blur-md"
-          >
-            <button
-              type="button"
+        {lightboxSrc &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
               onClick={() => setLightboxSrc(null)}
-              aria-label={t("Close")}
-              className="absolute top-6 end-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white transition-colors hover:bg-white/20"
+              className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 p-6 backdrop-blur-md"
             >
-              <X size={18} />
-            </button>
-            <img
-              src={lightboxSrc}
-              alt=""
-              onClick={(e) => e.stopPropagation()}
-              className="max-h-[90vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
-            />
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => setLightboxSrc(null)}
+                aria-label={t("Close")}
+                className="absolute top-6 end-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white transition-colors hover:bg-white/20"
+              >
+                <X size={18} />
+              </button>
+              <img
+                src={lightboxSrc}
+                alt=""
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[90vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+              />
+            </div>,
+            document.body,
+          )}
 
         {/* Information Footer */}
         <section className="flex flex-col gap-5 border-t border-edge-soft/70 pt-8">

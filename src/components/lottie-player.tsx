@@ -1,4 +1,5 @@
-import lottie, { type AnimationItem } from "lottie-web";
+import lottie from "lottie-web/build/player/lottie_light";
+import type { AnimationItem } from "lottie-web";
 import { useEffect, useRef } from "react";
 import { observeWithin } from "@/lib/visibility";
 import { useReducedMotion } from "@/lib/use-reduced-motion";

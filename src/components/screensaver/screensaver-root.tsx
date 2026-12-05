@@ -6,6 +6,7 @@ import { useView } from "@/lib/view";
 import { usePlaybackStatus } from "@/lib/player/playback-clock";
 import { useIdleScreensaver } from "@/lib/screensaver/use-idle-screensaver";
 import { activeScreensaverMedia, onScreensaverPreview } from "@/lib/screensaver/media";
+import { fetchHeroFeed } from "@/lib/feed/hero-pool";
 import type { AmbientItem } from "./ambient-overlay";
 
 const EyeOverlay = lazy(() =>
@@ -121,8 +122,7 @@ export function ScreensaverRoot() {
     fetchedRef.current = true;
     let cancelled = false;
     const source = settings.heroFeed === "classic" ? "trending" : settings.heroFeed;
-    void import("@/lib/feed/hero-pool")
-      .then((m) => m.fetchHeroFeed(source))
+    void fetchHeroFeed(source)
       .then((metas) => {
         if (!cancelled) setItems(toItems(metas));
       })

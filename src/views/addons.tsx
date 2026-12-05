@@ -10,6 +10,8 @@ import { useAddonsCatalog, type ResolvedAddon } from "@/lib/addons-store/store";
 import { useCategories } from "@/lib/providers/stremio-addons";
 import { prefetchTopAddonLogos } from "@/lib/providers/addon-logo-prefetch";
 import { relatedAddons, recommendedAddons } from "@/lib/addons-store/recommend";
+import { recallPendingAddon } from "@/lib/addons-store/pending-detail";
+import { communityForLoose, ensureCommunityIndex } from "@/lib/providers/stremio-addons-index";
 import { loadDisplayOrder } from "@/lib/addons-store/reorder";
 import {
   fetchManifestAt,
@@ -81,9 +83,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
 
   useEffect(() => {
     void prefetchTopAddonLogos();
-    void import("@/lib/providers/stremio-addons-index").then((m) =>
-      m.ensureCommunityIndex().catch(() => undefined),
-    );
+    void ensureCommunityIndex().catch(() => undefined);
   }, []);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [browseMode, setBrowseMode] = useState<BrowseModeId>("top");
@@ -653,7 +653,6 @@ function RemoteOrLocalDetail({
     setRemote(null);
     setFailed(false);
     (async () => {
-      const { recallPendingAddon } = await import("@/lib/addons-store/pending-detail");
       const carried = recallPendingAddon(addonDetailId);
       if (carried) {
         const manifest =
@@ -672,8 +671,6 @@ function RemoteOrLocalDetail({
           return;
         }
       }
-      const { communityForLoose, ensureCommunityIndex } =
-        await import("@/lib/providers/stremio-addons-index");
       await ensureCommunityIndex().catch(() => undefined);
       const community = communityForLoose(addonDetailId);
       if (!community) {

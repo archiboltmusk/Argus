@@ -3257,7 +3257,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     label: "API budget (OMDb)",
     section: "library",
     tab: "providers",
-    anchorTitle: "API budget",
+    anchorTitle: "API budget & cache",
     keywords: ["api budget", "omdb budget", "daily requests", "counter", "rate limit"],
   },
   {
@@ -7760,7 +7760,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Roll back to an earlier build",
     section: "updates",
-    anchorTitle: "Updates",
+    anchorTitle: "Backup & restore",
     keywords: [
       "rollback",
       "downgrade",
@@ -7959,14 +7959,14 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     label: "API budget",
     section: "library",
     tab: "providers",
-    anchorTitle: "API budget",
+    anchorTitle: "API budget & cache",
     keywords: ["api quota", "daily budget", "rate limit", "call counter"],
   },
   {
     label: "OMDB daily budget",
     section: "library",
     tab: "providers",
-    anchorTitle: "API budget",
+    anchorTitle: "API budget & cache",
     keywords: ["omdb quota", "rating lookups", "reset counter", "api calls", "fresh scores"],
   },
   {
@@ -8095,7 +8095,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Sign in to Argus",
     section: "account",
-    tab: "profiles",
+    tab: "argus",
     anchorTitle: "Argus account",
     keywords: [
       "sign in",
@@ -8109,7 +8109,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Create Argus account",
     section: "account",
-    tab: "profiles",
+    tab: "argus",
     anchorTitle: "Argus account",
     keywords: [
       "create account",
@@ -8123,7 +8123,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Claim your handle",
     section: "account",
-    tab: "profiles",
+    tab: "argus",
     anchorTitle: "Argus account",
     keywords: [
       "handle",
@@ -8138,7 +8138,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Reset password (recovery key)",
     section: "account",
-    tab: "profiles",
+    tab: "argus",
     anchorTitle: "Argus account",
     keywords: [
       "forgot password",
@@ -8152,14 +8152,14 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Sign out of Argus account",
     section: "account",
-    tab: "profiles",
+    tab: "argus",
     anchorTitle: "Argus account",
     keywords: ["sign out", "logout", "log off", "argus account", "disconnect"],
   },
   {
     label: "Verified status",
     section: "account",
-    tab: "profiles",
+    tab: "argus",
     anchorTitle: "Argus account",
     keywords: ["verified", "verification", "verified badge", "checkmark", "ownership"],
   },
@@ -11102,6 +11102,48 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     label: "Icons & animation",
     section: "icons",
     keywords: ["icons", "animation", "illustrators", "drawings", "icon credits"],
+  },
+  {
+    label: "Hide adult content",
+    section: "adult",
+    anchorTitle: "Access & isolation",
+    keywords: ["adult hub", "nsfw", "age gate", "lock adult", "hide adult", "18+"],
+  },
+  {
+    label: "Show adult addons",
+    section: "adult",
+    anchorTitle: "Access & isolation",
+    keywords: ["adult addons", "nsfw addons", "stremio nsfw"],
+  },
+  {
+    label: "Local adult folders (Whisparr / TPDB)",
+    section: "adult",
+    anchorTitle: "Local adult folders (Whisparr / TPDB)",
+    keywords: ["whisparr", "adult folders", "local adult media", "isolate adult"],
+  },
+  {
+    label: "ThePornDB (TPDB) API key",
+    section: "adult",
+    anchorTitle: "Adult metadata APIs",
+    keywords: ["tpdb", "theporndb", "adult metadata", "performer profiles"],
+  },
+  {
+    label: "StashDB API key",
+    section: "adult",
+    anchorTitle: "Adult metadata APIs",
+    keywords: ["stashdb", "stash db", "adult graphql"],
+  },
+  {
+    label: "Local Stash (stashapp)",
+    section: "adult",
+    anchorTitle: "Adult metadata APIs",
+    keywords: ["stash", "stashapp", "local stash", "sprites", "o-counter"],
+  },
+  {
+    label: "Adult Hub cache",
+    section: "adult",
+    anchorTitle: "Index & cache",
+    keywords: ["adult cache", "clear adult cache", "refresh adult index"],
   },
 ];
 

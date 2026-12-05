@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n";
 import { osClass } from "@/lib/platform";
 import { mergeDownloadContext } from "./download-context";
 import { watchDownloadCompletions, type DownloadCompletionRecord } from "./download-completions";
+import { hasDesktopNotifyPermission, sendDesktopNotification } from "@/lib/calendar";
 
 /** Lives beside the other app runners, including while Games is parked or minimized. */
 export function GameDownloadNotificationsRunner() {
@@ -24,7 +25,6 @@ export function GameDownloadNotificationsRunner() {
       listen: (kind, receive) => listen<DownloadCompletionRecord>(kind === "http" ? "games:transfer" : "games:torrent", event => receive(event.payload)),
       list: kind => invoke<DownloadCompletionRecord[]>(kind === "http" ? "games_list_transfers" : "games_list_torrents", { profile }),
     }, storage, async (kind, record) => {
-      const { hasDesktopNotifyPermission, sendDesktopNotification } = await import("@/lib/calendar");
       // Permission is checked only at completion; the runner never opens a permission prompt.
       if (!current || currentProfile.current !== profile || !(await hasDesktopNotifyPermission())) return;
       if (!current || currentProfile.current !== profile) return;

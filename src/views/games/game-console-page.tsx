@@ -16,7 +16,7 @@ import { GameHeroLogo } from './game-hero-logo';
 import { romGameArtwork } from '@/lib/games/rom-editorial';
 import { GameSkeleton } from './game-loading';
 import { GameDataStatus } from './game-data-status';
-import { RomCard } from './game-roms';
+import { RomCard } from './rom-card';
 import { RomCollections } from './game-rom-sections';
 import { useRomPage } from './use-rom-page';
 import './game-console-page.css';
