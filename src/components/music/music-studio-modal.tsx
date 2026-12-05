@@ -5,7 +5,7 @@ import {
   Radio, ShieldCheck, Volume2, X, Zap, Play, Waves
 } from "lucide-react";
 import type { MusicTrack } from "@/lib/music/types";
-import { auditTrackFidelity, LOUDNESS_PRESETS, type LoudnessNormalizationMode } from "@/lib/music/hi-res-engine";
+import { auditTrackFidelity, buildMusicSignalPath, LOUDNESS_PRESETS, type LoudnessNormalizationMode, type ReplayGainMode } from "@/lib/music/hi-res-engine";
 import {
   POPULAR_HEADPHONE_PROFILES,
   getBauerCrossfeedConfig,
@@ -36,6 +36,7 @@ export function MusicStudioModal({
 
   // Hi-Fi settings
   const [loudnessMode, setLoudnessMode] = useState<LoudnessNormalizationMode>("ebu-r128");
+  const [replayGainMode, setReplayGainMode] = useState<ReplayGainMode>("album");
   const [bitPerfect, setBitPerfect] = useState(true);
 
   // AutoEQ settings
@@ -55,6 +56,14 @@ export function MusicStudioModal({
   const [selectedSourceId, setSelectedSourceId] = useState<string>("local");
 
   const fidelity = auditTrackFidelity(track);
+  const signalPath = buildMusicSignalPath({
+    fidelity,
+    loudnessMode,
+    replayGainMode,
+    peqEnabled: audio.settings.eqEnabled,
+    crossfeedLevel,
+    bitPerfect,
+  });
   const currentKey = track ? estimateTrackKey(track) : { key: "8B", camelot: "8B", bpm: 120 };
   const mixProfile: DjTransitionProfile | null = track && nextTrack ? evaluateHarmonicMix(track, nextTrack) : null;
   const crossfeedConfig = getBauerCrossfeedConfig(crossfeedLevel);
@@ -212,6 +221,49 @@ export function MusicStudioModal({
                       </button>
                     );
                   })}
+                </div>
+                {loudnessMode !== "off" && (
+                  <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
+                    <span className="text-ink-subtle">ReplayGain Mode</span>
+                    <div className="inline-flex rounded-lg border border-white/10 bg-surface p-0.5">
+                      {(["album", "track"] as ReplayGainMode[]).map((rg) => (
+                        <button
+                          key={rg}
+                          type="button"
+                          onClick={() => setReplayGainMode(rg)}
+                          className={`rounded-md px-3 py-1 font-medium capitalize transition ${
+                            replayGainMode === rg ? "bg-accent text-white" : "text-ink-subtle hover:text-ink"
+                          }`}
+                        >
+                          {rg}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Live Signal Path Breakdown */}
+              <div className="rounded-2xl border border-white/10 p-5 bg-surface/40">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-base font-semibold">Live Signal Path</h4>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                      signalPath.quality === "bit-perfect"
+                        ? "bg-emerald-500/20 text-emerald-400"
+                        : "bg-accent/20 text-accent"
+                    }`}
+                  >
+                    {signalPath.quality === "bit-perfect" ? "Bit-Perfect" : "Enhanced DSP"}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  {signalPath.stages.map((st) => (
+                    <div key={st.stage} className="rounded-xl border border-white/10 bg-surface px-3 py-2">
+                      <span className="text-ink-subtle block">{st.stage}</span>
+                      <span className="font-medium text-ink">{st.detail}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
 

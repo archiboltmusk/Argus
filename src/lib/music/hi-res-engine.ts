@@ -91,3 +91,62 @@ export function calculateLoudnessGain(currentLufs: number, mode: LoudnessNormali
   // Bound gain between -12dB and +6dB to protect against clipping
   return Math.max(-12, Math.min(6, delta));
 }
+
+export type ReplayGainMode = "track" | "album";
+
+export type SignalPathStage = {
+  stage: "Source" | "Loudness" | "DSP / PEQ" | "Output";
+  detail: string;
+  lossless: boolean;
+};
+
+export type MusicSignalPath = {
+  quality: "bit-perfect" | "enhanced";
+  stages: SignalPathStage[];
+};
+
+export function buildMusicSignalPath(params: {
+  fidelity: AudioFidelityProfile;
+  loudnessMode: LoudnessNormalizationMode;
+  replayGainMode: ReplayGainMode;
+  peqEnabled: boolean;
+  crossfeedLevel: number;
+  bitPerfect: boolean;
+}): MusicSignalPath {
+  const { fidelity, loudnessMode, replayGainMode, peqEnabled, crossfeedLevel, bitPerfect } = params;
+  const dspActive = peqEnabled || crossfeedLevel > 0 || loudnessMode !== "off";
+  const isBitPerfect = bitPerfect && fidelity.isBitPerfectCompatible && !dspActive;
+
+  return {
+    quality: isBitPerfect ? "bit-perfect" : "enhanced",
+    stages: [
+      {
+        stage: "Source",
+        detail: fidelity.codecDetail,
+        lossless: fidelity.isBitPerfectCompatible,
+      },
+      {
+        stage: "Loudness",
+        detail:
+          loudnessMode === "off"
+            ? "Bypassed (Original Master)"
+            : `${LOUDNESS_PRESETS[loudnessMode].label} · ${replayGainMode === "album" ? "Album Gain" : "Track Gain"}`,
+        lossless: loudnessMode === "off",
+      },
+      {
+        stage: "DSP / PEQ",
+        detail: peqEnabled
+          ? `Parametric AutoEQ${crossfeedLevel > 0 ? ` + bs2b (${Math.round(crossfeedLevel * 100)}%)` : ""}`
+          : crossfeedLevel > 0
+            ? `Bauer Crossfeed (${Math.round(crossfeedLevel * 100)}%)`
+            : "Bypassed",
+        lossless: !peqEnabled && crossfeedLevel <= 0,
+      },
+      {
+        stage: "Output",
+        detail: bitPerfect ? "Exclusive Hardware DAC (CoreAudio / WASAPI)" : "OS Shared Mixer",
+        lossless: bitPerfect,
+      },
+    ],
+  };
+}

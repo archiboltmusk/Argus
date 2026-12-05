@@ -60,12 +60,48 @@ export function startCrossfadeTransition(fromDeck: number, toDeck: number, durat
 }
 
 /**
- * Checks playback progress against configured crossfade lead and prepares next deck.
+ * Computes Smart BPM-aware crossfade duration:
+ * - Album mode: 0s (true gapless)
+ * - Radio/Shuffle: 2.5s to 7.0s scaled by BPM proximity
+ */
+export function computeSmartBpmCrossfadeSec(
+  currentBpm: number | null | undefined,
+  nextBpm: number | null | undefined,
+  isAlbumMode = false,
+): number {
+  if (isAlbumMode) return 0;
+  if (!currentBpm || !nextBpm || !Number.isFinite(currentBpm) || !Number.isFinite(nextBpm)) {
+    return 4;
+  }
+  const delta = Math.abs(currentBpm - nextBpm);
+  if (delta <= 4) return 7;
+  if (delta <= 12) return 4.5;
+  return 2.5;
+}
+
+/**
+ * Checks playback progress against configured crossfade lead (or 15s gapless lead at 0s)
+ * and prepares the standby deck.
  */
 export function checkCrossfadeProgress(currentTime: number, duration: number, nextTrack?: MusicTrack | null): void {
-  if (activeCrossfadeSec <= 0 || duration <= 0 || !nextTrack) return;
+  if (duration <= 0 || !nextTrack) return;
   const remaining = duration - currentTime;
   const currentKey = `${nextTrack.connectorId}:${nextTrack.id}`;
+
+  // Gapless pre-buffering when crossfade is 0s
+  if (activeCrossfadeSec <= 0) {
+    if (remaining <= 15 && remaining > 0.5 && armedTrackKey !== currentKey) {
+      armedTrackKey = currentKey;
+      void invoke("music_deck_play", {
+        deck: 1,
+        track: nextTrack,
+        volume: 0,
+      }).catch(() => {
+        armedTrackKey = null;
+      });
+    }
+    return;
+  }
 
   if (remaining <= activeCrossfadeSec && remaining > 0.5 && armedTrackKey !== currentKey) {
     armedTrackKey = currentKey;
