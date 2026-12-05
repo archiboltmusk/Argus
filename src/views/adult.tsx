@@ -1927,7 +1927,8 @@ function SceneDetailView({
       id: string;
       addonName: string;
       title: string;
-      url: string;
+      url?: string;
+      infoHash?: string;
       headers?: Record<string, string>;
       source: AdultSource;
       score: number;
@@ -1998,6 +1999,7 @@ function SceneDetailView({
               addonName: src.addonName,
               title: src.meta.name ?? src.addonName,
               url: src.streamUrl,
+              infoHash: undefined as string | undefined,
               headers: src.streamHeaders,
               source: src,
               score: 20,
@@ -2019,6 +2021,7 @@ function SceneDetailView({
           const json = (await res.json()) as {
             streams?: Array<{
               url?: string;
+              infoHash?: string;
               name?: string;
               title?: string;
               description?: string;
@@ -2026,7 +2029,7 @@ function SceneDetailView({
             }>;
           };
           return (json.streams ?? [])
-            .filter((st): st is typeof st & { url: string } => Boolean(st.url))
+            .filter((st) => Boolean(st.url || st.infoHash))
             .map((st, idx) => {
               const label = (st.title ?? st.name ?? src.addonName).replace(/\s+/g, " ").trim();
               const raw = `${src.addonName} ${st.name ?? ""} ${st.title ?? ""} ${st.description ?? ""}`;
@@ -2039,17 +2042,18 @@ function SceneDetailView({
                     : /\b(?:720p|hd)\b/i.test(raw)
                       ? "HD"
                       : null;
-              let score = 10;
+              let score = st.url ? 10 : 2;
               if (/\bhls\b/i.test(raw)) score += 6;
               if (quality === "4K") score += 5;
               else if (quality === "1080p") score += 3;
               else if (quality === "VR") score += 2;
               else if (quality === "HD") score += 1;
               return {
-                id: `${src.addonId}:${idx}:${st.url}`,
+                id: `${src.addonId}:${idx}:${st.url ?? st.infoHash}`,
                 addonName: src.addonName,
                 title: label,
                 url: st.url,
+                infoHash: st.infoHash,
                 headers: st.behaviorHints?.proxyHeaders?.request,
                 source: src,
                 score,
@@ -2062,12 +2066,13 @@ function SceneDetailView({
       }),
     ).then((batches) => {
       if (cancelled) return;
-      const seenUrls = new Set<string>();
+      const seenKeys = new Set<string>();
       const flat = batches
         .flat()
         .filter((item) => {
-          if (seenUrls.has(item.url)) return false;
-          seenUrls.add(item.url);
+          const dedup = item.url ?? item.infoHash ?? item.id;
+          if (seenKeys.has(dedup)) return false;
+          seenKeys.add(dedup);
           return true;
         })
         .sort((a, b) => b.score - a.score);
@@ -2271,13 +2276,17 @@ function SceneDetailView({
                 <button
                   type="button"
                   onClick={() => {
-                    const topStream = resolvedStreams[0];
+                    const topStream = resolvedStreams.find((s) => Boolean(s.url)) ?? resolvedStreams[0];
                     if (topStream) {
-                      onOpenSource({
-                        ...topStream.source,
-                        streamUrl: topStream.url,
-                        streamHeaders: topStream.headers,
-                      });
+                      onOpenSource(
+                        topStream.url
+                          ? {
+                              ...topStream.source,
+                              streamUrl: topStream.url,
+                              streamHeaders: topStream.headers,
+                            }
+                          : topStream.source,
+                      );
                       return;
                     }
                     const playableSources = allSources.filter(
@@ -2371,11 +2380,15 @@ function SceneDetailView({
                     key={st.id}
                     type="button"
                     onClick={() =>
-                      onOpenSource({
-                        ...st.source,
-                        streamUrl: st.url,
-                        streamHeaders: st.headers,
-                      })
+                      onOpenSource(
+                        st.url
+                          ? {
+                              ...st.source,
+                              streamUrl: st.url,
+                              streamHeaders: st.headers,
+                            }
+                          : st.source,
+                      )
                     }
                     className="flex items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start text-[12.5px] transition-colors hover:border-edge hover:bg-raised"
                   >
