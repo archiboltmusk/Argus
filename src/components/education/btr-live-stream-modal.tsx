@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Play,
@@ -102,7 +103,7 @@ export function BTRLiveStreamModal({
     });
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
       <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-surface border border-edge shadow-2xl overflow-hidden text-white">
         {/* Header */}
@@ -319,4 +320,6 @@ export function BTRLiveStreamModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

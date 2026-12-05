@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X, Gamepad2, ArrowLeft, RotateCcw, Download, Sliders } from "lucide-react";
 import { StoreGame } from "./store-types";
 import { KafilaGameCanvas } from "../kafila-surge/kafila-game-canvas";
@@ -67,8 +68,8 @@ export const GameRunnerModal: React.FC<GameRunnerModalProps> = ({ game, onClose 
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl animate-in fade-in duration-200 p-4">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-xl animate-in fade-in duration-200 p-4">
       <div className="relative w-full max-w-5xl h-[840px] max-h-[92vh] bg-stone-950 rounded-2xl border border-stone-800 shadow-2xl flex flex-col overflow-hidden text-stone-200">
         {/* Header Bar */}
         <div className="flex items-center justify-between px-6 py-3 border-b border-stone-800/80 bg-stone-900/60 backdrop-blur-md">
@@ -174,4 +175,6 @@ export const GameRunnerModal: React.FC<GameRunnerModalProps> = ({ game, onClose 
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 };

@@ -1,9 +1,11 @@
-import { memo, type RefObject } from "react";
+import { memo, useEffect, type RefObject } from "react";
 import { isWebCastSupported, promptWebCast } from "@/lib/cast";
 import type { Meta } from "@/lib/cinemeta";
 import type { PlayerBridge, PlayerSnapshot } from "@/lib/player/bridge";
 import { getPlayerShell, type PlayerShellProps } from "@/lib/player-shells/registry";
 import { writePlayerPrefs } from "@/lib/player-prefs";
+import { fetchSeekrThumbnails } from "@/lib/providers/seekr";
+import { useSettings } from "@/lib/settings";
 import { rememberedChoiceFromLoad, type SubChoiceInput } from "@/lib/subtitles/subtitle-memory";
 import { writePlayerVolume } from "@/lib/player-volume";
 import type { useVideoDownload } from "./hooks/use-video-download";
@@ -125,6 +127,16 @@ export const ShellLayer = memo(function ShellLayer({
   onVolumeFeedback?: (volume: number, muted: boolean) => void;
   homeServerQualityControl?: PlayerShellProps["homeServerQualityControl"];
 }) {
+  const { settings } = useSettings();
+  useEffect(() => {
+    if (!settings.seekrEnabled || !settings.seekrKey?.trim() || !metaImdbId) return;
+    void fetchSeekrThumbnails({
+      imdbId: metaImdbId,
+      season,
+      episode,
+      apiKey: settings.seekrKey,
+    });
+  }, [settings.seekrEnabled, settings.seekrKey, metaImdbId, season, episode]);
   const ActiveShell = getPlayerShell(shellId).Component;
   return (
     <ActiveShell

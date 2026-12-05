@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpen,
   BookmarkPlus,
@@ -44,7 +45,7 @@ export function SubtitleWordPopover({
     setTimeout(() => setSaved(false), 3000);
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[9990] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 select-none">
       <div className="w-full max-w-sm rounded-2xl border border-edge-soft bg-surface-base shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
@@ -130,4 +131,6 @@ export function SubtitleWordPopover({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

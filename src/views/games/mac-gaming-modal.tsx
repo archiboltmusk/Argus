@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Apple,
@@ -66,8 +67,8 @@ export const MacGamingModal: React.FC<MacGamingModalProps> = ({ onClose, initial
     95
   );
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xl animate-in fade-in duration-200 p-4">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-xl animate-in fade-in duration-200 p-4">
       <div className="relative w-full max-w-4xl h-[780px] max-h-[92vh] bg-stone-950 rounded-2xl border border-stone-800 shadow-2xl flex flex-col overflow-hidden text-stone-200">
         {/* Header Bar */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-stone-800/80 bg-stone-900/60 backdrop-blur-md">
@@ -590,4 +591,6 @@ export const MacGamingModal: React.FC<MacGamingModalProps> = ({ onClose, initial
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 };

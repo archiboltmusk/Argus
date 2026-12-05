@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Play,
@@ -1533,8 +1534,10 @@ export function BTRSplitWorkstation({
       />
 
       {/* Connect YouTube Lecture Modal */}
-      {showYouTubeModal && (
-        <div className="fixed inset-0 z-[350] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-150">
+      {showYouTubeModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[350] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-150">
           <div className="w-full max-w-xl rounded-3xl bg-surface border border-edge p-6 shadow-2xl flex flex-col gap-4 text-ink">
             <div className="flex items-center justify-between border-b border-edge pb-3">
               <div className="flex items-center gap-2.5">
@@ -1632,8 +1635,9 @@ export function BTRSplitWorkstation({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

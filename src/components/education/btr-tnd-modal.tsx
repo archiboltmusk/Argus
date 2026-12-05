@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Target,
@@ -71,7 +72,7 @@ export function BTRTnDModal({ open, onClose, onLaunchVideo }: BTRTnDModalProps) 
   const totalAttempted = score.correct + score.incorrect;
   const strikeRate = totalAttempted === 0 ? 0 : Math.round((score.correct / totalAttempted) * 100);
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-150">
       <div className="w-full max-w-4xl h-[90vh] max-h-[820px] rounded-3xl bg-surface border border-edge flex flex-col shadow-2xl overflow-hidden text-ink">
         {/* Header */}
@@ -247,4 +248,6 @@ export function BTRTnDModal({ open, onClose, onLaunchVideo }: BTRTnDModalProps) 
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

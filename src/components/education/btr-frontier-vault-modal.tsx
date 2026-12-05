@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Search,
@@ -113,8 +114,8 @@ export function BTRFrontierVaultModal({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
       <div className="flex flex-col h-[90vh] max-h-[820px] w-full max-w-5xl bg-surface rounded-3xl border border-edge shadow-2xl overflow-hidden text-ink">
         {/* Masthead */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-edge bg-elevated shrink-0">
@@ -272,4 +273,6 @@ export function BTRFrontierVaultModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

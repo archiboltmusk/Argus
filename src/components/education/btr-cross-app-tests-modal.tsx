@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Target,
@@ -151,7 +152,7 @@ export function BTRCrossAppTestsModal({
     if (onNavigateToVault) onNavigateToVault();
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[260] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl border border-edge bg-surface shadow-2xl overflow-hidden text-ink">
         {/* Header */}
@@ -721,4 +722,6 @@ export function BTRCrossAppTestsModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

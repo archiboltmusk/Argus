@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Gamepad2,
@@ -168,8 +169,8 @@ export const ArcadeHubModal: React.FC<ArcadeHubModalProps> = ({ initialGameId, o
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isPlaying, showWorkshop, onClose]);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl animate-in fade-in duration-200 p-4">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-xl animate-in fade-in duration-200 p-4">
       <div className="relative w-full max-w-5xl h-[840px] max-h-[92vh] bg-stone-950 rounded-2xl border border-stone-800 shadow-2xl flex flex-col overflow-hidden">
         {/* Top Header Bar */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-stone-800/80 bg-stone-900/60 backdrop-blur-md">
@@ -474,4 +475,6 @@ export const ArcadeHubModal: React.FC<ArcadeHubModalProps> = ({ initialGameId, o
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 };

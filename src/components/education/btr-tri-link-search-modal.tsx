@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Search,
   X,
@@ -60,7 +61,7 @@ export function BTRTriLinkSearchModal({
 
   if (!isOpen) return null;
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-3xl max-h-[85vh] flex flex-col rounded-3xl border border-edge bg-surface shadow-2xl overflow-hidden text-ink">
         {/* Search Header */}
@@ -254,4 +255,6 @@ export function BTRTriLinkSearchModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

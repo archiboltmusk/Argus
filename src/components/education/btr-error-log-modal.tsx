@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Plus,
@@ -81,7 +82,7 @@ export function BTRErrorLogModal({ open, onClose }: BTRErrorLogModalProps) {
     setErrorList(updated);
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-150">
       <div className="w-full max-w-3xl rounded-3xl bg-surface border border-edge p-6 shadow-2xl flex flex-col gap-5 text-ink max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-edge-soft pb-4">
@@ -362,4 +363,6 @@ export function BTRErrorLogModal({ open, onClose }: BTRErrorLogModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

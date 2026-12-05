@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   Folder,
   HardDrive,
@@ -64,11 +65,11 @@ export function LocalCourseHub({ open, onClose, onPlayLecture }: LocalCourseHubP
     }
   };
 
-  return (
+  const portalContent = (
     <div
       role="dialog"
       aria-label="Local Courses"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-[argus-fade-in_200ms_ease-out]"
+      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-[argus-fade-in_200ms_ease-out]"
     >
       <div className="relative flex flex-col w-full max-w-4xl max-h-[85vh] rounded-2xl bg-[#0b0c14]/95 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] text-white overflow-hidden">
         {/* Header */}
@@ -260,4 +261,6 @@ export function LocalCourseHub({ open, onClose, onPlayLecture }: LocalCourseHubP
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

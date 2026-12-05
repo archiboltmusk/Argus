@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Flame,
   Sparkles,
@@ -3402,8 +3403,10 @@ export function CoreBTRWarRoom({
           </div>
 
           {/* Add GT Modal */}
-          {showAddGtModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          {showAddGtModal &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
               <div className="w-full max-w-md rounded-3xl bg-surface border border-edge p-6 shadow-2xl flex flex-col gap-4 text-ink animate-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between border-b border-edge-soft pb-3">
                   <h3 className="text-base font-bold text-ink">Log Grand Test (GT) Result</h3>
@@ -3535,7 +3538,8 @@ export function CoreBTRWarRoom({
                   </div>
                 </form>
               </div>
-            </div>
+            </div>,
+            document.body,
           )}
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   GraduationCap,
   Sparkles,
@@ -163,7 +164,7 @@ export function InteractiveCheckpointOverlay({
     }
   };
 
-  return (
+  const portalContent = (
     <div
       role="dialog"
       aria-modal="true"
@@ -369,4 +370,6 @@ export function InteractiveCheckpointOverlay({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Camera,
@@ -167,7 +168,7 @@ export function BTRFrameGrabberModal({
     }, 1200);
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[280] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
       <div className="relative w-full max-w-2xl rounded-3xl bg-surface border border-edge shadow-2xl p-6 flex flex-col gap-4 text-white max-h-[92vh] overflow-y-auto">
         {/* Header */}
@@ -311,4 +312,6 @@ export function BTRFrameGrabberModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

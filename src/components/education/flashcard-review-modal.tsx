@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { X, Sparkles, RotateCw, Download, CheckCircle2, ChevronRight, BookOpen } from "lucide-react";
 import {
   type Flashcard,
@@ -66,8 +67,8 @@ export function FlashcardReviewModal({
 
   const isCompleted = currentIndex >= cards.length - 1 && isFlipped;
 
-  return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
       <div className="relative flex flex-col w-full max-w-2xl bg-[#0b0c14]/95 border border-amber-500/30 rounded-2xl shadow-2xl shadow-amber-500/10 overflow-hidden text-zinc-100 max-h-[90vh]">
         
         {/* Header */}
@@ -241,4 +242,6 @@ export function FlashcardReviewModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

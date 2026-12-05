@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Triangle,
@@ -37,7 +38,7 @@ export function BTRPyramidsModal({ open, onClose }: BTRPyramidsModalProps) {
     setCheckedSet(new Set(loadCheckedPyramidTopics()));
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-150">
       <div className="w-full max-w-4xl h-[90vh] max-h-[840px] rounded-3xl bg-surface border border-edge flex flex-col shadow-2xl overflow-hidden text-ink">
         {/* Header */}
@@ -241,4 +242,6 @@ export function BTRPyramidsModal({ open, onClose }: BTRPyramidsModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

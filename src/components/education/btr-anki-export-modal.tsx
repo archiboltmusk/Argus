@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, Sparkles, Check, X } from "lucide-react";
 import { downloadBTRAnkiDeck } from "@/lib/education/btr-anki-exporter";
 import { CORE_BTR_SUPER_VOLATILES } from "@/lib/education/corebtr-schedule";
@@ -35,7 +36,7 @@ export function BTRAnkiExportModal({ open, onClose }: BTRAnkiExportModalProps) {
     }, 1500);
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-150">
       <div className="w-full max-w-lg rounded-3xl bg-surface border border-edge p-6 shadow-2xl flex flex-col gap-5 text-ink animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-edge-soft pb-3.5">
@@ -138,4 +139,6 @@ export function BTRAnkiExportModal({ open, onClose }: BTRAnkiExportModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

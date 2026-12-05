@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Bookmark,
@@ -82,7 +83,7 @@ export function BTRBookmarksModal({
     onStartQBankDrill?.("Bookmarked Questions Sprint");
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[260] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
       <div className="relative w-full max-w-2xl rounded-3xl bg-surface border border-edge shadow-2xl p-6 flex flex-col gap-5 text-white max-h-[85vh]">
         {/* Header */}
@@ -260,4 +261,6 @@ export function BTRBookmarksModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

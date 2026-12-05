@@ -1,6 +1,7 @@
-import { register } from "node:module";
+import { registerHooks } from "node:module";
+import { load, resolve } from "./node-test-loader.mjs";
 
-register("./node-test-loader.mjs", import.meta.url);
+registerHooks({ resolve, load });
 
 // Node 24's experimental Web Locks can retain a lock after a rejected callback,
 // hanging retry tests. Use the app's non-browser queue in Node; browser lock

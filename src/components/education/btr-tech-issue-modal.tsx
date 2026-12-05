@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   AlertTriangle,
@@ -79,7 +80,7 @@ Local Protocol Resolution: Enabled via Tauri convertFileSrc & Blob URLs
     setTimeout(() => setTestVideoStatus("Test Stream Launched in Theater Engine"), 1500);
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[270] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
       <div className="relative w-full max-w-xl rounded-3xl bg-surface border border-rose-500/30 shadow-2xl p-6 flex flex-col gap-5 text-white">
         {/* Header */}
@@ -226,4 +227,6 @@ Local Protocol Resolution: Enabled via Tauri convertFileSrc & Blob URLs
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

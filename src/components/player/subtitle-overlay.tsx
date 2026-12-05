@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { lookupWord, type WordEntry } from "@/lib/dictionary";
 import { useSubtitleLiftCover } from "@/lib/player/controls-inset";
 import { useActiveKid } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
@@ -29,6 +30,10 @@ export const SubtitleOverlay = memo(function SubtitleOverlay({
   const { settings } = useSettings();
   const kid = useActiveKid();
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [hoveredWord, setHoveredWord] = useState<{ word: string; entry: WordEntry | null } | null>(null);
+  useEffect(() => {
+    setHoveredWord(null);
+  }, [text]);
   const [boxH, setBoxH] = useState(0);
   const [hostGap, setHostGap] = useState(0);
   useEffect(() => {
@@ -240,10 +245,46 @@ export const SubtitleOverlay = memo(function SubtitleOverlay({
       >
         {secondBlock && !secondTop && secondBlock}
         {text && (
-          <div className="max-w-[80%]" style={boxStyle}>
+          <div className="relative max-w-[80%]" style={boxStyle}>
+            {settings.subWordHover && hoveredWord?.entry && (
+              <div className="pointer-events-none absolute bottom-full left-1/2 mb-2 w-64 -translate-x-1/2 rounded-xl border border-white/15 bg-black/90 px-3 py-2 text-start text-xs text-white shadow-xl backdrop-blur-md">
+                <div className="font-semibold text-accent">
+                  {hoveredWord.entry.word}
+                  {hoveredWord.entry.phonetic ? ` · ${hoveredWord.entry.phonetic}` : ""}
+                </div>
+                {hoveredWord.entry.meanings[0] && (
+                  <div className="mt-0.5 line-clamp-3 text-white/85">
+                    <span className="italic text-white/60">{hoveredWord.entry.meanings[0].partOfSpeech}</span>{" "}
+                    {hoveredWord.entry.meanings[0].definition}
+                  </div>
+                )}
+              </div>
+            )}
             <div style={primaryTextStyle}>
               {lines.map((line, i) => (
-                <div key={i}>{line}</div>
+                <div key={i}>
+                  {settings.subWordHover
+                    ? line.split(/(\s+)/).map((tok, j) =>
+                        /^\s+$/.test(tok) ? (
+                          tok
+                        ) : (
+                          <span
+                            key={j}
+                            className="pointer-events-auto cursor-help rounded px-0.5 transition-colors hover:bg-white/20"
+                            onMouseEnter={() => {
+                              const lang = settings.subWordHoverLang || "en";
+                              void lookupWord(tok, lang).then((entry) => {
+                                setHoveredWord({ word: tok, entry });
+                              });
+                            }}
+                            onMouseLeave={() => setHoveredWord((cur) => (cur?.word === tok ? null : cur))}
+                          >
+                            {tok}
+                          </span>
+                        ),
+                      )
+                    : line}
+                </div>
               ))}
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -6,7 +6,7 @@ import ts from "typescript";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const extensions = [".ts", ".tsx", ".js", ".mjs"];
 
-async function existingModuleUrl(basePath) {
+function existingModuleUrl(basePath) {
   const candidates = [
     basePath,
     ...extensions.map((extension) => `${basePath}${extension}`),
@@ -15,7 +15,7 @@ async function existingModuleUrl(basePath) {
 
   for (const candidate of candidates) {
     try {
-      if ((await stat(candidate)).isFile()) return pathToFileURL(candidate).href;
+      if (statSync(candidate).isFile()) return pathToFileURL(candidate).href;
     } catch {
       // Continue until a matching source module is found.
     }
@@ -24,7 +24,7 @@ async function existingModuleUrl(basePath) {
   return null;
 }
 
-export async function resolve(specifier, context, nextResolve) {
+export function resolve(specifier, context, nextResolve) {
   let sourcePath = null;
 
   if (specifier.startsWith("@/")) {
@@ -33,8 +33,6 @@ export async function resolve(specifier, context, nextResolve) {
     sourcePath = fileURLToPath(new URL(specifier, context.parentURL));
   }
 
-  // UiIcon consumes real SVG strings through Vite's ?raw import. Preserve that
-  // asset boundary when exercising the same action renderer in Node tests.
   if (
     sourcePath &&
     (specifier.endsWith(".svg?raw") || specifier.endsWith(".md?raw") || specifier.endsWith(".md"))
@@ -44,7 +42,7 @@ export async function resolve(specifier, context, nextResolve) {
   }
 
   if (sourcePath && !path.extname(sourcePath)) {
-    const url = await existingModuleUrl(sourcePath);
+    const url = existingModuleUrl(sourcePath);
     if (url) return { url, shortCircuit: true };
   }
 
@@ -55,8 +53,7 @@ export async function resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 }
 
-export async function load(url, context, nextLoad) {
-  // DOM behavior tests do not parse stylesheets; visual tests load them in Vite.
+export function load(url, context, nextLoad) {
   if (url.endsWith(".css")) {
     return { format: "module", source: "export {};", shortCircuit: true };
   }
@@ -67,7 +64,7 @@ export async function load(url, context, nextLoad) {
     url.includes(".md?")
   ) {
     const rawUrl = url.includes("?") ? url.slice(0, url.indexOf("?")) : url;
-    const source = await readFile(fileURLToPath(new URL(rawUrl)), "utf8");
+    const source = readFileSync(fileURLToPath(new URL(rawUrl)), "utf8");
     return {
       format: "module",
       source: `export default ${JSON.stringify(source)};`,
@@ -82,12 +79,12 @@ export async function load(url, context, nextLoad) {
     };
   }
   if (url.endsWith(".json")) {
-    const source = await readFile(fileURLToPath(url), "utf8");
+    const source = readFileSync(fileURLToPath(url), "utf8");
     return { format: "module", source: `export default ${source};`, shortCircuit: true };
   }
   if (url.endsWith(".tsx") || url.endsWith(".ts")) {
     const filePath = fileURLToPath(url);
-    const source = await readFile(filePath, "utf8");
+    const source = readFileSync(filePath, "utf8");
     const isJsx = url.endsWith(".tsx");
     const output = ts.transpileModule(source, {
       fileName: filePath,
@@ -98,7 +95,7 @@ export async function load(url, context, nextLoad) {
       },
       transformers: {
         before: [
-          (transformContext) => (root) => {
+          (transformContext) => (rootNode) => {
             const visit = (node) => {
               if (
                 ts.isPropertyAccessExpression(node) &&
@@ -106,8 +103,6 @@ export async function load(url, context, nextLoad) {
                 ts.isMetaProperty(node.expression) &&
                 node.expression.keywordToken === ts.SyntaxKind.ImportKeyword
               ) {
-                // Node has no Vite environment. Keep app defaults deterministic;
-                // tests needing overrides must provide them in their own fixture.
                 return ts.factory.createObjectLiteralExpression([
                   ts.factory.createPropertyAssignment(
                     "MODE",
@@ -119,7 +114,7 @@ export async function load(url, context, nextLoad) {
               }
               return ts.visitEachChild(node, visit, transformContext);
             };
-            return ts.visitNode(root, visit);
+            return ts.visitNode(rootNode, visit);
           },
         ],
       },

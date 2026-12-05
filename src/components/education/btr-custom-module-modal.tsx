@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   SlidersHorizontal,
   X,
@@ -138,8 +139,8 @@ export function BTRCustomModuleModal({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-surface border border-edge text-white shadow-2xl flex flex-col p-6 gap-6">
         {/* Top Header */}
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
@@ -405,4 +406,6 @@ export function BTRCustomModuleModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

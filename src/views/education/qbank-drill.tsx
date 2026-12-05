@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   CheckCircle2,
   Lightbulb,
@@ -1325,7 +1326,7 @@ function QBankSession({
 
   // Question Paper Modal
   if (showQuestionPaper) {
-    return (
+    const paperModal = (
       <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
         <div className="relative w-full max-w-3xl max-h-[85vh] bg-surface rounded-3xl border border-edge shadow-2xl flex flex-col overflow-hidden text-white">
           <div className="flex items-center justify-between px-6 py-4 border-b border-edge bg-elevated">
@@ -1359,11 +1360,12 @@ function QBankSession({
         </div>
       </div>
     );
+    return typeof document !== "undefined" ? createPortal(paperModal, document.body) : paperModal;
   }
 
   // Instructions Modal
   if (showInstructions) {
-    return (
+    const instructionsModal = (
       <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
         <div className="relative w-full max-w-2xl max-h-[85vh] bg-surface rounded-3xl border border-edge shadow-2xl flex flex-col overflow-hidden text-white">
           <div className="flex items-center justify-between px-6 py-4 border-b border-edge bg-elevated">
@@ -1395,6 +1397,7 @@ function QBankSession({
         </div>
       </div>
     );
+    return typeof document !== "undefined" ? createPortal(instructionsModal, document.body) : instructionsModal;
   }
 
   // MODE A: TCS iON CBT PROMETRIC EXAM SCREEN

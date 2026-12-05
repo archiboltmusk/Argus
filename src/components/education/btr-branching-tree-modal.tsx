@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Activity,
@@ -78,7 +79,7 @@ export function BTRBranchingTreeModal({
   const isTachycardic = vitals.hr > 100;
   const isHypoxic = vitals.spo2 < 92;
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl border border-edge bg-surface shadow-2xl overflow-hidden text-ink">
         {/* Header Bar */}
@@ -358,4 +359,6 @@ export function BTRBranchingTreeModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

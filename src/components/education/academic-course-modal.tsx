@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   GraduationCap,
   Play,
@@ -48,9 +49,9 @@ export function AcademicCourseModal({
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
-  return (
+  const portalContent = (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/82 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/82 backdrop-blur-md animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -242,4 +243,6 @@ export function AcademicCourseModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

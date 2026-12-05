@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useRef, type ComponentProps, type RefObject } from "react";
+import { lazy, memo, Suspense, useState, useEffect, useRef, type ComponentProps, type RefObject } from "react";
 import { Activity, Bookmark, Flame, Glasses, Waves } from "lucide-react";
 import { incrementAdultSceneOCount, loadAdultPrefs, setAdultSceneOCount } from "@/lib/adult/cache";
 import { addSceneBookmark } from "@/lib/adult/collections";
@@ -10,7 +10,6 @@ import {
   stashIncrementPlayCount,
   stashSaveResumeTime,
 } from "@/lib/adult/stash-sync";
-import { SportsSidebar } from "@/components/player/sports-sidebar";
 import { useT } from "@/lib/i18n";
 import { isIPadOS, isIOS } from "@/lib/platform";
 import { useSettings } from "@/lib/settings";
@@ -23,8 +22,6 @@ import { StreamSwitcher } from "@/components/player/stream-switcher";
 import { StreamCheckPill } from "@/components/player/stream-check-pill";
 import type { StallOffer } from "./hooks/use-stall-fallback";
 import { AdReportButton } from "@/components/player/ad-report-button";
-import { XrayOverlay } from "@/components/player/xray/xray-overlay";
-import { CinemaAiCompanion } from "@/components/player/cinema-ai-companion";
 import { BufferingIndicator } from "@/components/player/buffering-indicator";
 import { P2pStatusChip } from "@/components/player/p2p-status-chip";
 import type { VolumeHudPosition, VolumeIndicatorState } from "@/components/player/volume-indicator";
@@ -44,14 +41,32 @@ import { ShellLayer } from "./shell-layer";
 import { StageOverlays } from "./stage-overlays";
 import { ToolsLayer } from "./tools-layer";
 import { TextSyncOverlay } from "./text-sync-overlay";
-import { TranscriptDrawer } from "@/components/player/subtitle-menu/transcript-drawer";
-import { SubtitleWordPopover } from "@/components/player/subtitle-word-popover";
 import { updateTranscriptPlaybackTime } from "@/lib/subtitles/transcript-store";
 import type { MedicalPearl } from "@/lib/subtitles/medical-pearls-glossary";
 import { Toaster } from "@/views/addons/toaster";
 import type { ToastInfo } from "@/views/addons/addons-types";
 import type { usePlayerCast } from "./hooks/use-player-cast";
 import type { useTextSync } from "./hooks/use-text-sync";
+
+const SportsSidebar = lazy(() =>
+  import("@/components/player/sports-sidebar").then((m) => ({ default: m.SportsSidebar })),
+);
+const XrayOverlay = lazy(() =>
+  import("@/components/player/xray/xray-overlay").then((m) => ({ default: m.XrayOverlay })),
+);
+const CinemaAiCompanion = lazy(() =>
+  import("@/components/player/cinema-ai-companion").then((m) => ({ default: m.CinemaAiCompanion })),
+);
+const TranscriptDrawer = lazy(() =>
+  import("@/components/player/subtitle-menu/transcript-drawer").then((m) => ({
+    default: m.TranscriptDrawer,
+  })),
+);
+const SubtitleWordPopover = lazy(() =>
+  import("@/components/player/subtitle-word-popover").then((m) => ({
+    default: m.SubtitleWordPopover,
+  })),
+);
 
 type Room = ComponentProps<typeof RoomLayer>;
 type Shell = ComponentProps<typeof ShellLayer>;
@@ -481,21 +496,20 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
       )}
 
       {!p.pipMode && !p.drawMode && (
-        <XrayOverlay
-          meta={p.src.meta}
-          visible={p.showChrome}
-          isPaused={p.snap.status === "paused"}
-          bridgeRef={p.bridgeRef}
-        />
-      )}
-
-      {!p.pipMode && !p.drawMode && (
-        <CinemaAiCompanion
-          meta={p.src.meta}
-          visible={p.showChrome}
-          snap={p.snap}
-          bridgeRef={p.bridgeRef}
-        />
+        <Suspense fallback={null}>
+          <XrayOverlay
+            meta={p.src.meta}
+            visible={p.showChrome}
+            isPaused={p.snap.status === "paused"}
+            bridgeRef={p.bridgeRef}
+          />
+          <CinemaAiCompanion
+            meta={p.src.meta}
+            visible={p.showChrome}
+            snap={p.snap}
+            bridgeRef={p.bridgeRef}
+          />
+        </Suspense>
       )}
 
       {!p.loaderActive && !p.tenFoot && p.syncMode === "idle" && (
@@ -939,24 +953,28 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
         </button>
       )}
 
-      <SportsSidebar
-        open={sportsSidebarOpen}
-        onClose={() => setSportsSidebarOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {sportsSidebarOpen && (
+          <SportsSidebar
+            open={sportsSidebarOpen}
+            onClose={() => setSportsSidebarOpen(false)}
+          />
+        )}
 
-      <TranscriptDrawer
-        mediaUrl={p.liveUrl}
-        onSeek={(sec) => p.seekTo(sec)}
-        onOpenPearlModal={(pearl) => setActivePearl(pearl)}
-      />
-
-      {activePearl && (
-        <SubtitleWordPopover
-          pearl={activePearl}
-          mediaTitle={p.src.meta?.name ?? p.src.title}
-          onClose={() => setActivePearl(null)}
+        <TranscriptDrawer
+          mediaUrl={p.liveUrl}
+          onSeek={(sec) => p.seekTo(sec)}
+          onOpenPearlModal={(pearl) => setActivePearl(pearl)}
         />
-      )}
+
+        {activePearl && (
+          <SubtitleWordPopover
+            pearl={activePearl}
+            mediaTitle={p.src.meta?.name ?? p.src.title}
+            onClose={() => setActivePearl(null)}
+          />
+        )}
+      </Suspense>
     </>
   );
 });

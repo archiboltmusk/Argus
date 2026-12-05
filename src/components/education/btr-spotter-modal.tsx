@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Eye,
@@ -41,7 +42,7 @@ export function BTRSpotterModal({ open, onClose }: BTRSpotterModalProps) {
     setCurrentIndex((prev) => (prev - 1 + BTR_HIGH_YIELD_SPOTTERS.length) % BTR_HIGH_YIELD_SPOTTERS.length);
   };
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-150">
       <div className="w-full max-w-3xl rounded-3xl bg-surface border border-edge flex flex-col shadow-2xl overflow-hidden text-ink">
         {/* Header */}
@@ -206,4 +207,6 @@ export function BTRSpotterModal({ open, onClose }: BTRSpotterModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

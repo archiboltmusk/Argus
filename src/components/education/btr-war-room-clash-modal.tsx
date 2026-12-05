@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Users,
@@ -152,7 +153,7 @@ export function BTRWarRoomClashModal({
 
   const players: ClashPlayerState[] = session ? Object.values(session.players) : [];
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-2xl flex flex-col rounded-3xl border border-edge bg-surface shadow-2xl overflow-hidden text-ink">
         {/* Header Bar */}
@@ -329,4 +330,6 @@ export function BTRWarRoomClashModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUpCircle,
   Check,
@@ -55,7 +56,7 @@ export function UpdateCard() {
   const pct = Math.round(u.progress * 100);
   const determinate = u.totalBytes > 0;
 
-  return (
+  const portalContent = (
     <div
       style={{
         paddingBottom: "calc(1rem + var(--argus-music-dock, 0px) + var(--argus-viewport-bottom, 0px))",
@@ -242,6 +243,8 @@ export function UpdateCard() {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }
 
 function PrimaryButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {

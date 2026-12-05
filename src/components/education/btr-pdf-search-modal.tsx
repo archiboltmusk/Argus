@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Search,
@@ -22,7 +23,7 @@ export function BTRPdfSearchModal({ open, onClose, onJumpToPdfPage }: BTRPdfSear
 
   if (!open) return null;
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-150">
       <div className="w-full max-w-4xl h-[88vh] max-h-[800px] rounded-3xl bg-surface border border-edge flex flex-col shadow-2xl overflow-hidden text-ink">
         {/* Header */}
@@ -123,4 +124,6 @@ export function BTRPdfSearchModal({ open, onClose, onJumpToPdfPage }: BTRPdfSear
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }

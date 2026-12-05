@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Volume2,
   VolumeX,
@@ -53,8 +54,8 @@ export const KafilaSurgeModal: React.FC<KafilaSurgeModalProps> = ({ onClose }) =
     setIsMuted(muted);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4">
+  const portalContent = (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4">
       <div className="relative flex flex-col w-full max-w-6xl h-[92vh] max-h-[850px] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
         {/* Header HUD Bar */}
         <div className="flex items-center justify-between px-5 py-3 bg-slate-950/90 border-b border-slate-800">
@@ -229,4 +230,6 @@ export const KafilaSurgeModal: React.FC<KafilaSurgeModalProps> = ({ onClose }) =
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 };

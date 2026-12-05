@@ -112,8 +112,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check UI translations
         run: node scripts/auto-heal-i18n.mjs --check
-      - name: Check settings search & feature inventory
+      - name: Check settings, search & feature inventory
         run: |
+          pnpm run check:settings
           pnpm run check:search
           pnpm run check:inventory
       - name: TypeScript typecheck (tsc)

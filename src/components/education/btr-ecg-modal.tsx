@@ -1,4 +1,5 @@
 import { X, Activity } from "lucide-react";
+import { createPortal } from "react-dom";
 import { BTRECGViewer } from "./btr-ecg-viewer";
 
 export interface BTRECGModalProps {
@@ -9,7 +10,7 @@ export interface BTRECGModalProps {
 export function BTRECGModal({ isOpen, onClose }: BTRECGModalProps) {
   if (!isOpen) return null;
 
-  return (
+  const portalContent = (
     <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
       <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl border border-edge bg-surface shadow-2xl overflow-hidden text-ink">
         {/* Header */}
@@ -52,4 +53,6 @@ export function BTRECGModal({ isOpen, onClose }: BTRECGModalProps) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(portalContent, document.body) : portalContent;
 }
