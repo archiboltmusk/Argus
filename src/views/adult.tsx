@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   Shuffle,
   SlidersHorizontal,
-  Sparkles,
   Star,
   ThumbsDown,
   ThumbsUp,
@@ -206,7 +205,7 @@ export function AdultView({ active }: { active: boolean }) {
     return snap?.inputs ?? [];
   });
   const [loading, setLoading] = useState(false);
-  const [enriching, setEnriching] = useState(false);
+  const autoEnrichedSigRef = useRef<string>("");
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
   const [focus, setFocusState] = useState<FocusEntity>(null);
@@ -478,27 +477,41 @@ export function AdultView({ active }: { active: boolean }) {
     settings.adultMetadataApis,
   ]);
 
-  const handleEnrichAll = async () => {
-    if (enriching || !hasApis || inputs.length === 0) return;
-    setEnriching(true);
-    try {
-      const enriched = await enrichAdultInputsWithApis(inputs, {
-        tpdbApiKey: settings.tpdbApiKey,
-        adultMetadataApis: settings.adultMetadataApis,
-        maxLookups: 80,
-      });
-      cachedAdultSnapshot = {
-        signature: cacheSignature,
-        inputs: enriched,
-        hasMoreCatalogs,
-        fetchedAt: Date.now(),
-      };
-      setInputs(enriched);
-      setProfileTick((n) => n + 1);
-    } finally {
-      setEnriching(false);
+  useEffect(() => {
+    if (!active || loading || !hasApis || inputs.length === 0) return;
+    const sig = `${cacheSignature}:${inputs.length}`;
+    if (autoEnrichedSigRef.current === sig) return;
+    const needsWork = inputs.some((it) => {
+      const m = it.meta as { cast?: string[] };
+      return it.metadataSource !== "tpdb" && it.metadataSource !== "stashdb" && (!m.cast || m.cast.length === 0);
+    });
+    if (!needsWork) {
+      autoEnrichedSigRef.current = sig;
+      return;
     }
-  };
+    autoEnrichedSigRef.current = sig;
+    let cancelled = false;
+    void enrichAdultInputsWithApis(inputs, {
+      tpdbApiKey: settings.tpdbApiKey,
+      adultMetadataApis: settings.adultMetadataApis,
+      maxLookups: 12,
+    })
+      .then((enriched) => {
+        if (cancelled) return;
+        cachedAdultSnapshot = {
+          signature: cacheSignature,
+          inputs: enriched,
+          hasMoreCatalogs,
+          fetchedAt: Date.now(),
+        };
+        setInputs(enriched);
+        setProfileTick((n) => n + 1);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [active, loading, hasApis, inputs, cacheSignature, hasMoreCatalogs, settings.tpdbApiKey, settings.adultMetadataApis]);
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs, profileTick]);
   const filtered = useMemo(() => searchAdultGraph(graph, query), [graph, query]);
@@ -740,17 +753,6 @@ export function AdultView({ active }: { active: boolean }) {
                 className="h-10 w-full rounded-full border border-edge-soft bg-elevated pe-4 ps-10 text-[13.5px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
               />
             </div>
-            {hasApis && graph.scenes.length > 0 && (
-              <button
-                type="button"
-                disabled={enriching}
-                onClick={() => void handleEnrichAll()}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink disabled:opacity-50"
-              >
-                <Sparkles size={14} className={enriching ? "animate-pulse text-accent" : "text-accent"} />
-                <span>{enriching ? t("Enriching...") : t("Enrich all")}</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -1114,10 +1116,11 @@ export function AdultView({ active }: { active: boolean }) {
                       ))}
                     </select>
                   )}
-                  {(studioQuickFilter || tagQuickFilter || savedOnly) && (
+                  {(catalogQuickFilter || studioQuickFilter || tagQuickFilter || savedOnly) && (
                     <button
                       type="button"
                       onClick={() => {
+                        setCatalogQuickFilter(null);
                         setStudioQuickFilter(null);
                         setTagQuickFilter(null);
                         setSavedOnly(false);
