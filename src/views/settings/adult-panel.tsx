@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, FolderPlus, Plus, Trash2, XCircle } from "lucide-react";
 import adultCatIcon from "@/assets/category/adult.svg";
 import { AgeGateModal } from "@/components/age-gate-modal";
-import { testAdultApiConnection } from "@/lib/adult/cache";
+import { clearPersistentAdultCache, testAdultApiConnection } from "@/lib/adult/cache";
 import { useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import type { AdultMetadataApi } from "@/lib/settings/types";
@@ -532,7 +532,9 @@ function AdultCacheRow() {
   const [cleared, setCleared] = useState(false);
 
   const clearCache = () => {
+    clearPersistentAdultCache();
     try {
+      localStorage.removeItem("argus.adult.snapshot.v1");
       localStorage.removeItem("argus_adult_snapshot_v1");
       localStorage.removeItem("argus_adult_neg_cache_v1");
     } catch {

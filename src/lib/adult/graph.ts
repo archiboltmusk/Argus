@@ -2299,9 +2299,92 @@ export async function searchAdultAllSources(
         })
         .catch(() => {}),
     );
+    // StashDB performer search -> fetch matching performer's scenes
+    const perfGql = `query($term: String!) {
+      searchPerformer(term: $term, limit: 3) {
+        id
+        name
+        images { url }
+      }
+    }`;
+    tasks.push(
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: a.apiKey.trim() },
+        body: JSON.stringify({ query: perfGql, variables: { term: q } }),
+        signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then(async (json: { data?: { searchPerformer?: Array<{ id: string; name?: string; images?: Array<{ url?: string }> }> } } | null) => {
+          if (opts.signal?.aborted || !json?.data?.searchPerformer?.length) return;
+          const ids: string[] = [];
+          for (const p of json.data.searchPerformer) {
+            if (p.name && p.images?.[0]?.url) cachePerformerPortrait(p.name, p.images[0].url);
+            if (p.id) ids.push(p.id);
+          }
+          if (ids.length === 0) return;
+          const scenesGql = `query($pids: [ID!]!) {
+            queryScenes(input: { performers: { value: $pids, modifier: INCLUDES }, per_page: 12, sort: DATE, direction: DESC }) {
+              scenes {
+                id
+                title
+                details
+                date
+                duration
+                studio { name }
+                images { url }
+                performers { performer { name images { url } } }
+                tags { name }
+              }
+            }
+          }`;
+          const sr = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: a.apiKey.trim() },
+            body: JSON.stringify({ query: scenesGql, variables: { pids: ids.slice(0, 2) } }),
+            signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+          });
+          if (!sr.ok || opts.signal?.aborted) return;
+          const sJson = (await sr.json()) as { data?: { queryScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; duration?: number; studio?: { name?: string }; images?: Array<{ url?: string }>; performers?: Array<{ performer?: { name?: string; images?: Array<{ url?: string }> } }>; tags?: Array<{ name?: string }> }> } } };
+          const batch: AdultSceneInput[] = [];
+          for (const s of sJson.data?.queryScenes?.scenes ?? []) {
+            const title = s.title?.trim();
+            if (!title) continue;
+            const performers = (s.performers ?? [])
+              .map((p) => {
+                const n = p.performer?.name?.trim() ?? "";
+                const img = p.performer?.images?.[0]?.url;
+                if (n && img) cachePerformerPortrait(n, img);
+                return n;
+              })
+              .filter(Boolean);
+            const poster = s.images?.[0]?.url;
+            batch.push({
+              addonId: "stashdb-catalog",
+              addonName: "StashDB",
+              metadataSource: "stashdb",
+              meta: {
+                id: `stashdb:${s.id}`,
+                type: "movie",
+                name: title,
+                description: s.details?.trim(),
+                poster,
+                backdrop: poster,
+                released: s.date,
+                runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+                genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
+                cast: performers,
+                studio: s.studio?.name?.trim(),
+              } as Meta & { cast?: string[]; studio?: string },
+            });
+          }
+          if (batch.length > 0) opts.onBatch(batch);
+        })
+        .catch(() => {}),
+    );
   }
 
-  // 4. Local Stash live GraphQL search
+  // 4. Local Stash live GraphQL search (scenes + performers)
   for (const a of opts.adultMetadataApis ?? []) {
     if (!a.enabled || a.provider !== "stash" || !(a.apiKey ?? "").trim() && !(a.endpoint ?? "").trim()) continue;
     const url = (a.endpoint ?? "").trim();
@@ -2323,6 +2406,23 @@ export async function searchAdultAllSources(
           tags { name }
         }
       }
+      findPerformers(performer_filter: { name: { value: $term, modifier: INCLUDES } }, filter: { per_page: 4 }) {
+        performers {
+          name
+          image_path
+          scenes {
+            id
+            title
+            details
+            date
+            studio { name }
+            paths { screenshot stream }
+            files { duration basename }
+            performers { name image_path }
+            tags { name }
+          }
+        }
+      }
     }`;
     tasks.push(
       fetch(url, {
@@ -2332,10 +2432,20 @@ export async function searchAdultAllSources(
         signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((json: { data?: { findScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> } } } | null) => {
-          if (opts.signal?.aborted || !json?.data?.findScenes?.scenes) return;
+        .then((json: { data?: { findScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }; findPerformers?: { performers?: Array<{ name?: string; image_path?: string; scenes?: Array<{ id: string; title?: string; details?: string; date?: string; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }> } } } | null) => {
+          if (opts.signal?.aborted || !json?.data) return;
+          const rawScenes = [
+            ...(json.data.findScenes?.scenes ?? []),
+            ...(json.data.findPerformers?.performers ?? []).flatMap((p) => {
+              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+              return p.scenes ?? [];
+            }),
+          ];
           const batch: AdultSceneInput[] = [];
-          for (const s of json.data.findScenes.scenes) {
+          const seenIds = new Set<string>();
+          for (const s of rawScenes) {
+            if (seenIds.has(s.id)) continue;
+            seenIds.add(s.id);
             const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
             if (!title) continue;
             const poster = resolveEndpointAsset(url, s.paths?.screenshot);

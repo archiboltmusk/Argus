@@ -143,6 +143,7 @@ export type PlayerSrc = {
   };
   startPositionMs?: number;
   startPaused?: boolean;
+  adultSceneKey?: string;
 };
 
 export type PlayerStreamRef = {

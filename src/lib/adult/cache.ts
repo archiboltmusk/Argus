@@ -99,6 +99,15 @@ export function savePersistentAdultCache(): void {
   }
 }
 
+export function clearPersistentAdultCache(): void {
+  persistentCacheMem = { scenes: {}, performers: {} };
+  try {
+    localStorage.removeItem(ENRICH_CACHE_KEY);
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export async function testAdultApiConnection(config: {
   provider: "tpdb" | "stashdb" | "stash" | "custom";
   endpoint: string;

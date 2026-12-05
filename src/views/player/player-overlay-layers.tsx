@@ -1,5 +1,6 @@
 import { memo, useState, useEffect, useRef, type ComponentProps, type RefObject } from "react";
-import { Activity } from "lucide-react";
+import { Activity, Bookmark } from "lucide-react";
+import { addSceneBookmark } from "@/lib/adult/collections";
 import { SportsSidebar } from "@/components/player/sports-sidebar";
 import { useT } from "@/lib/i18n";
 import { isIPadOS, isIOS } from "@/lib/platform";
@@ -223,6 +224,7 @@ export type PlayerOverlayLayersProps = {
 export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOverlayLayersProps) {
   const [sportsSidebarOpen, setSportsSidebarOpen] = useState(false);
   const [activePearl, setActivePearl] = useState<MedicalPearl | null>(null);
+  const [adultBookmarkToast, setAdultBookmarkToast] = useState<string | null>(null);
   const rawT = useT();
   const t = typeof rawT === "function" ? rawT : ((k: string) => k);
   const settingsHook = useSettings();
@@ -696,6 +698,37 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
         onDismissNoAudio={p.onDismissNoAudio}
         onPickAnother={p.pickAnotherOrGuide}
       />
+      {p.src.adultSceneKey && !p.tenFoot && !p.pipMode && (
+        <div
+          className={`pointer-events-auto absolute bottom-44 right-4 z-20 flex items-center gap-2 transition-opacity duration-300 ${
+            p.showChrome || adultBookmarkToast ? "opacity-95" : "pointer-events-none opacity-0"
+          }`}
+        >
+          {adultBookmarkToast && (
+            <span className="rounded-full border border-accent/40 bg-black/80 px-3 py-1.5 text-[12px] font-semibold text-white shadow-lg backdrop-blur-md">
+              {adultBookmarkToast}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const key = p.src.adultSceneKey;
+              if (!key) return;
+              const sec = Math.max(0, Math.floor(p.snap.positionSec));
+              const mmss = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+              addSceneBookmark(key, sec, `${t("Bookmark")} ${mmss}`);
+              setAdultBookmarkToast(t("Bookmarked {time}", { time: mmss }));
+              window.setTimeout(() => setAdultBookmarkToast(null), 1800);
+            }}
+            aria-label={t("Bookmark moment")}
+            title={t("Bookmark moment")}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/80 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md transition-colors hover:border-accent hover:bg-elevated"
+          >
+            <Bookmark size={14} className="text-accent" />
+            <span>{t("Bookmark")}</span>
+          </button>
+        </div>
+      )}
       {!p.tenFoot && !p.pipMode && (
         <button
           type="button"

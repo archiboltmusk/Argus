@@ -2,17 +2,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Award,
+  Bookmark,
   Building2,
   Check,
   ChevronLeft,
   ChevronRight,
   Compass,
+  Copy,
   ExternalLink,
   Hash,
   Heart,
   History,
   Home,
+  ListMusic,
   Loader2,
+  Lock,
   Package,
   Play,
   Plus,
@@ -45,6 +49,7 @@ import {
   loadAdultFavorites,
   loadAdultHistory,
   loadAdultPrefs,
+  loadPersistentAdultCache,
   recordAdultSceneView,
   toggleAdultFavoritePerformer,
   toggleAdultFavoriteScene,
@@ -77,8 +82,11 @@ import {
 } from "@/lib/adult/graph";
 import {
   addSceneBookmark,
+  deleteSmartPlaylist,
+  evaluateSmartPlaylist,
   readAdultCollections,
   removeSceneBookmark,
+  saveSmartPlaylist,
   toggleFollowPerformer,
   toggleFollowStudio,
 } from "@/lib/adult/collections";
@@ -176,7 +184,7 @@ export function AdultView({ active }: { active: boolean }) {
   const [inputs, setInputs] = useState<AdultSceneInput[]>(() => cachedAdultSnapshot?.inputs ?? []);
   const [loading, setLoading] = useState(false);
   const [searchingAllSources, setSearchingAllSources] = useState(false);
-  const autoEnrichedSigRef = useRef<string>("");
+  const enrichBatchesRef = useRef<{ sig: string; count: number }>({ sig: "", count: 0 });
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
   const [focus, setFocusState] = useState<FocusEntity>(null);
@@ -187,10 +195,22 @@ export function AdultView({ active }: { active: boolean }) {
   const [favorites, setFavorites] = useState<AdultFavorites>(() => loadAdultFavorites());
   const [prefs, setPrefs] = useState<AdultPrefs>(() => loadAdultPrefs());
   const [history, setHistory] = useState<AdultHistoryEntry[]>(() => loadAdultHistory());
+  const [collectionsState, setCollectionsState] = useState(() => readAdultCollections());
+  const [savingPlaylist, setSavingPlaylist] = useState(false);
+  const [playlistName, setPlaylistName] = useState("");
+  const [searchScope, setSearchScope] = useState<"all" | "scenes" | "performers" | "studios" | "tags">("all");
+  const [performerFilter, setPerformerFilter] = useState<"all" | "saved" | "followed" | "awards">("all");
+  const [performerHairFilter, setPerformerHairFilter] = useState("");
+  const [performerCountryFilter, setPerformerCountryFilter] = useState("");
+  const [studioTabFilter, setStudioTabFilter] = useState<"all" | "followed">("all");
   const [savedOnly, setSavedOnly] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
   const [entitySort, setEntitySort] = useState<"scenes" | "az">("scenes");
   const [entityLimit, setEntityLimit] = useState(48);
+
+  useEffect(() => {
+    if (active) setCollectionsState(readAdultCollections());
+  }, [active, focus, tab]);
   useEffect(() => {
     if (inputs.length === 0 || !cachedAdultSnapshot) return;
     const timer = window.setTimeout(() => {
@@ -471,38 +491,42 @@ export function AdultView({ active }: { active: boolean }) {
   ]);
 
   useEffect(() => {
+    if (enrichBatchesRef.current.sig !== cacheSignature) {
+      enrichBatchesRef.current = { sig: cacheSignature, count: 0 };
+    }
     if (!active || loading || !hasApis || inputs.length === 0) return;
-    const sig = `${cacheSignature}:${inputs.length}`;
-    if (autoEnrichedSigRef.current === sig) return;
+    if (enrichBatchesRef.current.count >= 5) return;
     const needsWork = inputs.some((it) => {
       const m = it.meta as { cast?: string[] };
       return it.metadataSource !== "tpdb" && it.metadataSource !== "stashdb" && (!m.cast || m.cast.length === 0);
     });
-    if (!needsWork) {
-      autoEnrichedSigRef.current = sig;
-      return;
-    }
-    autoEnrichedSigRef.current = sig;
+    if (!needsWork) return;
     let cancelled = false;
-    void enrichAdultInputsWithApis(inputs, {
-      tpdbApiKey: settings.tpdbApiKey,
-      adultMetadataApis: settings.adultMetadataApis,
-      maxLookups: 12,
-    })
-      .then((enriched) => {
-        if (cancelled) return;
-        cachedAdultSnapshot = {
-          signature: cacheSignature,
-          inputs: enriched,
-          hasMoreCatalogs,
-          fetchedAt: Date.now(),
-        };
-        setInputs(enriched);
-        setProfileTick((n) => n + 1);
+    const delay = enrichBatchesRef.current.count === 0 ? 0 : 2500;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      enrichBatchesRef.current.count += 1;
+      void enrichAdultInputsWithApis(inputs, {
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+        maxLookups: 12,
       })
-      .catch(() => {});
+        .then((enriched) => {
+          if (cancelled) return;
+          cachedAdultSnapshot = {
+            signature: cacheSignature,
+            inputs: enriched,
+            hasMoreCatalogs,
+            fetchedAt: Date.now(),
+          };
+          setInputs(enriched);
+          setProfileTick((n) => n + 1);
+        })
+        .catch(() => {});
+    }, delay);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [active, loading, hasApis, inputs, cacheSignature, hasMoreCatalogs, settings.tpdbApiKey, settings.adultMetadataApis]);
 
@@ -640,7 +664,7 @@ export function AdultView({ active }: { active: boolean }) {
         onSelectStudio={(id) => setFocus({ kind: "studio", id })}
         onSelectTag={(name) => setFocus({ kind: "tag", name })}
         onSelectScene={(key) => setFocus({ kind: "scene", key })}
-        onOpenSource={(src) => {
+        onOpenSource={(src, startTimeSec) => {
           if (src.streamUrl) {
             openPlayer({
               meta: src.meta,
@@ -648,6 +672,8 @@ export function AdultView({ active }: { active: boolean }) {
               title: focusedScene.title,
               subtitle: focusedScene.studio,
               headers: src.streamHeaders,
+              startPositionMs: startTimeSec != null ? startTimeSec * 1000 : undefined,
+              adultSceneKey: focusedScene.key,
               suppressCloudSync: true,
             });
           } else {
@@ -773,6 +799,22 @@ export function AdultView({ active }: { active: boolean }) {
               <Settings size={14} />
               <span>{t("Adult APIs")}</span>
             </button>
+            {!settings.hideContent.adult && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = { ...settings.hideContent, adult: true };
+                  update({ hideContent: next });
+                  if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
+                  setFocusState(null);
+                }}
+                title={t("Lock Adult Hub")}
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+              >
+                <Lock size={14} />
+                <span>{t("Lock Hub")}</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -887,30 +929,141 @@ export function AdultView({ active }: { active: boolean }) {
           </section>
         ) : tab === "performers" ? (
           (() => {
+            const persistentCache = loadPersistentAdultCache();
+            const getPerfProfile = (p: AdultPerformer) =>
+              persistentCache.performers[p.name.toLowerCase()] ?? persistentCache.performers[p.id];
+            const hairSet = new Set<string>();
+            const countrySet = new Set<string>();
+            for (const p of filtered.performers) {
+              const prof = getPerfProfile(p);
+              if (prof?.hairColor?.trim()) hairSet.add(prof.hairColor.trim());
+              if (prof?.country?.trim()) countrySet.add(prof.country.trim());
+            }
+            const hairOptions = [...hairSet].sort((a, b) => a.localeCompare(b));
+            const countryOptions = [...countrySet].sort((a, b) => a.localeCompare(b));
+            const savedPerfSet = new Set(favorites.performers);
+            const followedPerfSet = new Set(collectionsState.followedPerformers);
+            const narrowedPerformers = filtered.performers.filter((p) => {
+              const prof = getPerfProfile(p);
+              if (performerFilter === "saved" && !savedPerfSet.has(p.id)) return false;
+              if (performerFilter === "followed" && !followedPerfSet.has(p.id)) return false;
+              if (
+                performerFilter === "awards" &&
+                !((prof?.awards && prof.awards.length > 0) || (prof?.awardDetails && prof.awardDetails.length > 0))
+              ) {
+                return false;
+              }
+              if (performerHairFilter && (prof?.hairColor ?? "").trim().toLowerCase() !== performerHairFilter.toLowerCase()) {
+                return false;
+              }
+              if (performerCountryFilter && (prof?.country ?? "").trim().toLowerCase() !== performerCountryFilter.toLowerCase()) {
+                return false;
+              }
+              return true;
+            });
             const sortedPerformers =
               entitySort === "az"
-                ? [...filtered.performers].sort((a, b) => a.name.localeCompare(b.name))
-                : filtered.performers;
+                ? [...narrowedPerformers].sort((a, b) => a.name.localeCompare(b.name))
+                : narrowedPerformers;
             const visiblePerformers = sortedPerformers.slice(0, entityLimit);
+            const hasPerfFilters =
+              performerFilter !== "all" || Boolean(performerHairFilter) || Boolean(performerCountryFilter);
             return (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
-                  <span>{t("Showing {n} of {total} performers", { n: visiblePerformers.length, total: sortedPerformers.length })}</span>
-                  <div className="flex items-center gap-1.5">
-                    {(["scenes", "az"] as const).map((mode) => (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        ["all", t("All")],
+                        ["saved", t("Saved")],
+                        ["followed", t("Following")],
+                        ["awards", t("Has Awards")],
+                      ] as const
+                    ).map(([id, label]) => (
                       <button
-                        key={mode}
+                        key={id}
                         type="button"
-                        onClick={() => setEntitySort(mode)}
+                        onClick={() => {
+                          setPerformerFilter(id);
+                          setEntityLimit(48);
+                        }}
                         className={`rounded-full px-3 py-1 font-medium transition-colors ${
-                          entitySort === mode
+                          performerFilter === id
                             ? "bg-ink text-canvas"
                             : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
                         }`}
                       >
-                        {mode === "scenes" ? t("Most scenes") : t("A–Z")}
+                        {label}
                       </button>
                     ))}
+                    {hairOptions.length > 0 && (
+                      <select
+                        value={performerHairFilter}
+                        onChange={(e) => {
+                          setPerformerHairFilter(e.target.value);
+                          setEntityLimit(48);
+                        }}
+                        aria-label={t("Hair")}
+                        className="h-7 rounded-full border border-edge-soft bg-elevated px-2.5 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
+                      >
+                        <option value="">{t("All hair")}</option>
+                        {hairOptions.map((h) => (
+                          <option key={h} value={h}>
+                            {h}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {countryOptions.length > 0 && (
+                      <select
+                        value={performerCountryFilter}
+                        onChange={(e) => {
+                          setPerformerCountryFilter(e.target.value);
+                          setEntityLimit(48);
+                        }}
+                        aria-label={t("Country")}
+                        className="h-7 rounded-full border border-edge-soft bg-elevated px-2.5 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
+                      >
+                        <option value="">{t("All countries")}</option>
+                        {countryOptions.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {hasPerfFilters && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPerformerFilter("all");
+                          setPerformerHairFilter("");
+                          setPerformerCountryFilter("");
+                        }}
+                        className="px-2 font-semibold text-accent hover:underline"
+                      >
+                        {t("Reset")}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span>{t("Showing {n} of {total} performers", { n: visiblePerformers.length, total: sortedPerformers.length })}</span>
+                    <div className="flex items-center gap-1.5">
+                      {(["scenes", "az"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setEntitySort(mode)}
+                          className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                            entitySort === mode
+                              ? "bg-ink text-canvas"
+                              : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {mode === "scenes" ? t("Most scenes") : t("A–Z")}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -955,30 +1108,61 @@ export function AdultView({ active }: { active: boolean }) {
           })()
         ) : tab === "studios" ? (
           (() => {
+            const followedStudioSet = new Set(collectionsState.followedStudios);
+            const narrowedStudios =
+              studioTabFilter === "followed"
+                ? filtered.studios.filter((s) => followedStudioSet.has(s.id))
+                : filtered.studios;
             const sortedStudios =
               entitySort === "az"
-                ? [...filtered.studios].sort((a, b) => a.name.localeCompare(b.name))
-                : filtered.studios;
+                ? [...narrowedStudios].sort((a, b) => a.name.localeCompare(b.name))
+                : narrowedStudios;
             const visibleStudios = sortedStudios.slice(0, entityLimit);
             return (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
-                  <span>{t("Showing {n} of {total} studios", { n: visibleStudios.length, total: sortedStudios.length })}</span>
                   <div className="flex items-center gap-1.5">
-                    {(["scenes", "az"] as const).map((mode) => (
+                    {(
+                      [
+                        ["all", t("All")],
+                        ["followed", t("Following")],
+                      ] as const
+                    ).map(([id, label]) => (
                       <button
-                        key={mode}
+                        key={id}
                         type="button"
-                        onClick={() => setEntitySort(mode)}
+                        onClick={() => {
+                          setStudioTabFilter(id);
+                          setEntityLimit(48);
+                        }}
                         className={`rounded-full px-3 py-1 font-medium transition-colors ${
-                          entitySort === mode
+                          studioTabFilter === id
                             ? "bg-ink text-canvas"
                             : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
                         }`}
                       >
-                        {mode === "scenes" ? t("Most scenes") : t("A–Z")}
+                        {label}
                       </button>
                     ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span>{t("Showing {n} of {total} studios", { n: visibleStudios.length, total: sortedStudios.length })}</span>
+                    <div className="flex items-center gap-1.5">
+                      {(["scenes", "az"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setEntitySort(mode)}
+                          className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                            entitySort === mode
+                              ? "bg-ink text-canvas"
+                              : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {mode === "scenes" ? t("Most scenes") : t("A–Z")}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1081,6 +1265,108 @@ export function AdultView({ active }: { active: boolean }) {
           })()
         ) : (
           <div className="flex flex-col gap-10">
+            {/* Unified Search Results View */}
+            {query.trim().length > 0 && (
+              <div className="flex flex-col gap-8">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      [
+                        "all",
+                        `${t("All")} (${filtered.scenes.length + filtered.performers.length + filtered.studios.length + filtered.tags.length})`,
+                      ],
+                      ["scenes", `${t("Scenes")} (${filtered.scenes.length})`],
+                      ["performers", `${t("Performers")} (${filtered.performers.length})`],
+                      ["studios", `${t("Studios")} (${filtered.studios.length})`],
+                      ["tags", `${t("Tags")} (${filtered.tags.length})`],
+                    ] as const
+                  ).map(([scopeId, label]) => (
+                    <button
+                      key={scopeId}
+                      type="button"
+                      onClick={() => setSearchScope(scopeId)}
+                      className={`h-8 rounded-full px-3.5 text-[12px] font-semibold transition-colors ${
+                        searchScope === scopeId
+                          ? "bg-ink text-canvas"
+                          : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {(searchScope === "all" || searchScope === "performers") && filtered.performers.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <h2 className="font-display text-[20px] font-medium tracking-tight text-ink">
+                      {t("Performers")} ({filtered.performers.length})
+                    </h2>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                      {filtered.performers.slice(0, searchScope === "performers" ? 24 : 8).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setFocus({ kind: "performer", id: p.id })}
+                          className="group flex items-center gap-3.5 rounded-2xl border border-edge-soft bg-elevated px-4 py-3 text-start transition-colors hover:border-edge hover:bg-raised"
+                        >
+                          <PerformerAvatar name={p.name} avatar={p.avatar} />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[14.5px] font-semibold text-ink">{p.name}</div>
+                            <div className="truncate text-[12px] text-ink-muted">
+                              {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {(searchScope === "all" || searchScope === "studios") && filtered.studios.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <h2 className="font-display text-[20px] font-medium tracking-tight text-ink">
+                      {t("Studios")} ({filtered.studios.length})
+                    </h2>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                      {filtered.studios.slice(0, searchScope === "studios" ? 18 : 6).map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setFocus({ kind: "studio", id: s.id })}
+                          className="flex flex-col justify-between rounded-2xl border border-edge-soft bg-elevated p-3.5 text-start transition-colors hover:border-edge hover:bg-raised"
+                        >
+                          <div className="truncate text-[14px] font-semibold text-ink">{s.name}</div>
+                          <div className="mt-1 truncate text-[11.5px] text-ink-muted">
+                            {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {(searchScope === "all" || searchScope === "tags") && filtered.tags.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <h2 className="font-display text-[20px] font-medium tracking-tight text-ink">
+                      {t("Tags")} ({filtered.tags.length})
+                    </h2>
+                    <div className="flex flex-wrap gap-2">
+                      {filtered.tags.slice(0, searchScope === "tags" ? 40 : 16).map((tg) => (
+                        <button
+                          key={tg.name}
+                          type="button"
+                          onClick={() => setFocus({ kind: "tag", name: tg.name })}
+                          className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 text-[12.5px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                        >
+                          #{tg.name} ({tg.count})
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
+
             {/* Quick Filters & Surprise Me Bar (Discover only) */}
             {tab === "discover" && graph.scenes.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1129,6 +1415,62 @@ export function AdultView({ active }: { active: boolean }) {
                     >
                       {t("Reset")}
                     </button>
+                  )}
+                  {(studioQuickFilter || tagQuickFilter || query.trim()) && (
+                    savingPlaylist ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const fallback = [query.trim(), tagQuickFilter ? `#${tagQuickFilter}` : "", studioQuickFilter ?? ""]
+                            .filter(Boolean)
+                            .join(" · ");
+                          const next = saveSmartPlaylist({
+                            name: playlistName.trim() || fallback || t("Smart Playlist"),
+                            query: query.trim() || undefined,
+                            studioId: studioQuickFilter ?? undefined,
+                            tag: tagQuickFilter ?? undefined,
+                          });
+                          setCollectionsState(next);
+                          setPlaylistName("");
+                          setSavingPlaylist(false);
+                        }}
+                        className="flex items-center gap-1.5"
+                      >
+                        <input
+                          type="text"
+                          value={playlistName}
+                          onChange={(e) => setPlaylistName(e.target.value)}
+                          placeholder={t("Playlist name...")}
+                          autoFocus
+                          className="h-8 w-36 rounded-full border border-edge-soft bg-surface px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
+                        />
+                        <button
+                          type="submit"
+                          className="h-8 rounded-full bg-accent px-3 text-[12px] font-semibold text-accent-contrast hover:opacity-90"
+                        >
+                          {t("Save")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSavingPlaylist(false);
+                            setPlaylistName("");
+                          }}
+                          className="h-8 rounded-full px-2 text-[12px] text-ink-muted hover:text-ink"
+                        >
+                          {t("Cancel")}
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSavingPlaylist(true)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                      >
+                        <ListMusic size={13} className="text-accent" />
+                        <span>{t("Save Smart Playlist")}</span>
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -1212,6 +1554,61 @@ export function AdultView({ active }: { active: boolean }) {
                   );
                 })}
               </div>
+            )}
+
+            {/* Smart Playlists (Home & Discover) */}
+            {(tab === "home" || tab === "discover") && collectionsState.smartPlaylists.length > 0 && !query.trim() && (
+              <section className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <ListMusic size={16} className="text-accent" />
+                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                    {t("Smart Playlists")}
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                  {collectionsState.smartPlaylists.map((pl) => {
+                    const matchCount = evaluateSmartPlaylist(pl, graph).length;
+                    const subtitleParts = [
+                      pl.query ? `“${pl.query}”` : null,
+                      pl.tag ? `#${pl.tag}` : null,
+                      pl.studioId ? graph.studioById.get(pl.studioId)?.name ?? pl.studioId : null,
+                    ].filter(Boolean);
+                    return (
+                      <div
+                        key={pl.id}
+                        className="group flex items-center justify-between gap-2 rounded-2xl border border-edge-soft bg-elevated px-4 py-3 transition-colors hover:border-edge hover:bg-raised"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery(pl.query ?? "");
+                            setStudioQuickFilter(pl.studioId ?? null);
+                            setTagQuickFilter(pl.tag ?? null);
+                            setTab("discover");
+                          }}
+                          className="min-w-0 flex-1 text-start"
+                        >
+                          <div className="truncate text-[14.5px] font-semibold text-ink group-hover:text-accent">
+                            {pl.name}
+                          </div>
+                          <div className="truncate text-[12px] text-ink-muted">
+                            {formatCount(matchCount, "{n} scene", "{n} scenes", t)}
+                            {subtitleParts.length > 0 ? ` · ${subtitleParts.join(" · ")}` : ""}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCollectionsState(deleteSmartPlaylist(pl.id))}
+                          aria-label={t("Delete playlist")}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-surface hover:text-ink"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             )}
 
             {/* Recently Viewed (Home only) */}
@@ -1508,7 +1905,7 @@ export function AdultView({ active }: { active: boolean }) {
               );
             })()}
 
-            {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (
+            {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (!query.trim() || searchScope === "all" || searchScope === "scenes") && (
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -1863,7 +2260,7 @@ function SceneDetailView({
   onSelectStudio: (id: string) => void;
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
-  onOpenSource: (src: AdultSource) => void;
+  onOpenSource: (src: AdultSource, startTimeSec?: number) => void;
 }) {
   const t = useT();
   const { settings } = useSettings();
@@ -2099,11 +2496,25 @@ function SceneDetailView({
   const scrollRef = useRef<HTMLElement>(null);
   const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [copiedStreamId, setCopiedStreamId] = useState<string | null>(null);
 
   useEffect(() => {
     setMediaTab("all");
     setLightboxSrc(null);
   }, [scene.key]);
+
+  useEffect(() => {
+    if (!lightboxSrc) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setLightboxSrc(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [lightboxSrc]);
 
   useEffect(() => {
     if (scene.performers.length === 0) return;
@@ -2257,17 +2668,19 @@ function SceneDetailView({
                   <span>{t("Play")}</span>
                 </button>
               )}
-              {scene.sources.map((src) => (
-                <button
-                  key={`${src.addonId}:${src.meta.id}`}
-                  type="button"
-                  onClick={() => onOpenSource(src)}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-5 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
-                >
-                  <Play size={13} fill="currentColor" />
-                  <span>{src.addonName}</span>
-                </button>
-              ))}
+              {scene.sources
+                .filter((s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog")
+                .map((src) => (
+                  <button
+                    key={`${src.addonId}:${src.meta.id}`}
+                    type="button"
+                    onClick={() => onOpenSource(src)}
+                    className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-5 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                  >
+                    <Play size={13} fill="currentColor" />
+                    <span>{src.addonName}</span>
+                  </button>
+                ))}
               {onToggleFavorite && (
                 <button
                   type="button"
@@ -2328,81 +2741,113 @@ function SceneDetailView({
             {resolvedStreams.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 {resolvedStreams.slice(0, 6).map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() =>
-                      onOpenSource(
-                        st.url
-                          ? {
-                              ...st.source,
-                              streamUrl: st.url,
-                              streamHeaders: st.headers,
-                            }
-                          : st.source,
-                      )
-                    }
-                    className="flex items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start text-[12.5px] transition-colors hover:border-edge hover:bg-raised"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Play size={12} fill="currentColor" className="shrink-0 text-accent" />
-                      <span className="truncate font-semibold text-ink">{st.title}</span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-[11px] text-ink-muted">{st.addonName}</span>
-                      {st.quality && (
-                        <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
-                          {st.quality}
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                  <div key={st.id} className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenSource(
+                          st.url
+                            ? {
+                                ...st.source,
+                                streamUrl: st.url,
+                                streamHeaders: st.headers,
+                              }
+                            : st.source,
+                        )
+                      }
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start text-[12.5px] transition-colors hover:border-edge hover:bg-raised"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Play size={12} fill="currentColor" className="shrink-0 text-accent" />
+                        <span className="truncate font-semibold text-ink">{st.title}</span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-[11px] text-ink-muted">{st.addonName}</span>
+                        {st.quality && (
+                          <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
+                            {st.quality}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    {st.url && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(st.url!);
+                          setCopiedStreamId(st.id);
+                          window.setTimeout(() => setCopiedStreamId((cur) => (cur === st.id ? null : cur)), 1800);
+                        }}
+                        title={t("Copy stream URL")}
+                        aria-label={t("Copy stream URL")}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-edge-soft bg-elevated text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+                      >
+                        {copiedStreamId === st.id ? (
+                          <Check size={13} className="text-emerald-400" />
+                        ) : (
+                          <Copy size={13} />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
-              {allSources.map((src) => {
-                const raw = `${src.meta.name ?? ""} ${src.meta.description ?? ""}`;
-                const quality =
-                  /\b(?:4k|2160p|uhd)\b/i.test(raw)
-                    ? "4K"
-                    : /\b1080p\b/i.test(raw)
-                      ? "1080p"
-                      : /\bvr\b/i.test(raw)
-                        ? "VR"
-                        : /\b(?:720p|hd)\b/i.test(raw)
-                          ? "HD"
-                          : null;
-                return (
+            {(() => {
+              const resolvedAddonIds = new Set(resolvedStreams.map((r) => r.source.addonId));
+              const playableRaw = allSources.filter(
+                (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
+              );
+              const sourceList = (playableRaw.length > 0 ? playableRaw : allSources).filter(
+                (s) => !resolvedAddonIds.has(s.addonId),
+              );
+              return (
+                <div className="flex flex-wrap gap-2">
+                  {sourceList.map((src) => {
+                    const raw = `${src.meta.name ?? ""} ${src.meta.description ?? ""}`;
+                    const quality =
+                      /\b(?:4k|2160p|uhd)\b/i.test(raw)
+                        ? "4K"
+                        : /\b1080p\b/i.test(raw)
+                          ? "1080p"
+                          : /\bvr\b/i.test(raw)
+                            ? "VR"
+                            : /\b(?:720p|hd)\b/i.test(raw)
+                              ? "HD"
+                              : null;
+                    return (
+                      <button
+                        key={`${src.addonId}:${src.meta.id}`}
+                        type="button"
+                        onClick={() => onOpenSource(src)}
+                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                      >
+                        <Play size={12} fill="currentColor" className="text-accent" />
+                        <span>{src.addonName}</span>
+                        {quality && (
+                          <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
+                            {quality}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                   <button
-                    key={`${src.addonId}:${src.meta.id}`}
                     type="button"
-                    onClick={() => onOpenSource(src)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                    onClick={findMoreSources}
+                    disabled={searchingSources}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-4 text-[13px] font-semibold text-accent hover:bg-accent/20 disabled:opacity-60"
                   >
-                    <Play size={12} fill="currentColor" className="text-accent" />
-                    <span>{src.addonName}</span>
-                    {quality && (
-                      <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
-                        {quality}
-                      </span>
-                    )}
+                    <Search size={12} />
+                    <span>{searchingSources ? t("Searching add-ons...") : t("Find more sources")}</span>
                   </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={findMoreSources}
-                disabled={searchingSources}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-4 text-[13px] font-semibold text-accent hover:bg-accent/20 disabled:opacity-60"
-              >
-                <Search size={12} />
-                <span>{searchingSources ? t("Searching add-ons...") : t("Find more sources")}</span>
-              </button>
-            </div>
+                </div>
+              );
+            })()}
             <div className="mt-4 flex flex-col gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
-                {t("Bookmarks")}
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                <Bookmark size={11} className="text-accent" />
+                <span>{t("Bookmarks")}</span>
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 <input
@@ -2442,12 +2887,40 @@ function SceneDetailView({
                   {bookmarks.map((bm) => (
                     <span
                       key={bm.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] text-ink"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] text-ink transition-colors hover:border-edge"
                     >
-                      <span className="font-mono text-accent">
-                        {Math.floor(bm.timeSec / 60)}:{String(bm.timeSec % 60).padStart(2, "0")}
-                      </span>
-                      <span>{bm.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const topStream = resolvedStreams.find((s) => Boolean(s.url)) ?? resolvedStreams[0];
+                          if (topStream) {
+                            onOpenSource(
+                              topStream.url
+                                ? {
+                                    ...topStream.source,
+                                    streamUrl: topStream.url,
+                                    streamHeaders: topStream.headers,
+                                  }
+                                : topStream.source,
+                              bm.timeSec,
+                            );
+                            return;
+                          }
+                          const playable = allSources.filter(
+                            (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
+                          );
+                          const best = playable.find((s) => Boolean(s.streamUrl)) ?? playable[0] ?? allSources[0];
+                          if (best) onOpenSource(best, bm.timeSec);
+                        }}
+                        title={t("Jump to bookmark")}
+                        className="inline-flex items-center gap-1.5 hover:text-accent"
+                      >
+                        <Play size={10} fill="currentColor" className="text-accent" />
+                        <span className="font-mono text-accent">
+                          {Math.floor(bm.timeSec / 60)}:{String(bm.timeSec % 60).padStart(2, "0")}
+                        </span>
+                        <span>{bm.label}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
