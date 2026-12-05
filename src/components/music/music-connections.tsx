@@ -48,6 +48,7 @@ type MusicConnectionsContextValue = {
 
 const MusicConnectionsContext = createContext<MusicConnectionsContextValue | null>(null);
 let pendingConnection: string | null = null;
+let cachedConnections: MusicConnection[] | null = null;
 export function requestMusicConnection(focusId: string) {
   pendingConnection = focusId;
   window.dispatchEvent(new Event("argus:music-connect"));
@@ -55,7 +56,7 @@ export function requestMusicConnection(focusId: string) {
 
 export function MusicConnectionsProvider({ children, active = true }: { children: ReactNode; active?: boolean }) {
   const [request, setRequest] = useState<ConnectionsRequest | null>(null);
-  const [connections, setConnections] = useState<MusicConnection[] | null>(null);
+  const [connections, setConnections] = useState<MusicConnection[] | null>(cachedConnections);
   const [error, setError] = useState("");
   const closeConnections = useCallback(() => setRequest(null), []);
   const generation = useRef(0);
@@ -81,7 +82,9 @@ export function MusicConnectionsProvider({ children, active = true }: { children
     void loadConnections()
       .then((next) => {
         if (generation.current !== run) return;
-        setConnections(Array.isArray(next) ? next : []);
+        const normalized = Array.isArray(next) ? next : [];
+        cachedConnections = normalized;
+        setConnections(normalized);
       })
       .catch((reason) => {
         if (generation.current !== run) return;

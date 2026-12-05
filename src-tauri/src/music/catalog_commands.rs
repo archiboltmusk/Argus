@@ -6,10 +6,13 @@ use super::{
 };
 use super::{MusicState, MusicTrack, MusicVideoStream};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tauri::Manager;
 
 const BROWSE_TIMEOUT: Duration = Duration::from_secs(12);
+static HOME_REFRESHING: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
 pub async fn music_home_rows(
@@ -21,6 +24,25 @@ pub async fn music_home_rows(
         let cached = rows::cached(&state.db, None)?;
         if !cached.is_empty() {
             return Ok(cached);
+        }
+        let stale = rows::cached_any(&state.db, None).unwrap_or_default();
+        if !stale.is_empty() {
+            if HOME_REFRESHING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                let bg_app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let bg_state = bg_app.state::<MusicState>();
+                    let results = bg_state.registry.browse_home(&bg_app, BROWSE_TIMEOUT, None).await;
+                    let ordered = rows::order_rows(results);
+                    if !ordered.is_empty() {
+                        let _ = rows::store(&bg_state.db, &ordered);
+                    }
+                    HOME_REFRESHING.store(false, Ordering::Release);
+                });
+            }
+            return Ok(stale);
         }
     }
     let results = state.registry.browse_home(&app, BROWSE_TIMEOUT, None).await;

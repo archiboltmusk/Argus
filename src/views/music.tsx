@@ -6,11 +6,7 @@ import { MusicSurpriseButton } from "@/components/music/music-surprise-button";
 import "@/components/music/music-quick-listen.css";
 import "./music/music-page-system.css";
 import { reopenMusicMix } from "@/lib/music/recent-context";
-import { MusicBillboardPage } from "@/components/music/music-billboard-page";
-import { MusicGenres, type MusicGenreEntry } from "./music/music-genres";
-import { MusicExploreBands } from "./music/music-explore-bands";
-import { MusicAudioSettings } from "@/components/music/music-audio-settings";
-import { MusicSpeakers } from "@/components/music/music-speakers";
+import type { MusicGenreEntry } from "./music/music-genres";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MusicHomeHeroSkeleton } from "@/components/music/music-skeletons";
 import { ChevronLeft, LoaderCircle, Music2, X } from "@/components/icons/music-icons";
@@ -26,19 +22,13 @@ import {
 } from "@/components/music/music-connections";
 import { MusicHomeHero } from "./music/music-home-hero";
 import {
-  MusicTastes,
   readMusicTastes,
   useMusicTasteRows,
 } from "./music/music-tastes";
 import { MusicCatalogRow } from "@/components/music/music-catalog-row";
 import { MusicSectionError } from "@/components/music/music-track-grid";
 import { MusicNavigateProvider } from "@/components/music/music-navigate";
-import { MusicYouTube } from "@/components/music/music-youtube";
 import { MusicPlaylistPickerProvider } from "@/components/music/music-playlist-picker";
-import { MusicWatch } from "@/components/music/music-watch";
-import { MusicVideoDiscovery } from "@/components/music/music-video-discovery";
-import { MusicSimilarPage } from "./music/music-similar-page";
-import { MusicRollingStonePage } from "@/components/music/music-rolling-stone-page";
 import {
   MUSIC_EXPLORE_EVENT,
   MUSIC_GENRE_EVENT,
@@ -59,7 +49,6 @@ import {
 } from "@/lib/music/navigation";
 import { artistNameKey } from "@/lib/music/artist-profile";
 import { displayClusters, identityForRef, resolveArtist } from "@/lib/music/artist-authority";
-import { MusicLibrary } from "@/components/music/music-library";
 import { MusicMast } from "@/components/music/music-mast";
 import {
   MusicSourcePickerProvider,
@@ -97,8 +86,6 @@ import { useScrollMemory } from "@/lib/view";
 import { resetMusicScroll, useMusicScrollContinuity } from "@/lib/music/scroll-continuity";
 import { useSectionBack } from "@/lib/section-back";
 import { MusicBandStack } from "./music/music-band-stack";
-import { MusicPlaylistPage } from "./music/music-playlist-page";
-import { MusicTrackCollectionPage } from "./music/music-track-collection-page";
 import type { MusicCollectionEntry } from "@/lib/music/library-collections";
 import { gateBand, scrobbleShelf } from "./music/music-band-gates";
 import { tracksOf, type MusicBand, type MusicBandContext } from "./music/music-band-types";
@@ -109,15 +96,31 @@ import { jumpBackInBand } from "./music/music-jump-back-in";
 import { pinnedPlaylistsBand } from "./music/music-pinned-playlists";
 import { personalBands } from "./music/music-personal-bands";
 import { spotifyBands } from "./music/music-spotify-band";
-import { MusicTopPlaylists } from "./music/music-top-playlists";
-import { MusicSearchPanel } from "./music/music-search-panel";
 import { rememberMusicSearchItem } from "@/lib/music/search-history";
 import { useMusicData } from "./music/use-music-data";
-import { MusicRadioView } from "./music/music-radio-view";
 
-import { MusicDetail, type MusicDetailState } from "./music/music-detail";
+import type { MusicDetailState } from "./music/music-detail";
 import { registerMusicCatalogOrigin } from "@/lib/music/playback-origin";
 import { loadDetailRows, loadDetailTracks } from "./music/music-detail-data";
+
+const MusicBillboardPage = lazy(() => import("@/components/music/music-billboard-page").then((m) => ({ default: m.MusicBillboardPage })));
+const MusicGenres = lazy(() => import("./music/music-genres").then((m) => ({ default: m.MusicGenres })));
+const MusicExploreBands = lazy(() => import("./music/music-explore-bands").then((m) => ({ default: m.MusicExploreBands })));
+const MusicAudioSettings = lazy(() => import("@/components/music/music-audio-settings").then((m) => ({ default: m.MusicAudioSettings })));
+const MusicSpeakers = lazy(() => import("@/components/music/music-speakers").then((m) => ({ default: m.MusicSpeakers })));
+const MusicTastes = lazy(() => import("./music/music-tastes").then((m) => ({ default: m.MusicTastes })));
+const MusicYouTube = lazy(() => import("@/components/music/music-youtube").then((m) => ({ default: m.MusicYouTube })));
+const MusicWatch = lazy(() => import("@/components/music/music-watch").then((m) => ({ default: m.MusicWatch })));
+const MusicVideoDiscovery = lazy(() => import("@/components/music/music-video-discovery").then((m) => ({ default: m.MusicVideoDiscovery })));
+const MusicSimilarPage = lazy(() => import("./music/music-similar-page").then((m) => ({ default: m.MusicSimilarPage })));
+const MusicRollingStonePage = lazy(() => import("@/components/music/music-rolling-stone-page").then((m) => ({ default: m.MusicRollingStonePage })));
+const MusicLibrary = lazy(() => import("@/components/music/music-library").then((m) => ({ default: m.MusicLibrary })));
+const MusicPlaylistPage = lazy(() => import("./music/music-playlist-page").then((m) => ({ default: m.MusicPlaylistPage })));
+const MusicTrackCollectionPage = lazy(() => import("./music/music-track-collection-page").then((m) => ({ default: m.MusicTrackCollectionPage })));
+const MusicTopPlaylists = lazy(() => import("./music/music-top-playlists").then((m) => ({ default: m.MusicTopPlaylists })));
+const MusicSearchPanel = lazy(() => import("./music/music-search-panel").then((m) => ({ default: m.MusicSearchPanel })));
+const MusicRadioView = lazy(() => import("./music/music-radio-view").then((m) => ({ default: m.MusicRadioView })));
+const MusicDetail = lazy(() => import("./music/music-detail").then((m) => ({ default: m.MusicDetail })));
 
 type SearchState = {
   query: string;
@@ -1106,9 +1109,9 @@ function MusicViewContent({ active }: { active: boolean }) {
     openConnections,
   };
 
-  // While connections status is loading and connections are not yet settled,
+  // While connections status is loading and connections AND cached rows are both empty,
   // show the skeleton placeholder so the full heavy catalog doesn't mount/unmount thrash.
-  if (connectionsStatus === "loading" && (!connections || connections.length === 0)) {
+  if (connectionsStatus === "loading" && (!connections || connections.length === 0) && data.homeRows.length === 0) {
     return (
       <main className="min-h-0 min-w-0 w-full flex-1 overflow-x-hidden px-5 pt-28 pb-14 text-ink bg-canvas sm:px-8 lg:px-12">
         <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-6 pb-24">
@@ -1235,23 +1238,25 @@ function MusicViewContent({ active }: { active: boolean }) {
             {notice && <MusicNotice notice={notice} onDismiss={() => setNotice(null)} />}
 
             {connectionsPage ? (
-              connectionsPage.focusId === "__audio" ? (
-                <MusicAudioSettings connectorId={player.current?.connectorId} />
-              ) : connectionsPage.focusId === "__speakers" ? (
-                <MusicSpeakers
-                  track={player.current}
-                  onLoad={playMusicOnSpeaker}
-                  onStop={stopMusicCasting}
-                  onReturn={returnMusicToComputer}
-                  onClose={closeConnections}
-                />
-              ) : (
-                <MusicConnections
-                  key={connectionsPage.focusId ?? "all"}
-                  focusId={connectionsPage.focusId}
-                  onClose={closeConnections}
-                />
-              )
+              <Suspense fallback={null}>
+                {connectionsPage.focusId === "__audio" ? (
+                  <MusicAudioSettings connectorId={player.current?.connectorId} />
+                ) : connectionsPage.focusId === "__speakers" ? (
+                  <MusicSpeakers
+                    track={player.current}
+                    onLoad={playMusicOnSpeaker}
+                    onStop={stopMusicCasting}
+                    onReturn={returnMusicToComputer}
+                    onClose={closeConnections}
+                  />
+                ) : (
+                  <MusicConnections
+                    key={connectionsPage.focusId ?? "all"}
+                    focusId={connectionsPage.focusId}
+                    onClose={closeConnections}
+                  />
+                )}
+              </Suspense>
             ) : discoveryPage === "videos" ? (
               <section>
                 <button
@@ -1263,7 +1268,9 @@ function MusicViewContent({ active }: { active: boolean }) {
                   <ChevronLeft size={17} />
                   {t("music.watch.back")}
                 </button>
-                <MusicVideoDiscovery active={active} query={videoQuery} onWatch={openVideo} />
+                <Suspense fallback={null}>
+                  <MusicVideoDiscovery active={active} query={videoQuery} onWatch={openVideo} />
+                </Suspense>
               </section>
             ) : ytm ? (
               <section className="flex flex-col gap-3">
@@ -1276,98 +1283,120 @@ function MusicViewContent({ active }: { active: boolean }) {
                   <ChevronLeft className="size-4" aria-hidden />
                   {t("music.watch.back")}
                 </button>
-                <MusicYouTube active={active} onFellBack={closeYtm} />
+                <Suspense fallback={null}>
+                  <MusicYouTube active={active} onFellBack={closeYtm} />
+                </Suspense>
               </section>
             ) : watch ? (
-              <MusicWatch
-                active={active}
-                track={watch.track}
-                queue={watch.queue}
-                onClose={closeWatch}
-              />
+              <Suspense fallback={null}>
+                <MusicWatch
+                  active={active}
+                  track={watch.track}
+                  queue={watch.queue}
+                  onClose={closeWatch}
+                />
+              </Suspense>
             ) : similar ? (
-              <MusicSimilarPage
-                seed={similar.seed}
-                tracks={similar.tracks}
-                state={similar.state}
-                label={similar.label}
-                contextId={similar.contextId}
-                onBack={closeSimilar}
-              />
+              <Suspense fallback={null}>
+                <MusicSimilarPage
+                  seed={similar.seed}
+                  tracks={similar.tracks}
+                  state={similar.state}
+                  label={similar.label}
+                  contextId={similar.contextId}
+                  onBack={closeSimilar}
+                />
+              </Suspense>
             ) : detail ? (
-              <MusicDetail
-                key={layerKey}
-                onVideo={openVideo}
-                onViewChange={(view) =>
-                  setDetail((current) => (current ? { ...current, view } : current))
-                }
-                onArtistSearch={navigate.goToArtist}
-                onWatch={(track) => {
-                  setVideoQuery(`${track.artist} ${track.title}`);
-                  openDiscovery("videos");
-                }}
-                onLoadMore={loadMoreArtistTracks}
-                onLoadMoreReleases={loadMoreArtistReleases}
-                detail={detail}
-                onBack={closeDetail}
-                onPlay={(track, queue) => {
-                  registerMusicCatalogOrigin(detail.item, queue);
-                  playTrack(track, queue);
-                }}
-                onOpen={openItem}
-                onRetry={() => openItem(detail.item, [], false)}
-              />
-            ) : search ? (
-              <MusicSearchPanel
-                variant={search.mode ?? "search"}
-                labelId={search.labelId}
-                query={search.query}
-                results={search.results}
-                error={search.error}
-                searching={searching}
-                onRetry={search.retry ?? (() => runSearch(search.query, search.connector))}
-                onClear={clearSearch}
-                onOpenItem={(item, siblings) => { rememberMusicSearchItem(item); openItem(item, siblings); }}
-                onPlayTrack={(track, queue) => { rememberMusicSearchItem({ ...track, kind: "track" }); playTrack(track, queue); }}
-              />
-            ) : discoveryPage === "tastes" ? (
-              <MusicTastes
-                selected={tastes}
-                onSave={(ids) => {
-                  setTastes(ids);
-                  closeDiscovery();
-                  if (tab === "library") {
-                    setTab("forYou");
-                    scrollRef.current?.scrollTo({ top: 0 });
+              <Suspense fallback={null}>
+                <MusicDetail
+                  key={layerKey}
+                  onVideo={openVideo}
+                  onViewChange={(view) =>
+                    setDetail((current) => (current ? { ...current, view } : current))
                   }
-                }}
-                onBack={closeDiscovery}
-              />
+                  onArtistSearch={navigate.goToArtist}
+                  onWatch={(track) => {
+                    setVideoQuery(`${track.artist} ${track.title}`);
+                    openDiscovery("videos");
+                  }}
+                  onLoadMore={loadMoreArtistTracks}
+                  onLoadMoreReleases={loadMoreArtistReleases}
+                  detail={detail}
+                  onBack={closeDetail}
+                  onPlay={(track, queue) => {
+                    registerMusicCatalogOrigin(detail.item, queue);
+                    playTrack(track, queue);
+                  }}
+                  onOpen={openItem}
+                  onRetry={() => openItem(detail.item, [], false)}
+                />
+              </Suspense>
+            ) : search ? (
+              <Suspense fallback={null}>
+                <MusicSearchPanel
+                  variant={search.mode ?? "search"}
+                  labelId={search.labelId}
+                  query={search.query}
+                  results={search.results}
+                  error={search.error}
+                  searching={searching}
+                  onRetry={search.retry ?? (() => runSearch(search.query, search.connector))}
+                  onClear={clearSearch}
+                  onOpenItem={(item, siblings) => { rememberMusicSearchItem(item); openItem(item, siblings); }}
+                  onPlayTrack={(track, queue) => { rememberMusicSearchItem({ ...track, kind: "track" }); playTrack(track, queue); }}
+                />
+              </Suspense>
+            ) : discoveryPage === "tastes" ? (
+              <Suspense fallback={null}>
+                <MusicTastes
+                  selected={tastes}
+                  onSave={(ids) => {
+                    setTastes(ids);
+                    closeDiscovery();
+                    if (tab === "library") {
+                      setTab("forYou");
+                      scrollRef.current?.scrollTo({ top: 0 });
+                    }
+                  }}
+                  onBack={closeDiscovery}
+                />
+              </Suspense>
             ) : discoveryPage === "playlists" ? (
-              <MusicTopPlaylists onBack={closeDiscovery} onOpen={openItem} />
+              <Suspense fallback={null}>
+                <MusicTopPlaylists onBack={closeDiscovery} onOpen={openItem} />
+              </Suspense>
             ) : discoveryPage === "rollingStone" ? (
-              <MusicRollingStonePage onBack={closeDiscovery} onOpen={openItem} />
+              <Suspense fallback={null}>
+                <MusicRollingStonePage onBack={closeDiscovery} onOpen={openItem} />
+              </Suspense>
             ) : discoveryPage === "billboard" ? (
-              <MusicBillboardPage
-                onBack={closeDiscovery}
-                onOpen={openItem}
-                initialChart={billboardChart}
-                onChartChange={setBillboardChart}
-              />
+              <Suspense fallback={null}>
+                <MusicBillboardPage
+                  onBack={closeDiscovery}
+                  onOpen={openItem}
+                  initialChart={billboardChart}
+                  onChartChange={setBillboardChart}
+                />
+              </Suspense>
             ) : collectionPage?.kind === "playlist" ? (
-              <MusicPlaylistPage
-                key={collectionPage.id}
-                playlistId={collectionPage.id}
-                active={active}
-                onBack={closeCollectionPage}
-              />
+              <Suspense fallback={null}>
+                <MusicPlaylistPage
+                  key={collectionPage.id}
+                  playlistId={collectionPage.id}
+                  active={active}
+                  onBack={closeCollectionPage}
+                />
+              </Suspense>
             ) : collectionPage ? (
-              <MusicTrackCollectionPage
-                key={collectionPage.kind}
-                kind={collectionPage.kind}
-                active={active}
-                onBack={closeCollectionPage}
-              />
+              <Suspense fallback={null}>
+                <MusicTrackCollectionPage
+                  key={collectionPage.kind}
+                  kind={collectionPage.kind}
+                  active={active}
+                  onBack={closeCollectionPage}
+                />
+              </Suspense>
             ) : null}
             {(!(
               connectionsPage ||
@@ -1489,7 +1518,7 @@ function MusicViewContent({ active }: { active: boolean }) {
                     </section>
                   )}
                   {tab === "explore" && (
-                    <>
+                    <Suspense fallback={null}>
                       <MusicGenres
                         genre={genre}
                         onGenre={setGenre}
@@ -1508,37 +1537,41 @@ function MusicViewContent({ active }: { active: boolean }) {
                         onPlay={playTrack}
                         onOpen={openItem}
                       />
-                    </>
+                    </Suspense>
                   )}
                   {tab === "radio" ? (
-                    <MusicRadioView onExploreTrack={(track) => playTrack(track, [track])} />
+                    <Suspense fallback={null}>
+                      <MusicRadioView onExploreTrack={(track) => playTrack(track, [track])} />
+                    </Suspense>
                   ) : tab === "library" ? (
-                    <MusicLibrary
-                      active={
-                        active &&
-                        !(
-                          connectionsPage ||
-                          ytm ||
-                          watch ||
-                          similar ||
-                          detail ||
-                          search ||
-                          discoveryPage ||
-                          collectionPage
-                        )
-                      }
-                      onOpen={openItem}
-                      onCollection={openCollection}
-                      onTastes={() => openDiscovery("tastes")}
-                      initialView={libraryTarget?.view}
-                      initialSpotifyKind={libraryTarget?.spotifyKind}
-                      initialSpotifyPlaylistId={libraryTarget?.playlistId}
-                      onSpotifyFocused={() =>
-                        setLibraryTarget((current) =>
-                          current?.playlistId ? { ...current, playlistId: undefined } : current,
-                        )
-                      }
-                    />
+                    <Suspense fallback={null}>
+                      <MusicLibrary
+                        active={
+                          active &&
+                          !(
+                            connectionsPage ||
+                            ytm ||
+                            watch ||
+                            similar ||
+                            detail ||
+                            search ||
+                            discoveryPage ||
+                            collectionPage
+                          )
+                        }
+                        onOpen={openItem}
+                        onCollection={openCollection}
+                        onTastes={() => openDiscovery("tastes")}
+                        initialView={libraryTarget?.view}
+                        initialSpotifyKind={libraryTarget?.spotifyKind}
+                        initialSpotifyPlaylistId={libraryTarget?.playlistId}
+                        onSpotifyFocused={() =>
+                          setLibraryTarget((current) =>
+                            current?.playlistId ? { ...current, playlistId: undefined } : current,
+                          )
+                        }
+                      />
+                    </Suspense>
                   ) : tab === "explore" ? null : stalled ? (
                     <MusicStalled message={data.homeError} onRetry={retry} />
                   ) : (

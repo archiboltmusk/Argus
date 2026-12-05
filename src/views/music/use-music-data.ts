@@ -27,13 +27,19 @@ export type MusicData = {
 };
 
 const HOME_TIMEOUT_MS = 12_000;
+let cachedHomeEntries: HomeEntry[] = [];
+let cachedLibrarySnapshot: MusicLibrarySnapshot | null = null;
 
 export function useMusicData(recents: MusicTrack[]): MusicData {
-  const [entries, setEntries] = useState<HomeEntry[]>([]);
-  const [homeStatus, setHomeStatus] = useState<MusicFeedStatus>("loading");
+  const [entries, setEntries] = useState<HomeEntry[]>(cachedHomeEntries);
+  const [homeStatus, setHomeStatus] = useState<MusicFeedStatus>(
+    cachedHomeEntries.length > 0 ? "ready" : "loading",
+  );
   const [homeError, setHomeError] = useState("");
-  const [library, setLibrary] = useState<MusicLibrarySnapshot | null>(null);
-  const [libraryStatus, setLibraryStatus] = useState<MusicFeedStatus>("loading");
+  const [library, setLibrary] = useState<MusicLibrarySnapshot | null>(cachedLibrarySnapshot);
+  const [libraryStatus, setLibraryStatus] = useState<MusicFeedStatus>(
+    cachedLibrarySnapshot ? "ready" : "loading",
+  );
   const [libraryError, setLibraryError] = useState("");
   const [lastfm, setLastfm] = useState<LastFmStatus | null>(null);
   const [fresh, setFresh] = useState<MusicTrack[]>([]);
@@ -56,16 +62,18 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
   useEffect(() => {
     const run = ++generation.current;
     const live = () => generation.current === run;
-    setHomeStatus("loading");
+    if (cachedHomeEntries.length === 0) setHomeStatus("loading");
     setHomeError("");
-    setLibraryStatus("loading");
+    if (!cachedLibrarySnapshot) setLibraryStatus("loading");
     setLibraryError("");
 
     withTimeout(loadHomeRows(attempt > 0), HOME_TIMEOUT_MS)
       .then((rows) => {
         if (!live()) return;
         if (rows.length > 0) {
-          setEntries(rows.map((row) => ({ key: row.id, row })));
+          const next = rows.map((row) => ({ key: row.id, row }));
+          cachedHomeEntries = next;
+          setEntries(next);
           setHomeStatus("ready");
           setHomeError("");
         } else {
@@ -88,6 +96,7 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
     withTimeout(loadMusicLibrary(), CATALOG_REQUEST_TIMEOUT_MS)
       .then((snapshot) => {
         if (!live()) return;
+        cachedLibrarySnapshot = snapshot;
         setLibrary(snapshot);
         setLibraryStatus("ready");
       })
@@ -125,21 +134,25 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
     let live = true;
     setFreshStatus("loading");
     setFreshError("");
-    loadFreshFromArtists(recentsRef.current, 9, (tracks) => {
-      if (live) setFresh(tracks);
-    })
-      .then((tracks) => {
-        if (!live) return;
-        setFresh(tracks);
-        setFreshStatus("ready");
+    const timer = window.setTimeout(() => {
+      if (!live) return;
+      loadFreshFromArtists(recentsRef.current, 9, (tracks) => {
+        if (live) setFresh(tracks);
       })
-      .catch((cause) => {
-        if (!live) return;
-        setFreshError(errorText(cause));
-        setFreshStatus("error");
-      });
+        .then((tracks) => {
+          if (!live) return;
+          setFresh(tracks);
+          setFreshStatus("ready");
+        })
+        .catch((cause) => {
+          if (!live) return;
+          setFreshError(errorText(cause));
+          setFreshStatus("error");
+        });
+    }, 250);
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [historyKey, attempt, releaseRefresh]);
 
