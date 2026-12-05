@@ -10,6 +10,12 @@
 
 Argus is an open-source media player and library for the sources you already use. Bring local files, Plex or Jellyfin libraries, Stremio-compatible add-ons, and IPTV playlists into one place. Argus ranks available streams and can offer an alternate source when playback stalls.
 
+![Argus Desktop Home](docs/screenshots/home-hero.png)
+
+| Big Picture (10-Foot TV) | Movies Catalog | Music Studio |
+| :---: | :---: | :---: |
+| ![Big Picture Mode](docs/screenshots/big-picture-tv.png) | ![Movies Catalog](docs/screenshots/movies-catalog.png) | ![Music View](docs/screenshots/music-studio.png) |
+
 ## Start watching
 
 1. Open the [latest stable release](https://github.com/archiboltmusk/Argus/releases/latest) and download an installer listed for your platform. Use the [download matrix](#platform-build-targets--download-matrix) to identify the right asset. Apple Silicon Mac users should look for `Argus-aarch64.dmg`.
