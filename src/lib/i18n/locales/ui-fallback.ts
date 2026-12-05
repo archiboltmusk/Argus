@@ -1,5 +1,9 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "Dolby Vision Profile 7 compatibility": "Dolby Vision Profile 7 compatibility",
+  "Enables colorspace hint and dynamic fallback so dual-layer Blu-ray Profile 7 streams map cleanly without tinting.": "Enables colorspace hint and dynamic fallback so dual-layer Blu-ray Profile 7 streams map cleanly without tinting.",
+  "LFE downmix level": "LFE downmix level",
+  "How much of the subwoofer (LFE) channel is mixed into stereo speakers when downmixing surround audio.": "How much of the subwoofer (LFE) channel is mixed into stereo speakers when downmixing surround audio.",
   "Unwatched": "Unwatched",
   "Sort scenes": "Sort scenes",
   "Most O's": "Most O's",

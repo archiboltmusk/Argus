@@ -397,6 +397,21 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
     pendingSubtitlePick = null;
   };
   let observedPaused: boolean | null = null;
+  let pendingBufferingSeek: { sec: number; precision: PlayerSeekPrecision } | null = null;
+  let pendingBufferingPause: boolean | null = null;
+  const flushBufferingQueue = () => {
+    const queuedSeek = pendingBufferingSeek;
+    const queuedPause = pendingBufferingPause;
+    pendingBufferingSeek = null;
+    pendingBufferingPause = null;
+    if (queuedSeek) {
+      const flags = queuedSeek.precision === "keyframes" ? "absolute+keyframes" : "absolute+exact";
+      invoke("mpv_command", { cmd: ["seek", queuedSeek.sec, flags] }).catch(() => {});
+    }
+    if (queuedPause !== null) {
+      invoke("mpv_set_property", { name: "pause", value: queuedPause }).catch(() => {});
+    }
+  };
   const applyDefaultVodBufferPhase = async (
     profile: "standard" | "high-bitrate",
     phase: BufferPhase,
@@ -1055,7 +1070,10 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
           snap.buffering = true;
         }
       }
-      if (name === "paused-for-cache" && typeof data === "boolean") snap.buffering = data;
+      if (name === "paused-for-cache" && typeof data === "boolean") {
+        snap.buffering = data;
+        if (!data) flushBufferingQueue();
+      }
       if (name === "af") {
         const repr = typeof data === "string" ? data : JSON.stringify(data ?? "");
         snap.audioNormalize = repr.includes("dynaudnorm");
@@ -1102,6 +1120,7 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
       }
       snap.status = observedPaused === true ? "paused" : "playing";
       snap.buffering = false; // Playback recovered, including when the user remains paused.
+      flushBufferingQueue();
       snap.lastDecodedFrameAt = Date.now();
       snap.coreIdle = false;
       if (snap.status === "playing" && pendingAudioDeviceReload) scheduleAudioDeviceReload();
@@ -1208,6 +1227,8 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
     },
     async load(src: PlayerSource) {
       clearAudioDeviceReload();
+      pendingBufferingSeek = null;
+      pendingBufferingPause = null;
       const activeLoadId = ++mediaLoadId;
       if (activeTraceId && activeTraceId !== src.traceId) {
         finishPlaybackTrace(activeTraceId, "replaced");
@@ -1363,6 +1384,9 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
     },
     async play(options?: { preserveMuted?: boolean; reason?: string }) {
       tracePlayback(`play source=${options?.reason ?? "unspecified"}`);
+      if (snap.buffering || snap.status === "loading") {
+        pendingBufferingPause = false;
+      }
       // mpv has not started the audio callback yet, so reinitialising a device
       // that changed while paused cannot underrun the stream. Do it before
       // unpausing; doing it after resume is what produced the A/V desync.
@@ -1389,10 +1413,16 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
     pause(reason = "unspecified") {
       tracePlayback(`pause source=${reason}`);
       traceFrameDrops(reason);
+      if (snap.buffering || snap.status === "loading") {
+        pendingBufferingPause = true;
+      }
       invoke("mpv_set_property", { name: "pause", value: true }).catch(() => {});
     },
     seek(sec, precision: PlayerSeekPrecision = "exact") {
       lastUserSeekAt = Date.now();
+      if (snap.buffering || snap.status === "loading") {
+        pendingBufferingSeek = { sec, precision };
+      }
       snap.subText = "";
       snap.subStartSec = 0;
       snap.secondarySubText = "";
@@ -1671,6 +1701,8 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
       };
     },
     destroy() {
+      pendingBufferingSeek = null;
+      pendingBufferingPause = null;
       unsubNightShield();
       unsubSpatializer();
       unsubDialogue();

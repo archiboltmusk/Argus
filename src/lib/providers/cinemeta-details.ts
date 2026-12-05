@@ -1,6 +1,7 @@
 import { safeFetch as fetch } from "@/lib/safe-fetch";
 import { topMovies, topSeries, type Meta } from "@/lib/cinemeta";
 import { registerEvictable } from "@/lib/maintenance";
+import { getCachedTrailer, setCachedTrailer } from "@/lib/trailer-cache";
 import type { CastEntry, TmdbDetail } from "./tmdb/tmdb-details";
 import type { PersonRef } from "./tmdb/tmdb-people";
 
@@ -65,10 +66,16 @@ function toDetail(m: CinemetaMeta, kind: "movie" | "tv", related: Meta[]): TmdbD
   const directors = people(m.director);
   const writers = people(m.writer);
   const genres = m.genre ?? m.genres ?? [];
-  const trailerCandidates = (m.trailerStreams ?? [])
+  const cacheKey = `${kind}:${m.imdb_id ?? m.id ?? ""}`;
+  const rawCandidates = (m.trailerStreams ?? [])
     .map((t) => t.ytId)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
-  const trailerYtId = trailerCandidates[0] ?? null;
+  const cachedTrailer = rawCandidates.length === 0 ? getCachedTrailer(cacheKey) : null;
+  const trailerCandidates = rawCandidates.length > 0 ? rawCandidates : (cachedTrailer?.candidates ?? []);
+  const trailerYtId = trailerCandidates[0] ?? cachedTrailer?.ytId ?? null;
+  if (rawCandidates.length > 0 && cacheKey !== `${kind}:`) {
+    setCachedTrailer(cacheKey, trailerYtId, trailerCandidates);
+  }
   const year =
     m.year != null
       ? String(m.year)

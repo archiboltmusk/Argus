@@ -18,6 +18,9 @@ import "@/styles/music-studio.css";
 import "flag-icons/css/flag-icons.min.css";
 import { startTaskbarProgress } from "@/lib/download/taskbar-progress";
 import { completeBetaReturnPreferences } from "@/lib/updater/beta-return";
+import { markBootStage } from "@/lib/boot-timings";
+
+markBootStage("start");
 
 const CaptionsApp = lazyView(() => import("@/views/captions-app").then(module => ({ default: module.CaptionsApp })));
 
@@ -259,11 +262,13 @@ async function mount() {
     hydrateCustomThemes().catch(() => {}),
     ensureUiLocale(getUiLanguage()).catch(() => {}),
   ]).catch(() => {});
+  markBootStage("secrets-ready");
   if (!isHdrOverlay && !isModal && !isCaptions && !isDjDeck) void initSubtitleCache();
   if (!isAndroid() && !isHdrOverlay && !isModal && !isCaptions && !isPip && !isVideoPip && !isDjDeck)
     startTaskbarProgress();
   const rootEl = document.getElementById("root");
   if (!rootEl) return;
+  markBootStage("mounted");
   createRoot(rootEl).render(
     <StrictMode>
       <Suspense fallback={null}>

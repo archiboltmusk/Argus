@@ -58,7 +58,18 @@ export function compileMpvOptions(s: Settings, opts?: { anime4k?: boolean }): st
   // Locks video to the display refresh and resamples audio to match, which removes
   // the judder 24 fps film shows on a 60 Hz panel. mpv cannot change the OS refresh rate.
   if (s.mpvDisplaySync) lines.push("video-sync=display-resample");
-  if (s.mpvDownmixStereo) lines.push("audio-channels=stereo");
+  if (s.mpvDownmixStereo) {
+    lines.push("audio-channels=stereo");
+    const lfe = Math.max(0, Math.min(2, s.mpvLfeMixLevel ?? 0.707));
+    if (Math.abs(lfe - 0.707) > 0.01) {
+      lines.push(
+        `af-add=@argus-lfe:lavfi=[pan=stereo|FL=FC+0.30*FL+0.30*BL+${lfe.toFixed(2)}*LFE|FR=FC+0.30*FR+0.30*BR+${lfe.toFixed(2)}*LFE]`,
+      );
+    }
+  }
+  if (s.mpvDv7To81) {
+    lines.push("target-colorspace-hint=yes");
+  }
   if (isProjectorModeActive(s)) {
     const projProps = getProjectorMpvProperties({
       enabled: true,

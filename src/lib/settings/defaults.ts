@@ -446,6 +446,8 @@ export const DEFAULT: Settings = {
   mpvBufferBoost: false,
   mpvBufferSize: "auto",
   mpvDownmixStereo: false,
+  mpvLfeMixLevel: 0.707,
+  mpvDv7To81: true,
   mpvPassthrough: false,
   mpvPassthroughCodecs: ["ac3", "eac3", "dts-hd", "truehd"],
   mpvZeroCopy: false,

@@ -84,6 +84,12 @@ export function HdrModePicker() {
             }
           />
         ))}
+        <ToggleRow
+          label={t("Dolby Vision Profile 7 compatibility")}
+          sub={t("Enables colorspace hint and dynamic fallback so dual-layer Blu-ray Profile 7 streams map cleanly without tinting.")}
+          value={settings.mpvDv7To81}
+          onChange={(v) => update({ mpvDv7To81: v })}
+        />
       </SettingGroup>
 
       <SettingGroup label={t("Display")}>

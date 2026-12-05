@@ -415,3 +415,37 @@ export function pickBestTrack<T extends { lang?: string; default?: boolean; forc
   }
   return best;
 }
+
+export function getDevicePreferredLanguages(): string[] {
+  if (typeof navigator === "undefined") return [];
+  const rawList =
+    Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : navigator.language
+        ? [navigator.language]
+        : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of rawList) {
+    const code = normalizeLang(raw);
+    if (code && !seen.has(code)) {
+      seen.add(code);
+      out.push(code);
+    }
+  }
+  return out;
+}
+
+export function rankLanguagesWithDeviceFirst(
+  languages: string[],
+  preferred: string[] = [],
+): string[] {
+  const device = getDevicePreferredLanguages();
+  const priority = [...new Set([...preferred.map(normalizeLang), ...device])].filter(Boolean);
+  return [...languages].sort((a, b) => {
+    const sa = langScore(a, priority);
+    const sb = langScore(b, priority);
+    if (sa !== sb) return sb - sa;
+    return languageName(a).localeCompare(languageName(b));
+  });
+}

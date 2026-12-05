@@ -38,6 +38,24 @@ export function AudioTab() {
         value={settings.mpvDownmixStereo}
         onChange={(v) => update({ mpvDownmixStereo: v })}
       />
+      {settings.mpvDownmixStereo && (
+        <SettingRow
+          wide
+          label={t("LFE downmix level")}
+          desc={t("How much of the subwoofer (LFE) channel is mixed into stereo speakers when downmixing surround audio.")}
+        >
+          <Segmented
+            value={String(settings.mpvLfeMixLevel)}
+            options={[
+              { value: "0", label: t("Off") },
+              { value: "0.35", label: "35%" },
+              { value: "0.707", label: "70% (Standard)" },
+              { value: "1", label: "100%" },
+            ]}
+            onChange={(v) => update({ mpvLfeMixLevel: Number(v) })}
+          />
+        </SettingRow>
+      )}
       <ToggleRow
         label={t("Bitstream passthrough")}
         sub={t("Send Dolby Digital, Dolby Digital Plus (Atmos), TrueHD and DTS to an AV receiver over HDMI or optical without decoding. Volume boost, the normalizer and sound profiles cannot change a bitstream, and passthrough needs an output device that accepts it. Leave off for speakers or headphones.")}

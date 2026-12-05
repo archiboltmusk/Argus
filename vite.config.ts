@@ -91,6 +91,19 @@ function manualChunks(id: string) {
   if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
     return "react-vendor";
   }
+  if (id.includes("node_modules/@tauri-apps/")) {
+    return "tauri-vendor";
+  }
+  if (id.includes("node_modules/lucide-react")) {
+    return "lucide-icons";
+  }
+  if (
+    id.includes("node_modules/react-markdown") ||
+    id.includes("node_modules/remark-") ||
+    id.includes("node_modules/rehype-")
+  ) {
+    return "markdown-vendor";
+  }
   if (id.includes("node_modules/hls.js") || id.includes("node_modules/mpegts.js")) {
     return "media-streams";
   }

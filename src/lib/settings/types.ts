@@ -552,6 +552,8 @@ export type Settings = {
   mpvBufferBoost: boolean;
   mpvBufferSize: BufferSizeId;
   mpvDownmixStereo: boolean;
+  mpvLfeMixLevel: number;
+  mpvDv7To81: boolean;
   /** Sends AC-3, E-AC-3, DTS and TrueHD to an AV receiver untouched. Off by default. */
   mpvPassthrough: boolean;
   mpvPassthroughCodecs: PassthroughCodec[];
