@@ -961,30 +961,20 @@ export function AdultView({ active }: { active: boolean }) {
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        ["all", t("All")],
-                        ["saved", t("Saved")],
-                        ["followed", t("Following")],
-                        ["awards", t("Has Awards")],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          setPerformerFilter(id);
-                          setEntityLimit(48);
-                        }}
-                        className={`rounded-full px-3 py-1 font-medium transition-colors ${
-                          performerFilter === id
-                            ? "bg-ink text-canvas"
-                            : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    <FilterPillGroup
+                      size="sm"
+                      value={performerFilter}
+                      onChange={(id) => {
+                        setPerformerFilter(id);
+                        setEntityLimit(48);
+                      }}
+                      options={[
+                        { id: "all", label: t("All") },
+                        { id: "saved", label: t("Saved") },
+                        { id: "followed", label: t("Following") },
+                        { id: "awards", label: t("Has Awards") },
+                      ]}
+                    />
                     {hairOptions.length > 0 && (
                       <select
                         value={performerHairFilter}
@@ -993,7 +983,7 @@ export function AdultView({ active }: { active: boolean }) {
                           setEntityLimit(48);
                         }}
                         aria-label={t("Hair")}
-                        className="h-7 rounded-full border border-edge-soft bg-elevated px-2.5 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
+                        className="h-8 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
                       >
                         <option value="">{t("All hair")}</option>
                         {hairOptions.map((h) => (
@@ -1011,7 +1001,7 @@ export function AdultView({ active }: { active: boolean }) {
                           setEntityLimit(48);
                         }}
                         aria-label={t("Country")}
-                        className="h-7 rounded-full border border-edge-soft bg-elevated px-2.5 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
+                        className="h-8 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
                       >
                         <option value="">{t("All countries")}</option>
                         {countryOptions.map((c) => (
@@ -1035,26 +1025,43 @@ export function AdultView({ active }: { active: boolean }) {
                       </button>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <span>{t("Showing {n} of {total} performers", { n: visiblePerformers.length, total: sortedPerformers.length })}</span>
-                    <div className="flex items-center gap-1.5">
-                      {(["scenes", "az"] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => setEntitySort(mode)}
-                          className={`rounded-full px-3 py-1 font-medium transition-colors ${
-                            entitySort === mode
-                              ? "bg-ink text-canvas"
-                              : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
-                          }`}
-                        >
-                          {mode === "scenes" ? t("Most scenes") : t("A–Z")}
-                        </button>
-                      ))}
-                    </div>
+                    <FilterPillGroup
+                      size="sm"
+                      value={entitySort}
+                      onChange={setEntitySort}
+                      options={[
+                        { id: "scenes", label: t("Most scenes") },
+                        { id: "az", label: t("A–Z") },
+                      ]}
+                    />
                   </div>
                 </div>
+                {visiblePerformers.length === 0 ? (
+                  <EmptyStateCard
+                    icon={<Users size={26} />}
+                    title={t("No performers matched")}
+                    description={t("Try clearing your search or resetting the performer filters.")}
+                    action={
+                      (hasPerfFilters || query.trim()) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPerformerFilter("all");
+                            setPerformerHairFilter("");
+                            setPerformerCountryFilter("");
+                            setQuery("");
+                          }}
+                          className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+                        >
+                          {t("Reset filters")}
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {visiblePerformers.map((p) => (
                     <button
@@ -1092,6 +1099,8 @@ export function AdultView({ active }: { active: boolean }) {
                     </div>
                   </>
                 )}
+                </>
+                )}
               </div>
             );
           })()
@@ -1110,50 +1119,53 @@ export function AdultView({ active }: { active: boolean }) {
             return (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
-                  <div className="flex items-center gap-1.5">
-                    {(
-                      [
-                        ["all", t("All")],
-                        ["followed", t("Following")],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          setStudioTabFilter(id);
-                          setEntityLimit(48);
-                        }}
-                        className={`rounded-full px-3 py-1 font-medium transition-colors ${
-                          studioTabFilter === id
-                            ? "bg-ink text-canvas"
-                            : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
+                  <FilterPillGroup
+                    size="sm"
+                    value={studioTabFilter}
+                    onChange={(id) => {
+                      setStudioTabFilter(id);
+                      setEntityLimit(48);
+                    }}
+                    options={[
+                      { id: "all", label: t("All") },
+                      { id: "followed", label: t("Following") },
+                    ]}
+                  />
+                  <div className="flex items-center gap-2.5">
                     <span>{t("Showing {n} of {total} studios", { n: visibleStudios.length, total: sortedStudios.length })}</span>
-                    <div className="flex items-center gap-1.5">
-                      {(["scenes", "az"] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => setEntitySort(mode)}
-                          className={`rounded-full px-3 py-1 font-medium transition-colors ${
-                            entitySort === mode
-                              ? "bg-ink text-canvas"
-                              : "border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
-                          }`}
-                        >
-                          {mode === "scenes" ? t("Most scenes") : t("A–Z")}
-                        </button>
-                      ))}
-                    </div>
+                    <FilterPillGroup
+                      size="sm"
+                      value={entitySort}
+                      onChange={setEntitySort}
+                      options={[
+                        { id: "scenes", label: t("Most scenes") },
+                        { id: "az", label: t("A–Z") },
+                      ]}
+                    />
                   </div>
                 </div>
+                {visibleStudios.length === 0 ? (
+                  <EmptyStateCard
+                    icon={<Building2 size={26} />}
+                    title={t("No studios matched")}
+                    description={t("Try clearing your search or switching back to all studios.")}
+                    action={
+                      (studioTabFilter !== "all" || query.trim()) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudioTabFilter("all");
+                            setQuery("");
+                          }}
+                          className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+                        >
+                          {t("Reset filters")}
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                <>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {visibleStudios.map((s) => {
               const thumb = s.scenes.map((sc) => sc.poster ?? sc.backdrop).find((u): u is string => Boolean(u));
@@ -1210,6 +1222,8 @@ export function AdultView({ active }: { active: boolean }) {
                       </button>
                     </div>
                   </>
+                )}
+                </>
                 )}
               </div>
             );
@@ -1541,12 +1555,7 @@ export function AdultView({ active }: { active: boolean }) {
             {/* Smart Playlists (Home & Discover) */}
             {(tab === "home" || tab === "discover") && collectionsState.smartPlaylists.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <ListMusic size={16} className="text-accent" />
-                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                    {t("Smart Playlists")}
-                  </h2>
-                </div>
+                <SectionHeader icon={<ListMusic size={16} />} title={t("Smart Playlists")} />
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {collectionsState.smartPlaylists.map((pl) => {
                     const matchCount = evaluateSmartPlaylist(pl, graph).length;
@@ -1635,18 +1644,11 @@ export function AdultView({ active }: { active: boolean }) {
             {/* Top Studios Collage Cards (Discover only) */}
             {tab === "discover" && filtered.studios.length > 1 && !query.trim() && (
               <section className="flex flex-col gap-3">
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                    {t("Top studios")}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setTab("studios")}
-                    className="text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink"
-                  >
-                    {t("See all")}
-                  </button>
-                </div>
+                <SectionHeader
+                  title={t("Top studios")}
+                  onViewAll={() => setTab("studios")}
+                  viewAllLabel={t("See all")}
+                />
                 <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
                   {filtered.studios.slice(0, 6).map((s) => {
                     const thumb = s.scenes.map((sc) => sc.poster ?? sc.backdrop).find((u): u is string => Boolean(u));
@@ -1689,18 +1691,11 @@ export function AdultView({ active }: { active: boolean }) {
             {/* Browse by Tag Collage Cards (Discover only) */}
             {tab === "discover" && filtered.tags.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                    {t("Browse by Tag")}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setTab("tags")}
-                    className="text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink"
-                  >
-                    {t("View all")}
-                  </button>
-                </div>
+                <SectionHeader
+                  title={t("Browse by Tag")}
+                  onViewAll={() => setTab("tags")}
+                  viewAllLabel={t("View all")}
+                />
                 <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
                   {filtered.tags.slice(0, 6).map((tg) => {
                     const thumbs = tg.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)).slice(0, 2);
@@ -1735,9 +1730,7 @@ export function AdultView({ active }: { active: boolean }) {
             {/* Multi-part Collections */}
             {tab === "discover" && collections.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
-                <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                  {t("Collections")}
-                </h2>
+                <SectionHeader title={t("Collections")} />
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {collections.slice(0, 4).map((col) => {
                     const cover = col.scenes[0]?.backdrop ?? col.scenes[0]?.poster;
@@ -1782,18 +1775,18 @@ export function AdultView({ active }: { active: boolean }) {
                         sc.performers.some((p) => followedPerformerSet.has(p.toLowerCase().replace(/[^a-z0-9]+/g, "-"))),
                     )
                     .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
-                    .slice(0, 6)
+                    .slice(0, 12)
                 : [];
               const recentVideos = [...filtered.scenes]
                 .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
-                .slice(0, 6);
+                .slice(0, 12);
               const topVideos = [...filtered.scenes]
                 .sort((a, b) => {
                   const score = (sc: AdultScene) =>
                     sc.sources.length * 3 + (sc.performers.length > 0 ? 2 : 0) + (sc.studio !== "Independent" ? 1 : 0);
                   return score(b) - score(a) || (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0);
                 })
-                .slice(0, 6);
+                .slice(0, 12);
               const sceneByKey = new Map(filtered.scenes.map((sc) => [sc.key, sc]));
               const watchedCounts = new Map<string, number>();
               for (const h of history) {
@@ -1803,7 +1796,7 @@ export function AdultView({ active }: { active: boolean }) {
                 .sort((a, b) => b[1] - a[1])
                 .map(([k]) => sceneByKey.get(k))
                 .filter((sc): sc is AdultScene => Boolean(sc))
-                .slice(0, 6);
+                .slice(0, 12);
 
               const likedPerfs = new Set(prefs.likedPerformers.map((x) => x.toLowerCase()));
               const likedStuds = new Set(prefs.likedStudios.map((x) => x.toLowerCase()));
@@ -1819,7 +1812,7 @@ export function AdultView({ active }: { active: boolean }) {
                     })
                     .filter((x) => x.score > 0)
                     .sort((a, b) => b.score - a.score || (b.sc.releaseTimestamp ?? 0) - (a.sc.releaseTimestamp ?? 0))
-                    .slice(0, 6)
+                    .slice(0, 12)
                     .map((x) => x.sc)
                 : [];
 
@@ -1877,30 +1870,56 @@ export function AdultView({ active }: { active: boolean }) {
 
             {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (!query.trim() || searchScope === "all" || searchScope === "scenes") && (
             <section className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                  {savedOnly ? t("Saved Scenes") : t("Scenes")} ({discoverScenes.length})
-                </h2>
-                {favorites.scenes.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSavedOnly((v) => !v)}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
-                      savedOnly
-                        ? "bg-ink text-canvas"
-                        : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
-                    }`}
-                  >
-                    <Heart size={12} className={savedOnly ? "fill-current" : "text-accent"} />
-                    <span>{t("Saved")} ({favorites.scenes.length})</span>
-                  </button>
-                )}
-              </div>
-              <SceneGrid
-                scenes={discoverScenes}
-                favoriteSceneKeys={favorites.scenes}
-                onSelect={openSceneFocus}
+              <SectionHeader
+                title={savedOnly ? t("Saved Scenes") : t("Scenes")}
+                count={discoverScenes.length}
+                action={
+                  favorites.scenes.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setSavedOnly((v) => !v)}
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
+                        savedOnly
+                          ? "bg-ink text-canvas"
+                          : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                      }`}
+                    >
+                      <Heart size={12} className={savedOnly ? "fill-current" : "text-accent"} />
+                      <span>{t("Saved")} ({favorites.scenes.length})</span>
+                    </button>
+                  ) : undefined
+                }
               />
+              {discoverScenes.length === 0 ? (
+                <EmptyStateCard
+                  icon={<Search size={26} />}
+                  title={t("No scenes matched")}
+                  description={t("Try adjusting your search query or clearing active studio, tag, and saved filters.")}
+                  action={
+                    (query.trim() || catalogQuickFilter || studioQuickFilter || tagQuickFilter || savedOnly) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuery("");
+                          setCatalogQuickFilter(null);
+                          setStudioQuickFilter(null);
+                          setTagQuickFilter(null);
+                          setSavedOnly(false);
+                        }}
+                        className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+                      >
+                        {t("Reset filters")}
+                      </button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <SceneGrid
+                  scenes={discoverScenes}
+                  favoriteSceneKeys={favorites.scenes}
+                  onSelect={openSceneFocus}
+                />
+              )}
               {hasMoreCatalogs && (
                 <div className="flex justify-center pt-2">
                   <button
@@ -2264,6 +2283,21 @@ function SceneGrid({
   );
 }
 
+type ResolvedAdultStream = {
+  id: string;
+  addonName: string;
+  title: string;
+  url?: string;
+  infoHash?: string;
+  headers?: Record<string, string>;
+  source: AdultSource;
+  score: number;
+  quality: string | null;
+};
+
+const STREAM_CACHE_TTL_MS = 5 * 60 * 1000;
+const resolvedStreamCache = new Map<string, { fetchedAt: number; streams: ResolvedAdultStream[] }>();
+
 function SceneDetailView({
   scene,
   graph,
@@ -2296,19 +2330,7 @@ function SceneDetailView({
   const [bmTime, setBmTime] = useState("");
   const [bmLabel, setBmLabel] = useState("");
   const [lazyEnriched, setLazyEnriched] = useState<AdultSceneInput | null>(null);
-  const [resolvedStreams, setResolvedStreams] = useState<
-    Array<{
-      id: string;
-      addonName: string;
-      title: string;
-      url?: string;
-      infoHash?: string;
-      headers?: Record<string, string>;
-      source: AdultSource;
-      score: number;
-      quality: string | null;
-    }>
-  >([]);
+  const [resolvedStreams, setResolvedStreams] = useState<ResolvedAdultStream[]>([]);
 
   useEffect(() => {
     setExtraSources([]);
@@ -2360,6 +2382,12 @@ function SceneDetailView({
     );
     if (candidates.length === 0) {
       setResolvedStreams([]);
+      return;
+    }
+    const cacheKey = `${scene.key}::${candidates.map((c) => `${c.addonId}:${c.meta.id}`).sort().join(",")}`;
+    const cached = resolvedStreamCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < STREAM_CACHE_TTL_MS) {
+      setResolvedStreams(cached.streams);
       return;
     }
     let cancelled = false;
@@ -2450,12 +2478,13 @@ function SceneDetailView({
           return true;
         })
         .sort((a, b) => b.score - a.score);
+      resolvedStreamCache.set(cacheKey, { fetchedAt: Date.now(), streams: flat });
       setResolvedStreams(flat);
     });
     return () => {
       cancelled = true;
     };
-  }, [allSources, installedAddons]);
+  }, [scene.key, allSources, installedAddons]);
 
   const findMoreSources = () => {
     if (searchingSources) return;
@@ -3069,28 +3098,16 @@ function SceneDetailView({
               <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
                 {t("Media")}
               </h2>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ["all", `${t("All")} (${mediaItems.length})`],
-                    ...(backdropCount > 0 ? [["backdrop", `${t("Backdrops")} (${backdropCount})`] as const] : []),
-                    ...(posterCount > 0 ? [["poster", `${t("Posters")} (${posterCount})`] as const] : []),
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setMediaTab(id)}
-                    className={`h-8 rounded-full px-3.5 text-[12px] font-semibold transition-colors ${
-                      mediaTab === id
-                        ? "bg-ink text-canvas"
-                        : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <FilterPillGroup
+                size="sm"
+                value={mediaTab}
+                onChange={setMediaTab}
+                options={[
+                  { id: "all", label: t("All"), count: mediaItems.length },
+                  ...(backdropCount > 0 ? [{ id: "backdrop" as const, label: t("Backdrops"), count: backdropCount }] : []),
+                  ...(posterCount > 0 ? [{ id: "poster" as const, label: t("Posters"), count: posterCount }] : []),
+                ]}
+              />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {visibleMedia.map((m) => (
@@ -3681,26 +3698,16 @@ function PerformerDetailView({
                   ))}
                 </select>
               )}
-              {(
-                [
-                  ["newest", t("Newest")],
-                  ["title", t("Title")],
-                  ["sources", t("Most sources")],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSortBy(id)}
-                  className={`h-9 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
-                    sortBy === id
-                      ? "bg-ink text-canvas"
-                      : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              <FilterPillGroup
+                size="sm"
+                value={sortBy}
+                onChange={setSortBy}
+                options={[
+                  { id: "newest", label: t("Newest") },
+                  { id: "title", label: t("Title") },
+                  { id: "sources", label: t("Most sources") },
+                ]}
+              />
             </div>
           </div>
           <SceneGrid scenes={filmography} onSelect={onSelectScene} />
@@ -3948,26 +3955,16 @@ function StudioDetailView({
               {t("Scenes")} · {filteredScenes.length}
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              {(
-                [
-                  ["newest", t("Newest")],
-                  ["title", t("Title")],
-                  ["sources", t("Most sources")],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSortBy(id)}
-                  className={`h-9 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
-                    sortBy === id
-                      ? "bg-ink text-canvas"
-                      : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              <FilterPillGroup
+                size="sm"
+                value={sortBy}
+                onChange={setSortBy}
+                options={[
+                  { id: "newest", label: t("Newest") },
+                  { id: "title", label: t("Title") },
+                  { id: "sources", label: t("Most sources") },
+                ]}
+              />
             </div>
           </div>
           <SceneGrid scenes={filteredScenes} onSelect={onSelectScene} />
