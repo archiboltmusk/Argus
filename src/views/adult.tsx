@@ -6,11 +6,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Compass,
   ExternalLink,
-  Film,
   Hash,
   Heart,
   History,
+  Home,
   Loader2,
   Package,
   Play,
@@ -128,7 +129,7 @@ function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
 
 let cachedAdultSnapshot: AdultSnapshot | null = readPersistedAdultSnapshot();
 
-type HubTab = "discover" | "performers" | "studios" | "tags" | "addons";
+type HubTab = "home" | "discover" | "performers" | "studios" | "tags" | "addons";
 type FocusEntity =
   | { kind: "scene"; key: string }
   | { kind: "performer"; id: string }
@@ -207,7 +208,7 @@ export function AdultView({ active }: { active: boolean }) {
   });
   const [loading, setLoading] = useState(false);
   const [enriching, setEnriching] = useState(false);
-  const [tab, setTab] = useState<HubTab>("discover");
+  const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
   const [focus, setFocusState] = useState<FocusEntity>(null);
   const [catalogLimit, setCatalogLimit] = useState(2);
@@ -774,7 +775,8 @@ export function AdultView({ active }: { active: boolean }) {
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                ["discover", t("Discover"), Film],
+                ["home", t("Home"), Home],
+                ["discover", t("Discover"), Compass],
                 ["performers", `${t("Performers")} (${filtered.performers.length})`, Users],
                 ["studios", `${t("Studios")} (${filtered.studios.length})`, Building2],
                 ["tags", `${t("Tags")} (${filtered.tags.length})`, Hash],
@@ -1063,8 +1065,8 @@ export function AdultView({ active }: { active: boolean }) {
           })()
         ) : (
           <div className="flex flex-col gap-10">
-            {/* Quick Filters & Surprise Me Bar */}
-            {graph.scenes.length > 0 && (
+            {/* Quick Filters & Surprise Me Bar (Discover only) */}
+            {tab === "discover" && graph.scenes.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-edge-soft bg-elevated/70 p-2">
                   {graph.studios.length > 1 && (
@@ -1146,8 +1148,8 @@ export function AdultView({ active }: { active: boolean }) {
               </div>
             )}
 
-            {/* Discover Categories Pill Bar (Home / Discover Parity) */}
-            {graph.tags.length > 0 && !query.trim() && (
+            {/* Discover Categories Pill Bar (Discover only) */}
+            {tab === "discover" && graph.tags.length > 0 && !query.trim() && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                 <button
                   type="button"
@@ -1222,8 +1224,8 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
 
-            {/* Top Performers */}
-            {filtered.performers.length > 0 && (
+            {/* Top Performers (Discover only) */}
+            {tab === "discover" && filtered.performers.length > 0 && (
               <section className="flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -1258,8 +1260,8 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
 
-            {/* Performer Spotlight */}
-            {spotlightPerformer && !query.trim() && (
+            {/* Performer Spotlight (Discover only) */}
+            {tab === "discover" && spotlightPerformer && !query.trim() && (
               <PerformerSpotlightCard
                 performer={spotlightPerformer}
                 onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
@@ -1267,8 +1269,8 @@ export function AdultView({ active }: { active: boolean }) {
               />
             )}
 
-            {/* Top Studios Collage Cards */}
-            {filtered.studios.length > 1 && !query.trim() && (
+            {/* Top Studios Collage Cards (Discover only) */}
+            {tab === "discover" && filtered.studios.length > 1 && !query.trim() && (
               <section className="flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -1321,8 +1323,8 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
 
-            {/* Browse by Tag Collage Cards */}
-            {filtered.tags.length > 0 && !query.trim() && (
+            {/* Browse by Tag Collage Cards (Discover only) */}
+            {tab === "discover" && filtered.tags.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -1368,7 +1370,7 @@ export function AdultView({ active }: { active: boolean }) {
             )}
 
             {/* Multi-part Collections */}
-            {collections.length > 0 && !query.trim() && (
+            {tab === "discover" && collections.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
                 <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
                   {t("Collections")}
@@ -1520,6 +1522,7 @@ export function AdultView({ active }: { active: boolean }) {
               );
             })()}
 
+            {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -1557,6 +1560,7 @@ export function AdultView({ active }: { active: boolean }) {
                 </div>
               )}
             </section>
+            )}
           </div>
         )}
       </div>
