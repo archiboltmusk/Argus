@@ -568,37 +568,6 @@ export function manifestToShareUrl(
   return transportUrl;
 }
 
-export function cometConfigFor(debridService: string, apiKey: string): string {
-  const settings = {
-    maxResultsPerResolution: 0,
-    maxSize: 0,
-    cachedOnly: false,
-    sortCachedUncachedTogether: false,
-    removeTrash: true,
-    resultFormat: ["all"],
-    debridServices: [{ service: debridService, apiKey: apiKey.trim() }],
-    enableTorrent: true,
-    deduplicateStreams: true,
-    scrapeDebridAccountTorrents: false,
-    debridStreamProxyPassword: "",
-    languages: { required: [], allowed: [], exclude: [], preferred: [] },
-    resolutions: {},
-    options: {
-      remove_ranks_under: -10000000000,
-      allow_english_in_languages: false,
-      remove_unknown_languages: false,
-    },
-  };
-  return btoa(JSON.stringify(settings));
-}
-
-export function cometUrlFor(debridService: string, apiKey: string): string {
-  const b64 = cometConfigFor(debridService, apiKey);
-  return `https://comet.elfhosted.com/${b64}/manifest.json`;
-}
-
-export const COMET_ID = "comet.elfhosted.com";
-
 export function cometKeyFromUrl(transportUrl: string): { service: string; apiKey: string } | null {
   const m = transportUrl.match(/comet\.elfhosted\.com\/([^/]+)\/manifest\.json/);
   if (!m) return null;

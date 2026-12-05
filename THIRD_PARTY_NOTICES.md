@@ -54,6 +54,12 @@ Playback uses libmpv (https://mpv.io), licensed GPL-2.0-or-later or LGPL-2.1-or-
 depending on the build. It is loaded as a separate library. Source for the exact builds used
 is linked in `src-tauri/THIRD-PARTY-NOTICES.txt`.
 
+## yt-dlp (Unlicense)
+
+Desktop builds bundle `yt-dlp` (https://github.com/yt-dlp/yt-dlp) as a separate
+executable for resolving trailer metadata and streams. `yt-dlp` is released into the
+public domain under The Unlicense (https://unlicense.org).
+
 ## Pokemon helper (GPL-3.0-or-later)
 
 `tools/pokemon-engine/` is a separate helper process built from PKHeX-based sources and
