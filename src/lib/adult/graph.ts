@@ -21,6 +21,12 @@ export type AdultSceneInput = {
   streamUrl?: string;
   streamHeaders?: Record<string, string>;
   metadataSource?: "tpdb" | "stashdb" | "stash" | "addon";
+  vttUrl?: string;
+  spriteUrl?: string;
+  stashId?: string;
+  stashEndpoint?: string;
+  rating100?: number;
+  oCounter?: number;
 };
 
 export type AdultSource = {
@@ -29,6 +35,10 @@ export type AdultSource = {
   meta: Meta;
   streamUrl?: string;
   streamHeaders?: Record<string, string>;
+  vttUrl?: string;
+  spriteUrl?: string;
+  stashId?: string;
+  stashEndpoint?: string;
 };
 
 export type AdultScene = {
@@ -48,6 +58,12 @@ export type AdultScene = {
   tags: string[];
   sources: AdultSource[];
   primaryMeta: Meta;
+  vttUrl?: string;
+  spriteUrl?: string;
+  stashId?: string;
+  stashEndpoint?: string;
+  rating100?: number;
+  oCounter?: number;
 };
 
 export type AdultPerformer = {
@@ -515,6 +531,10 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
         meta,
         streamUrl: input.streamUrl,
         streamHeaders: input.streamHeaders,
+        vttUrl: input.vttUrl,
+        spriteUrl: input.spriteUrl,
+        stashId: input.stashId,
+        stashEndpoint: input.stashEndpoint,
       });
     }
     if (GENERIC_STUDIO_IDS.has(existing.studioId) && !GENERIC_STUDIO_IDS.has(studioId)) {
@@ -529,6 +549,12 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     if (!existing.poster && meta.poster) existing.poster = meta.poster;
     if (!existing.backdrop && meta.background) existing.backdrop = meta.background;
     if (!existing.description && meta.description) existing.description = meta.description;
+    if (!existing.vttUrl && input.vttUrl) existing.vttUrl = input.vttUrl;
+    if (!existing.spriteUrl && input.spriteUrl) existing.spriteUrl = input.spriteUrl;
+    if (!existing.stashId && input.stashId) existing.stashId = input.stashId;
+    if (!existing.stashEndpoint && input.stashEndpoint) existing.stashEndpoint = input.stashEndpoint;
+    if (existing.rating100 == null && input.rating100 != null) existing.rating100 = input.rating100;
+    if (existing.oCounter == null && input.oCounter != null) existing.oCounter = input.oCounter;
     for (const p of performers) {
       if (!existing.performers.some((e) => e.toLowerCase() === p.toLowerCase())) {
         existing.performers.push(p);
@@ -642,9 +668,19 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
           meta,
           streamUrl: input.streamUrl,
           streamHeaders: input.streamHeaders,
+          vttUrl: input.vttUrl,
+          spriteUrl: input.spriteUrl,
+          stashId: input.stashId,
+          stashEndpoint: input.stashEndpoint,
         },
       ],
       primaryMeta: meta,
+      vttUrl: input.vttUrl,
+      spriteUrl: input.spriteUrl,
+      stashId: input.stashId,
+      stashEndpoint: input.stashEndpoint,
+      rating100: input.rating100,
+      oCounter: input.oCounter,
     };
     sceneByKey.set(dedupKey, created);
     if (normTitle) {
@@ -896,14 +932,25 @@ function cachePerformerPortrait(name: string, avatar: string | undefined | null)
   savePersistentAdultCache();
 }
 
-function resolveEndpointAsset(endpoint: string, path: string | undefined | null): string | undefined {
+function resolveEndpointAsset(
+  endpoint: string,
+  path: string | undefined | null,
+  apiKey?: string,
+): string | undefined {
   if (!path) return undefined;
-  if (/^https?:/i.test(path)) return path;
-  try {
-    return new URL(path, endpoint).toString();
-  } catch {
-    return path;
+  let resolved = path;
+  if (!/^https?:/i.test(path)) {
+    try {
+      resolved = new URL(path, endpoint).toString();
+    } catch {
+      resolved = path;
+    }
   }
+  const key = (apiKey ?? "").trim();
+  if (key && /^https?:/i.test(resolved) && !/[?&]apikey=/i.test(resolved)) {
+    resolved += `${resolved.includes("?") ? "&" : "?"}apikey=${encodeURIComponent(key)}`;
+  }
+  return resolved;
 }
 
 /**
@@ -1608,8 +1655,10 @@ export async function fetchStashServerScenes(
           title
           details
           date
+          rating100
+          o_counter
           studio { name }
-          paths { screenshot stream }
+          paths { screenshot stream vtt sprite }
           files { duration basename }
           performers { name image_path }
           tags { name }
@@ -1631,8 +1680,10 @@ export async function fetchStashServerScenes(
             title?: string;
             details?: string;
             date?: string;
+            rating100?: number | null;
+            o_counter?: number | null;
             studio?: { name?: string };
-            paths?: { screenshot?: string; stream?: string };
+            paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string };
             files?: Array<{ duration?: number; basename?: string }>;
             performers?: Array<{ name?: string; image_path?: string }>;
             tags?: Array<{ name?: string }>;
@@ -1646,12 +1697,14 @@ export async function fetchStashServerScenes(
     for (const s of scenes) {
       const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
       if (!title) continue;
-      const poster = resolveEndpointAsset(url, s.paths?.screenshot);
-      const streamUrl = resolveEndpointAsset(url, s.paths?.stream);
+      const poster = resolveEndpointAsset(url, s.paths?.screenshot, apiKey);
+      const streamUrl = resolveEndpointAsset(url, s.paths?.stream, apiKey);
+      const vttUrl = resolveEndpointAsset(url, s.paths?.vtt, apiKey);
+      const spriteUrl = resolveEndpointAsset(url, s.paths?.sprite, apiKey);
       const durMin = s.files?.[0]?.duration ? Math.round(s.files[0].duration / 60) : undefined;
       for (const p of s.performers ?? []) {
         if (p.name && p.image_path) {
-          cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+          cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, apiKey));
         }
       }
       const meta: Meta & { cast?: string[]; studio?: string } = {
@@ -1675,6 +1728,12 @@ export async function fetchStashServerScenes(
         catalogName: meta.studio ?? "Local Stash",
         streamUrl,
         streamHeaders,
+        vttUrl,
+        spriteUrl,
+        stashId: s.id,
+        stashEndpoint: url,
+        rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
+        oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
       });
     }
     return out;
@@ -2399,8 +2458,10 @@ export async function searchAdultAllSources(
           title
           details
           date
+          rating100
+          o_counter
           studio { name }
-          paths { screenshot stream }
+          paths { screenshot stream vtt sprite }
           files { duration basename }
           performers { name image_path }
           tags { name }
@@ -2415,8 +2476,10 @@ export async function searchAdultAllSources(
             title
             details
             date
+            rating100
+            o_counter
             studio { name }
-            paths { screenshot stream }
+            paths { screenshot stream vtt sprite }
             files { duration basename }
             performers { name image_path }
             tags { name }
@@ -2432,12 +2495,12 @@ export async function searchAdultAllSources(
         signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((json: { data?: { findScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }; findPerformers?: { performers?: Array<{ name?: string; image_path?: string; scenes?: Array<{ id: string; title?: string; details?: string; date?: string; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }> } } } | null) => {
+        .then((json: { data?: { findScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; rating100?: number | null; o_counter?: number | null; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }; findPerformers?: { performers?: Array<{ name?: string; image_path?: string; scenes?: Array<{ id: string; title?: string; details?: string; date?: string; rating100?: number | null; o_counter?: number | null; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }> } } } | null) => {
           if (opts.signal?.aborted || !json?.data) return;
           const rawScenes = [
             ...(json.data.findScenes?.scenes ?? []),
             ...(json.data.findPerformers?.performers ?? []).flatMap((p) => {
-              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, a.apiKey));
               return p.scenes ?? [];
             }),
           ];
@@ -2448,11 +2511,13 @@ export async function searchAdultAllSources(
             seenIds.add(s.id);
             const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
             if (!title) continue;
-            const poster = resolveEndpointAsset(url, s.paths?.screenshot);
-            const streamUrl = resolveEndpointAsset(url, s.paths?.stream);
+            const poster = resolveEndpointAsset(url, s.paths?.screenshot, a.apiKey);
+            const streamUrl = resolveEndpointAsset(url, s.paths?.stream, a.apiKey);
+            const vttUrl = resolveEndpointAsset(url, s.paths?.vtt, a.apiKey);
+            const spriteUrl = resolveEndpointAsset(url, s.paths?.sprite, a.apiKey);
             const durMin = s.files?.[0]?.duration ? Math.round(s.files[0].duration / 60) : undefined;
             for (const p of s.performers ?? []) {
-              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, a.apiKey));
             }
             batch.push({
               addonId: `stash:${url}`,
@@ -2460,6 +2525,12 @@ export async function searchAdultAllSources(
               metadataSource: "stash",
               streamUrl,
               streamHeaders,
+              vttUrl,
+              spriteUrl,
+              stashId: s.id,
+              stashEndpoint: url,
+              rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
+              oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
               meta: {
                 id: `stash:${s.id}`,
                 type: "movie",

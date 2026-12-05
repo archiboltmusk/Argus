@@ -1484,6 +1484,9 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
     url: playUrl,
     enabled: settings.seekPreviewEnabled,
     isLive: isLiveLike,
+    vttUrl: src.vttUrl,
+    spriteUrl: src.spriteUrl,
+    headers: src.headers,
   });
   const adSegments = useAdSegments(
     src.meta.id,

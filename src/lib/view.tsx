@@ -144,6 +144,11 @@ export type PlayerSrc = {
   startPositionMs?: number;
   startPaused?: boolean;
   adultSceneKey?: string;
+  vttUrl?: string;
+  spriteUrl?: string;
+  stashId?: string;
+  stashEndpoint?: string;
+  stashOCounter?: number;
 };
 
 export type PlayerStreamRef = {

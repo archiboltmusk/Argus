@@ -1,13 +1,24 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
+import type { SpriteCue } from "@/lib/adult/stash-sprites";
 
-export type TrickplayState = { active: boolean; bufferedOnly: boolean };
+export type TrickplayState = {
+  active: boolean;
+  bufferedOnly: boolean;
+  spriteCues?: readonly SpriteCue[];
+};
 const IDLE: TrickplayState = { active: false, bufferedOnly: false };
 let state: TrickplayState = IDLE;
 const listeners = new Set<() => void>();
 
 export function setTrickplayState(next: TrickplayState): void {
-  if (state.active === next.active && state.bufferedOnly === next.bufferedOnly) return;
+  if (
+    state.active === next.active &&
+    state.bufferedOnly === next.bufferedOnly &&
+    state.spriteCues === next.spriteCues
+  ) {
+    return;
+  }
   state = next;
   for (const l of listeners) l();
 }

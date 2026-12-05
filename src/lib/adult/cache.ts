@@ -207,6 +207,8 @@ export type AdultPrefs = {
   likedPerformers: string[];
   likedStudios: string[];
   likedTags: string[];
+  sceneRatings?: Record<string, number>;
+  sceneOCounts?: Record<string, number>;
 };
 
 export function loadAdultPrefs(): AdultPrefs {
@@ -215,18 +217,36 @@ export function loadAdultPrefs(): AdultPrefs {
     if (raw) {
       const p = JSON.parse(raw) as Partial<AdultPrefs>;
       const arr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+      const numRec = (v: unknown) => {
+        if (!v || typeof v !== "object") return {};
+        const out: Record<string, number> = {};
+        for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+          if (typeof val === "number" && Number.isFinite(val)) out[k] = val;
+        }
+        return out;
+      };
       return {
         likedSceneKeys: arr(p.likedSceneKeys),
         dislikedSceneKeys: arr(p.dislikedSceneKeys),
         likedPerformers: arr(p.likedPerformers),
         likedStudios: arr(p.likedStudios),
         likedTags: arr(p.likedTags),
+        sceneRatings: numRec(p.sceneRatings),
+        sceneOCounts: numRec(p.sceneOCounts),
       };
     }
   } catch {
     /* ignore */
   }
-  return { likedSceneKeys: [], dislikedSceneKeys: [], likedPerformers: [], likedStudios: [], likedTags: [] };
+  return {
+    likedSceneKeys: [],
+    dislikedSceneKeys: [],
+    likedPerformers: [],
+    likedStudios: [],
+    likedTags: [],
+    sceneRatings: {},
+    sceneOCounts: {},
+  };
 }
 
 function saveAdultPrefs(prefs: AdultPrefs): void {
@@ -235,6 +255,33 @@ function saveAdultPrefs(prefs: AdultPrefs): void {
   } catch {
     /* ignore */
   }
+}
+
+export function setAdultSceneRating(sceneKey: string, rating100: number): AdultPrefs {
+  const cur = loadAdultPrefs();
+  const nextRatings = { ...(cur.sceneRatings ?? {}) };
+  if (rating100 > 0) nextRatings[sceneKey] = Math.min(100, Math.round(rating100));
+  else delete nextRatings[sceneKey];
+  const next: AdultPrefs = { ...cur, sceneRatings: nextRatings };
+  saveAdultPrefs(next);
+  return next;
+}
+
+export function setAdultSceneOCount(sceneKey: string, count: number): AdultPrefs {
+  const cur = loadAdultPrefs();
+  const nextCounts = { ...(cur.sceneOCounts ?? {}), [sceneKey]: Math.max(0, Math.floor(count)) };
+  const next: AdultPrefs = { ...cur, sceneOCounts: nextCounts };
+  saveAdultPrefs(next);
+  return next;
+}
+
+export function incrementAdultSceneOCount(sceneKey: string, baseCount = 0): AdultPrefs {
+  const cur = loadAdultPrefs();
+  const prev = Math.max(cur.sceneOCounts?.[sceneKey] ?? 0, baseCount);
+  const nextCounts = { ...(cur.sceneOCounts ?? {}), [sceneKey]: prev + 1 };
+  const next: AdultPrefs = { ...cur, sceneOCounts: nextCounts };
+  saveAdultPrefs(next);
+  return next;
 }
 
 export function toggleAdultSceneReaction(

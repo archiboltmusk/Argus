@@ -1,6 +1,14 @@
 import { Spinner } from "@/components/spinner";
+import { SpriteFrame } from "@/components/player/sprite-frame";
 import { useEffect, useRef, useState } from "react";
-import { thumbCacheGet, thumbCacheNearest, thumbCacheSet, trickplayGet } from "@/lib/trickplay";
+import { findSpriteCueAtTime } from "@/lib/adult/stash-sprites";
+import {
+  thumbCacheGet,
+  thumbCacheNearest,
+  thumbCacheSet,
+  trickplayGet,
+  useTrickplayState,
+} from "@/lib/trickplay";
 import { useSkipSegmentsView } from "@/lib/skip-intro/segment-store";
 import { useT } from "@/lib/i18n";
 
@@ -24,6 +32,8 @@ export function ThumbPreview({
   canFetch?: boolean;
   chapterTitle?: string | null;
 }) {
+  const { spriteCues } = useTrickplayState();
+  const spriteCue = spriteCues?.length ? findSpriteCueAtTime(spriteCues, time) : null;
   const bucket = Math.round(time / BUCKET_SECONDS);
   const liveBucketRef = useRef(bucket);
   liveBucketRef.current = bucket;
@@ -31,6 +41,10 @@ export function ThumbPreview({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (spriteCues?.length) {
+      setLoading(false);
+      return;
+    }
     const cached = thumbCacheGet(bucket);
     if (cached) {
       setFetchedSrc(cached);
@@ -68,7 +82,7 @@ export function ThumbPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [bucket, canFetch]);
+  }, [bucket, canFetch, spriteCues]);
 
   const t = useT();
   const segments = useSkipSegmentsView();
@@ -80,7 +94,7 @@ export function ThumbPreview({
   const src = fetchedSrc ?? nearest ?? null;
   const approx = !fetchedSrc && !!nearest;
 
-  if (!src && !loading) {
+  if (!spriteCue && !src && !loading) {
     return (
       <div
         className="pointer-events-none absolute -top-9 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-md border border-white/10 bg-black/90 px-2.5 py-1 text-[12px] font-semibold text-white shadow-lg backdrop-blur-md"
@@ -116,7 +130,9 @@ export function ThumbPreview({
         className="relative overflow-hidden rounded-lg border border-white/10 bg-black/85 shadow-[0_18px_40px_-15px_rgba(0,0,0,0.7)] backdrop-blur-md"
         style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
       >
-        {src ? (
+        {spriteCue ? (
+          <SpriteFrame cue={spriteCue} width={CARD_WIDTH} height={CARD_HEIGHT} />
+        ) : src ? (
           <img
             src={src}
             alt=""
@@ -130,7 +146,7 @@ export function ThumbPreview({
         )}
         <div
           className={`absolute inset-0 flex items-center justify-center transition-opacity duration-150 ${
-            loading && !src ? "opacity-100" : "opacity-0"
+            !spriteCue && loading && !src ? "opacity-100" : "opacity-0"
           }`}
         >
           <Spinner size={20} className="text-white/70" />

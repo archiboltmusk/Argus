@@ -10,6 +10,7 @@ import {
   Compass,
   Copy,
   ExternalLink,
+  Flame,
   Hash,
   Heart,
   History,
@@ -37,6 +38,7 @@ import { AgeGateModal } from "@/components/age-gate-modal";
 import { ArgusLoader } from "@/components/argus-loader";
 import { BackToTop } from "@/components/back-to-top";
 import { openInstallerViewport } from "@/components/installer-viewport";
+import { SpriteFrame } from "@/components/player/sprite-frame";
 import { Poster } from "@/components/poster";
 import {
   EmptyStateCard,
@@ -57,8 +59,11 @@ import {
   loadAdultFavorites,
   loadAdultHistory,
   loadAdultPrefs,
+  incrementAdultSceneOCount,
   loadPersistentAdultCache,
   recordAdultSceneView,
+  setAdultSceneOCount,
+  setAdultSceneRating,
   toggleAdultFavoritePerformer,
   toggleAdultFavoriteScene,
   toggleAdultSceneReaction,
@@ -88,6 +93,14 @@ import {
   type AdultSource,
   type AdultStudio,
 } from "@/lib/adult/graph";
+import { loadSpriteCues, type SpriteCue } from "@/lib/adult/stash-sprites";
+import {
+  getActiveStashConfig,
+  stashIncrementOCounter,
+  stashSetPerformerFavorite,
+  stashSetSceneFavorite,
+  stashUpdateSceneRating,
+} from "@/lib/adult/stash-sync";
 import {
   addSceneBookmark,
   deleteSmartPlaylist,
@@ -642,7 +655,15 @@ export function AdultView({ active }: { active: boolean }) {
         performer={focusedPerformer}
         graph={graph}
         isFavorite={favorites.performers.includes(focusedPerformer.id)}
-        onToggleFavorite={() => setFavorites(toggleAdultFavoritePerformer(focusedPerformer.id))}
+        onToggleFavorite={() => {
+          const nextFavs = toggleAdultFavoritePerformer(focusedPerformer.id);
+          setFavorites(nextFavs);
+          const stashCfg = getActiveStashConfig(settings.adultMetadataApis);
+          if (stashCfg) {
+            const isNowFav = nextFavs.performers.includes(focusedPerformer.id);
+            void stashSetPerformerFavorite(stashCfg, focusedPerformer.name, isNowFav).catch(() => {});
+          }
+        }}
         onBack={() => setFocus(null)}
         onSelectStudio={(id) => setFocus({ kind: "studio", id })}
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
@@ -666,7 +687,15 @@ export function AdultView({ active }: { active: boolean }) {
         scene={focusedScene}
         graph={graph}
         isFavorite={favorites.scenes.includes(focusedScene.key)}
-        onToggleFavorite={() => setFavorites(toggleAdultFavoriteScene(focusedScene.key))}
+        onToggleFavorite={() => {
+          const nextFavs = toggleAdultFavoriteScene(focusedScene.key);
+          setFavorites(nextFavs);
+          const stashCfg = getActiveStashConfig(settings.adultMetadataApis, focusedScene.stashEndpoint);
+          if (stashCfg && focusedScene.stashId) {
+            const isNowFav = nextFavs.scenes.includes(focusedScene.key);
+            void stashSetSceneFavorite(stashCfg, focusedScene.stashId, isNowFav).catch(() => {});
+          }
+        }}
         onBack={() => setFocus(null)}
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
         onSelectStudio={(id) => setFocus({ kind: "studio", id })}
@@ -682,6 +711,11 @@ export function AdultView({ active }: { active: boolean }) {
               headers: src.streamHeaders,
               startPositionMs: startTimeSec != null ? startTimeSec * 1000 : undefined,
               adultSceneKey: focusedScene.key,
+              vttUrl: focusedScene.vttUrl,
+              spriteUrl: focusedScene.spriteUrl,
+              stashId: focusedScene.stashId,
+              stashEndpoint: focusedScene.stashEndpoint,
+              stashOCounter: focusedScene.oCounter,
               suppressCloudSync: true,
             });
           } else {
@@ -2155,6 +2189,72 @@ function AdultHero({
   );
 }
 
+function formatSpriteTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
+    : `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function ScenePreviewPoster({ scene }: { scene: AdultScene }) {
+  const [cues, setCues] = useState<SpriteCue[]>([]);
+  const [hoverFrac, setHoverFrac] = useState<number | null>(null);
+
+  const handleEnter = () => {
+    if (!scene.vttUrl || cues.length > 0) return;
+    void loadSpriteCues(scene.vttUrl, scene.spriteUrl).then((loaded) => {
+      if (loaded.length > 0) setCues(loaded);
+    });
+  };
+
+  const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!scene.vttUrl) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const frac = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+    setHoverFrac(frac);
+  };
+
+  const activeCue =
+    hoverFrac != null && cues.length > 0
+      ? cues[Math.min(cues.length - 1, Math.floor(hoverFrac * cues.length))]
+      : null;
+
+  return (
+    <div
+      className="relative w-full"
+      onMouseEnter={handleEnter}
+      onMouseMove={handleMove}
+      onMouseLeave={() => setHoverFrac(null)}
+    >
+      <Poster src={scene.poster} seed={scene.key} ratio="landscape" />
+      {activeCue && (
+        <>
+          <SpriteFrame
+            cue={activeCue}
+            className="pointer-events-none absolute inset-0 h-full w-full bg-black"
+          />
+          <span className="pointer-events-none absolute bottom-2 start-2 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
+            {formatSpriteTime(activeCue.startSec)}
+          </span>
+          <span
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/25"
+            aria-hidden="true"
+          >
+            <span
+              className="block h-full bg-accent"
+              style={{ width: `${Math.round((hoverFrac ?? 0) * 100)}%` }}
+            />
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
 function SceneRail({
   scenes,
   favoriteSceneKeys,
@@ -2179,7 +2279,7 @@ function SceneRail({
             className="group flex w-[210px] sm:w-[230px] shrink-0 flex-col gap-2 text-start"
           >
             <div className="relative w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
-              <Poster src={sc.poster} seed={sc.key} ratio="landscape" />
+              <ScenePreviewPoster scene={sc} />
               {isNew && (
                 <span className="absolute top-2 start-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
                   NEW
@@ -2237,7 +2337,7 @@ function SceneGrid({
             className="group flex flex-col gap-2 text-start"
           >
             <div className="relative w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
-              <Poster src={sc.poster} seed={sc.key} ratio="landscape" />
+              <ScenePreviewPoster scene={sc} />
               {isNew && (
                 <span className="absolute top-2 start-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
                   NEW
@@ -2331,11 +2431,25 @@ function SceneDetailView({
   const [bmLabel, setBmLabel] = useState("");
   const [lazyEnriched, setLazyEnriched] = useState<AdultSceneInput | null>(null);
   const [resolvedStreams, setResolvedStreams] = useState<ResolvedAdultStream[]>([]);
+  const [rating100, setRating100] = useState<number>(() => {
+    const local = loadAdultPrefs().sceneRatings?.[scene.key];
+    return typeof local === "number" ? local : (scene.rating100 ?? 0);
+  });
+  const [oCount, setOCount] = useState<number>(() => {
+    const local = loadAdultPrefs().sceneOCounts?.[scene.key] ?? 0;
+    return Math.max(local, scene.oCounter ?? 0);
+  });
+  const [stashSyncNote, setStashSyncNote] = useState<string | null>(null);
 
   useEffect(() => {
     setExtraSources([]);
     setLazyEnriched(null);
     setBookmarks(readAdultCollections().bookmarks[scene.key] ?? []);
+    const curPrefs = loadAdultPrefs();
+    const localRating = curPrefs.sceneRatings?.[scene.key];
+    setRating100(typeof localRating === "number" ? localRating : (scene.rating100 ?? 0));
+    setOCount(Math.max(curPrefs.sceneOCounts?.[scene.key] ?? 0, scene.oCounter ?? 0));
+    setStashSyncNote(null);
     if (scene.sources.length <= 1 && installedAddons.some((a) => isAdultAddon(a) && a.manifest)) {
       findMoreSources();
     }
@@ -2748,6 +2862,75 @@ function SceneDetailView({
                   <Heart size={14} className={isFavorite ? "fill-current text-accent" : ""} />
                   <span>{isFavorite ? t("Saved") : t("Save")}</span>
                 </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const nextPrefs = incrementAdultSceneOCount(scene.key, oCount);
+                  const nextVal = nextPrefs.sceneOCounts?.[scene.key] ?? oCount + 1;
+                  setOCount(nextVal);
+                  const stashCfg = getActiveStashConfig(settings.adultMetadataApis, scene.stashEndpoint);
+                  if (stashCfg && scene.stashId) {
+                    void stashIncrementOCounter(stashCfg, scene.stashId).then((remoteCount) => {
+                      if (remoteCount != null) {
+                        setAdultSceneOCount(scene.key, remoteCount);
+                        setOCount(remoteCount);
+                        setStashSyncNote(t("Synced to Stash"));
+                        window.setTimeout(() => setStashSyncNote(null), 2000);
+                      }
+                    });
+                  }
+                }}
+                title={t("Increment O-Counter")}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:border-amber-400/50 hover:bg-amber-400/20"
+              >
+                <Flame size={14} className="text-amber-300" />
+                <span>{oCount > 0 ? `O · ${oCount}` : "O+1"}</span>
+              </button>
+              <div
+                role="group"
+                aria-label={t("Scene rating")}
+                className="inline-flex h-11 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 backdrop-blur-md"
+              >
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const filled = Math.round(rating100 / 20) >= star;
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => {
+                        const nextRating = Math.round(rating100 / 20) === star ? 0 : star * 20;
+                        setRating100(nextRating);
+                        setAdultSceneRating(scene.key, nextRating);
+                        const stashCfg = getActiveStashConfig(settings.adultMetadataApis, scene.stashEndpoint);
+                        if (stashCfg && scene.stashId) {
+                          void stashUpdateSceneRating(
+                            stashCfg,
+                            scene.stashId,
+                            nextRating > 0 ? nextRating : null,
+                          ).then((ok) => {
+                            if (ok) {
+                              setStashSyncNote(t("Synced to Stash"));
+                              window.setTimeout(() => setStashSyncNote(null), 2000);
+                            }
+                          });
+                        }
+                      }}
+                      aria-label={t("Rate {n} stars", { n: star })}
+                      className="p-0.5 text-white/60 transition-transform hover:scale-110 hover:text-amber-300"
+                    >
+                      <Star
+                        size={14}
+                        className={filled ? "fill-amber-400 text-amber-400" : ""}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              {stashSyncNote && (
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-3 py-1 text-[11.5px] font-semibold text-emerald-200 backdrop-blur-sm">
+                  {stashSyncNote}
+                </span>
               )}
             </div>
           </div>

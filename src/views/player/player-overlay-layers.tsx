@@ -1,6 +1,8 @@
 import { memo, useState, useEffect, useRef, type ComponentProps, type RefObject } from "react";
-import { Activity, Bookmark } from "lucide-react";
+import { Activity, Bookmark, Flame } from "lucide-react";
+import { incrementAdultSceneOCount, loadAdultPrefs, setAdultSceneOCount } from "@/lib/adult/cache";
 import { addSceneBookmark } from "@/lib/adult/collections";
+import { getActiveStashConfig, stashIncrementOCounter } from "@/lib/adult/stash-sync";
 import { SportsSidebar } from "@/components/player/sports-sidebar";
 import { useT } from "@/lib/i18n";
 import { isIPadOS, isIOS } from "@/lib/platform";
@@ -225,6 +227,7 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
   const [sportsSidebarOpen, setSportsSidebarOpen] = useState(false);
   const [activePearl, setActivePearl] = useState<MedicalPearl | null>(null);
   const [adultBookmarkToast, setAdultBookmarkToast] = useState<string | null>(null);
+  const [adultOCount, setAdultOCount] = useState<number>(0);
   const rawT = useT();
   const t = typeof rawT === "function" ? rawT : ((k: string) => k);
   const settingsHook = useSettings();
@@ -709,6 +712,53 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
               {adultBookmarkToast}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const key = p.src.adultSceneKey;
+              if (!key) return;
+              const base = Math.max(
+                p.src.stashOCounter ?? 0,
+                loadAdultPrefs().sceneOCounts?.[key] ?? 0,
+                adultOCount,
+              );
+              const nextPrefs = incrementAdultSceneOCount(key, base);
+              const optimistic = nextPrefs.sceneOCounts?.[key] ?? base + 1;
+              setAdultOCount(optimistic);
+              setAdultBookmarkToast(`O-Counter: ${optimistic}`);
+              window.setTimeout(() => setAdultBookmarkToast(null), 1800);
+              const stashCfg = p.src.stashId
+                ? getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint)
+                : null;
+              if (stashCfg && p.src.stashId) {
+                void stashIncrementOCounter(stashCfg, p.src.stashId).then((serverCount) => {
+                  if (serverCount != null) {
+                    setAdultSceneOCount(key, serverCount);
+                    setAdultOCount(serverCount);
+                  }
+                });
+              }
+            }}
+            aria-label={t("Increment O-Counter")}
+            title={t("Increment O-Counter")}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/80 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md transition-colors hover:border-accent hover:bg-elevated"
+          >
+            <Flame size={14} className="text-amber-400" />
+            <span>
+              O+1
+              {Math.max(
+                p.src.stashOCounter ?? 0,
+                loadAdultPrefs().sceneOCounts?.[p.src.adultSceneKey] ?? 0,
+                adultOCount,
+              ) > 0
+                ? ` (${Math.max(
+                    p.src.stashOCounter ?? 0,
+                    loadAdultPrefs().sceneOCounts?.[p.src.adultSceneKey] ?? 0,
+                    adultOCount,
+                  )})`
+                : ""}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => {
