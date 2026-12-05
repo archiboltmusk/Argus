@@ -1,8 +1,15 @@
 import { memo, useState, useEffect, useRef, type ComponentProps, type RefObject } from "react";
-import { Activity, Bookmark, Flame } from "lucide-react";
+import { Activity, Bookmark, Flame, Glasses, Waves } from "lucide-react";
 import { incrementAdultSceneOCount, loadAdultPrefs, setAdultSceneOCount } from "@/lib/adult/cache";
 import { addSceneBookmark } from "@/lib/adult/collections";
-import { getActiveStashConfig, stashIncrementOCounter } from "@/lib/adult/stash-sync";
+import { interpolateFunscriptPosition, IntifaceClient, parseFunscript, type FunscriptAction } from "@/lib/adult/funscript";
+import {
+  getActiveStashConfig,
+  stashCreateSceneMarker,
+  stashIncrementOCounter,
+  stashIncrementPlayCount,
+  stashSaveResumeTime,
+} from "@/lib/adult/stash-sync";
 import { SportsSidebar } from "@/components/player/sports-sidebar";
 import { useT } from "@/lib/i18n";
 import { isIPadOS, isIOS } from "@/lib/platform";
@@ -228,6 +235,13 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
   const [activePearl, setActivePearl] = useState<MedicalPearl | null>(null);
   const [adultBookmarkToast, setAdultBookmarkToast] = useState<string | null>(null);
   const [adultOCount, setAdultOCount] = useState<number>(0);
+  const [vrMode, setVrMode] = useState<"2d" | "180-sbs" | "360">("2d");
+  const [funscriptActions, setFunscriptActions] = useState<FunscriptAction[] | null>(null);
+  const [intifaceConnected, setIntifaceConnected] = useState(false);
+  const intifaceRef = useRef<IntifaceClient | null>(null);
+  const funscriptInputRef = useRef<HTMLInputElement | null>(null);
+  const playCountSentRef = useRef<string | null>(null);
+  const lastResumeSavedRef = useRef<number>(0);
   const rawT = useT();
   const t = typeof rawT === "function" ? rawT : ((k: string) => k);
   const settingsHook = useSettings();
@@ -283,6 +297,40 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
     p.snap.positionSec,
     p.snap.durationSec,
   ]);
+
+  // Stash two-way resume_time + play_count sync for Adult Hub scenes
+  useEffect(() => {
+    if (!p.src.stashId || !p.src.adultSceneKey) return;
+    const stashCfg = getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint);
+    if (!stashCfg) return;
+    const pos = p.snap.positionSec;
+    if (pos >= 15 && playCountSentRef.current !== p.src.stashId) {
+      playCountSentRef.current = p.src.stashId;
+      void stashIncrementPlayCount(stashCfg, p.src.stashId);
+    }
+    if (pos >= 5 && Math.abs(pos - lastResumeSavedRef.current) >= 15) {
+      lastResumeSavedRef.current = pos;
+      void stashSaveResumeTime(stashCfg, p.src.stashId, pos);
+    }
+  }, [p.src.stashId, p.src.adultSceneKey, p.src.stashEndpoint, p.snap.positionSec, settings?.adultMetadataApis]);
+
+  useEffect(() => {
+    return () => {
+      if (p.src.stashId && lastResumeSavedRef.current > 0) {
+        const stashCfg = getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint);
+        if (stashCfg) void stashSaveResumeTime(stashCfg, p.src.stashId, lastResumeSavedRef.current);
+      }
+      intifaceRef.current?.disconnect();
+    };
+  }, [p.src.stashId, p.src.stashEndpoint]);
+
+  // Stream interpolated funscript positions to Intiface Central while playing
+  useEffect(() => {
+    if (!intifaceConnected || !funscriptActions?.length || p.snap.status !== "playing") return;
+    const pos = interpolateFunscriptPosition(funscriptActions, p.snap.positionSec * 1000);
+    if (pos != null) intifaceRef.current?.sendPosition(pos, 120);
+  }, [intifaceConnected, funscriptActions, p.snap.positionSec, p.snap.status]);
+
   const roomAvatarTopLeft =
     p.inRoom && !p.avatarsHidden && p.participants.length > 0 && p.avatarsCorner === "top-left";
   const roomAvatarTopRight =
@@ -703,80 +751,172 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
       />
       {p.src.adultSceneKey && !p.tenFoot && !p.pipMode && (
         <div
-          className={`pointer-events-auto absolute bottom-44 right-4 z-20 flex items-center gap-2 transition-opacity duration-300 ${
+          className={`pointer-events-auto absolute bottom-44 right-4 z-20 flex flex-col items-end gap-2 transition-opacity duration-300 ${
             p.showChrome || adultBookmarkToast ? "opacity-95" : "pointer-events-none opacity-0"
           }`}
         >
-          {adultBookmarkToast && (
-            <span className="rounded-full border border-accent/40 bg-black/80 px-3 py-1.5 text-[12px] font-semibold text-white shadow-lg backdrop-blur-md">
-              {adultBookmarkToast}
-            </span>
+          {p.src.adultMarkers && p.src.adultMarkers.length > 0 && p.showChrome && (
+            <div className="flex max-w-[70vw] flex-wrap justify-end gap-1.5">
+              {p.src.adultMarkers.slice(0, 8).map((mk, idx) => {
+                const mm = Math.floor(mk.seconds / 60);
+                const ss = String(Math.floor(mk.seconds % 60)).padStart(2, "0");
+                return (
+                  <button
+                    key={mk.id ?? `${mk.seconds}:${idx}`}
+                    type="button"
+                    onClick={() => p.seekTo(mk.seconds)}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white/90 backdrop-blur-md transition-colors hover:border-accent hover:text-white"
+                  >
+                    <span className="font-mono text-accent">{mm}:{ss}</span>
+                    <span className="max-w-[120px] truncate">{mk.title}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              const key = p.src.adultSceneKey;
-              if (!key) return;
-              const base = Math.max(
-                p.src.stashOCounter ?? 0,
-                loadAdultPrefs().sceneOCounts?.[key] ?? 0,
-                adultOCount,
-              );
-              const nextPrefs = incrementAdultSceneOCount(key, base);
-              const optimistic = nextPrefs.sceneOCounts?.[key] ?? base + 1;
-              setAdultOCount(optimistic);
-              setAdultBookmarkToast(`O-Counter: ${optimistic}`);
-              window.setTimeout(() => setAdultBookmarkToast(null), 1800);
-              const stashCfg = p.src.stashId
-                ? getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint)
-                : null;
-              if (stashCfg && p.src.stashId) {
-                void stashIncrementOCounter(stashCfg, p.src.stashId).then((serverCount) => {
-                  if (serverCount != null) {
-                    setAdultSceneOCount(key, serverCount);
-                    setAdultOCount(serverCount);
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {adultBookmarkToast && (
+              <span className="rounded-full border border-accent/40 bg-black/80 px-3 py-1.5 text-[12px] font-semibold text-white shadow-lg backdrop-blur-md">
+                {adultBookmarkToast}
+              </span>
+            )}
+            <input
+              ref={funscriptInputRef}
+              type="file"
+              accept=".funscript,application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                void file.text().then(async (txt) => {
+                  const parsed = parseFunscript(txt);
+                  if (!parsed) {
+                    setAdultBookmarkToast(t("Invalid funscript file"));
+                    window.setTimeout(() => setAdultBookmarkToast(null), 1800);
+                    return;
                   }
+                  setFunscriptActions(parsed.actions);
+                  if (!intifaceRef.current) intifaceRef.current = new IntifaceClient();
+                  const ok = await intifaceRef.current.connect();
+                  setIntifaceConnected(ok);
+                  setAdultBookmarkToast(
+                    ok
+                      ? t("Funscript synced ({n} cues)", { n: parsed.actions.length })
+                      : t("Funscript loaded ({n} cues · Intiface offline)", { n: parsed.actions.length }),
+                  );
+                  window.setTimeout(() => setAdultBookmarkToast(null), 2400);
                 });
-              }
-            }}
-            aria-label={t("Increment O-Counter")}
-            title={t("Increment O-Counter")}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/80 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md transition-colors hover:border-accent hover:bg-elevated"
-          >
-            <Flame size={14} className="text-amber-400" />
-            <span>
-              O+1
-              {Math.max(
-                p.src.stashOCounter ?? 0,
-                loadAdultPrefs().sceneOCounts?.[p.src.adultSceneKey] ?? 0,
-                adultOCount,
-              ) > 0
-                ? ` (${Math.max(
-                    p.src.stashOCounter ?? 0,
-                    loadAdultPrefs().sceneOCounts?.[p.src.adultSceneKey] ?? 0,
-                    adultOCount,
-                  )})`
-                : ""}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const key = p.src.adultSceneKey;
-              if (!key) return;
-              const sec = Math.max(0, Math.floor(p.snap.positionSec));
-              const mmss = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-              addSceneBookmark(key, sec, `${t("Bookmark")} ${mmss}`);
-              setAdultBookmarkToast(t("Bookmarked {time}", { time: mmss }));
-              window.setTimeout(() => setAdultBookmarkToast(null), 1800);
-            }}
-            aria-label={t("Bookmark moment")}
-            title={t("Bookmark moment")}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/80 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md transition-colors hover:border-accent hover:bg-elevated"
-          >
-            <Bookmark size={14} className="text-accent" />
-            <span>{t("Bookmark")}</span>
-          </button>
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const next = vrMode === "2d" ? "180-sbs" : vrMode === "180-sbs" ? "360" : "2d";
+                setVrMode(next);
+                p.onCropMode?.(next === "180-sbs" ? "cover" : "fit");
+                setAdultBookmarkToast(
+                  next === "2d" ? t("VR Mode: 2D") : next === "180-sbs" ? t("VR Mode: 180° SBS") : t("VR Mode: 360°"),
+                );
+                window.setTimeout(() => setAdultBookmarkToast(null), 1600);
+              }}
+              aria-label={t("Toggle VR projection")}
+              title={t("Toggle VR projection")}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold shadow-lg backdrop-blur-md transition-colors ${
+                vrMode !== "2d"
+                  ? "border-accent bg-accent/20 text-accent"
+                  : "border-edge-soft bg-elevated/80 text-ink hover:border-accent hover:bg-elevated"
+              }`}
+            >
+              <Glasses size={14} />
+              <span>{vrMode === "2d" ? "VR" : vrMode.toUpperCase()}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => funscriptInputRef.current?.click()}
+              aria-label={t("Load funscript / Intiface sync")}
+              title={t("Load funscript / Intiface sync")}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold shadow-lg backdrop-blur-md transition-colors ${
+                intifaceConnected
+                  ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-300"
+                  : "border-edge-soft bg-elevated/80 text-ink hover:border-accent hover:bg-elevated"
+              }`}
+            >
+              <Waves size={14} />
+              <span>{funscriptActions ? (intifaceConnected ? "Sync Live" : "Script") : "Funscript"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const key = p.src.adultSceneKey;
+                if (!key) return;
+                const base = Math.max(
+                  p.src.stashOCounter ?? 0,
+                  loadAdultPrefs().sceneOCounts?.[key] ?? 0,
+                  adultOCount,
+                );
+                const nextPrefs = incrementAdultSceneOCount(key, base);
+                const optimistic = nextPrefs.sceneOCounts?.[key] ?? base + 1;
+                setAdultOCount(optimistic);
+                setAdultBookmarkToast(`O-Counter: ${optimistic}`);
+                window.setTimeout(() => setAdultBookmarkToast(null), 1800);
+                const stashCfg = p.src.stashId
+                  ? getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint)
+                  : null;
+                if (stashCfg && p.src.stashId) {
+                  void stashIncrementOCounter(stashCfg, p.src.stashId).then((serverCount) => {
+                    if (serverCount != null) {
+                      setAdultSceneOCount(key, serverCount);
+                      setAdultOCount(serverCount);
+                    }
+                  });
+                }
+              }}
+              aria-label={t("Increment O-Counter")}
+              title={t("Increment O-Counter")}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/80 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md transition-colors hover:border-accent hover:bg-elevated"
+            >
+              <Flame size={14} className="text-amber-400" />
+              <span>
+                O+1
+                {Math.max(
+                  p.src.stashOCounter ?? 0,
+                  loadAdultPrefs().sceneOCounts?.[p.src.adultSceneKey] ?? 0,
+                  adultOCount,
+                ) > 0
+                  ? ` (${Math.max(
+                      p.src.stashOCounter ?? 0,
+                      loadAdultPrefs().sceneOCounts?.[p.src.adultSceneKey] ?? 0,
+                      adultOCount,
+                    )})`
+                  : ""}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const key = p.src.adultSceneKey;
+                if (!key) return;
+                const sec = Math.max(0, Math.floor(p.snap.positionSec));
+                const mmss = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+                addSceneBookmark(key, sec, `${t("Bookmark")} ${mmss}`);
+                setAdultBookmarkToast(t("Bookmarked {time}", { time: mmss }));
+                window.setTimeout(() => setAdultBookmarkToast(null), 1800);
+                const stashCfg = p.src.stashId
+                  ? getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint)
+                  : null;
+                if (stashCfg && p.src.stashId) {
+                  void stashCreateSceneMarker(stashCfg, p.src.stashId, sec, `${t("Bookmark")} ${mmss}`);
+                }
+              }}
+              aria-label={t("Bookmark moment")}
+              title={t("Bookmark moment")}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/80 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md transition-colors hover:border-accent hover:bg-elevated"
+            >
+              <Bookmark size={14} className="text-accent" />
+              <span>{t("Bookmark")}</span>
+            </button>
+          </div>
         </div>
       )}
       {!p.tenFoot && !p.pipMode && (

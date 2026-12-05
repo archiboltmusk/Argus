@@ -97,10 +97,12 @@ import {
 import { loadSpriteCues, type SpriteCue } from "@/lib/adult/stash-sprites";
 import {
   getActiveStashConfig,
+  stashFetchSceneDelta,
   stashIncrementOCounter,
   stashSetPerformerFavorite,
   stashSetSceneFavorite,
   stashUpdateSceneRating,
+  stashUpdateSceneTags,
 } from "@/lib/adult/stash-sync";
 import {
   addSceneBookmark,
@@ -199,7 +201,7 @@ export function AdultView({ active }: { active: boolean }) {
   const { settings, update } = useSettings();
   const { activeProfile, updateProfile } = useProfiles();
   const activeKid = useActiveKid();
-  const { openMeta, openPlayer, openSettings } = useView();
+  const { openMeta, openPlayer, openSettings, setView } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
 
@@ -226,12 +228,64 @@ export function AdultView({ active }: { active: boolean }) {
   const [performerCountryFilter, setPerformerCountryFilter] = useState("");
   const [studioTabFilter, setStudioTabFilter] = useState<"all" | "followed">("all");
   const [savedOnly, setSavedOnly] = useState(false);
+  const [minRatingFilter, setMinRatingFilter] = useState(0);
+  const [minOCountFilter, setMinOCountFilter] = useState(0);
+  const [unwatchedOnly, setUnwatchedOnly] = useState(false);
+  const [qualityFilter, setQualityFilter] = useState<"" | "4k" | "vr">("");
+  const [discoverSort, setDiscoverSort] = useState<"newest" | "rating" | "ocount" | "sources" | "az">("newest");
   const [showAllTags, setShowAllTags] = useState(false);
   const [entitySort, setEntitySort] = useState<"scenes" | "az">("scenes");
   const [entityLimit, setEntityLimit] = useState(48);
 
+  const lockAdultHub = () => {
+    const next = { ...settings.hideContent, adult: true };
+    update({ hideContent: next });
+    if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
+    cachedAdultSnapshot = null;
+    setFocusState(null);
+    setView("home");
+  };
+
+  // Global panic lock shortcut: Cmd/Ctrl + Shift + L
   useEffect(() => {
-    if (active) setCollectionsState(readAdultCollections());
+    if (settings.hideContent.adult) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        lockAdultHub();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [settings.hideContent.adult]);
+
+  // Idle auto-lock timer
+  useEffect(() => {
+    const mins = settings.adultAutoLockMinutes ?? 0;
+    if (!active || settings.hideContent.adult || mins <= 0) return;
+    let timer = 0;
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(lockAdultHub, mins * 60_000);
+    };
+    resetTimer();
+    window.addEventListener("pointerdown", resetTimer, { passive: true });
+    window.addEventListener("keydown", resetTimer, { passive: true });
+    window.addEventListener("scroll", resetTimer, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", resetTimer);
+      window.removeEventListener("keydown", resetTimer);
+      window.removeEventListener("scroll", resetTimer);
+    };
+  }, [active, settings.hideContent.adult, settings.adultAutoLockMinutes]);
+
+  useEffect(() => {
+    if (active) {
+      setCollectionsState(readAdultCollections());
+      setPrefs(loadAdultPrefs());
+      setHistory(loadAdultHistory());
+    }
   }, [active, focus, tab]);
   useEffect(() => {
     if (inputs.length === 0 || !cachedAdultSnapshot) return;
@@ -638,8 +692,59 @@ export function AdultView({ active }: { active: boolean }) {
     if (tagQuickFilter) {
       base = base.filter((sc) => sc.tags.some((tg) => tg.toLowerCase() === tagQuickFilter.toLowerCase()));
     }
+    if (minRatingFilter > 0) {
+      base = base.filter((sc) => (prefs.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0) >= minRatingFilter);
+    }
+    if (minOCountFilter > 0) {
+      base = base.filter((sc) => Math.max(prefs.sceneOCounts?.[sc.key] ?? 0, sc.oCounter ?? 0) >= minOCountFilter);
+    }
+    if (unwatchedOnly) {
+      const watched = new Set(history.map((h) => h.key));
+      base = base.filter((sc) => !watched.has(sc.key) && (sc.playCount ?? 0) === 0);
+    }
+    if (qualityFilter) {
+      const re = qualityFilter === "4k" ? /\b(?:4k|2160p|uhd)\b/i : /\bvr\b/i;
+      base = base.filter(
+        (sc) =>
+          re.test(sc.title) ||
+          sc.tags.some((tg) => re.test(tg)) ||
+          sc.sources.some((src) => re.test(`${src.addonName} ${src.meta.name ?? ""}`)),
+      );
+    }
+    if (discoverSort !== "newest") {
+      base = [...base].sort((a, b) => {
+        if (discoverSort === "rating") {
+          return (prefs.sceneRatings?.[b.key] ?? b.rating100 ?? 0) - (prefs.sceneRatings?.[a.key] ?? a.rating100 ?? 0);
+        }
+        if (discoverSort === "ocount") {
+          return (
+            Math.max(prefs.sceneOCounts?.[b.key] ?? 0, b.oCounter ?? 0) -
+            Math.max(prefs.sceneOCounts?.[a.key] ?? 0, a.oCounter ?? 0)
+          );
+        }
+        if (discoverSort === "sources") {
+          return b.sources.length - a.sources.length;
+        }
+        return a.title.localeCompare(b.title);
+      });
+    }
     return base;
-  }, [filtered.scenes, savedOnly, favorites.scenes, catalogQuickFilter, inputCatalogMap, studioQuickFilter, tagQuickFilter]);
+  }, [
+    filtered.scenes,
+    savedOnly,
+    favorites.scenes,
+    catalogQuickFilter,
+    inputCatalogMap,
+    studioQuickFilter,
+    tagQuickFilter,
+    minRatingFilter,
+    minOCountFilter,
+    unwatchedOnly,
+    qualityFilter,
+    discoverSort,
+    prefs,
+    history,
+  ]);
 
   const collections = useMemo(() => buildAdultCollections(graph.scenes), [graph.scenes]);
 
@@ -704,19 +809,21 @@ export function AdultView({ active }: { active: boolean }) {
         onSelectScene={(key) => setFocus({ kind: "scene", key })}
         onOpenSource={(src, startTimeSec) => {
           if (src.streamUrl) {
+            const resumeMs = startTimeSec != null ? startTimeSec * 1000 : focusedScene.resumeTimeSec ? focusedScene.resumeTimeSec * 1000 : undefined;
             openPlayer({
               meta: src.meta,
               url: src.streamUrl,
               title: focusedScene.title,
               subtitle: focusedScene.studio,
               headers: src.streamHeaders,
-              startPositionMs: startTimeSec != null ? startTimeSec * 1000 : undefined,
+              startPositionMs: resumeMs,
               adultSceneKey: focusedScene.key,
               vttUrl: focusedScene.vttUrl,
               spriteUrl: focusedScene.spriteUrl,
               stashId: focusedScene.stashId,
               stashEndpoint: focusedScene.stashEndpoint,
               stashOCounter: focusedScene.oCounter,
+              adultMarkers: focusedScene.markers,
               suppressCloudSync: true,
             });
           } else {
@@ -1433,7 +1540,55 @@ export function AdultView({ active }: { active: boolean }) {
                       ))}
                     </select>
                   )}
-                  {(catalogQuickFilter || studioQuickFilter || tagQuickFilter || savedOnly) && (
+                  <button
+                    type="button"
+                    onClick={() => setMinRatingFilter((v) => (v >= 80 ? 0 : 80))}
+                    className={`h-9 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                      minRatingFilter >= 80 ? "bg-amber-400/20 text-amber-300 border border-amber-400/40" : "border border-edge-soft bg-surface text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    4★+
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMinOCountFilter((v) => (v >= 1 ? 0 : 1))}
+                    className={`h-9 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                      minOCountFilter >= 1 ? "bg-amber-500/20 text-amber-300 border border-amber-500/40" : "border border-edge-soft bg-surface text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    O &gt; 0
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUnwatchedOnly((v) => !v)}
+                    className={`h-9 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                      unwatchedOnly ? "bg-ink text-canvas" : "border border-edge-soft bg-surface text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {t("Unwatched")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQualityFilter((v) => (v === "4k" ? "vr" : v === "vr" ? "" : "4k"))}
+                    className={`h-9 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                      qualityFilter ? "bg-accent/20 text-accent border border-accent/40" : "border border-edge-soft bg-surface text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {qualityFilter ? qualityFilter.toUpperCase() : "4K / VR"}
+                  </button>
+                  <select
+                    value={discoverSort}
+                    onChange={(e) => setDiscoverSort(e.target.value as typeof discoverSort)}
+                    aria-label={t("Sort scenes")}
+                    className="h-9 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                  >
+                    <option value="newest">{t("Newest")}</option>
+                    <option value="rating">{t("Top Rated")}</option>
+                    <option value="ocount">{t("Most O's")}</option>
+                    <option value="sources">{t("Most sources")}</option>
+                    <option value="az">{t("A–Z")}</option>
+                  </select>
+                  {(catalogQuickFilter || studioQuickFilter || tagQuickFilter || savedOnly || minRatingFilter > 0 || minOCountFilter > 0 || unwatchedOnly || qualityFilter) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1441,18 +1596,29 @@ export function AdultView({ active }: { active: boolean }) {
                         setStudioQuickFilter(null);
                         setTagQuickFilter(null);
                         setSavedOnly(false);
+                        setMinRatingFilter(0);
+                        setMinOCountFilter(0);
+                        setUnwatchedOnly(false);
+                        setQualityFilter("");
                       }}
                       className="h-9 rounded-full px-3 text-[12px] font-semibold text-accent hover:underline"
                     >
                       {t("Reset")}
                     </button>
                   )}
-                  {(studioQuickFilter || tagQuickFilter || query.trim()) && (
+                  {(studioQuickFilter || tagQuickFilter || query.trim() || minRatingFilter > 0 || minOCountFilter > 0 || unwatchedOnly) && (
                     savingPlaylist ? (
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
-                          const fallback = [query.trim(), tagQuickFilter ? `#${tagQuickFilter}` : "", studioQuickFilter ?? ""]
+                          const fallback = [
+                            query.trim(),
+                            tagQuickFilter ? `#${tagQuickFilter}` : "",
+                            studioQuickFilter ?? "",
+                            minRatingFilter >= 80 ? "4★+" : "",
+                            minOCountFilter >= 1 ? "O>0" : "",
+                            unwatchedOnly ? t("Unwatched") : "",
+                          ]
                             .filter(Boolean)
                             .join(" · ");
                           const next = saveSmartPlaylist({
@@ -1460,6 +1626,9 @@ export function AdultView({ active }: { active: boolean }) {
                             query: query.trim() || undefined,
                             studioId: studioQuickFilter ?? undefined,
                             tag: tagQuickFilter ?? undefined,
+                            minRating: minRatingFilter || undefined,
+                            minOCount: minOCountFilter || undefined,
+                            unwatchedOnly: unwatchedOnly || undefined,
                           });
                           setCollectionsState(next);
                           setPlaylistName("");
@@ -1593,11 +1762,14 @@ export function AdultView({ active }: { active: boolean }) {
                 <SectionHeader icon={<ListMusic size={16} />} title={t("Smart Playlists")} />
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                   {collectionsState.smartPlaylists.map((pl) => {
-                    const matchCount = evaluateSmartPlaylist(pl, graph).length;
+                    const matchCount = evaluateSmartPlaylist(pl, graph, prefs, history).length;
                     const subtitleParts = [
                       pl.query ? `“${pl.query}”` : null,
                       pl.tag ? `#${pl.tag}` : null,
                       pl.studioId ? graph.studioById.get(pl.studioId)?.name ?? pl.studioId : null,
+                      pl.minRating ? `${Math.round(pl.minRating / 20)}★+` : null,
+                      pl.minOCount ? `O≥${pl.minOCount}` : null,
+                      pl.unwatchedOnly ? t("Unwatched") : null,
                     ].filter(Boolean);
                     return (
                       <div
@@ -1610,6 +1782,9 @@ export function AdultView({ active }: { active: boolean }) {
                             setQuery(pl.query ?? "");
                             setStudioQuickFilter(pl.studioId ?? null);
                             setTagQuickFilter(pl.tag ?? null);
+                            setMinRatingFilter(pl.minRating ?? 0);
+                            setMinOCountFilter(pl.minOCount ?? 0);
+                            setUnwatchedOnly(Boolean(pl.unwatchedOnly));
                             setTab("discover");
                           }}
                           className="min-w-0 flex-1 text-start"
@@ -2441,6 +2616,9 @@ function SceneDetailView({
     return Math.max(local, scene.oCounter ?? 0);
   });
   const [stashSyncNote, setStashSyncNote] = useState<string | null>(null);
+  const [sceneMarkers, setSceneMarkers] = useState(() => scene.markers ?? []);
+  const [sceneTags, setSceneTags] = useState<string[]>(() => scene.tags);
+  const [newTagText, setNewTagText] = useState("");
 
   useEffect(() => {
     setExtraSources([]);
@@ -2450,7 +2628,22 @@ function SceneDetailView({
     const localRating = curPrefs.sceneRatings?.[scene.key];
     setRating100(typeof localRating === "number" ? localRating : (scene.rating100 ?? 0));
     setOCount(Math.max(curPrefs.sceneOCounts?.[scene.key] ?? 0, scene.oCounter ?? 0));
+    setSceneMarkers(scene.markers ?? []);
+    setSceneTags(scene.tags);
+    setNewTagText("");
     setStashSyncNote(null);
+    if (scene.stashId) {
+      const stashCfg = getActiveStashConfig(settings.adultMetadataApis, scene.stashEndpoint);
+      if (stashCfg) {
+        void stashFetchSceneDelta(stashCfg, scene.stashId).then((delta) => {
+          if (!delta) return;
+          if (typeof delta.rating100 === "number") setRating100(delta.rating100);
+          if (typeof delta.oCounter === "number") setOCount((cur) => Math.max(cur, delta.oCounter!));
+          if (delta.markers) setSceneMarkers(delta.markers);
+          if (delta.tags && delta.tags.length > 0) setSceneTags(delta.tags);
+        });
+      }
+    }
     if (scene.sources.length <= 1 && installedAddons.some((a) => isAdultAddon(a) && a.manifest)) {
       findMoreSources();
     }
@@ -3174,6 +3367,43 @@ function SceneDetailView({
                   ))}
                 </div>
               )}
+              {sceneMarkers.length > 0 && (
+                <div className="mt-2 flex flex-col gap-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                    {t("Stash Markers")}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {sceneMarkers.map((mk, idx) => (
+                      <button
+                        key={mk.id ?? `${mk.seconds}:${idx}`}
+                        type="button"
+                        onClick={() => {
+                          const topStream = resolvedStreams.find((s) => Boolean(s.url)) ?? resolvedStreams[0];
+                          if (topStream) {
+                            onOpenSource(
+                              topStream.url
+                                ? { ...topStream.source, streamUrl: topStream.url, streamHeaders: topStream.headers }
+                                : topStream.source,
+                              mk.seconds,
+                            );
+                            return;
+                          }
+                          const playable = allSources.filter((s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog");
+                          const best = playable.find((s) => Boolean(s.streamUrl)) ?? playable[0] ?? allSources[0];
+                          if (best) onOpenSource(best, mk.seconds);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated px-3 py-1 text-[12px] text-ink transition-colors hover:border-accent"
+                      >
+                        <Play size={10} fill="currentColor" className="text-accent" />
+                        <span className="font-mono text-accent">
+                          {Math.floor(mk.seconds / 60)}:{String(Math.floor(mk.seconds % 60)).padStart(2, "0")}
+                        </span>
+                        <span>{mk.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -3368,22 +3598,68 @@ function SceneDetailView({
                 {scene.sources.map((s) => s.addonName).join(" · ")}
               </span>
             </div>
-            {scene.tags.length > 0 && (
-              <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-3">
+            {(sceneTags.length > 0 || Boolean(scene.stashId)) && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-3">
                 <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
                   {t("Tags")}
                 </span>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {scene.tags.map((tag) => (
-                    <button
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {sceneTags.map((tag) => (
+                    <span
                       key={tag}
-                      type="button"
-                      onClick={() => onSelectTag(tag)}
-                      className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 text-[12px] text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                      className="inline-flex items-center gap-1 rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 text-[12px] text-ink-muted transition-colors hover:border-edge"
                     >
-                      #{tag}
-                    </button>
+                      <button type="button" onClick={() => onSelectTag(tag)} className="hover:text-ink">
+                        #{tag}
+                      </button>
+                      {scene.stashId && (
+                        <button
+                          type="button"
+                          aria-label={t("Remove tag")}
+                          onClick={() => {
+                            const next = sceneTags.filter((x) => x !== tag);
+                            setSceneTags(next);
+                            const cfg = getActiveStashConfig(settings.adultMetadataApis, scene.stashEndpoint);
+                            if (cfg && scene.stashId) void stashUpdateSceneTags(cfg, scene.stashId, next);
+                          }}
+                          className="text-ink-subtle hover:text-ink"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
                   ))}
+                  {scene.stashId && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const clean = newTagText.trim();
+                        if (!clean) return;
+                        const next = sceneTags.some((x) => x.toLowerCase() === clean.toLowerCase())
+                          ? sceneTags
+                          : [...sceneTags, clean];
+                        setSceneTags(next);
+                        setNewTagText("");
+                        const cfg = getActiveStashConfig(settings.adultMetadataApis, scene.stashEndpoint);
+                        if (cfg && scene.stashId) void stashUpdateSceneTags(cfg, scene.stashId, next);
+                      }}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <input
+                        type="text"
+                        value={newTagText}
+                        onChange={(e) => setNewTagText(e.target.value)}
+                        placeholder={t("Add Stash tag...")}
+                        className="h-7 w-28 rounded-full border border-edge-soft bg-elevated px-2.5 text-[11.5px] text-ink outline-none focus-visible:border-accent"
+                      />
+                      <button
+                        type="submit"
+                        className="h-7 rounded-full bg-elevated px-2.5 text-[11.5px] font-semibold text-accent hover:bg-raised"
+                      >
+                        +
+                      </button>
+                    </form>
+                  )}
                 </div>
               </div>
             )}
@@ -4065,6 +4341,27 @@ function StudioDetailView({
               {formatCount(studio.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
               {formatCount(studio.performers.length, "{n} performer", "{n} performers", t)}
             </p>
+            {(studio.parentStudio || (studio.childStudios && studio.childStudios.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[12.5px] text-ink-muted">
+                {studio.parentStudio && (
+                  <span>
+                    {t("Network")}:{" "}
+                    <button
+                      type="button"
+                      onClick={() => onSelectScene(studio.scenes[0]?.key ?? "")}
+                      className="font-semibold text-accent hover:underline"
+                    >
+                      {studio.parentStudio.name}
+                    </button>
+                  </span>
+                )}
+                {studio.childStudios && studio.childStudios.length > 0 && (
+                  <span>
+                    {t("Sub-studios")}: {studio.childStudios.map((c) => `${c.name} (${c.count})`).join(" · ")}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {studio.tags.length > 0 && (

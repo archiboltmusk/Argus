@@ -149,6 +149,7 @@ export type PlayerSrc = {
   stashId?: string;
   stashEndpoint?: string;
   stashOCounter?: number;
+  adultMarkers?: import("./adult/graph").AdultSceneMarker[];
 };
 
 export type PlayerStreamRef = {

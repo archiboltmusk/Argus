@@ -211,6 +211,22 @@ export function AdultPanel() {
             else update({ showAdultAddons: false });
           }}
         />
+        <SettingRow
+          label={t("Adult Hub auto-lock")}
+          desc={t("Automatically locks Adult Hub after inactivity. Press Cmd/Ctrl + Shift + L anytime to lock immediately.")}
+        >
+          <select
+            value={settings.adultAutoLockMinutes ?? 0}
+            onChange={(e) => update({ adultAutoLockMinutes: Number(e.target.value) || 0 })}
+            aria-label={t("Adult Hub auto-lock")}
+            className="h-9 rounded-full border border-edge-soft bg-elevated px-3.5 text-[13px] font-medium text-ink outline-none focus-visible:border-edge"
+          >
+            <option value={0}>{t("Off")}</option>
+            <option value={5}>{t("5 minutes")}</option>
+            <option value={15}>{t("15 minutes")}</option>
+            <option value={30}>{t("30 minutes")}</option>
+          </select>
+        </SettingRow>
       </Section>
 
       <Section

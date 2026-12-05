@@ -13,6 +13,14 @@ import {
   mergeSocialLinks,
 } from "./public-profile";
 
+export type AdultSceneMarker = {
+  id?: string;
+  title: string;
+  seconds: number;
+  endSeconds?: number;
+  tag?: string;
+};
+
 export type AdultSceneInput = {
   meta: Meta;
   addonId: string;
@@ -25,8 +33,13 @@ export type AdultSceneInput = {
   spriteUrl?: string;
   stashId?: string;
   stashEndpoint?: string;
+  stashIds?: string[];
+  parentStudio?: string;
   rating100?: number;
   oCounter?: number;
+  resumeTimeSec?: number;
+  playCount?: number;
+  markers?: AdultSceneMarker[];
 };
 
 export type AdultSource = {
@@ -54,6 +67,8 @@ export type AdultScene = {
   runtime?: string;
   studio: string;
   studioId: string;
+  parentStudio?: string;
+  parentStudioId?: string;
   performers: string[];
   tags: string[];
   sources: AdultSource[];
@@ -62,8 +77,12 @@ export type AdultScene = {
   spriteUrl?: string;
   stashId?: string;
   stashEndpoint?: string;
+  stashIds?: string[];
   rating100?: number;
   oCounter?: number;
+  resumeTimeSec?: number;
+  playCount?: number;
+  markers?: AdultSceneMarker[];
 };
 
 export type AdultPerformer = {
@@ -84,6 +103,8 @@ export type AdultStudio = {
   scenes: AdultScene[];
   performers: Array<{ id: string; name: string; count: number }>;
   tags: Array<{ name: string; count: number }>;
+  parentStudio?: { id: string; name: string };
+  childStudios?: Array<{ id: string; name: string; count: number }>;
 };
 
 export type AdultTag = {
@@ -513,6 +534,15 @@ function extractTags(meta: Meta): string[] {
 export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph {
   const sceneByKey = new Map<string, AdultScene>();
   const byNormTitle = new Map<string, AdultScene[]>();
+  const byStashId = new Map<string, AdultScene>();
+
+  const indexStashIds = (scene: AdultScene, ids?: readonly string[]) => {
+    if (!ids?.length) return;
+    for (const raw of ids) {
+      const id = raw.trim().toLowerCase();
+      if (id && !byStashId.has(id)) byStashId.set(id, scene);
+    }
+  };
 
   const mergeIntoScene = (
     existing: AdultScene,
@@ -541,6 +571,10 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       existing.studio = studio;
       existing.studioId = studioId;
     }
+    if (!existing.parentStudio && input.parentStudio) {
+      existing.parentStudio = input.parentStudio;
+      existing.parentStudioId = slugId(input.parentStudio);
+    }
     if (!existing.year && year) existing.year = year;
     if (!existing.releaseInfo && meta.releaseInfo) {
       existing.releaseInfo = releaseText(meta.releaseInfo) || undefined;
@@ -553,8 +587,27 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     if (!existing.spriteUrl && input.spriteUrl) existing.spriteUrl = input.spriteUrl;
     if (!existing.stashId && input.stashId) existing.stashId = input.stashId;
     if (!existing.stashEndpoint && input.stashEndpoint) existing.stashEndpoint = input.stashEndpoint;
+    if (input.stashIds?.length) {
+      existing.stashIds = [...new Set([...(existing.stashIds ?? []), ...input.stashIds])];
+      indexStashIds(existing, input.stashIds);
+    }
     if (existing.rating100 == null && input.rating100 != null) existing.rating100 = input.rating100;
     if (existing.oCounter == null && input.oCounter != null) existing.oCounter = input.oCounter;
+    if (existing.resumeTimeSec == null && input.resumeTimeSec != null) existing.resumeTimeSec = input.resumeTimeSec;
+    if (existing.playCount == null && input.playCount != null) existing.playCount = input.playCount;
+    if (input.markers?.length) {
+      const cur = existing.markers ?? [];
+      const seenM = new Set(cur.map((m) => `${Math.round(m.seconds)}:${m.title.toLowerCase()}`));
+      const merged = [...cur];
+      for (const m of input.markers) {
+        const k = `${Math.round(m.seconds)}:${m.title.toLowerCase()}`;
+        if (!seenM.has(k)) {
+          seenM.add(k);
+          merged.push(m);
+        }
+      }
+      existing.markers = merged.sort((a, b) => a.seconds - b.seconds);
+    }
     for (const p of performers) {
       if (!existing.performers.some((e) => e.toLowerCase() === p.toLowerCase())) {
         existing.performers.push(p);
@@ -597,6 +650,14 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
         ? explicitPerformers
         : extractStructuredPerformersFromTitle(meta.name);
     const tags = extractTags(meta);
+
+    const stashMatch = input.stashIds
+      ?.map((id) => byStashId.get(id.trim().toLowerCase()))
+      .find((s): s is AdultScene => Boolean(s));
+    if (stashMatch) {
+      mergeIntoScene(stashMatch, input, studio, studioId, year, performers, tags);
+      continue;
+    }
 
     const direct = sceneByKey.get(dedupKey);
     if (direct) {
@@ -665,6 +726,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       runtime: meta.runtime,
       studio,
       studioId,
+      parentStudio: input.parentStudio,
+      parentStudioId: input.parentStudio ? slugId(input.parentStudio) : undefined,
       performers,
       tags,
       sources: [
@@ -685,10 +748,15 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       spriteUrl: input.spriteUrl,
       stashId: input.stashId,
       stashEndpoint: input.stashEndpoint,
+      stashIds: input.stashIds,
       rating100: input.rating100,
       oCounter: input.oCounter,
+      resumeTimeSec: input.resumeTimeSec,
+      playCount: input.playCount,
+      markers: input.markers ? [...input.markers].sort((a, b) => a.seconds - b.seconds) : undefined,
     };
     sceneByKey.set(dedupKey, created);
+    indexStashIds(created, input.stashIds);
     if (normTitle) {
       const list = byNormTitle.get(normTitle) ?? [];
       list.push(created);
@@ -816,6 +884,18 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
 
   const performerById = new Map(performers.map((p) => [p.id, p]));
 
+  const parentByChild = new Map<string, { id: string; name: string }>();
+  const childrenByParent = new Map<string, Array<{ id: string; name: string; count: number }>>();
+  for (const s of studioAcc.values()) {
+    const pScene = s.scenes.find((sc) => sc.parentStudio && sc.parentStudioId);
+    if (pScene?.parentStudio && pScene.parentStudioId && pScene.parentStudioId !== s.id) {
+      parentByChild.set(s.id, { id: pScene.parentStudioId, name: pScene.parentStudio });
+      const list = childrenByParent.get(pScene.parentStudioId) ?? [];
+      list.push({ id: s.id, name: s.name, count: s.scenes.length });
+      childrenByParent.set(pScene.parentStudioId, list);
+    }
+  }
+
   const studios: AdultStudio[] = [...studioAcc.values()]
     .map((s) => ({
       id: s.id,
@@ -824,6 +904,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       scenes: s.scenes,
       performers: [...s.performers.values()].sort((a, b) => b.count - a.count),
       tags: [...s.tags.values()].sort((a, b) => b.count - a.count),
+      parentStudio: parentByChild.get(s.id),
+      childStudios: childrenByParent.get(s.id)?.sort((a, b) => b.count - a.count),
     }))
     .sort((a, b) => b.sceneCount - a.sceneCount);
 
@@ -1663,11 +1745,15 @@ export async function fetchStashServerScenes(
           date
           rating100
           o_counter
-          studio { name }
+          resume_time
+          play_count
+          stash_ids { stash_id }
+          studio { name parent_studio { name } }
           paths { screenshot stream vtt sprite }
           files { duration basename }
           performers { name image_path }
           tags { name }
+          scene_markers { id title seconds end_seconds primary_tag { name } }
         }
       }
     }`;
@@ -1688,11 +1774,15 @@ export async function fetchStashServerScenes(
             date?: string;
             rating100?: number | null;
             o_counter?: number | null;
-            studio?: { name?: string };
+            resume_time?: number | null;
+            play_count?: number | null;
+            stash_ids?: Array<{ stash_id?: string }>;
+            studio?: { name?: string; parent_studio?: { name?: string } | null };
             paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string };
             files?: Array<{ duration?: number; basename?: string }>;
             performers?: Array<{ name?: string; image_path?: string }>;
             tags?: Array<{ name?: string }>;
+            scene_markers?: Array<{ id: string; title?: string; seconds: number; end_seconds?: number | null; primary_tag?: { name?: string } }>;
           }>;
         };
       };
@@ -1738,8 +1828,19 @@ export async function fetchStashServerScenes(
         spriteUrl,
         stashId: s.id,
         stashEndpoint: url,
+        stashIds: (s.stash_ids ?? []).map((x) => x.stash_id ?? "").filter(Boolean),
+        parentStudio: s.studio?.parent_studio?.name ? normalizeStudioName(s.studio.parent_studio.name) : undefined,
         rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
         oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
+        resumeTimeSec: typeof s.resume_time === "number" ? s.resume_time : undefined,
+        playCount: typeof s.play_count === "number" ? s.play_count : undefined,
+        markers: (s.scene_markers ?? []).map((m) => ({
+          id: m.id,
+          title: m.title?.trim() || m.primary_tag?.name || "Marker",
+          seconds: m.seconds,
+          endSeconds: typeof m.end_seconds === "number" ? m.end_seconds : undefined,
+          tag: m.primary_tag?.name,
+        })),
       });
     }
     return out;

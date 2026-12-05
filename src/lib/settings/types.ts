@@ -634,6 +634,7 @@ export type Settings = {
   tpdbApiKey: string;
   adultMetadataApis: AdultMetadataApi[];
   adultLocalFolders: string[];
+  adultAutoLockMinutes: number;
   jimakuToken: string;
   subdlApiKey: string;
   subsourceApiKey: string;

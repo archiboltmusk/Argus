@@ -1,4 +1,4 @@
-import type { AdultApiConfig } from "./graph";
+import type { AdultApiConfig, AdultSceneMarker } from "./graph";
 
 export type StashServerConfig = {
   endpoint: string;
@@ -76,6 +76,172 @@ export async function stashUpdateSceneRating(
     },
   );
   return Boolean(data?.sceneUpdate?.id);
+}
+
+export async function stashSaveResumeTime(
+  cfg: StashServerConfig,
+  sceneId: string,
+  resumeTimeSec: number,
+): Promise<boolean> {
+  const data = await stashGraphql<{ sceneSaveActivity?: boolean }>(
+    cfg,
+    `mutation($id: ID!, $resume_time: Float, $playDuration: Float) {
+      sceneSaveActivity(id: $id, resume_time: $resume_time, playDuration: $playDuration)
+    }`,
+    {
+      id: sceneId,
+      resume_time: Math.max(0, Math.floor(resumeTimeSec)),
+      playDuration: 10,
+    },
+  );
+  return Boolean(data?.sceneSaveActivity);
+}
+
+export async function stashIncrementPlayCount(
+  cfg: StashServerConfig,
+  sceneId: string,
+): Promise<number | null> {
+  const data = await stashGraphql<{ sceneIncrementPlayCount?: number }>(
+    cfg,
+    `mutation($id: ID!) { sceneIncrementPlayCount(id: $id) }`,
+    { id: sceneId },
+  );
+  return typeof data?.sceneIncrementPlayCount === "number" ? data.sceneIncrementPlayCount : null;
+}
+
+export async function stashCreateSceneMarker(
+  cfg: StashServerConfig,
+  sceneId: string,
+  seconds: number,
+  title: string,
+  primaryTagName = "Bookmark",
+): Promise<AdultSceneMarker | null> {
+  const tagId = await findOrCreateStashTagId(cfg, primaryTagName);
+  if (!tagId) return null;
+  const data = await stashGraphql<{
+    sceneMarkerCreate?: {
+      id: string;
+      title: string;
+      seconds: number;
+      primary_tag?: { name?: string };
+    };
+  }>(
+    cfg,
+    `mutation($input: SceneMarkerCreateInput!) {
+      sceneMarkerCreate(input: $input) {
+        id
+        title
+        seconds
+        primary_tag { name }
+      }
+    }`,
+    {
+      input: {
+        scene_id: sceneId,
+        seconds: Math.max(0, seconds),
+        title: title.trim() || "Bookmark",
+        primary_tag_id: tagId,
+      },
+    },
+  );
+  const m = data?.sceneMarkerCreate;
+  if (!m) return null;
+  return {
+    id: m.id,
+    title: m.title,
+    seconds: m.seconds,
+    tag: m.primary_tag?.name,
+  };
+}
+
+export async function stashUpdateSceneTags(
+  cfg: StashServerConfig,
+  sceneId: string,
+  tagNames: readonly string[],
+): Promise<boolean> {
+  const ids: string[] = [];
+  for (const name of tagNames) {
+    const clean = name.trim();
+    if (!clean) continue;
+    const id = await findOrCreateStashTagId(cfg, clean);
+    if (id) ids.push(id);
+  }
+  const updated = await stashGraphql<{ sceneUpdate?: { id: string } }>(
+    cfg,
+    `mutation($input: SceneUpdateInput!) {
+      sceneUpdate(input: $input) { id }
+    }`,
+    { input: { id: sceneId, tag_ids: [...new Set(ids)] } },
+  );
+  return Boolean(updated?.sceneUpdate?.id);
+}
+
+export type StashSceneDelta = {
+  rating100?: number;
+  oCounter?: number;
+  resumeTimeSec?: number;
+  playCount?: number;
+  tags?: string[];
+  markers?: AdultSceneMarker[];
+};
+
+export async function stashFetchSceneDelta(
+  cfg: StashServerConfig,
+  sceneId: string,
+): Promise<StashSceneDelta | null> {
+  const data = await stashGraphql<{
+    findScene?: {
+      id: string;
+      rating100?: number | null;
+      o_counter?: number | null;
+      resume_time?: number | null;
+      play_count?: number | null;
+      tags?: Array<{ name?: string }>;
+      scene_markers?: Array<{
+        id: string;
+        title?: string;
+        seconds: number;
+        end_seconds?: number | null;
+        primary_tag?: { name?: string };
+      }>;
+    };
+  }>(
+    cfg,
+    `query($id: ID!) {
+      findScene(id: $id) {
+        id
+        rating100
+        o_counter
+        resume_time
+        play_count
+        tags { name }
+        scene_markers {
+          id
+          title
+          seconds
+          end_seconds
+          primary_tag { name }
+        }
+      }
+    }`,
+    { id: sceneId },
+  );
+  const s = data?.findScene;
+  if (!s) return null;
+  return {
+    rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
+    oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
+    resumeTimeSec: typeof s.resume_time === "number" ? s.resume_time : undefined,
+    playCount: typeof s.play_count === "number" ? s.play_count : undefined,
+    tags: (s.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+    markers: (s.scene_markers ?? []).map((m) => ({
+      id: m.id,
+      title: m.title?.trim() || m.primary_tag?.name || "Marker",
+      seconds: m.seconds,
+      endSeconds: typeof m.end_seconds === "number" ? m.end_seconds : undefined,
+      tag: m.primary_tag?.name,
+    })),
+  };
 }
 
 async function findOrCreateStashTagId(

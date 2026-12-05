@@ -1,3 +1,4 @@
+import type { AdultHistoryEntry, AdultPrefs } from "./cache";
 import type { AdultGraph, AdultScene } from "./graph";
 
 const STORAGE_KEY = "argus.adult.collections.v1";
@@ -9,6 +10,10 @@ export type SmartPlaylist = {
   performerId?: string;
   studioId?: string;
   tag?: string;
+  excludeTags?: string[];
+  minRating?: number;
+  minOCount?: number;
+  unwatchedOnly?: boolean;
 };
 
 export type SceneBookmark = {
@@ -98,11 +103,21 @@ export function deleteSmartPlaylist(id: string): AdultCollectionsState {
   });
 }
 
-export function evaluateSmartPlaylist(playlist: SmartPlaylist, graph: AdultGraph): AdultScene[] {
+export function evaluateSmartPlaylist(
+  playlist: SmartPlaylist,
+  graph: AdultGraph,
+  prefs?: AdultPrefs,
+  history?: readonly AdultHistoryEntry[],
+): AdultScene[] {
   const q = (playlist.query ?? "").trim().toLowerCase();
+  const watchedKeys = playlist.unwatchedOnly && history ? new Set(history.map((h) => h.key)) : null;
+  const excluded = (playlist.excludeTags ?? []).map((t) => t.toLowerCase());
   return graph.scenes.filter((sc) => {
     if (playlist.studioId && sc.studioId !== playlist.studioId) return false;
     if (playlist.tag && !sc.tags.some((t) => t.toLowerCase() === playlist.tag!.toLowerCase())) {
+      return false;
+    }
+    if (excluded.length > 0 && sc.tags.some((t) => excluded.includes(t.toLowerCase()))) {
       return false;
     }
     if (
@@ -111,6 +126,17 @@ export function evaluateSmartPlaylist(playlist: SmartPlaylist, graph: AdultGraph
         (p) => p.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") === playlist.performerId,
       )
     ) {
+      return false;
+    }
+    if (playlist.minRating != null && playlist.minRating > 0) {
+      const r = prefs?.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0;
+      if (r < playlist.minRating) return false;
+    }
+    if (playlist.minOCount != null && playlist.minOCount > 0) {
+      const o = Math.max(prefs?.sceneOCounts?.[sc.key] ?? 0, sc.oCounter ?? 0);
+      if (o < playlist.minOCount) return false;
+    }
+    if (watchedKeys && (watchedKeys.has(sc.key) || (sc.playCount ?? 0) > 0)) {
       return false;
     }
     if (

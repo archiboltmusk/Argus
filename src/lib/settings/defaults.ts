@@ -501,6 +501,7 @@ export const DEFAULT: Settings = {
   tpdbApiKey: "",
   adultMetadataApis: [],
   adultLocalFolders: [],
+  adultAutoLockMinutes: 0,
   jimakuToken: "",
   subdlApiKey: "",
   subsourceApiKey: "",

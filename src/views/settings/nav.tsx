@@ -11145,6 +11145,12 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     anchorTitle: "Index & cache",
     keywords: ["adult cache", "clear adult cache", "refresh adult index"],
   },
+  {
+    label: "Adult Hub auto-lock",
+    section: "adult",
+    anchorTitle: "Access & isolation",
+    keywords: ["auto lock", "panic hotkey", "adult timeout", "lock adult hub"],
+  },
 ];
 
 setSettingsSearchVocabulary([
