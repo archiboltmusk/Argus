@@ -31,16 +31,16 @@ import { ensureAwardMaster } from "@/lib/anime-awards-source";
 import { WindowControls } from "@/chrome/window-controls";
 import { HybridTitleBar } from "@/chrome/hybrid-title-bar";
 import { WindowResizeEdges } from "@/chrome/window-resize-edges";
-import { MinUIDock } from "@/chrome/minui-dock";
 import { Sidebar } from "@/chrome/sidebar";
-import { DraculaSidebar } from "@/chrome/dracula-sidebar";
-import { NordSidebar } from "@/chrome/nord-sidebar";
-import { ForestSidebar } from "@/chrome/forest-sidebar";
-import { RoyalTopbar } from "@/chrome/royal-topbar";
-import { SideRail } from "@/chrome/siderail";
-import { StremioRail } from "@/chrome/stremio-rail";
-import { TopDock } from "@/chrome/topdock";
-import { CinematicOverlay } from "@/chrome/cinematic-overlay";
+const MinUIDock = lazy(() => import("@/chrome/minui-dock").then((m) => ({ default: m.MinUIDock })));
+const DraculaSidebar = lazy(() => import("@/chrome/dracula-sidebar").then((m) => ({ default: m.DraculaSidebar })));
+const NordSidebar = lazy(() => import("@/chrome/nord-sidebar").then((m) => ({ default: m.NordSidebar })));
+const ForestSidebar = lazy(() => import("@/chrome/forest-sidebar").then((m) => ({ default: m.ForestSidebar })));
+const RoyalTopbar = lazy(() => import("@/chrome/royal-topbar").then((m) => ({ default: m.RoyalTopbar })));
+const SideRail = lazy(() => import("@/chrome/siderail").then((m) => ({ default: m.SideRail })));
+const StremioRail = lazy(() => import("@/chrome/stremio-rail").then((m) => ({ default: m.StremioRail })));
+const TopDock = lazy(() => import("@/chrome/topdock").then((m) => ({ default: m.TopDock })));
+const CinematicOverlay = lazy(() => import("@/chrome/cinematic-overlay").then((m) => ({ default: m.CinematicOverlay })));
 import { Topbar, TogetherButton } from "@/chrome/topbar";
 import { TabHotkeys } from "@/chrome/tab-hotkeys";
 import { startMaintenance, subscribeMemoryPressure } from "@/lib/maintenance";
@@ -1959,37 +1959,39 @@ function Shell({ onReady }: { onReady?: () => void }) {
             !standaloneLive &&
             !pickerTop &&
             layout === "sidebar" && <Sidebar />}
-          {!settingsTop &&
-            !playerActive &&
-            !standaloneLive &&
-            !pickerTop &&
-            layout === "dracula" && <DraculaSidebar />}
-          {!settingsTop && !playerActive && !standaloneLive && !pickerTop && layout === "nord" && (
-            <NordSidebar />
-          )}
-          {!settingsTop &&
-            !playerActive &&
-            !standaloneLive &&
-            !pickerTop &&
-            layout === "forest" && <ForestSidebar />}
-          {!settingsTop &&
-            !playerActive &&
-            !standaloneLive &&
-            !pickerTop &&
-            layout === "stremio" && <StremioRail />}
-          {!settingsTop && !playerActive && !pickerTop && layout === "topdock" && !immersive && (
-            <TopDock />
-          )}
-          {!settingsTop && !playerActive && !pickerTop && layout === "cinematic" && !immersive && (
-            <CinematicOverlay />
-          )}
-          {!settingsTop && !playerActive && !pickerTop && layout === "royal" && !immersive && (
-            <RoyalTopbar />
-          )}
-          {!settingsTop && !playerActive && !pickerTop && layout === "rail" && !immersive && (
-            <SideRail />
-          )}
-          {!playerActive && !pickerTop && layout === "minui" && !immersive && <MinUIDock />}
+          <Suspense fallback={null}>
+            {!settingsTop &&
+              !playerActive &&
+              !standaloneLive &&
+              !pickerTop &&
+              layout === "dracula" && <DraculaSidebar />}
+            {!settingsTop && !playerActive && !standaloneLive && !pickerTop && layout === "nord" && (
+              <NordSidebar />
+            )}
+            {!settingsTop &&
+              !playerActive &&
+              !standaloneLive &&
+              !pickerTop &&
+              layout === "forest" && <ForestSidebar />}
+            {!settingsTop &&
+              !playerActive &&
+              !standaloneLive &&
+              !pickerTop &&
+              layout === "stremio" && <StremioRail />}
+            {!settingsTop && !playerActive && !pickerTop && layout === "topdock" && !immersive && (
+              <TopDock />
+            )}
+            {!settingsTop && !playerActive && !pickerTop && layout === "cinematic" && !immersive && (
+              <CinematicOverlay />
+            )}
+            {!settingsTop && !playerActive && !pickerTop && layout === "royal" && !immersive && (
+              <RoyalTopbar />
+            )}
+            {!settingsTop && !playerActive && !pickerTop && layout === "rail" && !immersive && (
+              <SideRail />
+            )}
+            {!playerActive && !pickerTop && layout === "minui" && !immersive && <MinUIDock />}
+          </Suspense>
           {!playerActive && !pickerTop && layout === "topdock" && !immersive && (
             <div className={gamesTop ? "games-library-back" : "contents"}>
               <FloatingBack offsetTop={92} />

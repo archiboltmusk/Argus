@@ -1,9 +1,19 @@
 import type { ScoredStream, Resolution } from "@/lib/streams/types";
 import type { DebridStore } from "@/lib/debrid/types";
 import { isStreamDead } from "@/lib/dead-streams";
-import { getHostScoreBonus } from "@/lib/streams/host-health";
+import { getHostScoreBonus, recordHostFailure } from "@/lib/streams/host-health";
 
 export const STALL_TIMEOUT_MS = 8000;
+export const FAILOVER_OVERLAP_SEC = 2;
+
+export function computeFailoverResumeSec(positionSec: number): number {
+  if (!Number.isFinite(positionSec) || positionSec <= 0) return 0;
+  return Math.max(0, Math.floor((positionSec - FAILOVER_OVERLAP_SEC) * 10) / 10);
+}
+
+export function recordStallFailure(url: string | null | undefined): void {
+  recordHostFailure(url);
+}
 
 const RESOLUTION_LADDER_ORDER: Record<string, number> = {
   "4K": 4,

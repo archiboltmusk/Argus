@@ -113,6 +113,27 @@ function manualChunks(id: string) {
   if (id.includes("node_modules/skinview3d")) {
     return "skinview3d";
   }
+  if (id.includes("node_modules/@mediapipe/tasks-vision")) {
+    return "mediapipe-vision";
+  }
+  if (id.includes("node_modules/onnxruntime-web")) {
+    return "onnxruntime-vendor";
+  }
+  if (id.includes("node_modules/@rive-app/")) {
+    return "rive-vendor";
+  }
+  if (id.includes("node_modules/lottie-web")) {
+    return "lottie-vendor";
+  }
+  if (id.includes("node_modules/fflate")) {
+    return "compression-vendor";
+  }
+  if (id.includes("node_modules/parse-torrent-title")) {
+    return "torrent-parser";
+  }
+  if (id.includes("node_modules/tldts")) {
+    return "domain-parser";
+  }
 }
 
 export default defineConfig(({ mode }) => {
