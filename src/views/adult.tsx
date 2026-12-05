@@ -1863,7 +1863,18 @@ function SceneDetailView({
 
   const allSources = useMemo(() => {
     const seen = new Set(scene.sources.map((s) => `${s.addonId}:${s.meta.id}`));
-    return [...scene.sources, ...extraSources.filter((s) => !seen.has(`${s.addonId}:${s.meta.id}`))];
+    const merged = [...scene.sources, ...extraSources.filter((s) => !seen.has(`${s.addonId}:${s.meta.id}`))];
+    const rank = (s: AdultSource) => {
+      const raw = `${s.addonName} ${s.meta.name ?? ""} ${s.meta.description ?? ""}`;
+      let score = s.streamUrl ? 10 : 0;
+      if (/\bhls\b/i.test(raw)) score += 6;
+      if (/\b(?:4k|2160p|uhd)\b/i.test(raw)) score += 5;
+      else if (/\b(?:1080p|fhd)\b/i.test(raw)) score += 3;
+      else if (/\bvr\b/i.test(raw)) score += 2;
+      else if (/\b(?:720p|hd)\b/i.test(raw)) score += 1;
+      return score;
+    };
+    return merged.sort((a, b) => rank(b) - rank(a));
   }, [scene.sources, extraSources]);
 
   const findMoreSources = () => {
@@ -2084,9 +2095,37 @@ function SceneDetailView({
       <div className="flex flex-col gap-12 px-12 pb-24 pt-6">
         {/* Overview & Available Sources */}
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-muted">
-            {displayDescription || t("No scene description available from your metadata providers.")}
-          </p>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-ink-muted">
+              {scene.studio !== "Independent" && (
+                <button
+                  type="button"
+                  onClick={() => onSelectStudio(scene.studioId)}
+                  className="rounded-full border border-edge-soft bg-elevated px-3 py-1 text-ink transition-colors hover:border-edge"
+                >
+                  {scene.studio}
+                </button>
+              )}
+              {(scene.releaseInfo || scene.year) && (
+                <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1">
+                  {scene.releaseInfo ?? scene.year}
+                </span>
+              )}
+              {scene.runtime && (
+                <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1">
+                  {scene.runtime}
+                </span>
+              )}
+              {scene.code && (
+                <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 font-mono text-[11.5px]">
+                  {scene.code}
+                </span>
+              )}
+            </div>
+            <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-muted">
+              {displayDescription || t("No scene description available from your metadata providers.")}
+            </p>
+          </div>
           <div className="flex flex-col gap-2.5">
             <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
               {t("Available on")}
