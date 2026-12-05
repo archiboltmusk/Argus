@@ -1359,8 +1359,38 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
                 .filter((sc): sc is AdultScene => Boolean(sc))
                 .slice(0, 6);
 
+              const likedPerfs = new Set(prefs.likedPerformers.map((x) => x.toLowerCase()));
+              const likedStuds = new Set(prefs.likedStudios.map((x) => x.toLowerCase()));
+              const likedTgs = new Set(prefs.likedTags.map((x) => x.toLowerCase()));
+              const forYou = (likedPerfs.size > 0 || likedStuds.size > 0 || likedTgs.size > 0)
+                ? filtered.scenes
+                    .filter((sc) => !watchedCounts.has(sc.key))
+                    .map((sc) => {
+                      let score = likedStuds.has(sc.studio.toLowerCase()) ? 2 : 0;
+                      for (const p of sc.performers) if (likedPerfs.has(p.toLowerCase())) score += 3;
+                      for (const tg of sc.tags) if (likedTgs.has(tg.toLowerCase())) score += 1;
+                      return { sc, score };
+                    })
+                    .filter((x) => x.score > 0)
+                    .sort((a, b) => b.score - a.score || (b.sc.releaseTimestamp ?? 0) - (a.sc.releaseTimestamp ?? 0))
+                    .slice(0, 6)
+                    .map((x) => x.sc)
+                : [];
+
               return (
                 <>
+                  {forYou.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                        {t("For you")}
+                      </h2>
+                      <SceneGrid
+                        scenes={forYou}
+                        favoriteSceneKeys={favorites.scenes}
+                        onSelect={openSceneFocus}
+                      />
+                    </section>
+                  )}
                   {followedFeed.length > 0 && (
                     <section className="flex flex-col gap-3">
                       <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
