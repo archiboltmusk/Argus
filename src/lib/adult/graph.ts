@@ -1309,6 +1309,80 @@ export async function fetchTpdbPerformerScenes(
 }
 
 /**
+ * Live search against ThePornDB scenes + performers for Adult Hub search bar.
+ */
+export async function searchTpdbScenes(
+  query: string,
+  apiKey: string,
+  baseUrl = "https://api.theporndb.net",
+  limit = 24,
+): Promise<AdultSceneInput[]> {
+  const token = (apiKey ?? "").trim();
+  const q = query.trim();
+  if (!token || q.length < 2 || typeof fetch !== "function") return [];
+  try {
+    const cleanBase = baseUrl.replace(/\/+$/, "");
+    const res = await fetch(
+      `${cleanBase}/scenes?q=${encodeURIComponent(q)}&per_page=${limit}&orderBy=date`,
+      {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+      },
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: Array<{
+        id?: string | number;
+        slug?: string;
+        title?: string;
+        description?: string;
+        date?: string;
+        duration?: number;
+        image?: string;
+        background?: { full?: string; large?: string };
+        site?: { name?: string };
+        performers?: Array<{ name?: string; image?: string }>;
+        tags?: Array<{ name?: string }>;
+      }>;
+    };
+    const out: AdultSceneInput[] = [];
+    for (const s of json.data ?? []) {
+      const title = s.title?.trim();
+      if (!title) continue;
+      const performers = (s.performers ?? [])
+        .map((p) => {
+          const pName = p.name?.trim() ?? "";
+          if (pName && p.image) cachePerformerPortrait(pName, p.image);
+          return pName;
+        })
+        .filter(Boolean);
+      const tags = (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean);
+      out.push({
+        addonId: "tpdb-catalog",
+        addonName: "ThePornDB",
+        metadataSource: "tpdb",
+        meta: {
+          id: `tpdb:${s.id ?? s.slug ?? title}`,
+          type: "movie",
+          name: title,
+          description: s.description?.trim(),
+          poster: s.image || s.background?.large || s.background?.full,
+          backdrop: s.background?.full || s.background?.large || s.image,
+          released: s.date,
+          runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+          genres: tags,
+          cast: performers,
+          studio: s.site?.name?.trim(),
+        } as Meta & { cast?: string[]; studio?: string },
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Fetches a canonical browse catalog of scenes + performers directly from StashDB GraphQL.
  */
 export async function fetchStashDbCatalogScenes(

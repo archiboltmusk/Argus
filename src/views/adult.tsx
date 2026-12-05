@@ -63,6 +63,7 @@ import {
   fetchStashDbCatalogScenes,
   fetchTpdbCatalogScenes,
   fetchTpdbPerformerScenes,
+  searchTpdbScenes,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
   localEntryToAdultInput,
@@ -235,6 +236,32 @@ export function AdultView({ active }: { active: boolean }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [focus]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!active || settings.hideContent.adult || q.length < 2) return;
+    const tpdbApi = (settings.adultMetadataApis ?? []).find(
+      (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+    );
+    const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
+    if (!tpdbKey) return;
+    const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void searchTpdbScenes(q, tpdbKey, tpdbEndpoint, 24).then((extra) => {
+        if (cancelled || extra.length === 0) return;
+        setInputs((prev) => {
+          const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
+          const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [active, query, settings.hideContent.adult, settings.tpdbApiKey, settings.adultMetadataApis]);
   const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
   const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
