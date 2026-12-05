@@ -1203,7 +1203,7 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
                 </div>
                 <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
                   {filtered.studios.slice(0, 6).map((s) => {
-                    const thumbs = s.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)).slice(0, 3);
+                    const thumb = s.scenes.map((sc) => sc.poster ?? sc.backdrop).find((u): u is string => Boolean(u));
                     return (
                       <button
                         key={s.id}
@@ -1211,12 +1211,20 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
                         onClick={() => setFocus({ kind: "studio", id: s.id })}
                         className="group relative flex h-28 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-3.5 text-start transition-colors hover:border-edge"
                       >
-                        {thumbs.length > 0 && (
-                          <div className="absolute inset-0 grid grid-cols-3 opacity-35 transition-opacity group-hover:opacity-50">
-                            {thumbs.map((src, i) => (
-                              <img key={`${s.id}:top:${i}`} src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
-                            ))}
-                          </div>
+                        {thumb && (
+                          <img
+                            src={thumb}
+                            alt=""
+                            loading="lazy"
+                            onLoad={(e) => {
+                              e.currentTarget.style.opacity = "0.35";
+                            }}
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                            style={{ opacity: 0 }}
+                            className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-50"
+                          />
                         )}
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
                         <div className="relative z-10 min-w-0">
@@ -1315,6 +1323,66 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
                 </div>
               </section>
             )}
+
+            {!query.trim() && !savedOnly && filtered.scenes.length > 0 && (() => {
+              const recentVideos = [...filtered.scenes]
+                .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
+                .slice(0, 6);
+              const topVideos = [...filtered.scenes]
+                .sort((a, b) => {
+                  const score = (sc: AdultScene) =>
+                    sc.sources.length * 3 + (sc.performers.length > 0 ? 2 : 0) + (sc.studio !== "Independent" ? 1 : 0);
+                  return score(b) - score(a) || (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0);
+                })
+                .slice(0, 6);
+              const sceneByKey = new Map(filtered.scenes.map((sc) => [sc.key, sc]));
+              const watchedCounts = new Map<string, number>();
+              for (const h of history) {
+                watchedCounts.set(h.key, (watchedCounts.get(h.key) ?? 0) + 1);
+              }
+              const mostWatched = [...watchedCounts.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .map(([k]) => sceneByKey.get(k))
+                .filter((sc): sc is AdultScene => Boolean(sc))
+                .slice(0, 6);
+
+              return (
+                <>
+                  {mostWatched.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                        {t("Most watched")}
+                      </h2>
+                      <SceneGrid
+                        scenes={mostWatched}
+                        favoriteSceneKeys={favorites.scenes}
+                        onSelect={openSceneFocus}
+                      />
+                    </section>
+                  )}
+                  <section className="flex flex-col gap-3">
+                    <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                      {t("Recent videos")}
+                    </h2>
+                    <SceneGrid
+                      scenes={recentVideos}
+                      favoriteSceneKeys={favorites.scenes}
+                      onSelect={openSceneFocus}
+                    />
+                  </section>
+                  <section className="flex flex-col gap-3">
+                    <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                      {t("Top videos")}
+                    </h2>
+                    <SceneGrid
+                      scenes={topVideos}
+                      favoriteSceneKeys={favorites.scenes}
+                      onSelect={openSceneFocus}
+                    />
+                  </section>
+                </>
+              );
+            })()}
 
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
