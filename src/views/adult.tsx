@@ -1325,6 +1325,19 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
             )}
 
             {!query.trim() && !savedOnly && filtered.scenes.length > 0 && (() => {
+              const collectionsState = readAdultCollections();
+              const followedPerformerSet = new Set(collectionsState.followedPerformers);
+              const followedStudioSet = new Set(collectionsState.followedStudios);
+              const followedFeed = (followedPerformerSet.size > 0 || followedStudioSet.size > 0)
+                ? filtered.scenes
+                    .filter(
+                      (sc) =>
+                        followedStudioSet.has(sc.studioId) ||
+                        sc.performers.some((p) => followedPerformerSet.has(p.toLowerCase().replace(/[^a-z0-9]+/g, "-"))),
+                    )
+                    .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
+                    .slice(0, 6)
+                : [];
               const recentVideos = [...filtered.scenes]
                 .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
                 .slice(0, 6);
@@ -1348,6 +1361,18 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
 
               return (
                 <>
+                  {followedFeed.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                        {t("New from followed")}
+                      </h2>
+                      <SceneGrid
+                        scenes={followedFeed}
+                        favoriteSceneKeys={favorites.scenes}
+                        onSelect={openSceneFocus}
+                      />
+                    </section>
+                  )}
                   {mostWatched.length > 0 && (
                     <section className="flex flex-col gap-3">
                       <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
@@ -2243,6 +2268,32 @@ function SceneDetailView({
             <SceneGrid scenes={studioScenes} onSelect={onSelectScene} />
           </section>
         )}
+
+        {(() => {
+          const perfSet = new Set(scene.performers.map((p) => p.toLowerCase()));
+          const tagSet = new Set(scene.tags.map((tg) => tg.toLowerCase()));
+          const moreLikeThis = graph.scenes
+            .filter((other) => other.key !== scene.key)
+            .map((other) => {
+              let score = other.studioId === scene.studioId && scene.studio !== "Independent" ? 2 : 0;
+              for (const p of other.performers) if (perfSet.has(p.toLowerCase())) score += 3;
+              for (const tg of other.tags) if (tagSet.has(tg.toLowerCase())) score += 1;
+              return { other, score };
+            })
+            .filter((x) => x.score > 0)
+            .sort((a, b) => b.score - a.score || (b.other.releaseTimestamp ?? 0) - (a.other.releaseTimestamp ?? 0))
+            .slice(0, 6)
+            .map((x) => x.other);
+          if (moreLikeThis.length === 0) return null;
+          return (
+            <section className="flex flex-col gap-4">
+              <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
+                {t("More Like This")}
+              </h2>
+              <SceneGrid scenes={moreLikeThis} onSelect={onSelectScene} />
+            </section>
+          );
+        })()}
 
         {/* Media (Backdrops & Posters) */}
         {mediaItems.length > 0 && (
