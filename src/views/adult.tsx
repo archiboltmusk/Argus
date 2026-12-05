@@ -1980,26 +1980,46 @@ function SceneDetailView({
       candidates.flatMap((addon) => {
         const addonId = addon.manifest?.id ?? addon.transportUrl;
         const resolved = { transportUrl: addon.transportUrl, manifest: addon.manifest! };
+        const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
         const qLower = query.toLowerCase();
-        return (addon.manifest!.catalogs ?? [])
-          .slice(0, 2)
-          .map((cat) =>
-            fetchCatalogRow(resolved, cat)
-              .then((res) =>
-                (res.value?.metas ?? [])
-                  .filter((meta) => meta.name.toLowerCase().includes(qLower))
-                  .slice(0, 2)
-                  .map((meta) => ({
-                    addonId,
-                    addonName: addon.manifest?.name ?? "Add-on",
-                    meta,
-                  })),
+        const catalogs = addon.manifest!.catalogs ?? [];
+        const searchable = catalogs.filter((cat) =>
+          cat.extra?.some((e) => e.name === "search"),
+        );
+        const targets = (searchable.length > 0 ? searchable : catalogs).slice(0, 2);
+        return targets.map((cat) => {
+          const isSearchCat = Boolean(cat.extra?.some((e) => e.name === "search"));
+          const fetcher: Promise<AdultSource["meta"][]> = isSearchCat
+            ? fetch(
+                `${base}/catalog/${encodeURIComponent(cat.type)}/${encodeURIComponent(cat.id)}/search=${encodeURIComponent(query)}.json`,
+                {
+                  headers: { Accept: "application/json" },
+                  signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined,
+                },
               )
-              .catch(() => {
-                failedAddonTimestamps.set(addonId, Date.now());
-                return [] as AdultSource[];
-              }),
-          );
+                .then((r) => (r.ok ? (r.json() as Promise<{ metas?: AdultSource["meta"][] }>) : { metas: [] }))
+                .then((j) => j.metas ?? [])
+            : fetchCatalogRow(resolved, cat).then((res) => res.value?.metas ?? []);
+
+          return fetcher
+            .then((metas) =>
+              metas
+                .filter((meta) => {
+                  const nameLower = (meta.name ?? "").toLowerCase();
+                  return nameLower.includes(qLower) || qLower.includes(nameLower);
+                })
+                .slice(0, 3)
+                .map((meta) => ({
+                  addonId,
+                  addonName: addon.manifest?.name ?? "Add-on",
+                  meta,
+                })),
+            )
+            .catch(() => {
+              failedAddonTimestamps.set(addonId, Date.now());
+              return [] as AdultSource[];
+            });
+        });
       }),
     )
       .then((batches) => setExtraSources(batches.flat()))
