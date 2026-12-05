@@ -62,7 +62,7 @@ import {
   fetchStashDbCatalogScenes,
   fetchTpdbCatalogScenes,
   fetchTpdbPerformerScenes,
-  searchTpdbScenes,
+  searchAdultAllSources,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
   localEntryToAdultInput,
@@ -147,32 +147,6 @@ function formatCount(
 const FAILED_ADDON_COOLDOWN_MS = 5 * 60 * 1000;
 const failedAddonTimestamps = new Map<string, number>();
 
-const ADULT_SNAPSHOT_KEY = "argus_adult_snapshot_v1";
-
-function readPersistedSnapshot(): typeof cachedAdultSnapshot {
-  try {
-    const raw = localStorage.getItem(ADULT_SNAPSHOT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as NonNullable<typeof cachedAdultSnapshot>;
-    if (Array.isArray(parsed?.inputs) && parsed.inputs.length > 0) return parsed;
-  } catch {
-    // ignore storage errors
-  }
-  return null;
-}
-
-function writePersistedSnapshot(snap: typeof cachedAdultSnapshot): void {
-  if (!snap) return;
-  try {
-    localStorage.setItem(ADULT_SNAPSHOT_KEY, JSON.stringify({
-      ...snap,
-      inputs: snap.inputs.slice(0, 400),
-    }));
-  } catch {
-    // ignore quota errors
-  }
-}
-
 function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -199,12 +173,9 @@ export function AdultView({ active }: { active: boolean }) {
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
 
-  const [inputs, setInputs] = useState<AdultSceneInput[]>(() => {
-    const snap = cachedAdultSnapshot ?? readPersistedSnapshot();
-    if (snap && !cachedAdultSnapshot) cachedAdultSnapshot = snap;
-    return snap?.inputs ?? [];
-  });
+  const [inputs, setInputs] = useState<AdultSceneInput[]>(() => cachedAdultSnapshot?.inputs ?? []);
   const [loading, setLoading] = useState(false);
+  const [searchingAllSources, setSearchingAllSources] = useState(false);
   const autoEnrichedSigRef = useRef<string>("");
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
@@ -221,9 +192,11 @@ export function AdultView({ active }: { active: boolean }) {
   const [entitySort, setEntitySort] = useState<"scenes" | "az">("scenes");
   const [entityLimit, setEntityLimit] = useState(48);
   useEffect(() => {
-    if (inputs.length > 0 && cachedAdultSnapshot) {
-      writePersistedSnapshot(cachedAdultSnapshot);
-    }
+    if (inputs.length === 0 || !cachedAdultSnapshot) return;
+    const timer = window.setTimeout(() => {
+      if (cachedAdultSnapshot) writePersistedAdultSnapshot(cachedAdultSnapshot);
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [inputs]);
   useEffect(() => {
     if (!focus) return;
@@ -236,31 +209,46 @@ export function AdultView({ active }: { active: boolean }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [focus]);
 
+  const adultAddons = useMemo(() => installedAddons.filter(isAdultAddon), [installedAddons]);
+
   useEffect(() => {
     const q = query.trim();
-    if (!active || settings.hideContent.adult || q.length < 2) return;
-    const tpdbApi = (settings.adultMetadataApis ?? []).find(
-      (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
-    );
-    const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
-    if (!tpdbKey) return;
-    const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void searchTpdbScenes(q, tpdbKey, tpdbEndpoint, 24).then((extra) => {
-        if (cancelled || extra.length === 0) return;
-        setInputs((prev) => {
-          const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
-          const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
-          return added.length > 0 ? [...prev, ...added] : prev;
-        });
+    if (!active || settings.hideContent.adult || q.length < 2) {
+      setSearchingAllSources(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearchingAllSources(true);
+      void searchAdultAllSources(q, {
+        addons: adultAddons
+          .filter((a) => a.manifest)
+          .map((a) => ({
+            id: a.manifest!.id ?? a.transportUrl,
+            name: a.manifest!.name ?? "Add-on",
+            transportUrl: a.transportUrl,
+            catalogs: a.manifest!.catalogs,
+          })),
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+        signal: controller.signal,
+        onBatch: (extra) => {
+          setInputs((prev) => {
+            const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
+            const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
+            return added.length > 0 ? [...prev, ...added] : prev;
+          });
+        },
+      }).finally(() => {
+        if (!controller.signal.aborted) setSearchingAllSources(false);
       });
-    }, 350);
+    }, 300);
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
+      controller.abort();
+      setSearchingAllSources(false);
     };
-  }, [active, query, settings.hideContent.adult, settings.tpdbApiKey, settings.adultMetadataApis]);
+  }, [active, query, settings.hideContent.adult, adultAddons, settings.tpdbApiKey, settings.adultMetadataApis]);
   const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
   const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
   const [catalogQuickFilter, setCatalogQuickFilter] = useState<string | null>(null);
@@ -310,16 +298,21 @@ export function AdultView({ active }: { active: boolean }) {
   }, []);
 
   useEffect(() => {
-    const onProfileUpdated = () => setProfileTick((n) => n + 1);
+    let timer = 0;
+    const onProfileUpdated = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setProfileTick((n) => n + 1), 350);
+    };
     window.addEventListener("argus:adult-profile-updated", onProfileUpdated);
-    return () => window.removeEventListener("argus:adult-profile-updated", onProfileUpdated);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("argus:adult-profile-updated", onProfileUpdated);
+    };
   }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, [focus, tab]);
-
-  const adultAddons = useMemo(() => installedAddons.filter(isAdultAddon), [installedAddons]);
   const hasApis = useMemo(
     () =>
       Boolean(settings.tpdbApiKey?.trim()) ||
@@ -750,8 +743,15 @@ export function AdultView({ active }: { active: boolean }) {
                 }}
                 placeholder={t("Search performers, studios, scenes, or tags...")}
                 aria-label={t("Search performers, studios, scenes, or tags...")}
-                className="h-10 w-full rounded-full border border-edge-soft bg-elevated pe-4 ps-10 text-[13.5px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+                className="h-10 w-full rounded-full border border-edge-soft bg-elevated pe-9 ps-10 text-[13.5px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
               />
+              {searchingAllSources && (
+                <Loader2
+                  size={14}
+                  aria-label={t("Searching all sources...")}
+                  className="pointer-events-none absolute top-1/2 end-3.5 -translate-y-1/2 animate-spin text-accent"
+                />
+              )}
             </div>
             <button
               type="button"
@@ -847,7 +847,7 @@ export function AdultView({ active }: { active: boolean }) {
             onChanged={() => {
               cachedAdultSnapshot = null;
               try {
-                localStorage.removeItem(ADULT_SNAPSHOT_KEY);
+                localStorage.removeItem(ADULT_PERSISTED_SNAPSHOT_KEY);
               } catch {
                 // ignore
               }

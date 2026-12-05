@@ -683,6 +683,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   >();
 
   const tagAcc = new Map<string, { name: string; scenes: AdultScene[] }>();
+  const perfCache = loadPersistentAdultCache().performers;
 
   for (const scene of scenes) {
     let st = studioAcc.get(scene.studioId);
@@ -712,7 +713,6 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       else st.tags.set(tKey, { name: tag, count: 1 });
     }
 
-    const perfCache = loadPersistentAdultCache().performers;
     for (const perfName of scene.performers) {
       const pid = slugId(perfName);
       const cachedAvatar = perfCache[pid]?.avatar ?? undefined;
@@ -885,17 +885,6 @@ export function localEntryToAdultInput(entry: LocalEntry): AdultSceneInput {
   };
 }
 
-const tpdbCache = {
-  get(key: string): CachedSceneEnrichment | null | undefined {
-    return loadPersistentAdultCache().scenes[key];
-  },
-  set(key: string, value: Omit<CachedSceneEnrichment, "ts"> | null | undefined): void {
-    loadPersistentAdultCache().scenes[key] = value
-      ? { ...value, ts: Date.now() }
-      : { performers: [], tags: [], ts: Date.now() };
-    savePersistentAdultCache();
-  },
-};
 
 function cachePerformerPortrait(name: string, avatar: string | undefined | null): void {
   if (!name || !avatar) return;
@@ -931,76 +920,93 @@ export async function enrichAdultInputsWithTpdb(
 
   const cleanBase = baseUrl.replace(/\/+$/, "");
   const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
-  let lookups = 0;
+  const cache = loadPersistentAdultCache();
+  const applyCached = (
+    item: AdultSceneInput,
+    m: Meta & { cast?: string[]; studio?: string },
+    cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined,
+  ) => {
+    if (!cached) return;
+    item.metadataSource = "tpdb";
+    if (cached.performers.length > 0) m.cast = cached.performers;
+    if (cached.studio && !m.studio) m.studio = cached.studio;
+    if (cached.tags.length > 0) m.genres = [...new Set([...(m.genres ?? []), ...cached.tags])];
+    if (!m.poster && cached.poster) m.poster = cached.poster;
+  };
 
+  const pending: Array<{ item: AdultSceneInput; m: Meta & { cast?: string[]; studio?: string }; title: string; key: string }> = [];
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
-    if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
+    if (m.cast && m.cast.length > 0) continue;
     const title = (item.meta.name ?? "").trim();
     if (!title) continue;
     const key = `${cleanBase}:${title.toLowerCase()}`;
-
-    let cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined = tpdbCache.get(key);
-    if (cached === undefined) {
-      lookups++;
-      try {
-        const res = await fetch(`${cleanBase}/scenes?q=${encodeURIComponent(title)}`, {
-          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-          signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
-        });
-        if (res.ok) {
-          const json = (await res.json()) as {
-            data?: Array<{
-              title?: string;
-              poster?: string;
-              site?: { name?: string };
-              performers?: Array<{
-                name?: string;
-                image?: string;
-                thumbnail?: string;
-                parent?: { name?: string; image?: string };
-              }>;
-              tags?: Array<{ name?: string }>;
-            }>;
-          };
-          const hit = json.data?.[0];
-          if (hit) {
-            for (const p of hit.performers ?? []) {
-              const pName = p.parent?.name ?? p.name;
-              const pImg = p.parent?.image ?? p.image ?? p.thumbnail;
-              if (pName && pImg) cachePerformerPortrait(pName, pImg);
-            }
-          }
-          cached = hit
-            ? {
-                performers: (hit.performers ?? [])
-                  .map((p) => p.parent?.name ?? p.name ?? "")
-                  .filter(Boolean),
-                studio: hit.site?.name,
-                tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
-                poster: hit.poster,
-              }
-            : null;
-        } else {
-          cached = null;
-        }
-      } catch {
-        cached = null;
-      }
-      tpdbCache.set(key, cached);
-    }
-
-    if (cached) {
-      item.metadataSource = "tpdb";
-      if (cached.performers.length > 0) m.cast = cached.performers;
-      if (cached.studio && !m.studio) m.studio = cached.studio;
-      if (cached.tags.length > 0) {
-        m.genres = [...new Set([...(m.genres ?? []), ...cached.tags])];
-      }
-      if (!m.poster && cached.poster) m.poster = cached.poster;
+    const cached = cache.scenes[key];
+    if (cached !== undefined) {
+      applyCached(item, m, cached);
+    } else if (pending.length < maxLookups) {
+      pending.push({ item, m, title, key });
     }
   }
 
+  if (pending.length === 0) return out;
+  let cursor = 0;
+  const concurrency = Math.min(5, pending.length);
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (cursor < pending.length) {
+        const job = pending[cursor++];
+        if (!job) break;
+        let result: Omit<CachedSceneEnrichment, "ts"> | null = null;
+        try {
+          const res = await fetch(`${cleanBase}/scenes?q=${encodeURIComponent(job.title)}`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+          });
+          if (res.ok) {
+            const json = (await res.json()) as {
+              data?: Array<{
+                title?: string;
+                poster?: string;
+                site?: { name?: string };
+                performers?: Array<{
+                  name?: string;
+                  image?: string;
+                  thumbnail?: string;
+                  parent?: { name?: string; image?: string };
+                }>;
+                tags?: Array<{ name?: string }>;
+              }>;
+            };
+            const hit = json.data?.[0];
+            if (hit) {
+              for (const p of hit.performers ?? []) {
+                const pName = p.parent?.name ?? p.name;
+                const pImg = p.parent?.image ?? p.image ?? p.thumbnail;
+                if (pName && pImg) {
+                  const pid = slugId(normalizePerformerName(pName));
+                  if (!cache.performers[pid]?.avatar) {
+                    cache.performers[pid] = { ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }), avatar: pImg, ts: Date.now() };
+                  }
+                }
+              }
+              result = {
+                performers: (hit.performers ?? []).map((p) => p.parent?.name ?? p.name ?? "").filter(Boolean),
+                studio: hit.site?.name,
+                tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                poster: hit.poster,
+              };
+            }
+          }
+        } catch {
+          result = null;
+        }
+        cache.scenes[job.key] = result ? { ...result, ts: Date.now() } : { performers: [], tags: [], ts: Date.now() };
+        applyCached(job.item, job.m, result);
+      }
+    }),
+  );
+  savePersistentAdultCache();
   return out;
 }
 
@@ -1015,7 +1021,7 @@ async function enrichAdultInputsWithStashGraphql(
   if (!url || typeof fetch !== "function") return [...inputs];
 
   const out = inputs.map((item) => ({ ...item, meta: { ...item.meta } }));
-  let lookups = 0;
+  const cache = loadPersistentAdultCache();
   const query = isLocalStash
     ? `query($term: String!) {
         findScenes(scene_filter: { title: { value: $term, modifier: INCLUDES } }, filter: { per_page: 1 }) {
@@ -1038,108 +1044,129 @@ async function enrichAdultInputsWithStashGraphql(
         }
       }`;
 
+  const applyCached = (
+    item: AdultSceneInput,
+    m: Meta & { cast?: string[]; studio?: string },
+    cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined,
+  ) => {
+    if (!cached) return;
+    item.metadataSource = isLocalStash ? "stash" : "stashdb";
+    if (cached.performers.length > 0) m.cast = cached.performers;
+    if (cached.studio && !m.studio) m.studio = cached.studio;
+    if (cached.tags.length > 0) m.genres = [...new Set([...(m.genres ?? []), ...cached.tags])];
+    if (!m.poster && cached.poster) m.poster = cached.poster;
+  };
+
+  const pending: Array<{ item: AdultSceneInput; m: Meta & { cast?: string[]; studio?: string }; title: string; cacheKey: string }> = [];
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
-    if ((m.cast && m.cast.length > 0) || lookups >= maxLookups) continue;
+    if (m.cast && m.cast.length > 0) continue;
     const title = (item.meta.name ?? "").trim();
     if (!title) continue;
     const cacheKey = `stash:${url}:${title.toLowerCase()}`;
-    let cached: Omit<CachedSceneEnrichment, "ts"> | null | undefined = tpdbCache.get(cacheKey);
-    if (cached === undefined) {
-      lookups++;
-      try {
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        };
-        if ((apiKey ?? "").trim()) headers.ApiKey = apiKey.trim();
-        const res = await fetch(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ query, variables: { term: title } }),
-          signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
-        });
-        if (res.ok) {
-          if (isLocalStash) {
-            const json = (await res.json()) as {
-              data?: {
-                findScenes?: {
-                  scenes?: Array<{
-                    studio?: { name?: string };
-                    paths?: { screenshot?: string };
-                    performers?: Array<{ name?: string; image_path?: string }>;
-                    tags?: Array<{ name?: string }>;
-                  }>;
+    const cached = cache.scenes[cacheKey];
+    if (cached !== undefined) {
+      applyCached(item, m, cached);
+    } else if (pending.length < maxLookups) {
+      pending.push({ item, m, title, cacheKey });
+    }
+  }
+
+  if (pending.length === 0) return out;
+  let cursor = 0;
+  const concurrency = Math.min(5, pending.length);
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (cursor < pending.length) {
+        const job = pending[cursor++];
+        if (!job) break;
+        let result: Omit<CachedSceneEnrichment, "ts"> | null = null;
+        try {
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          };
+          if ((apiKey ?? "").trim()) headers.ApiKey = apiKey.trim();
+          const res = await fetch(url, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ query, variables: { term: job.title } }),
+            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+          });
+          if (res.ok) {
+            if (isLocalStash) {
+              const json = (await res.json()) as {
+                data?: {
+                  findScenes?: {
+                    scenes?: Array<{
+                      studio?: { name?: string };
+                      paths?: { screenshot?: string };
+                      performers?: Array<{ name?: string; image_path?: string }>;
+                      tags?: Array<{ name?: string }>;
+                    }>;
+                  };
                 };
               };
-            };
-            const hit = json.data?.findScenes?.scenes?.[0];
-            if (hit) {
-              for (const p of hit.performers ?? []) {
-                if (p.name && p.image_path) {
-                  cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+              const hit = json.data?.findScenes?.scenes?.[0];
+              if (hit) {
+                for (const p of hit.performers ?? []) {
+                  if (p.name && p.image_path) {
+                    const pid = slugId(normalizePerformerName(p.name));
+                    if (!cache.performers[pid]?.avatar) {
+                      cache.performers[pid] = { ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }), avatar: resolveEndpointAsset(url, p.image_path) ?? null, ts: Date.now() };
+                    }
+                  }
                 }
-              }
-            }
-            cached = hit
-              ? {
+                result = {
                   performers: (hit.performers ?? []).map((p) => p.name ?? "").filter(Boolean),
                   studio: hit.studio?.name,
                   tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
                   poster: resolveEndpointAsset(url, hit.paths?.screenshot),
-                }
-              : null;
-          } else {
-            const json = (await res.json()) as {
-              data?: {
-                searchScene?: Array<{
-                  studio?: { name?: string };
-                  images?: Array<{ url?: string }>;
-                  performers?: Array<{
-                    performer?: { name?: string; images?: Array<{ url?: string }> };
-                  }>;
-                  tags?: Array<{ name?: string }>;
-                }>;
-              };
-            };
-            const hit = json.data?.searchScene?.[0];
-            if (hit) {
-              for (const p of hit.performers ?? []) {
-                const pName = p.performer?.name;
-                const pImg = p.performer?.images?.[0]?.url;
-                if (pName && pImg) cachePerformerPortrait(pName, pImg);
+                };
               }
-            }
-            cached = hit
-              ? {
-                  performers: (hit.performers ?? [])
-                    .map((p) => p.performer?.name ?? "")
-                    .filter(Boolean),
+            } else {
+              const json = (await res.json()) as {
+                data?: {
+                  searchScene?: Array<{
+                    studio?: { name?: string };
+                    images?: Array<{ url?: string }>;
+                    performers?: Array<{
+                      performer?: { name?: string; images?: Array<{ url?: string }> };
+                    }>;
+                    tags?: Array<{ name?: string }>;
+                  }>;
+                };
+              };
+              const hit = json.data?.searchScene?.[0];
+              if (hit) {
+                for (const p of hit.performers ?? []) {
+                  const pName = p.performer?.name;
+                  const pImg = p.performer?.images?.[0]?.url;
+                  if (pName && pImg) {
+                    const pid = slugId(normalizePerformerName(pName));
+                    if (!cache.performers[pid]?.avatar) {
+                      cache.performers[pid] = { ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }), avatar: pImg, ts: Date.now() };
+                    }
+                  }
+                }
+                result = {
+                  performers: (hit.performers ?? []).map((p) => p.performer?.name ?? "").filter(Boolean),
                   studio: hit.studio?.name,
                   tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
                   poster: hit.images?.[0]?.url,
-                }
-              : null;
+                };
+              }
+            }
           }
-        } else {
-          cached = null;
+        } catch {
+          result = null;
         }
-      } catch {
-        cached = null;
+        cache.scenes[job.cacheKey] = result ? { ...result, ts: Date.now() } : { performers: [], tags: [], ts: Date.now() };
+        applyCached(job.item, job.m, result);
       }
-      tpdbCache.set(cacheKey, cached);
-    }
-    if (cached) {
-      item.metadataSource = isLocalStash ? "stash" : "stashdb";
-      if (cached.performers.length > 0) m.cast = cached.performers;
-      if (cached.studio && !m.studio) m.studio = cached.studio;
-      if (cached.tags.length > 0) {
-        m.genres = [...new Set([...(m.genres ?? []), ...cached.tags])];
-      }
-      if (!m.poster && cached.poster) m.poster = cached.poster;
-    }
-  }
-
+    }),
+  );
+  savePersistentAdultCache();
   return out;
 }
 
@@ -1677,17 +1704,24 @@ const inflightProfiles = new Map<string, Promise<CachedPerformerProfile | null>>
 
 export async function fetchAdultPerformerProfile(
   name: string,
-  opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; tmdbKey?: string },
+  opts: {
+    tpdbApiKey?: string;
+    adultMetadataApis?: readonly AdultApiConfig[];
+    tmdbKey?: string;
+    includeFullAwards?: boolean;
+    silent?: boolean;
+  },
 ): Promise<CachedPerformerProfile | null> {
   const cleanName = normalizePerformerName(name);
   if (!cleanName || typeof fetch !== "function") return null;
+  const includeFullAwards = opts.includeFullAwards ?? true;
   const pid = slugId(cleanName);
   const providerSig = computeAdultProviderSig(opts);
   const perfCache = loadPersistentAdultCache().performers;
   const existing = perfCache[pid];
   if (existing?.profileFetched && existing.providerSig === providerSig) return existing;
 
-  const inflightKey = `${pid}:${providerSig}`;
+  const inflightKey = `${pid}:${providerSig}:${includeFullAwards}`;
   const inflight = inflightProfiles.get(inflightKey);
   if (inflight) return inflight;
 
@@ -1697,7 +1731,7 @@ export async function fetchAdultPerformerProfile(
     ...existing,
     avatar: existing?.avatar ?? null,
     providerSig,
-    profileFetched: true,
+    profileFetched: includeFullAwards,
     ts: Date.now(),
   };
 
@@ -2001,19 +2035,21 @@ export async function fetchAdultPerformerProfile(
     !merged.birthdate ||
     !merged.measurements ||
     !merged.awards?.length ||
-    !merged.awardDetails?.length ||
+    (includeFullAwards && !merged.awardDetails?.length) ||
     !merged.socialLinks?.length
   ) {
-    const pub = await fetchPublicPerformerFallback(cleanName, opts.tmdbKey);
+    const pub = await fetchPublicPerformerFallback(cleanName, opts.tmdbKey, includeFullAwards);
     mergeFields(pub);
   }
 
   perfCache[pid] = merged;
-  savePersistentAdultCache();
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent("argus:adult-profile-updated", { detail: { id: pid, avatar: merged.avatar } }),
-    );
+  if (!opts.silent) {
+    savePersistentAdultCache();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("argus:adult-profile-updated", { detail: { id: pid, avatar: merged.avatar } }),
+      );
+    }
   }
   return merged;
   })();
@@ -2027,13 +2063,13 @@ export async function fetchAdultPerformerProfile(
 }
 
 /**
- * Background-indexes performer profiles (portraits, bios, details, awards) in bounded
+ * Background-indexes performer profiles (portraits, bios, details) in bounded
  * concurrent batches so Cast, Co-stars, and Discover rails show real portraits without clicks.
  */
 export async function prefetchAdultPerformerProfiles(
   names: readonly string[],
   opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; tmdbKey?: string },
-  concurrency = 3,
+  concurrency = 4,
   signal?: AbortSignal,
 ): Promise<void> {
   if (typeof fetch !== "function" || names.length === 0) return;
@@ -2049,7 +2085,7 @@ export async function prefetchAdultPerformerProfiles(
     if (seen.has(pid)) continue;
     seen.add(pid);
     const existing = perfCache[pid];
-    if (existing?.profileFetched && existing.providerSig === providerSig) continue;
+    if ((existing?.profileFetched || existing?.avatar) && existing.providerSig === providerSig) continue;
     queue.push(clean);
   }
 
@@ -2059,10 +2095,14 @@ export async function prefetchAdultPerformerProfiles(
     while (cursor < queue.length && !signal?.aborted) {
       const name = queue[cursor++];
       if (!name) break;
-      await fetchAdultPerformerProfile(name, opts).catch(() => null);
+      await fetchAdultPerformerProfile(name, { ...opts, includeFullAwards: false, silent: true }).catch(() => null);
     }
   });
   await Promise.all(workers);
+  savePersistentAdultCache();
+  if (!signal?.aborted && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("argus:adult-profile-updated"));
+  }
 }
 
 export type AdultCollection = {
@@ -2092,4 +2132,246 @@ export function buildAdultCollections(scenes: readonly AdultScene[]): AdultColle
     .filter(([, v]) => v.scenes.length >= 2)
     .map(([id, v]) => ({ id, title: v.title, scenes: v.scenes }))
     .sort((a, b) => b.scenes.length - a.scenes.length);
+}
+
+export type SearchableAdultAddon = {
+  id: string;
+  name: string;
+  transportUrl: string;
+  catalogs?: Array<{
+    id: string;
+    type: string;
+    name?: string;
+    extra?: Array<{ name: string }>;
+    extraSupported?: string[];
+  }>;
+};
+
+/**
+ * Fans out live search across ALL installed NSFW add-ons, TPDB (scenes + performer filmography),
+ * StashDB, and Local Stash in parallel, streaming each batch via `onBatch` as it arrives.
+ */
+export async function searchAdultAllSources(
+  query: string,
+  opts: {
+    addons: readonly SearchableAdultAddon[];
+    tpdbApiKey?: string;
+    adultMetadataApis?: readonly AdultApiConfig[];
+    signal?: AbortSignal;
+    onBatch: (batch: AdultSceneInput[]) => void;
+  },
+): Promise<number> {
+  const q = query.trim();
+  if (q.length < 2 || typeof fetch !== "function") return 0;
+
+  const tasks: Promise<void>[] = [];
+
+  // 1. Installed NSFW Add-ons (searchable catalogs)
+  for (const addon of opts.addons) {
+    const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
+    const searchable = (addon.catalogs ?? []).filter(
+      (c) =>
+        c.extra?.some((e) => e.name === "search") ||
+        c.extraSupported?.some((e) => e === "search"),
+    );
+    for (const cat of searchable.slice(0, 3)) {
+      tasks.push(
+        fetch(
+          `${base}/catalog/${encodeURIComponent(cat.type)}/${encodeURIComponent(cat.id)}/search=${encodeURIComponent(q)}.json`,
+          {
+            headers: { Accept: "application/json" },
+            signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+          },
+        )
+          .then((r) => (r.ok ? (r.json() as Promise<{ metas?: Meta[] }>) : { metas: [] }))
+          .then((j) => {
+            if (opts.signal?.aborted) return;
+            const batch: AdultSceneInput[] = (j.metas ?? [])
+              .slice(0, 20)
+              .map((meta) => ({
+                meta,
+                addonId: addon.id,
+                addonName: addon.name,
+                catalogName: cat.name,
+                metadataSource: "addon",
+              }));
+            if (batch.length > 0) opts.onBatch(batch);
+          })
+          .catch(() => {}),
+      );
+    }
+  }
+
+  // 2. ThePornDB (live scene search + performer filmography if query looks like a name)
+  const tpdbApis = (opts.adultMetadataApis ?? []).filter(
+    (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+  );
+  const tpdbTargets: Array<{ key: string; endpoint: string }> = [];
+  if (opts.tpdbApiKey?.trim()) {
+    tpdbTargets.push({ key: opts.tpdbApiKey.trim(), endpoint: "https://api.theporndb.net" });
+  }
+  for (const a of tpdbApis) {
+    const k = (a.apiKey ?? "").trim();
+    const ep = (a.endpoint || "https://api.theporndb.net").replace(/\/+$/, "");
+    if (k && !tpdbTargets.some((t) => t.key === k && t.endpoint === ep)) {
+      tpdbTargets.push({ key: k, endpoint: ep });
+    }
+  }
+  for (const t of tpdbTargets) {
+    tasks.push(
+      searchTpdbScenes(q, t.key, t.endpoint, 24)
+        .then((batch) => {
+          if (!opts.signal?.aborted && batch.length > 0) opts.onBatch(batch);
+        })
+        .catch(() => {}),
+    );
+    if (q.includes(" ") && q.length <= 42) {
+      tasks.push(
+        fetchTpdbPerformerScenes(q, t.key, t.endpoint, 24)
+          .then((batch) => {
+            if (!opts.signal?.aborted && batch.length > 0) opts.onBatch(batch);
+          })
+          .catch(() => {}),
+      );
+    }
+  }
+
+  // 3. StashDB live GraphQL search
+  for (const a of opts.adultMetadataApis ?? []) {
+    if (!a.enabled || a.provider !== "stashdb" || !(a.apiKey ?? "").trim()) continue;
+    const url = (a.endpoint ?? "").trim() || "https://stashdb.org/graphql";
+    const gql = `query($term: String!) {
+      searchScene(term: $term, limit: 20) {
+        id
+        title
+        details
+        date
+        duration
+        studio { name }
+        images { url }
+        performers { performer { name images { url } } }
+        tags { name }
+      }
+    }`;
+    tasks.push(
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: a.apiKey.trim() },
+        body: JSON.stringify({ query: gql, variables: { term: q } }),
+        signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json: { data?: { searchScene?: Array<{ id: string; title?: string; details?: string; date?: string; duration?: number; studio?: { name?: string }; images?: Array<{ url?: string }>; performers?: Array<{ performer?: { name?: string; images?: Array<{ url?: string }> } }>; tags?: Array<{ name?: string }> }> } } | null) => {
+          if (opts.signal?.aborted || !json?.data?.searchScene) return;
+          const batch: AdultSceneInput[] = [];
+          for (const s of json.data.searchScene) {
+            const title = s.title?.trim();
+            if (!title) continue;
+            const performers = (s.performers ?? [])
+              .map((p) => {
+                const n = p.performer?.name?.trim() ?? "";
+                const img = p.performer?.images?.[0]?.url;
+                if (n && img) cachePerformerPortrait(n, img);
+                return n;
+              })
+              .filter(Boolean);
+            const poster = s.images?.[0]?.url;
+            batch.push({
+              addonId: "stashdb-catalog",
+              addonName: "StashDB",
+              metadataSource: "stashdb",
+              meta: {
+                id: `stashdb:${s.id}`,
+                type: "movie",
+                name: title,
+                description: s.details?.trim(),
+                poster,
+                backdrop: poster,
+                released: s.date,
+                runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+                genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
+                cast: performers,
+                studio: s.studio?.name?.trim(),
+              } as Meta & { cast?: string[]; studio?: string },
+            });
+          }
+          if (batch.length > 0) opts.onBatch(batch);
+        })
+        .catch(() => {}),
+    );
+  }
+
+  // 4. Local Stash live GraphQL search
+  for (const a of opts.adultMetadataApis ?? []) {
+    if (!a.enabled || a.provider !== "stash" || !(a.apiKey ?? "").trim() && !(a.endpoint ?? "").trim()) continue;
+    const url = (a.endpoint ?? "").trim();
+    if (!url) continue;
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+    if ((a.apiKey ?? "").trim()) headers.ApiKey = a.apiKey.trim();
+    const streamHeaders = (a.apiKey ?? "").trim() ? { ApiKey: a.apiKey.trim() } : undefined;
+    const gql = `query($term: String!) {
+      findScenes(scene_filter: { title: { value: $term, modifier: INCLUDES } }, filter: { per_page: 20 }) {
+        scenes {
+          id
+          title
+          details
+          date
+          studio { name }
+          paths { screenshot stream }
+          files { duration basename }
+          performers { name image_path }
+          tags { name }
+        }
+      }
+    }`;
+    tasks.push(
+      fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ query: gql, variables: { term: q } }),
+        signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json: { data?: { findScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> } } } | null) => {
+          if (opts.signal?.aborted || !json?.data?.findScenes?.scenes) return;
+          const batch: AdultSceneInput[] = [];
+          for (const s of json.data.findScenes.scenes) {
+            const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
+            if (!title) continue;
+            const poster = resolveEndpointAsset(url, s.paths?.screenshot);
+            const streamUrl = resolveEndpointAsset(url, s.paths?.stream);
+            const durMin = s.files?.[0]?.duration ? Math.round(s.files[0].duration / 60) : undefined;
+            for (const p of s.performers ?? []) {
+              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path));
+            }
+            batch.push({
+              addonId: `stash:${url}`,
+              addonName: "Local Stash",
+              metadataSource: "stash",
+              streamUrl,
+              streamHeaders,
+              meta: {
+                id: `stash:${s.id}`,
+                type: "movie",
+                name: title,
+                poster,
+                background: poster,
+                description: s.details || undefined,
+                releaseInfo: s.date || undefined,
+                runtime: durMin && durMin > 0 ? `${durMin} min` : undefined,
+                genres: (s.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                cast: (s.performers ?? []).map((p) => normalizePerformerName(p.name ?? "")).filter(Boolean),
+                studio: s.studio?.name ? normalizeStudioName(s.studio.name) : undefined,
+              } as Meta & { cast?: string[]; studio?: string },
+            });
+          }
+          if (batch.length > 0) opts.onBatch(batch);
+        })
+        .catch(() => {}),
+    );
+  }
+
+  if (tasks.length === 0) return 0;
+  await Promise.allSettled(tasks);
+  return tasks.length;
 }

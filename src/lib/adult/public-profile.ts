@@ -293,7 +293,7 @@ function parseWikipediaHtml(html: string): {
   };
 }
 
-async function fetchWikipediaPerson(name: string): Promise<PartialProfile> {
+async function fetchWikipediaPerson(name: string, includeFullAwards = true): Promise<PartialProfile> {
   try {
     const slug = encodeURIComponent(name.trim().replace(/\s+/g, "_"));
     const res = await safeFetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${slug}`, {
@@ -317,19 +317,21 @@ async function fetchWikipediaPerson(name: string): Promise<PartialProfile> {
     const pageUrl = data.content_urls?.desktop?.page;
 
     let extra: ReturnType<typeof parseWikipediaHtml> = {};
-    try {
-      const parseSlug = encodeURIComponent((data.title ?? name).trim().replace(/\s+/g, "_"));
-      const pRes = await safeFetch(
-        `https://en.wikipedia.org/w/api.php?action=parse&page=${parseSlug}&prop=text&format=json&origin=*`,
-        { signal: timeoutSignal(4500) },
-      );
-      if (pRes.ok) {
-        const pJson = (await pRes.json()) as { parse?: { text?: { "*"?: string } } };
-        const html = pJson.parse?.text?.["*"] ?? "";
-        extra = parseWikipediaHtml(html);
+    if (includeFullAwards) {
+      try {
+        const parseSlug = encodeURIComponent((data.title ?? name).trim().replace(/\s+/g, "_"));
+        const pRes = await safeFetch(
+          `https://en.wikipedia.org/w/api.php?action=parse&page=${parseSlug}&prop=text&format=json&origin=*`,
+          { signal: timeoutSignal(4500) },
+        );
+        if (pRes.ok) {
+          const pJson = (await pRes.json()) as { parse?: { text?: { "*"?: string } } };
+          const html = pJson.parse?.text?.["*"] ?? "";
+          extra = parseWikipediaHtml(html);
+        }
+      } catch {
+        /* optional full-page enrichment */
       }
-    } catch {
-      /* optional full-page enrichment */
     }
 
     return {
@@ -542,10 +544,11 @@ async function fetchBabepediaDesktop(name: string): Promise<PartialProfile> {
 export async function fetchPublicPerformerFallback(
   name: string,
   tmdbKey?: string,
+  includeFullAwards = true,
 ): Promise<PartialProfile> {
   const [tmdb, wiki, wikidata, babepedia] = await Promise.all([
     tmdbKey?.trim() ? fetchTmdbAdultPerson(name, tmdbKey) : Promise.resolve({} as PartialProfile),
-    fetchWikipediaPerson(name),
+    fetchWikipediaPerson(name, includeFullAwards),
     fetchWikidataPerson(name),
     fetchBabepediaDesktop(name),
   ]);
