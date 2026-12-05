@@ -46,7 +46,6 @@ import {
   loadAdultFavorites,
   loadAdultHistory,
   loadAdultPrefs,
-  loadPersistentAdultCache,
   recordAdultSceneView,
   toggleAdultFavoritePerformer,
   toggleAdultFavoriteScene,
@@ -265,6 +264,7 @@ export function AdultView({ active }: { active: boolean }) {
   }, [active, query, settings.hideContent.adult, settings.tpdbApiKey, settings.adultMetadataApis]);
   const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
   const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
+  const [catalogQuickFilter, setCatalogQuickFilter] = useState<string | null>(null);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
 
@@ -551,11 +551,34 @@ export function AdultView({ active }: { active: boolean }) {
       .map((x) => x.s);
   }, [graph.scenes, prefs]);
 
+  const { addonCategories, inputCatalogMap } = useMemo(() => {
+    const counts = new Map<string, number>();
+    const map = new Map<string, string>();
+    for (const inp of inputs) {
+      const cat = inp.catalogName?.trim();
+      if (cat) {
+        counts.set(cat, (counts.get(cat) ?? 0) + 1);
+        map.set(`${inp.addonId}:${inp.meta.id}`, cat);
+      }
+    }
+    const cats =
+      counts.size > 0
+        ? [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+        : [...new Set(adultAddons.flatMap((a) => (a.manifest?.catalogs ?? []).map((c) => c.name?.trim() ?? "")).filter(Boolean))];
+    return { addonCategories: cats, inputCatalogMap: map };
+  }, [inputs, adultAddons]);
+
   const discoverScenes = useMemo(() => {
     let base = filtered.scenes;
     if (savedOnly) {
       const savedSet = new Set(favorites.scenes);
       base = base.filter((sc) => savedSet.has(sc.key));
+    }
+    if (catalogQuickFilter) {
+      const target = catalogQuickFilter.toLowerCase();
+      base = base.filter((sc) =>
+        sc.sources.some((src) => inputCatalogMap.get(`${src.addonId}:${src.meta.id}`)?.toLowerCase() === target),
+      );
     }
     if (studioQuickFilter) {
       base = base.filter((sc) => sc.studioId === studioQuickFilter);
@@ -564,18 +587,9 @@ export function AdultView({ active }: { active: boolean }) {
       base = base.filter((sc) => sc.tags.some((tg) => tg.toLowerCase() === tagQuickFilter.toLowerCase()));
     }
     return base;
-  }, [filtered.scenes, savedOnly, favorites.scenes, studioQuickFilter, tagQuickFilter]);
+  }, [filtered.scenes, savedOnly, favorites.scenes, catalogQuickFilter, inputCatalogMap, studioQuickFilter, tagQuickFilter]);
 
   const collections = useMemo(() => buildAdultCollections(graph.scenes), [graph.scenes]);
-
-  const spotlightPerformer = useMemo(() => {
-    const cache = loadPersistentAdultCache().performers;
-    return (
-      graph.performers.find((p) => cache[p.id]?.bio && (cache[p.id]?.avatar || p.avatar)) ??
-      graph.performers[0] ??
-      null
-    );
-  }, [graph.performers, profileTick]);
 
   const focusedScene = focus?.kind === "scene" ? graph.sceneByKey.get(focus.key) : undefined;
   const focusedPerformer =
@@ -1148,45 +1162,57 @@ export function AdultView({ active }: { active: boolean }) {
               </div>
             )}
 
-            {/* Discover Categories Pill Bar (Discover only) */}
-            {tab === "discover" && graph.tags.length > 0 && !query.trim() && (
+            {/* Discover Categories Pill Bar (Original Add-on Categories) */}
+            {tab === "discover" && (addonCategories.length > 0 || graph.tags.length > 0) && !query.trim() && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                 <button
                   type="button"
                   onClick={() => {
+                    setCatalogQuickFilter(null);
                     setTagQuickFilter(null);
                     setStudioQuickFilter(null);
                   }}
                   className={`shrink-0 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                    !tagQuickFilter && !studioQuickFilter
+                    !catalogQuickFilter && !tagQuickFilter && !studioQuickFilter
                       ? "bg-ink text-canvas"
                       : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
                   }`}
                 >
                   {t("All")}
                 </button>
-                {graph.tags.slice(0, 14).map((tg) => {
-                  const activeCat = tagQuickFilter?.toLowerCase() === tg.name.toLowerCase();
+                {(addonCategories.length > 0 ? addonCategories : graph.tags.slice(0, 14).map((tg) => tg.name)).map((catName) => {
+                  const usingAddonCats = addonCategories.length > 0;
+                  const activeCat = usingAddonCats
+                    ? catalogQuickFilter?.toLowerCase() === catName.toLowerCase()
+                    : tagQuickFilter?.toLowerCase() === catName.toLowerCase();
                   return (
                     <button
-                      key={`cat:${tg.name}`}
+                      key={`cat:${catName}`}
                       type="button"
-                      onClick={() => setTagQuickFilter(activeCat ? null : tg.name)}
+                      onClick={() => {
+                        if (usingAddonCats) {
+                          setTagQuickFilter(null);
+                          setCatalogQuickFilter(activeCat ? null : catName);
+                        } else {
+                          setCatalogQuickFilter(null);
+                          setTagQuickFilter(activeCat ? null : catName);
+                        }
+                      }}
                       className={`shrink-0 rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-colors ${
                         activeCat
                           ? "bg-ink text-canvas font-semibold"
                           : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
                       }`}
                     >
-                      {tg.name}
+                      {catName}
                     </button>
                   );
                 })}
               </div>
             )}
 
-            {/* Recently Viewed (Isolated Adult History) */}
-            {history.length > 0 && !query.trim() && (
+            {/* Recently Viewed (Home only) */}
+            {tab === "home" && history.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <div className="flex items-center gap-2">
@@ -1224,50 +1250,7 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
 
-            {/* Top Performers (Discover only) */}
-            {tab === "discover" && filtered.performers.length > 0 && (
-              <section className="flex flex-col gap-3">
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="font-display text-[22px] font-medium tracking-tight text-ink">
-                    {t("Performers")}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setTab("performers")}
-                    className="text-[13px] font-semibold text-ink-muted transition-colors hover:text-ink"
-                  >
-                    {t("View all")}
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                  {filtered.performers.slice(0, 12).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setFocus({ kind: "performer", id: p.id })}
-                      className="group flex items-center gap-3 rounded-2xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start transition-colors hover:border-edge hover:bg-raised"
-                    >
-                      <PerformerAvatar name={p.name} avatar={p.avatar} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13.5px] font-semibold text-ink">{p.name}</div>
-                        <div className="truncate text-[11.5px] text-ink-muted">
-                          {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Performer Spotlight (Discover only) */}
-            {tab === "discover" && spotlightPerformer && !query.trim() && (
-              <PerformerSpotlightCard
-                performer={spotlightPerformer}
-                onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
-                onOpenScene={openSceneFocus}
-              />
-            )}
+            {/* Top Performers & Studios live in their own dedicated tabs */}
 
             {/* Top Studios Collage Cards (Discover only) */}
             {tab === "discover" && filtered.studios.length > 1 && !query.trim() && (
@@ -1407,7 +1390,7 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
 
-            {!query.trim() && !savedOnly && filtered.scenes.length > 0 && (() => {
+            {tab === "home" && !query.trim() && !savedOnly && filtered.scenes.length > 0 && (() => {
               const collectionsState = readAdultCollections();
               const followedPerformerSet = new Set(collectionsState.followedPerformers);
               const followedStudioSet = new Set(collectionsState.followedStudios);
@@ -1566,71 +1549,6 @@ export function AdultView({ active }: { active: boolean }) {
       </div>
       <BackToTop scrollRef={scrollRef} />
     </main>
-  );
-}
-
-function PerformerSpotlightCard({
-  performer,
-  onSelectPerformer,
-  onOpenScene,
-}: {
-  performer: AdultPerformer;
-  onSelectPerformer: (id: string) => void;
-  onOpenScene: (key: string) => void;
-}) {
-  const t = useT();
-  const cached = loadPersistentAdultCache().performers[performer.id];
-  const avatar = cached?.avatar ?? performer.avatar;
-  const bio = cached?.bio;
-  const awardCount = cached?.awardDetails?.length ?? cached?.awards?.length ?? 0;
-  const topScene = performer.scenes[0];
-
-  return (
-    <section className="relative overflow-hidden rounded-3xl border border-edge-soft bg-elevated/70 p-6 sm:p-8">
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-        <button
-          type="button"
-          onClick={() => onSelectPerformer(performer.id)}
-          className="w-28 shrink-0 overflow-hidden rounded-2xl border border-edge-soft bg-surface transition-transform hover:scale-[1.02] sm:w-36"
-        >
-          <Poster src={avatar} seed={performer.id} ratio="portrait" />
-        </button>
-        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-accent">
-            <span>{t("Performer Spotlight")}</span>
-            {awardCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[10.5px] text-amber-300">
-                <Award size={11} />
-                {awardCount}
-              </span>
-            )}
-          </div>
-          <h3 className="font-display text-[28px] font-semibold leading-tight text-ink">
-            {performer.name}
-          </h3>
-          {bio && <p className="line-clamp-2 max-w-[68ch] text-[13.5px] leading-relaxed text-ink-muted">{bio}</p>}
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onSelectPerformer(performer.id)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90"
-            >
-              <span>{t("View profile")}</span>
-            </button>
-            {topScene && (
-              <button
-                type="button"
-                onClick={() => onOpenScene(topScene.key)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-4 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-              >
-                <Play size={12} fill="currentColor" />
-                <span className="max-w-[240px] truncate">{topScene.title}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
   );
 }
 
