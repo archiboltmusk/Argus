@@ -1413,10 +1413,10 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
     pause(reason = "unspecified") {
       tracePlayback(`pause source=${reason}`);
       traceFrameDrops(reason);
+      invoke("mpv_set_property", { name: "pause", value: true }).catch(() => {});
       if (snap.buffering || snap.status === "loading") {
         pendingBufferingPause = true;
       }
-      invoke("mpv_set_property", { name: "pause", value: true }).catch(() => {});
     },
     seek(sec, precision: PlayerSeekPrecision = "exact") {
       lastUserSeekAt = Date.now();

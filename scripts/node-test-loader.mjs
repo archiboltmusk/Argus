@@ -79,6 +79,13 @@ export function load(url, context, nextLoad) {
     };
   }
   if (url.endsWith(".json")) {
+    if (
+      url.includes("/node_modules/") ||
+      context.format === "json" ||
+      context.importAttributes?.type === "json"
+    ) {
+      return nextLoad(url, context);
+    }
     const source = readFileSync(fileURLToPath(url), "utf8");
     return { format: "module", source: `export default ${source};`, shortCircuit: true };
   }

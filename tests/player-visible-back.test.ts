@@ -87,6 +87,7 @@ test("visible shell Back and room Leave keep Argus's direct cleanup binding with
   const dependencies: Record<string, unknown> = {
     react: React,
     "react/jsx-runtime": jsx,
+    "@/lib/settings": { useSettings: () => ({ settings: {} }) },
     "@/lib/player/leave-confirm": departure,
     "@/lib/fullscreen-state": {
       isAnyFullscreen: async () => false,
