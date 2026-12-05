@@ -62,6 +62,7 @@ import {
   enrichAdultInputsWithApis,
   fetchStashDbCatalogScenes,
   fetchTpdbCatalogScenes,
+  fetchTpdbPerformerScenes,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
   localEntryToAdultInput,
@@ -567,6 +568,14 @@ export function AdultView({ active }: { active: boolean }) {
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
         onSelectTag={(name) => setFocus({ kind: "tag", name })}
         onSelectScene={(key) => setFocus({ kind: "scene", key })}
+        onMergeInputs={(extra) => {
+          if (extra.length === 0) return;
+          setInputs((prev) => {
+            const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
+            const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
+            return added.length > 0 ? [...prev, ...added] : prev;
+          });
+        }}
       />
     );
   }
@@ -2563,6 +2572,7 @@ function PerformerDetailView({
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
+  onMergeInputs,
 }: {
   performer: AdultPerformer;
   graph: ReturnType<typeof buildAdultGraph>;
@@ -2573,6 +2583,7 @@ function PerformerDetailView({
   onSelectPerformer: (id: string) => void;
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
+  onMergeInputs?: (extra: AdultSceneInput[]) => void;
 }) {
   const t = useT();
   const { settings } = useSettings();
@@ -2595,6 +2606,18 @@ function PerformerDetailView({
     }).then((res) => {
       if (!cancelled && res) setProfile(res);
     });
+    const tpdbApi = (settings.adultMetadataApis ?? []).find(
+      (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+    );
+    const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
+    const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
+    if (tpdbKey && onMergeInputs) {
+      void fetchTpdbPerformerScenes(performer.name, tpdbKey, tpdbEndpoint, 40)
+        .then((extra) => {
+          if (!cancelled && extra.length > 0) onMergeInputs(extra);
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
