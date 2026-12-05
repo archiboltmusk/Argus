@@ -146,15 +146,6 @@ function formatCount(
 const FAILED_ADDON_COOLDOWN_MS = 5 * 60 * 1000;
 const failedAddonTimestamps = new Map<string, number>();
 
-export function AdultView({ active }: { active: boolean }) {
-  const t = useT();
-  const { settings, update } = useSettings();
-  const { activeProfile, updateProfile } = useProfiles();
-  const activeKid = useActiveKid();
-  const { openMeta, openPlayer, openSettings } = useView();
-  const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
-  const localLibrary = useLocalLibrary();
-
 const ADULT_SNAPSHOT_KEY = "argus_adult_snapshot_v1";
 
 function readPersistedSnapshot(): typeof cachedAdultSnapshot {
@@ -197,6 +188,15 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
   }, [onVisible]);
   return <div ref={ref} className="h-4 w-full" aria-hidden="true" />;
 }
+
+export function AdultView({ active }: { active: boolean }) {
+  const t = useT();
+  const { settings, update } = useSettings();
+  const { activeProfile, updateProfile } = useProfiles();
+  const activeKid = useActiveKid();
+  const { openMeta, openPlayer, openSettings } = useView();
+  const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
+  const localLibrary = useLocalLibrary();
 
   const [inputs, setInputs] = useState<AdultSceneInput[]>(() => {
     const snap = cachedAdultSnapshot ?? readPersistedSnapshot();
@@ -1864,15 +1864,18 @@ function SceneGrid({
       })}
       </div>
       {scenes.length > limit && (
-        <div className="flex justify-center pt-1">
-          <button
-            type="button"
-            onClick={() => setLimit((n) => n + 36)}
-            className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink hover:border-accent"
-          >
-            Show more ({scenes.length - limit} remaining)
-          </button>
-        </div>
+        <>
+          <LoadMoreSentinel onVisible={() => setLimit((n) => n + 36)} />
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => setLimit((n) => n + 36)}
+              className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink hover:border-accent"
+            >
+              Show more ({scenes.length - limit} remaining)
+            </button>
+          </div>
+        </>
       )}
     </div>
   );
