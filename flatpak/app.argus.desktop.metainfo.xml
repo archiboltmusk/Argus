@@ -23,6 +23,16 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="3.18.1" date="2026-12-05">
+      <description>
+        <p>Argus 3.18.1 release:</p>
+        <ul>
+          <li>Lazy-loaded layout shells, split heavy vendor chunks, and added failover resume and smart download policy</li>
+          <li>Served stale music catalog cache immediately while refreshing in the background for instant Music view startup</li>
+          <li>Added IPC contract CI check, theme starter, and bundle startup benchmark script</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.17.25" date="2026-12-04">
       <description>
         <p>Argus 3.17.25 release:</p>
