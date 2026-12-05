@@ -81,7 +81,7 @@ import {
   toggleFollowPerformer,
   toggleFollowStudio,
 } from "@/lib/adult/collections";
-import { badgeForSocialLabel } from "@/lib/adult/public-profile";
+import { badgeForSocialLabel, labelForSocialUrl } from "@/lib/adult/public-profile";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useActiveKid, useProfiles } from "@/lib/profiles";
@@ -2579,6 +2579,7 @@ function PerformerDetailView({
   const scrollRef = useRef<HTMLElement>(null);
   const [profile, setProfile] = useState<CachedPerformerProfile | null>(null);
   const [bioExpanded, setBioExpanded] = useState(false);
+  const [showAllAwards, setShowAllAwards] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "title" | "sources">("newest");
   const [studioFilter, setStudioFilter] = useState<string | null>(null);
 
@@ -2763,9 +2764,16 @@ function PerformerDetailView({
                   {age !== null ? ` (${t("age {n}", { n: age })})` : ""}
                 </span>
               )}
-              {(profile?.birthplace || profile?.country) && (
-                <span>{[profile.birthplace, profile.country].filter(Boolean).join(", ")}</span>
-              )}
+              {(profile?.birthplace || profile?.country) && (() => {
+                const bp = (profile.birthplace ?? "").trim();
+                const co = (profile.country ?? "").trim();
+                const dupUs = co.toUpperCase() === "US" && /\b(?:usa|united states)\b/i.test(bp);
+                const loc =
+                  bp && co && !dupUs && !bp.toLowerCase().includes(co.toLowerCase())
+                    ? `${bp}, ${co}`
+                    : bp || co;
+                return <span>{loc}</span>;
+              })()}
             </div>
 
             {profile?.bio && (
@@ -2840,7 +2848,7 @@ function PerformerDetailView({
 
             {profile?.awards && profile.awards.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                {profile.awards.slice(0, 8).map((aw) => (
+                {(showAllAwards ? profile.awards : profile.awards.slice(0, 3)).map((aw) => (
                   <span
                     key={aw}
                     className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[12px] font-medium text-amber-300"
@@ -2849,6 +2857,17 @@ function PerformerDetailView({
                     <span>{aw}</span>
                   </span>
                 ))}
+                {profile.awards.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllAwards((v) => !v)}
+                    className="rounded-full border border-amber-400/25 bg-amber-400/5 px-3 py-1 text-[12px] font-semibold text-amber-300/90 transition-colors hover:bg-amber-400/15"
+                  >
+                    {showAllAwards
+                      ? t("Show less")
+                      : t("+{n} more", { n: profile.awards.length - 3 })}
+                  </button>
+                )}
               </div>
             )}
 
@@ -2856,16 +2875,11 @@ function PerformerDetailView({
               (profile?.urls && profile.urls.length > 0)) && (
               <div className="flex flex-wrap gap-2">
                 {(profile.socialLinks && profile.socialLinks.length > 0
-                  ? profile.socialLinks
-                  : (profile.urls ?? []).map((u) => {
-                      let label = u;
-                      try {
-                        label = new URL(u).hostname.replace(/^www\./, "");
-                      } catch {
-                        /* keep raw */
-                      }
-                      return { label, url: u };
-                    })
+                  ? profile.socialLinks.map((l) => ({
+                      label: labelForSocialUrl(l.url) !== l.url ? labelForSocialUrl(l.url) : l.label,
+                      url: l.url,
+                    }))
+                  : (profile.urls ?? []).map((u) => ({ label: labelForSocialUrl(u), url: u }))
                 )
                   .slice(0, 8)
                   .map((link) => {

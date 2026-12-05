@@ -49,7 +49,12 @@ export function labelForSocialUrl(rawUrl: string): string {
     if (host === "x.com" || host.includes("twitter.com")) return "X";
     if (host.includes("youtube.com") || host.includes("youtu.be")) return "YouTube";
     if (host.includes("onlyfans.com")) return "OnlyFans";
+    if (host.includes("fansly.com")) return "Fansly";
+    if (host.includes("allmylinks.com")) return "AllMyLinks";
+    if (host.includes("theporndb.net")) return "ThePornDB";
     if (host.includes("babepedia.com")) return "Babepedia";
+    if (host.includes("boobpedia.com")) return "Boobpedia";
+    if (host.includes("freeones.com")) return "FreeOnes";
     if (host.includes("data18.com")) return "Data18";
     if (host.includes("iafd.com")) return "IAFD";
     return host;
@@ -66,7 +71,12 @@ const PLATFORM_LABELS = new Set([
   "X",
   "YouTube",
   "OnlyFans",
+  "Fansly",
+  "AllMyLinks",
+  "ThePornDB",
   "Babepedia",
+  "Boobpedia",
+  "FreeOnes",
   "Data18",
   "IAFD",
 ]);
