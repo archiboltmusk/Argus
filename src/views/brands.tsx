@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackToTop } from "@/components/back-to-top";
+import { EmptyStateCard, InlineSearchInput, PageHeader, PageShell } from "@/components/ui";
 import { BrandTile, useBrandRanking } from "@/components/brand-tiles";
 import { MOVIE_GENRES, TV_GENRES } from "@/lib/feed/tags";
 import { useT, useUiLanguage } from "@/lib/i18n";
@@ -100,14 +100,21 @@ export function BrandsView({ brand }: { brand: BrandKind }) {
   const openBrand = (b: BrandSummary) => openFilter({ kind: b.kind, mediaType: b.media, name: b.name, id: b.id });
 
   return (
-    <main ref={scrollRef} className="absolute inset-0 z-30 overflow-y-auto bg-canvas">
-      <div className="relative px-12 pb-6 pt-28">
-        <span className="text-[12.5px] font-medium uppercase tracking-[0.22em] text-ink-subtle">{t("Discover")}</span>
-        <h1 className="mt-3 font-display text-[64px] font-medium leading-[0.95] tracking-tight text-ink">{title}</h1>
-        <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-ink-muted">
-          {t("The studios and networks behind what you watch, ranked by what people are watching now.")}
-        </p>
-        <div className="mt-5 inline-flex gap-1 rounded-full bg-elevated/50 p-1 ring-1 ring-edge-soft/60">
+    <PageShell
+      scrollRef={scrollRef}
+      className="absolute inset-0 z-30"
+      innerClassName="gap-8"
+    >
+      <PageHeader
+        kicker={t("Discover")}
+        title={title}
+        titleSize="display"
+        subtitle={t(
+          "The studios and networks behind what you watch, ranked by what people are watching now.",
+        )}
+        divider={false}
+      >
+        <div className="inline-flex w-fit gap-1 rounded-full bg-elevated/50 p-1 ring-1 ring-edge-soft/60">
           {(["studio", "network"] as const).map((k) => (
             <button
               key={k}
@@ -121,16 +128,15 @@ export function BrandsView({ brand }: { brand: BrandKind }) {
             </button>
           ))}
         </div>
-      </div>
+      </PageHeader>
 
-      <div className="flex flex-col gap-8 px-12 pb-24">
+      <div className="flex flex-col gap-8">
         <div className="brand-toolbar">
           <div className="brand-toolbar-line">
-            <input
+            <InlineSearchInput
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
               placeholder={brand === "studio" ? t("Search studios") : t("Search networks")}
-              className="brand-search"
             />
           </div>
           <div className="brand-toolbar-line">
@@ -156,10 +162,10 @@ export function BrandsView({ brand }: { brand: BrandKind }) {
         </div>
 
         {!settings.tmdbKey && (
-          <p className="text-[15px] text-ink-muted">{t("Add a TMDB key to browse by this filter.")}</p>
+          <EmptyStateCard title={t("Add a TMDB key to browse by this filter.")} />
         )}
         {settings.tmdbKey && !loading && shown.length === 0 && (
-          <p className="text-[15px] text-ink-muted">{t("Nothing matches those filters yet.")}</p>
+          <EmptyStateCard title={t("Nothing matches those filters yet.")} />
         )}
 
         <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-x-4 gap-y-7">
@@ -195,7 +201,6 @@ export function BrandsView({ brand }: { brand: BrandKind }) {
         </div>
         {hasMore && <div ref={sentinelRef} className="h-px" />}
       </div>
-      <BackToTop scrollRef={scrollRef} />
-    </main>
+    </PageShell>
   );
 }

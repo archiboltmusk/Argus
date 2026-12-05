@@ -227,13 +227,13 @@ export function CalendarView({ active = true, gamesAllowed = true }: { active?: 
 
   return (
     <main data-tv-chrome-offset className={`flex h-full flex-col overflow-hidden${source === "games" ? " calendar-games-view" : ""}`}>
-      <header className="shrink-0 border-b border-edge-soft px-12 pb-5 pt-24">
+      <header className="shrink-0 border-b border-edge-soft/70 px-5 pb-5 pt-24 sm:px-8 lg:px-12 lg:pt-28">
         <div className="flex items-end justify-between gap-6">
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-[0.32em] text-ink-subtle">
+            <span className="text-[11px] font-bold uppercase tracking-[0.26em] text-ink-subtle">
               {t("Releases")}
             </span>
-            <h1 className="font-display text-[44px] font-medium leading-none tracking-tight text-ink">
+            <h1 className="font-display text-[32px] sm:text-[36px] font-medium leading-tight tracking-tight text-ink">
               {t("Calendar")}
             </h1>
           </div>
@@ -437,7 +437,7 @@ export function CalendarView({ active = true, gamesAllowed = true }: { active?: 
       </header>
 
       <div ref={railHostRef} className="relative flex min-h-0 flex-1">
-        <div ref={scrollRef} className="calendar-body-scroll min-w-0 flex-1 overflow-y-auto px-12 py-8">
+        <div ref={scrollRef} className="calendar-body-scroll min-w-0 flex-1 overflow-y-auto px-5 py-8 sm:px-8 lg:px-12">
           {body}
         </div>
         {source === "custom" && (

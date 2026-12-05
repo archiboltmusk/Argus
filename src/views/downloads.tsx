@@ -1,6 +1,7 @@
 import { TravelReadiness } from "./downloads/travel-readiness";
 import { useMemo, useRef, useState } from "react";
 import { Download as DownloadIcon, ListFilter, ListVideo } from "lucide-react";
+import { EmptyStateCard, FilterPillGroup, PageHeader, PageShell } from "@/components/ui";
 import { Poster, usePosterChain } from "@/components/poster";
 import { useSettings } from "@/lib/settings";
 import {
@@ -110,105 +111,64 @@ export function DownloadsView({ active = false }: { active?: boolean }) {
     [items, effective],
   );
 
+  const filterOptions = [
+    { id: "all" as const, label: t("All"), count: counts.all },
+    ...(counts.active > 0
+      ? [{ id: "active" as const, label: t("Active"), count: counts.active }]
+      : []),
+    ...(counts.saved > 0
+      ? [{ id: "saved" as const, label: t("Saved"), count: counts.saved }]
+      : []),
+    ...(counts.issues > 0
+      ? [{ id: "issues" as const, label: t("Issues"), count: counts.issues }]
+      : []),
+  ];
+
   return (
-    <main className="flex-1 overflow-y-auto bg-canvas px-5 pb-24 pt-[max(6rem,var(--argus-floating-back-space,0px))] sm:px-8 lg:px-12 lg:pt-[max(7rem,var(--argus-floating-back-space,0px))]">
-      <div className="mx-auto w-full max-w-4xl">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-          <div className="min-w-0">
-            <h1 className="text-[28px] font-semibold tracking-tight text-ink">{t("Downloads")}</h1>
-            <p className="mt-1.5 text-[13.5px] tabular-nums text-ink-subtle">{subtitle}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
+    <PageShell
+      maxWidth="4xl"
+      className="pt-[max(6rem,var(--argus-floating-back-space,0px))] lg:pt-[max(7rem,var(--argus-floating-back-space,0px))]"
+      innerClassName="gap-6"
+    >
+      <PageHeader
+        title={t("Downloads")}
+        subtitle={<span className="tabular-nums">{subtitle}</span>}
+        actions={
+          <div className="flex items-center gap-2">
             <StreamingNowButton active={active} />
             <AutoDownloadButton />
             <SaveLocationChip />
           </div>
-        </header>
+        }
+      />
 
-        <TravelReadiness items={items} />
+      <TravelReadiness items={items} />
 
-        {items.length > 0 && (
-          <div className="mb-5 flex flex-wrap items-center gap-1.5">
-            <FilterTab
-              label={t("All")}
-              count={counts.all}
-              active={effective === "all"}
-              onClick={() => setFilter("all")}
-            />
-            {counts.active > 0 && (
-              <FilterTab
-                label={t("Active")}
-                count={counts.active}
-                active={effective === "active"}
-                onClick={() => setFilter("active")}
-              />
-            )}
-            {counts.saved > 0 && (
-              <FilterTab
-                label={t("Saved")}
-                count={counts.saved}
-                active={effective === "saved"}
-                onClick={() => setFilter("saved")}
-              />
-            )}
-            {counts.issues > 0 && (
-              <FilterTab
-                label={t("Issues")}
-                count={counts.issues}
-                active={effective === "issues"}
-                onClick={() => setFilter("issues")}
-              />
-            )}
-          </div>
-        )}
+      {items.length > 0 && (
+        <FilterPillGroup
+          options={filterOptions}
+          value={effective}
+          onChange={setFilter}
+          size="sm"
+        />
+      )}
 
-        {items.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <div key={effective} className="animate-fade-in flex flex-col gap-2.5">
-            {groups.map((g) =>
-              g.kind === "movie" ? (
-                <ul key={g.item.id} className="contents">
-                  <DownloadRow d={g.item} />
-                </ul>
-              ) : (
-                <ShowGroup key={g.metaId} group={g} filter={effective} />
-              ),
-            )}
-          </div>
-        )}
-      </div>
-    </main>
-  );
-}
-
-function FilterTab({
-  label,
-  count,
-  active,
-  onClick,
-}: {
-  label: string;
-  count: number;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition duration-150 active:scale-[0.96] ${
-        active
-          ? "bg-ink text-canvas"
-          : "bg-elevated/50 text-ink-muted ring-1 ring-edge-soft hover:bg-elevated hover:text-ink"
-      }`}
-    >
-      {label}
-      <span className={`tabular-nums ${active ? "text-canvas/70" : "text-ink-subtle"}`}>
-        {count}
-      </span>
-    </button>
+      {items.length === 0 ? (
+        <EmptyState />
+      ) : (
+        <div key={effective} className="animate-fade-in flex flex-col gap-2.5">
+          {groups.map((g) =>
+            g.kind === "movie" ? (
+              <ul key={g.item.id} className="contents">
+                <DownloadRow d={g.item} />
+              </ul>
+            ) : (
+              <ShowGroup key={g.metaId} group={g} filter={effective} />
+            ),
+          )}
+        </div>
+      )}
+    </PageShell>
   );
 }
 
@@ -216,27 +176,26 @@ function EmptyState() {
   const [autoOpen, setAutoOpen] = useState(false);
   const t = useT();
   return (
-    <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-edge-soft bg-elevated/30 px-8 py-20 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-elevated text-ink-subtle">
-        <DownloadIcon size={26} strokeWidth={1.8} />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-[15px] font-semibold text-ink">{t("No downloads yet")}</p>
-        <p className="max-w-[340px] text-[13.5px] leading-relaxed text-ink-muted">
-          {t(
-            "Download a movie, episode, or eBook and it will appear here with its progress and offline status.",
-          )}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={() => setAutoOpen(true)}
-        className="text-[13px] font-semibold text-accent transition duration-150 hover:opacity-85 active:scale-[0.97]"
-      >
-        {t("Or set a series to auto-download")}
-      </button>
+    <>
+      <EmptyStateCard
+        dashed
+        icon={<DownloadIcon size={24} strokeWidth={1.8} />}
+        title={t("No downloads yet")}
+        description={t(
+          "Download a movie, episode, or eBook and it will appear here with its progress and offline status.",
+        )}
+        action={
+          <button
+            type="button"
+            onClick={() => setAutoOpen(true)}
+            className="text-[13px] font-semibold text-accent transition duration-150 hover:opacity-85 active:scale-[0.97]"
+          >
+            {t("Or set a series to auto-download")}
+          </button>
+        }
+      />
       {autoOpen && <AutoDownloadModal onClose={() => setAutoOpen(false)} />}
-    </div>
+    </>
   );
 }
 

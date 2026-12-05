@@ -199,7 +199,7 @@ export function PersonView({ personId }: { personId: number }) {
                 </button>
               )}
             </div>
-            <h1 className="font-display text-[88px] font-medium leading-[0.95] tracking-tight text-ink">
+            <h1 className="font-display text-[44px] sm:text-[56px] lg:text-[64px] font-medium leading-[0.98] tracking-tight text-ink">
               {person?.name ?? (loading ? "" : t("Unknown"))}
             </h1>
 

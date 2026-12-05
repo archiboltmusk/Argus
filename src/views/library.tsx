@@ -10,6 +10,7 @@ import {
   Star,
 } from "lucide-react";
 import { UiIcon } from "@/components/ui-icon";
+import { PageHeader, PageShell } from "@/components/ui";
 import { Profiled } from "@/components/profiled";
 import { useEffect, useMemo, useRef, useState } from "react";
 import traktLogo from "@/assets/trakt.svg";
@@ -157,55 +158,56 @@ export function LibraryView({ active }: { active: boolean }) {
   }, [active, tab]);
 
   return (
-    <main
-      ref={scrollRef}
-      data-argus-library
-      className="flex-1 overflow-y-auto px-5 pt-24 pb-14 sm:px-8 lg:px-12 lg:pt-28"
+    <PageShell
+      scrollRef={scrollRef}
+      dataAttributes={{ "data-argus-library": "" }}
+      contentDrag={{ ...contentDrag, "data-context-page-background": true }}
+      innerClassName="gap-7"
+      className="pb-14"
+      backToTop={false}
     >
       <LibraryFeaturedProvider>
-        <div {...contentDrag} data-context-page-background className="flex flex-col gap-7">
-          {settings.libraryHero && <LibraryHero tabKey={tab} />}
-          <Header
-            tab={tab}
-            onTab={setTab}
-            traktConnected={traktConnected}
-            anilistConnected={anilistConnected}
-            malConnected={malConnected}
-            simklConnected={simklConnected}
-            pmdbConnected={pmdbConnected}
-            lbConnected={lb.isActive}
-          />
-          {tab === "library" && (
-            <Profiled id="library.collection">
-              <WatchlistTab mode="library" scrollRef={scrollRef} />
-            </Profiled>
-          )}
-          {tab === "watchlist" && (
-            <Profiled id="library.watchlist">
-              <WatchlistTab mode="watchlist" scrollRef={scrollRef} />
-            </Profiled>
-          )}
-          {tab === "history" && (
-            <Profiled id="library.history">
-              <HistoryTab />
-            </Profiled>
-          )}
-          {tab === "local" && <LocalTab scrollRef={scrollRef} />}
-          {tab === "media-servers" && <MediaServersTab scrollRef={scrollRef} />}
-          {tab === "torbox" && <TorboxTab />}
-          {tab === "debrid-cloud" && <DebridCloudTab />}
-          {tab === "lists" && <MyListsTab />}
-          {tab === "groups" && <MyGroupsTab />}
-          {tab === "favorites" && <FavoritesTab />}
-          {tab === "trakt" && traktConnected && <TraktTab />}
-          {tab === "anilist" && anilistConnected && <AnilistTab />}
-          {tab === "simkl" && simklConnected && <SimklTab />}
-          {tab === "publicmetadb" && pmdbConnected && <PublicMetaDbTab />}
-          {tab === "letterboxd" && lb.isActive && <LetterboxdTab />}
-          {tab === "mal" && malConnected && <MalTab />}
-        </div>
+        {settings.libraryHero && <LibraryHero tabKey={tab} />}
+        <Header
+          tab={tab}
+          onTab={setTab}
+          traktConnected={traktConnected}
+          anilistConnected={anilistConnected}
+          malConnected={malConnected}
+          simklConnected={simklConnected}
+          pmdbConnected={pmdbConnected}
+          lbConnected={lb.isActive}
+        />
+        {tab === "library" && (
+          <Profiled id="library.collection">
+            <WatchlistTab mode="library" scrollRef={scrollRef} />
+          </Profiled>
+        )}
+        {tab === "watchlist" && (
+          <Profiled id="library.watchlist">
+            <WatchlistTab mode="watchlist" scrollRef={scrollRef} />
+          </Profiled>
+        )}
+        {tab === "history" && (
+          <Profiled id="library.history">
+            <HistoryTab />
+          </Profiled>
+        )}
+        {tab === "local" && <LocalTab scrollRef={scrollRef} />}
+        {tab === "media-servers" && <MediaServersTab scrollRef={scrollRef} />}
+        {tab === "torbox" && <TorboxTab />}
+        {tab === "debrid-cloud" && <DebridCloudTab />}
+        {tab === "lists" && <MyListsTab />}
+        {tab === "groups" && <MyGroupsTab />}
+        {tab === "favorites" && <FavoritesTab />}
+        {tab === "trakt" && traktConnected && <TraktTab />}
+        {tab === "anilist" && anilistConnected && <AnilistTab />}
+        {tab === "simkl" && simklConnected && <SimklTab />}
+        {tab === "publicmetadb" && pmdbConnected && <PublicMetaDbTab />}
+        {tab === "letterboxd" && lb.isActive && <LetterboxdTab />}
+        {tab === "mal" && malConnected && <MalTab />}
       </LibraryFeaturedProvider>
-    </main>
+    </PageShell>
   );
 }
 
@@ -248,22 +250,15 @@ function Header({
   const { settings, update } = useSettings();
   const hasDebridCloud = useBrowsableDebrids().length > 0;
   return (
-    <header className="flex flex-col gap-5">
-      <div className="flex items-end justify-between gap-6">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-[0.28em] text-ink-subtle">
-            {t("My library")}
-          </span>
-          <h1 className="font-display text-[44px] font-medium leading-[1.05] text-ink">
-            {t("Your collection.")}
-          </h1>
-          <p className="text-[14px] leading-snug text-ink-muted">
-            {t(
-              "Library is everything from Stremio, Trakt, and this device. Watchlist is only titles you haven't watched yet. History is what you've watched. Local is files on your computer.",
-            )}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-4 self-center">
+    <PageHeader
+      kicker={t("My library")}
+      title={t("Your collection.")}
+      subtitle={t(
+        "Library is everything from Stremio, Trakt, and this device. Watchlist is only titles you haven't watched yet. History is what you've watched. Local is files on your computer.",
+      )}
+      divider={false}
+      actions={
+        <div className="flex items-center gap-4">
           <button
             type="button"
             onClick={() => update({ libraryHero: !settings.libraryHero })}
@@ -290,7 +285,8 @@ function Header({
             </button>
           )}
         </div>
-      </div>
+      }
+    >
       <div className="flex items-center gap-1 overflow-x-auto border-b border-edge-soft [&>button]:shrink-0">
         <TabBtn active={tab === "library"} onClick={() => onTab("library")}>
           <Library size={14} strokeWidth={2.2} />
@@ -375,7 +371,7 @@ function Header({
           </TabBtn>
         )}
       </div>
-    </header>
+    </PageHeader>
   );
 }
 

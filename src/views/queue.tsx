@@ -1,4 +1,5 @@
 import { NavChevron } from "@/components/nav-arrow";
+import { EmptyStateCard } from "@/components/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FeedHero } from "@/components/feed-hero";
 import { Poster } from "@/components/poster";
@@ -190,10 +191,10 @@ export function QueueView() {
   }, [onNext, onPrev]);
 
   return (
-    <main ref={rootRef} className="argus-queue-page min-w-0 flex-1 overflow-hidden pb-12 pt-20">
-      <div className="mx-auto flex h-full min-w-0 max-w-[1180px] flex-col gap-5 px-6 sm:px-12">
+    <main ref={rootRef} className="argus-queue-page min-w-0 flex-1 overflow-hidden pb-14 pt-24 lg:pt-28">
+      <div className="mx-auto flex h-full min-w-0 max-w-[1180px] flex-col gap-5 px-5 sm:px-8 lg:px-12">
         <header className="argus-queue-head flex shrink-0 items-baseline gap-3">
-          <h1 className="font-display text-[20px] font-medium tracking-tight text-ink">
+          <h1 className="font-display text-[32px] sm:text-[36px] font-medium leading-tight tracking-tight text-ink">
             {t("Discovery Queue")}
           </h1>
           {loading && (
@@ -420,16 +421,13 @@ function QueueSkeleton({ loading, hasKey }: { loading: boolean; hasKey: boolean 
     );
   }
   return (
-    <div className="flex h-full min-h-[300px] items-center justify-center rounded-2xl border border-edge-soft bg-elevated/30 px-12 py-16 text-center">
-      {!hasKey ? (
-        <p className="max-w-[60ch] text-[15px] text-ink-muted">
-          {t("Add a TMDB key in Settings to unlock the full discovery feed.")}
-        </p>
-      ) : (
-        <p className="text-[15px] text-ink-muted">
-          {t("No picks loaded. TMDB might be unreachable.")}
-        </p>
-      )}
-    </div>
+    <EmptyStateCard
+      className="h-full min-h-[300px]"
+      title={
+        !hasKey
+          ? t("Add a TMDB key in Settings to unlock the full discovery feed.")
+          : t("No picks loaded. TMDB might be unreachable.")
+      }
+    />
   );
 }

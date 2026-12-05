@@ -132,6 +132,7 @@ import { EBookSetup } from "./ebook/ebook-setup";
 import { EBookReader } from "./ebook/ebook-reader";
 import { EBookWheelMenu, type EBookWheelTarget } from "./ebook/ebook-wheel-menu";
 import { MangaRail } from "./manga/manga-rail";
+import { EmptyStateCard, PageHeader } from "@/components/ui";
 
 type Rail = {
   title: string;
@@ -794,7 +795,7 @@ export function EBookView() {
     return (
       <main
         data-ebook-page
-        className="bg-canvas flex-1 overflow-y-auto overflow-x-hidden px-12 pb-16 pt-24"
+        className="bg-canvas flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 lg:px-12 pb-28 pt-24 lg:pt-28"
       >
         <EBookSourcesView onBack={() => setScreen("browse")} />
       </main>
@@ -813,7 +814,7 @@ export function EBookView() {
     return (
       <main
         data-ebook-page
-        className="bg-canvas flex-1 overflow-y-auto overflow-x-hidden px-12 pb-16 pt-24"
+        className="bg-canvas flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 lg:px-12 pb-28 pt-24 lg:pt-28"
       >
         <button
           type="button"
@@ -823,9 +824,7 @@ export function EBookView() {
           <ChevronLeft size={18} />
           {t("Back")}
         </button>
-        <h1 className="mb-8 font-display text-[32px] font-medium tracking-tight text-ink">
-          {t("Collections")}
-        </h1>
+        <PageHeader title={t("Collections")} className="mb-8" />
         <div className="flex flex-col gap-9">
           {seriesCollections.length > 0 && (
             <section className="flex flex-col gap-9">
@@ -904,9 +903,11 @@ export function EBookView() {
             <p className="text-[14px] text-ink-muted">{t("Loading book collections…")}</p>
           )}
           {!collectionsLoading && resolvedCollections.length === 0 && (
-            <p className="text-[14px] text-ink-muted">
-              {t("No collections were found in the installed source catalog.")}
-            </p>
+            <EmptyStateCard
+              icon={<Library size={28} />}
+              title={t("No collections found")}
+              description={t("No collections were found in the installed source catalog.")}
+            />
           )}
         </div>
       </main>
@@ -919,7 +920,7 @@ export function EBookView() {
         <EBookCardMenuContext.Provider value={openCardMenu}>
           <main
             data-ebook-page
-            className="bg-canvas flex-1 overflow-y-auto overflow-x-hidden px-12 pb-16 pt-24"
+            className="bg-canvas flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 lg:px-12 pb-28 pt-24 lg:pt-28"
           >
             <button
               type="button"
@@ -929,18 +930,15 @@ export function EBookView() {
               <ChevronLeft size={18} />
               {t("Back")}
             </button>
-            <div className="mb-8 flex items-end justify-between gap-6">
-              <div>
-                <h1 className="font-display text-[32px] font-medium tracking-tight text-ink">
-                  {t("Shelf")}
-                </h1>
-                <p className="mt-1 text-[14px] text-ink-muted">
-                  {displaySaved.length
-                    ? t("{count} books saved to your shelf", { count: displaySaved.length })
-                    : t("Books you add to your shelf will appear here.")}
-                </p>
-              </div>
-            </div>
+            <PageHeader
+              title={t("Shelf")}
+              subtitle={
+                displaySaved.length
+                  ? t("{count} books saved to your shelf", { count: displaySaved.length })
+                  : t("Books you add to your shelf will appear here.")
+              }
+              className="mb-8"
+            />
             {displaySaved.length ? (
               <EBookGrid
                 items={displaySaved}
@@ -952,19 +950,12 @@ export function EBookView() {
                 hideZeroProgress
               />
             ) : (
-              <div className="grid min-h-[320px] place-items-center rounded-3xl border border-dashed border-edge-soft bg-elevated/20 px-8 text-center">
-                <div className="flex max-w-sm flex-col items-center">
-                  <span className="mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-elevated text-accent ring-1 ring-edge-soft">
-                    <Library size={27} />
-                  </span>
-                  <h2 className="text-[19px] font-semibold text-ink">
-                    {t("Your shelf is waiting")}
-                  </h2>
-                  <p className="mt-2 text-[13.5px] leading-relaxed text-ink-muted">
-                    {t("Open the wheel menu on any eBook and choose Add to Shelf.")}
-                  </p>
-                </div>
-              </div>
+              <EmptyStateCard
+                icon={<Library size={28} />}
+                title={t("Your shelf is waiting")}
+                description={t("Open the wheel menu on any eBook and choose Add to Shelf.")}
+                dashed
+              />
             )}
           </main>
           {wheelMenu}
@@ -1066,7 +1057,7 @@ export function EBookView() {
             }}
           />
 
-          <div className="flex w-full flex-col gap-9 px-12 pt-8">
+          <div className="flex w-full flex-col gap-9 px-5 sm:px-8 lg:px-12 pt-8">
             {rails.map((rail) => (
               <EBookRail
                 key={`${rail.title}:${providerId}`}
@@ -3172,10 +3163,10 @@ function EBookDetails({
       data-ebook-page
       ref={detailScrollRef}
       onContextMenu={onBackgroundContextMenu}
-      className="relative flex-1 overflow-y-auto overflow-x-hidden px-12 pb-20 pt-24"
+      className="relative flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 lg:px-12 pb-20 pt-24"
     >
       <div className="flex flex-col gap-10 pb-4">
-        <div className="relative -mx-12 -mt-24 min-h-[360px] overflow-hidden">
+        <div className="relative -mx-5 sm:-mx-8 lg:-mx-12 -mt-24 min-h-[360px] overflow-hidden">
           <div className="absolute inset-0 z-0">
             {(ebook.banner || ebook.cover) && (
               <img
@@ -3202,7 +3193,7 @@ function EBookDetails({
               }}
             />
           </div>
-          <div className="relative z-10 px-12 pt-24 pb-8">
+          <div className="relative z-10 px-5 sm:px-8 lg:px-12 pt-24 pb-8">
             <button
               type="button"
               onClick={onBack}
