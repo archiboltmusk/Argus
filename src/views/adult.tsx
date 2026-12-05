@@ -1922,6 +1922,18 @@ function SceneDetailView({
   const [bmTime, setBmTime] = useState("");
   const [bmLabel, setBmLabel] = useState("");
   const [lazyEnriched, setLazyEnriched] = useState<AdultSceneInput | null>(null);
+  const [resolvedStreams, setResolvedStreams] = useState<
+    Array<{
+      id: string;
+      addonName: string;
+      title: string;
+      url: string;
+      headers?: Record<string, string>;
+      source: AdultSource;
+      score: number;
+      quality: string | null;
+    }>
+  >([]);
 
   useEffect(() => {
     setExtraSources([]);
@@ -1963,6 +1975,107 @@ function SceneDetailView({
     };
     return merged.sort((a, b) => rank(b) - rank(a));
   }, [scene.sources, extraSources]);
+
+  useEffect(() => {
+    const addonById = new Map(
+      installedAddons.map((a) => [a.manifest?.id ?? a.transportUrl, a]),
+    );
+    const candidates = allSources.filter(
+      (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
+    );
+    if (candidates.length === 0) {
+      setResolvedStreams([]);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      candidates.map(async (src) => {
+        if (src.streamUrl) {
+          return [
+            {
+              id: `${src.addonId}:${src.streamUrl}`,
+              addonName: src.addonName,
+              title: src.meta.name ?? src.addonName,
+              url: src.streamUrl,
+              headers: src.streamHeaders,
+              source: src,
+              score: 20,
+              quality: null,
+            },
+          ];
+        }
+        const addon = addonById.get(src.addonId);
+        if (!addon?.transportUrl) return [];
+        const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
+        const type = encodeURIComponent(src.meta.type ?? "movie");
+        const id = encodeURIComponent(src.meta.id);
+        try {
+          const res = await fetch(`${base}/stream/${type}/${id}.json`, {
+            headers: { Accept: "application/json" },
+            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined,
+          });
+          if (!res.ok) return [];
+          const json = (await res.json()) as {
+            streams?: Array<{
+              url?: string;
+              name?: string;
+              title?: string;
+              description?: string;
+              behaviorHints?: { proxyHeaders?: { request?: Record<string, string> } };
+            }>;
+          };
+          return (json.streams ?? [])
+            .filter((st): st is typeof st & { url: string } => Boolean(st.url))
+            .map((st, idx) => {
+              const label = (st.title ?? st.name ?? src.addonName).replace(/\s+/g, " ").trim();
+              const raw = `${src.addonName} ${st.name ?? ""} ${st.title ?? ""} ${st.description ?? ""}`;
+              const quality = /\b(?:4k|2160p|uhd)\b/i.test(raw)
+                ? "4K"
+                : /\b(?:1080p|fhd)\b/i.test(raw)
+                  ? "1080p"
+                  : /\bvr\b/i.test(raw)
+                    ? "VR"
+                    : /\b(?:720p|hd)\b/i.test(raw)
+                      ? "HD"
+                      : null;
+              let score = 10;
+              if (/\bhls\b/i.test(raw)) score += 6;
+              if (quality === "4K") score += 5;
+              else if (quality === "1080p") score += 3;
+              else if (quality === "VR") score += 2;
+              else if (quality === "HD") score += 1;
+              return {
+                id: `${src.addonId}:${idx}:${st.url}`,
+                addonName: src.addonName,
+                title: label,
+                url: st.url,
+                headers: st.behaviorHints?.proxyHeaders?.request,
+                source: src,
+                score,
+                quality,
+              };
+            });
+        } catch {
+          return [];
+        }
+      }),
+    ).then((batches) => {
+      if (cancelled) return;
+      const seenUrls = new Set<string>();
+      const flat = batches
+        .flat()
+        .filter((item) => {
+          if (seenUrls.has(item.url)) return false;
+          seenUrls.add(item.url);
+          return true;
+        })
+        .sort((a, b) => b.score - a.score);
+      setResolvedStreams(flat);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allSources, installedAddons]);
 
   const findMoreSources = () => {
     if (searchingSources) return;
@@ -2157,6 +2270,15 @@ function SceneDetailView({
                 <button
                   type="button"
                   onClick={() => {
+                    const topStream = resolvedStreams[0];
+                    if (topStream) {
+                      onOpenSource({
+                        ...topStream.source,
+                        streamUrl: topStream.url,
+                        streamHeaders: topStream.headers,
+                      });
+                      return;
+                    }
                     const best =
                       allSources.find((s) => Boolean(s.streamUrl)) ??
                       allSources.find((s) => /\b(?:hls|4k|2160p|fhd|1080p)\b/i.test(`${s.meta.name ?? ""} ${s.addonName}`)) ??
@@ -2237,6 +2359,37 @@ function SceneDetailView({
             <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
               {t("Available on")}
             </span>
+            {resolvedStreams.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                {resolvedStreams.slice(0, 6).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() =>
+                      onOpenSource({
+                        ...st.source,
+                        streamUrl: st.url,
+                        streamHeaders: st.headers,
+                      })
+                    }
+                    className="flex items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start text-[12.5px] transition-colors hover:border-edge hover:bg-raised"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Play size={12} fill="currentColor" className="shrink-0 text-accent" />
+                      <span className="truncate font-semibold text-ink">{st.title}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[11px] text-ink-muted">{st.addonName}</span>
+                      {st.quality && (
+                        <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
+                          {st.quality}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               {allSources.map((src) => {
                 const raw = `${src.meta.name ?? ""} ${src.meta.description ?? ""}`;
