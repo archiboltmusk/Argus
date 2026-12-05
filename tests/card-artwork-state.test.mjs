@@ -194,12 +194,28 @@ test("provider warning does not retain a previous account result during a switch
       hasCustomMetaAddonAsync: (key) => new Promise((resolve) => pending.set(key, resolve)),
     },
   });
+  const findNode = (node, pred) => {
+    if (!node || typeof node !== "object") return undefined;
+    if (pred(node)) return node;
+    const kids = node.props?.children;
+    if (Array.isArray(kids)) {
+      for (const k of kids) {
+        const hit = findNode(k, pred);
+        if (hit) return hit;
+      }
+    } else if (kids) {
+      return findNode(kids, pred);
+    }
+    return undefined;
+  };
   const warning = () => {
     const tree = h.render(ProvidersTab, {});
-    const titlesSection = tree.props.children.find(
-      (child) => child?.props?.title === "Titles and descriptions",
+    const titlesSection = findNode(tree, (n) => n?.props?.title === "Titles and descriptions");
+    const toggleRow = findNode(
+      titlesSection,
+      (n) => n?.props?.label === "Use Cinemeta for title metadata",
     );
-    return titlesSection.props.children.props.children[0].props.warn;
+    return toggleRow.props.warn;
   };
   assert.ok(warning());
   h.flush();

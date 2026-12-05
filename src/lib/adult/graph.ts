@@ -574,9 +574,12 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       input.metadataSource === "tpdb" ||
       input.metadataSource === "stashdb" ||
       input.metadataSource === "stash";
+    const explicitStudio = extractStudio(input);
     const studio = isVerified
-      ? extractStudio(input)
-      : (extractKnownStudioFromTitle(meta.name) ?? "Independent");
+      ? explicitStudio
+      : explicitStudio !== "Independent"
+        ? explicitStudio
+        : (extractKnownStudioFromTitle(meta.name) ?? "Independent");
     const studioId = slugId(studio);
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
@@ -587,9 +590,12 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       : normTitle
         ? `${studioId}:${normTitle}:${year ?? ""}`
         : `${input.addonId}:${meta.id}`;
+    const explicitPerformers = extractPerformers(meta);
     const performers = isVerified
-      ? extractPerformers(meta)
-      : extractStructuredPerformersFromTitle(meta.name);
+      ? explicitPerformers
+      : explicitPerformers.length > 0
+        ? explicitPerformers
+        : extractStructuredPerformersFromTitle(meta.name);
     const tags = extractTags(meta);
 
     const direct = sceneByKey.get(dedupKey);
