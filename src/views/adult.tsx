@@ -60,6 +60,7 @@ import {
   buildAdultCollections,
   buildAdultGraph,
   enrichAdultInputsWithApis,
+  fetchStashDbCatalogScenes,
   fetchTpdbCatalogScenes,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
@@ -398,11 +399,18 @@ function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
             );
           }
         }
-        const hasCanonicalIndex = tpdbCatalogTasks.length > 0 || stashTasks.length > 0;
+        const stashDbTasks = (settings.adultMetadataApis ?? [])
+          .filter((a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim())
+          .map((a) =>
+            fetchStashDbCatalogScenes(a.endpoint || "https://stashdb.org/graphql", a.apiKey, 40)
+              .then(pushBatch)
+              .catch(() => {}),
+          );
+        const hasCanonicalIndex = tpdbCatalogTasks.length > 0 || stashDbTasks.length > 0 || stashTasks.length > 0;
         if (!cancelled) setHasMoreCatalogs(extra || (hasCanonicalIndex && tasks.length > 0));
 
-        if (tpdbCatalogTasks.length > 0) {
-          await Promise.all(tpdbCatalogTasks);
+        if (tpdbCatalogTasks.length > 0 || stashDbTasks.length > 0) {
+          await Promise.all([...tpdbCatalogTasks, ...stashDbTasks]);
           if (!cancelled && stashTasks.length > 0) {
             await Promise.all(stashTasks);
           }
