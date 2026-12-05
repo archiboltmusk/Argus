@@ -21,6 +21,7 @@
     "check:capstan": "node scripts/capstan-stage.mjs --check",
     "check:inventory": "node scripts/validate-feature-inventory.mjs",
     "check:ipc": "node scripts/check-ipc-contracts.mjs",
+    "bench:bundle": "node scripts/bench-startup.mjs",
     "tauri": "tauri",
     "tauri:build:linux-system": "tauri build --config src-tauri/tauri.linux-system.conf.json",
     "build:mac": "tauri build --bundles app,dmg --ignore-version-mismatches",
@@ -114,5 +115,5 @@
     "vite-plugin-static-copy": "^2.0.0",
     "vite-plus": "1.7.0"
   },
-  "packageManager": "pnpm@11.9.0"
+  "packageManager": "pnpm@12.26.0"
 }

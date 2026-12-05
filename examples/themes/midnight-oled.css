@@ -1,0 +1,35 @@
+/* Argus Custom Theme Starter: Midnight OLED
+ * Paste into Settings -> Appearance -> Custom CSS (or import as a .css file).
+ * Designed for OLED displays with pure black surfaces and crisp cyan/amber accents.
+ */
+
+:root {
+  --argus-surface-canvas: #000000;
+  --argus-surface-elevated: #0a0c10;
+  --argus-surface-card: #11141b;
+  --argus-border-subtle: rgba(255, 255, 255, 0.08);
+  --argus-accent-primary: #38bdf8;
+  --argus-accent-secondary: #f59e0b;
+  --argus-text-primary: #f8fafc;
+  --argus-text-muted: #94a3b8;
+}
+
+body,
+[data-argus-shell] {
+  background-color: var(--argus-surface-canvas) !important;
+  color: var(--argus-text-primary);
+}
+
+[data-media-card],
+.media-card {
+  border: 1px solid var(--argus-border-subtle);
+  border-radius: 12px;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+[data-media-card]:hover,
+.media-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--argus-accent-primary);
+}

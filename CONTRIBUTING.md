@@ -18,7 +18,7 @@ By making a contribution to this project, I certify that:
 (a) The contribution was created in whole or in part by me and I have the right to submit it under the open source license indicated in the file; or
 (b) The contribution is based upon previous work that, to the best of my knowledge, is covered under an appropriate open source license and I have the right under that license to submit that work with modifications; or
 (c) The contribution was provided directly to me by some other person who certified (a), (b) or (c) and I have not modified it.
-(d) I understand and agree that this project and the contribution are public and that a record of the contribution is maintained indefinitely.
+(d) I understand and agree that this project and the contribution are public and that a record of the contribution are maintained indefinitely.
 ```
 Add your sign-off to commits using `git commit -s` or by including `Signed-off-by: Your Name <your.email@example.com>` in your commit message.
 
@@ -61,13 +61,39 @@ Before opening a pull request, ensure your local changes pass all gates:
 | Scope | Command | Purpose |
 | :--- | :--- | :--- |
 | **TypeScript / UI** | `pnpm run typecheck` | Validates strict TypeScript compilation (0 errors allowed) |
-| **Unit Test Suite** | `pnpm test` | Runs all 869+ unit and integration test suites |
+| **Unit Test Suite** | `pnpm test` | Runs all 7,300+ unit and integration tests |
 | **Rust Core** | `cargo fmt --check && cargo clippy --all-targets` | Enforces idiomatic Rust formatting and clippy lints |
 | **Security Audit** | `pnpm audit` and `cargo audit` | Checks for vulnerable dependencies |
 
 ---
 
-## 4. Branch Protection & Review Policy
+## 4. Architecture & Repository Map
+
+```mermaid
+flowchart TB
+  Frontend["src/ — React 19 UI, Views, Player Controls & Music Studio"] -->|Typed IPC| Tauri["src-tauri/ — Tauri 2 Commands, libmpv Host, Sidecars"]
+  Tauri --> Core["argus-core/ — Stream Ranking, Cache Verification, SQLite WAL"]
+  Tauri --> Sync["argus-sync/ — Cross-Device State & Watch Progress"]
+```
+
+| Directory | Purpose |
+| --- | --- |
+| `src/` | React 19 + TypeScript UI, layout shells, player overlays, Music Studio, and i18n |
+| `src-tauri/` | Rust Tauri 2 host, IPC commands, `libmpv` integration, and platform configs |
+| `argus-core/` | Platform-independent Rust library for stream curation, torrent/HTTP probing, and SQLite |
+| `examples/` | Starter plugin manifests (`examples/plugins/`) and Custom CSS themes (`examples/themes/`) |
+| `scripts/` | Build, IPC contract checks (`check-ipc-contracts.mjs`), i18n healing, and release tools |
+| `tests/` | 7,300+ unit and integration tests executed via `pnpm test` |
+
+### Good First Areas for Contributors
+
+- **Custom CSS Themes**: Add new OLED, retro, or 10-foot TV themes under `examples/themes/`.
+- **Translations**: Improve or expand locale strings in `src/lib/i18n/locales/` and verify with `node scripts/auto-heal-i18n.mjs --check`.
+- **Unit Tests**: Add edge-case coverage in `tests/` for subtitle ranking, stream scoring, or Music Studio DSP profiles.
+
+---
+
+## 5. Branch Protection & Review Policy
 
 1. **Pull Request Isolation**: All PRs run in isolated sandboxes with read-only tokens (`permissions: contents: read`).
 2. **Automated Status Gates**: Every PR must pass CodeQL static analysis, Gitleaks secret scanning, and automated test runners before being merged.

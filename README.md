@@ -30,15 +30,21 @@ Argus is an open-source media player and library for the sources you already use
 
 [Build from source](#getting-started) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/archiboltmusk/Argus/issues/new?template=bug_report.yml)
 
-## Integration notes
+## Architecture
 
-### Education content
+```mermaid
+flowchart LR
+  UI["React 19 + TypeScript UI (Desktop / TV / Web)"] -->|Tauri IPC| Shell["Tauri 2 Shell (src-tauri)"]
+  Shell --> Core["Rust Core (argus-core): Stream Ranking, Cache, SQLite WAL"]
+  Shell --> Player["libmpv Engine: HW Decode, HDR/DV, Audio DSP"]
+  Shell --> Torrent["librqbit: Embedded P2P & Debrid Cache"]
+```
 
-Practice Questions works with the included Argus starter set. Bring your own files and question packs if you have permission to use them. Third-party test papers and solution PDFs require files you supply. Argus's software license does not grant rights to third-party content.
+## Optional Workspaces
 
-Before adding educational content to a public build, record its author, source, license or written redistribution permission, and required attribution. Review those records for images and explanations as well as questions. For public videos, use the publisher's own page or their authorized embed.
+Argus defaults to **Theater** (cinema, series, anime, live TV, and hi-res music). Optional workspaces—including **Academic Workstation** (dual-pane lectures, FSRS, offline Whisper), **Studio & Gaming**, and **LifeMaxxing / Community Discovery**—are documented in [docs/modules.md](docs/modules.md).
 
-### App identity on connected services
+## App identity on connected services
 
 Argus identifies itself as Argus in the app and browser. Some default integrations use services hosted by Harbor. Their domain, consent screens and activity logs may show Harbor.
 
@@ -55,17 +61,6 @@ To ship with your own third-party app identity, register **Argus** in the provid
 Verify the identity with a fresh sign-in on a build using your registered credentials. Existing service sessions can retain the identity under which they were originally authorized.
 
 Build targets (availability varies by release; packaging does not establish device compatibility): **Apple** (iOS, iPadOS, macOS, watchOS, tvOS, visionOS), **Android** (Google TV, Fire TV, Projectors, Mobile), **Smart TVs** (Samsung Tizen, LG webOS, Hisense VIDAA, Philips Titan OS, Panasonic, Roku), **Windows**, **Linux**, and **Web TV**.
-
-### Worldwide communities
-
-**LifeMaxxing → Community & Public Discovery** (also available under
-**Argus Observatory → Community**) supports live public web discovery for any place, worldwide
-place search, and private improvement drafts, including offline place entry.
-Web findings retain source links and retrieval times and start unverified.
-Reviewed service adapters cover Purulia / Parishkar, New York City, and Slovakia's
-municipal-service directory. Purulia's sourced district data is the first native
-civic-data integration. Services without a reviewed adapter remain explicitly
-unconnected. See [architecture and migration notes](docs/purulia-integration.md).
 
 ---
 
