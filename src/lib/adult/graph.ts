@@ -174,9 +174,16 @@ const GENERIC_STUDIO_IDS = new Set([
 
 const STUDIO_ALIASES: Record<string, string> = {
   rk: "Reality Kings",
+  realitykings: "Reality Kings",
   bb: "BangBros",
+  bangbros: "BangBros",
   brazzers: "Brazzers",
+  brazzpw: "Brazzers",
+  brazzersextra: "Brazzers",
+  brazzersexxtra: "Brazzers",
+  blacked: "Blacked",
   blackedraw: "Blacked Raw",
+  tushy: "Tushy",
   tushyraw: "Tushy Raw",
   vixen: "Vixen",
   deeper: "Deeper",
@@ -185,6 +192,32 @@ const STUDIO_ALIASES: Record<string, string> = {
   naughtyamerica: "Naughty America",
   evilangel: "Evil Angel",
   digitalplayground: "Digital Playground",
+  nubiles: "Nubiles",
+  nubilefilms: "Nubile Films",
+  nubilesporn: "Nubiles",
+  mofos: "Mofos",
+  twistys: "Twistys",
+  babes: "Babes",
+  private: "Private",
+  dorcel: "Marc Dorcel",
+  marcdorcel: "Marc Dorcel",
+  julesjordan: "Jules Jordan",
+  puretaboo: "Pure Taboo",
+  adulttime: "Adult Time",
+  devilsfilm: "Devils Film",
+  kink: "Kink",
+  legalporno: "LegalPorno",
+  fakehub: "Fake Hub",
+  faketaxi: "Fake Taxi",
+  publicagent: "Public Agent",
+  missax: "MissaX",
+  s1: "S1",
+  moodyz: "MOODYZ",
+  ideapocket: "IdeaPocket",
+  sod: "SOD",
+  madonna: "Madonna",
+  faleno: "FALENO",
+  oppai: "Oppai",
 };
 
 const PERFORMER_ALIASES: Record<string, string> = {
@@ -359,6 +392,52 @@ function isValidPerformerName(name: string): boolean {
   return true;
 }
 
+export function extractKnownStudioFromTitle(title: string): string | null {
+  const m = title.match(/^([A-Za-z0-9 .&'’-]{2,36}?)\s*(?:-|–|:)\s+/);
+  if (!m?.[1]) return null;
+  const key = m[1].toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return STUDIO_ALIASES[key] ?? null;
+}
+
+export function extractStructuredPerformersFromTitle(title: string): string[] {
+  let rest = title.trim();
+  const studioPrefix = rest.match(/^([A-Za-z0-9 .&'’-]{2,36}?)\s*(?:-|–|:)\s+(.+)$/);
+  if (studioPrefix?.[1] && studioPrefix?.[2]) {
+    const key = studioPrefix[1].toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (STUDIO_ALIASES[key]) {
+      rest = studioPrefix[2].trim();
+    }
+  }
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const addCandidate = (raw: string) => {
+    const clean = normalizePerformerName(raw);
+    if (!clean || !isValidPerformerName(clean)) return;
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (words.length !== 2) return;
+    if (!words.every((w) => /^[A-Z][a-zA-Z'’-]{1,20}$/.test(w))) return;
+    const k = clean.toLowerCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(clean);
+    }
+  };
+  const dashSplit = rest.match(/^([^-–]{3,60}?)\s*(?:-|–)\s+.+$/);
+  if (dashSplit?.[1]) {
+    for (const part of dashSplit[1].split(/\s*(?:,|&|\band\b)\s*/i)) {
+      addCandidate(part);
+    }
+  }
+  for (const p of parsePerformersFromTitle(title)) {
+    const k = p.toLowerCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 export function parsePerformersFromTitle(title: string): string[] {
   const match = title.match(/\b(?:with|featuring|feat\.?|starring)\s+(.+)$/i);
   if (!match?.[1]) return [];
@@ -469,7 +548,9 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       input.metadataSource === "tpdb" ||
       input.metadataSource === "stashdb" ||
       input.metadataSource === "stash";
-    const studio = isVerified ? extractStudio(input) : "Independent";
+    const studio = isVerified
+      ? extractStudio(input)
+      : (extractKnownStudioFromTitle(meta.name) ?? "Independent");
     const studioId = slugId(studio);
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
@@ -480,7 +561,9 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       : normTitle
         ? `${studioId}:${normTitle}:${year ?? ""}`
         : `${input.addonId}:${meta.id}`;
-    const performers = isVerified ? extractPerformers(meta) : [];
+    const performers = isVerified
+      ? extractPerformers(meta)
+      : extractStructuredPerformersFromTitle(meta.name);
     const tags = extractTags(meta);
 
     const direct = sceneByKey.get(dedupKey);
