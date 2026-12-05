@@ -1988,6 +1988,7 @@ function SceneDetailView({
       return;
     }
     let cancelled = false;
+    setResolvedStreams([]);
     void Promise.all(
       candidates.map(async (src) => {
         if (src.streamUrl) {
@@ -2279,9 +2280,13 @@ function SceneDetailView({
                       });
                       return;
                     }
+                    const playableSources = allSources.filter(
+                      (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
+                    );
                     const best =
-                      allSources.find((s) => Boolean(s.streamUrl)) ??
-                      allSources.find((s) => /\b(?:hls|4k|2160p|fhd|1080p)\b/i.test(`${s.meta.name ?? ""} ${s.addonName}`)) ??
+                      playableSources.find((s) => Boolean(s.streamUrl)) ??
+                      playableSources.find((s) => /\b(?:hls|4k|2160p|fhd|1080p)\b/i.test(`${s.meta.name ?? ""} ${s.addonName}`)) ??
+                      playableSources[0] ??
                       allSources[0];
                     if (best) onOpenSource(best);
                   }}
