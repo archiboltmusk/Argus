@@ -1,0 +1,21 @@
+{
+  "name": "argus-tv-tizenbrew",
+  "version": "3.18.1",
+  "description": "Public TizenBrew launcher wrapper for Argus TV",
+  "packageType": "app",
+  "appName": "Argus",
+  "appPath": "app/index.html",
+  "keys": [
+    "MediaPlay",
+    "MediaPause",
+    "MediaPlayPause",
+    "MediaStop",
+    "MediaRewind",
+    "MediaFastForward",
+    "ColorF0Red",
+    "ColorF1Green",
+    "ColorF2Yellow",
+    "ColorF3Blue",
+    "Info"
+  ]
+}

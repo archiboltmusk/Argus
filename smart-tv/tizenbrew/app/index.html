@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, initial-scale=1.0" />
+    <title>Argus TV (TizenBrew)</title>
+    <style>
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: #08090a;
+        color: #f3f4f6;
+        font-family: system-ui, -apple-system, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .card {
+        width: min(760px, 86vw);
+        background: #111318;
+        border: 1px solid #262933;
+        border-radius: 16px;
+        padding: 36px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      }
+      h1 { margin: 0 0 8px; font-size: 32px; color: #e8a95c; }
+      p { margin: 0 0 20px; color: #9ca3af; font-size: 18px; line-height: 1.5; }
+      .row { display: flex; gap: 12px; }
+      input {
+        flex: 1;
+        padding: 14px 16px;
+        border-radius: 10px;
+        border: 1px solid #2e3340;
+        background: #08090a;
+        color: #fff;
+        font-size: 18px;
+      }
+      button {
+        padding: 14px 24px;
+        border-radius: 10px;
+        border: 0;
+        background: #e8a95c;
+        color: #08090a;
+        font-weight: 700;
+        font-size: 18px;
+        cursor: pointer;
+      }
+      button:focus, input:focus {
+        outline: 3px solid #38bdf8;
+        outline-offset: 2px;
+      }
+      .status { margin-top: 14px; font-size: 15px; color: #cbd5e1; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Argus TV</h1>
+      <p>Enter your Argus Desktop / Server URL to launch Argus on Samsung Tizen via TizenBrew.</p>
+      <div class="row">
+        <input id="hostInput" type="url" placeholder="https://your-argus-host/index-tv.html" />
+        <button id="launchBtn" autofocus>Launch Argus</button>
+      </div>
+      <div id="status" class="status">Ready.</div>
+    </div>
+    <script src="./main.js"></script>
+  </body>
+</html>

@@ -271,6 +271,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             lower.contains("truehd") ||
             lower.contains("hevc") ||
             lower.contains("x265") ||
+            lower.contains("dv7") ||
+            lower.contains("dvhe") ||
+            lower.contains("dvh1") ||
+            (dvFallbackEnabled && (lower.contains("dolby") || lower.contains("vision") || lower.contains("hdr"))) ||
             subLower.endsWith(".ass") ||
             subLower.endsWith(".ssa")
     }
@@ -1069,14 +1073,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
 
     private fun showAudioTrackDialog() {
         val arr = JSONArray(ArgusNativePlayerState.audioTracksJson)
-        val extraCount = if (activeEngine == "libvlc") 3 else 0
-        val total = arr.length() + extraCount
-        if (total == 0) return
+        val syncCount = if (activeEngine == "libvlc") 3 else 0
+        val total = arr.length() + 1 + syncCount
         val labels = Array(total) { i ->
             when {
                 i < arr.length() -> arr.getJSONObject(i).optString("label", "Track ${i + 1}")
-                i == arr.length() -> "Audio Sync: -250ms (currently ${audioDelayMs}ms)"
-                i == arr.length() + 1 -> "Audio Sync: +250ms (currently ${audioDelayMs}ms)"
+                i == arr.length() -> "Video-Only (Disable Audio)"
+                i == arr.length() + 1 -> "Audio Sync: -250ms (currently ${audioDelayMs}ms)"
+                i == arr.length() + 2 -> "Audio Sync: +250ms (currently ${audioDelayMs}ms)"
                 else -> "Audio Sync: Reset (0ms)"
             }
         }
@@ -1088,12 +1092,27 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             .setItems(labels) { _, which ->
                 when {
                     which < arr.length() -> selectAudioTrack(ids[which])
-                    which == arr.length() -> adjustAudioDelay(-250L)
-                    which == arr.length() + 1 -> adjustAudioDelay(250L)
+                    which == arr.length() -> disableAudioTrack()
+                    which == arr.length() + 1 -> adjustAudioDelay(-250L)
+                    which == arr.length() + 2 -> adjustAudioDelay(250L)
                     else -> adjustAudioDelay(-audioDelayMs)
                 }
             }
             .show()
+    }
+
+    private fun disableAudioTrack() {
+        if (activeEngine == "libvlc") {
+            vlcPlayer?.setAudioTrack(-1)
+            syncVlcTracks(vlcPlayer ?: return)
+        } else {
+            val player = exoPlayer ?: return
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .build()
+        }
+        showGesturePill("Audio: Off (Video-Only)")
     }
 
     private fun adjustAudioDelay(deltaMs: Long) {
@@ -1264,6 +1283,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         val group = player.currentTracks.groups.getOrNull(gIdx) ?: return
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(tIdx)))
             .build()
     }

@@ -370,6 +370,35 @@
         }, 8500);
       })();
     </script>
+    <script>
+      // Samsung Tizen & LG webOS Smart TV remote key + wake-lock bridge
+      (function () {
+        var ua = navigator.userAgent || "";
+        if (/Tizen/i.test(ua) || typeof window.tizen !== "undefined") {
+          try {
+            if (window.tizen && window.tizen.tvinputdevice && typeof window.tizen.tvinputdevice.registerKeyBatch === "function") {
+              window.tizen.tvinputdevice.registerKeyBatch([
+                "MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop",
+                "MediaRewind", "MediaFastForward", "ColorF0Red", "ColorF1Green",
+                "ColorF2Yellow", "ColorF3Blue", "Info"
+              ]);
+            }
+            if (window.tizen && window.tizen.power && typeof window.tizen.power.request === "function") {
+              window.tizen.power.request("SCREEN", "SCREEN_NORMAL");
+            }
+          } catch (e) {}
+        }
+        window.addEventListener("keydown", function (e) {
+          if (e.keyCode === 10009 || e.keyCode === 461 || e.key === "XF86Back" || e.key === "GoBack") {
+            e.preventDefault();
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+          } else if (e.keyCode === 10252) {
+            e.preventDefault();
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: " ", keyCode: 32, bubbles: true }));
+          }
+        }, true);
+      })();
+    </script>
     <script type="module" src="/src/boot-artwork.ts"></script>
     <script type="module" src="/src/main-tv.tsx"></script>
   </body>
