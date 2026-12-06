@@ -32,6 +32,7 @@ import { safeMediaUrl } from "@/lib/security/url";
 import { openUrl } from "@/lib/window";
 import { fetchInstalledAddons, installFromUrl, uninstallAddon } from "@/lib/addon-store";
 import type { Addon } from "@/lib/addons";
+import { readSmartDownloadsConfig, writeSmartDownloadsConfig } from "./mobile-downloads";
 
 export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const t = useT();
@@ -79,6 +80,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const [addonUrlInput, setAddonUrlInput] = useState("");
   const [addonBusy, setAddonBusy] = useState(false);
   const [addonError, setAddonError] = useState<string | null>(null);
+  const [smartDl, setSmartDl] = useState(readSmartDownloadsConfig);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
   const reloadAddons = () => {
@@ -526,6 +528,38 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 );
               })}
             </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs font-medium text-ink">Wi-Fi Only Downloads</span>
+            <button
+              type="button"
+              onClick={() => setSmartDl(writeSmartDownloadsConfig({ wifiOnly: !smartDl.wifiOnly }))}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                smartDl.wifiOnly
+                  ? "bg-cyan-500 text-black"
+                  : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+              }`}
+            >
+              {smartDl.wifiOnly ? "On" : "Off"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink">Auto-Clean Watched Downloads</span>
+            <button
+              type="button"
+              onClick={() =>
+                setSmartDl(writeSmartDownloadsConfig({ autoDeleteWatched: !smartDl.autoDeleteWatched }))
+              }
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                smartDl.autoDeleteWatched
+                  ? "bg-cyan-500 text-black"
+                  : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+              }`}
+            >
+              {smartDl.autoDeleteWatched ? "On" : "Off"}
+            </button>
           </div>
         </div>
       </section>

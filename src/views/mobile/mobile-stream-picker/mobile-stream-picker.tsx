@@ -116,6 +116,17 @@ export function MobileStreamPicker({
     return list;
   }, [streams, filterQuality, hideLowQuality, searchQuery]);
 
+  const downlinkMbps = useMemo(() => {
+    try {
+      const nav = navigator as Navigator & { connection?: { downlink?: number } };
+      return typeof nav.connection?.downlink === "number" && nav.connection.downlink > 0
+        ? nav.connection.downlink
+        : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const bestStream = useMemo(() => {
     if (filteredStreams.length === 0) return null;
     const maxPx =
@@ -132,6 +143,8 @@ export function MobileStreamPicker({
       else if (s.resolution === "4K") score += prefer4k ? 240 : 120;
       else if (s.resolution === "720p") score += 90;
       const gb = s.size ? s.size / (1024 * 1024 * 1024) : 0;
+      const estMbps = gb > 0 ? (gb * 8 * 1024) / 5400 : 0;
+      if (downlinkMbps && estMbps > downlinkMbps * 0.85) score -= 350;
       if (gb > 25) score -= 180;
       else if (gb > 0 && gb <= 10) score += 40;
       const codec = (s.codec || "").toLowerCase();
@@ -142,7 +155,7 @@ export function MobileStreamPicker({
       }
     }
     return best;
-  }, [filteredStreams]);
+  }, [filteredStreams, downlinkMbps]);
 
   const titleText = useMemo(() => {
     if (!episode) return meta.name;

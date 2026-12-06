@@ -5,6 +5,7 @@ import { isSetupRoute } from "@/lib/platform";
 import { hasSetupToken } from "./onboard/setup-wire";
 import { ArgusLoader } from "@/components/argus-loader";
 import { MobileBrowse } from "./mobile-browse";
+import { MobileLive } from "./mobile-live";
 import { MobileProfile } from "./mobile-profile";
 import { MobileSearch } from "./mobile-search";
 import { MobileLibrary } from "./mobile-library";
@@ -93,6 +94,13 @@ function ShellBody() {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <TabLayer active={tab === "home"}>
           {seen.has("home") && <MobileBrowse />}
+        </TabLayer>
+        <TabLayer active={tab === "live"}>
+          {seen.has("live") && (
+            <BrowseScroll>
+              <MobileLive />
+            </BrowseScroll>
+          )}
         </TabLayer>
         <TabLayer active={tab === "search"}>
           {seen.has("search") && (

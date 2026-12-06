@@ -15,6 +15,12 @@ export interface MobileDownloadItem {
   addedAt: number;
 }
 
+export interface SmartDownloadsConfig {
+  enabled: boolean;
+  wifiOnly: boolean;
+  autoDeleteWatched: boolean;
+}
+
 type DownloadEvent =
   | { kind: "started"; total: number | null; resumed: number }
   | { kind: "progress"; received: number; total: number | null }
@@ -23,7 +29,46 @@ type DownloadEvent =
   | { kind: "canceled"; received: number };
 
 const STORAGE_KEY = "argus.mobile.downloads.v1";
+const SMART_KEY = "argus.mobile.smartDownloads.v1";
 const listeners = new Set<() => void>();
+
+export function readSmartDownloadsConfig(): SmartDownloadsConfig {
+  try {
+    const raw = localStorage.getItem(SMART_KEY);
+    if (!raw) return { enabled: false, wifiOnly: true, autoDeleteWatched: true };
+    const parsed = JSON.parse(raw) as Partial<SmartDownloadsConfig>;
+    return {
+      enabled: Boolean(parsed.enabled),
+      wifiOnly: parsed.wifiOnly !== false,
+      autoDeleteWatched: parsed.autoDeleteWatched !== false,
+    };
+  } catch {
+    return { enabled: false, wifiOnly: true, autoDeleteWatched: true };
+  }
+}
+
+export function writeSmartDownloadsConfig(next: Partial<SmartDownloadsConfig>): SmartDownloadsConfig {
+  const merged = { ...readSmartDownloadsConfig(), ...next };
+  try {
+    localStorage.setItem(SMART_KEY, JSON.stringify(merged));
+  } catch {}
+  for (const l of listeners) l();
+  return merged;
+}
+
+export function isWifiConnected(): boolean {
+  try {
+    const nav = navigator as Navigator & {
+      connection?: { type?: string; effectiveType?: string };
+    };
+    const conn = nav.connection;
+    if (!conn) return true;
+    if (conn.type === "cellular") return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
 
 export function readMobileDownloads(): MobileDownloadItem[] {
   try {
@@ -61,6 +106,11 @@ export async function startMobileDownload(opts: {
   url: string;
   headers?: Record<string, string>;
 }): Promise<string> {
+  const smart = readSmartDownloadsConfig();
+  if (smart.wifiOnly && !isWifiConnected()) {
+    throw new Error("Wi-Fi Only Downloads is enabled. Connect to Wi-Fi or turn it off in Profile.");
+  }
+
   const id = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const dir = await invoke<string>("argus_download_dir");
   const extMatch = /\.([a-zA-Z0-9]{2,5})(?:[?#]|$)/.exec(opts.url);
@@ -139,4 +189,13 @@ export async function removeMobileDownload(item: MobileDownloadItem): Promise<vo
   }
   await invoke("download_delete_file", { path: item.dest }).catch(() => {});
   writeMobileDownloads(readMobileDownloads().filter((x) => x.id !== item.id));
+}
+
+export async function purgeWatchedMobileDownloads(watchedMetaIds: Set<string>): Promise<number> {
+  const items = readMobileDownloads();
+  const toDelete = items.filter((i) => i.status === "done" && watchedMetaIds.has(i.metaId));
+  for (const item of toDelete) {
+    await removeMobileDownload(item);
+  }
+  return toDelete.length;
 }

@@ -147,6 +147,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var currentSpeedIndex: Int = 1
     private var isFillAspect: Boolean = false
     private var subtitleDelayMs: Long = 0L
+    private var audioDelayMs: Long = 0L
+    private var autoFrameRateEnabled: Boolean = true
     private var gestureStartBrightness: Float = -1f
     private var gestureStartVolume: Int = -1
     private val hideGesturePillRunnable = Runnable { gesturePill.visibility = View.GONE }
@@ -655,6 +657,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                         loadingSpinner.visibility = View.GONE
                         applyExoLoudnessBoost(player.audioSessionId)
                         syncExoTracks(player)
+                        if (autoFrameRateEnabled) {
+                            val fps = player.videoFormat?.frameRate ?: 0f
+                            if (fps > 1f) applyPreferredDisplayMode(fps)
+                        }
                         ArgusNativePlayerState.status = if (player.isPlaying) "playing" else "paused"
                     }
                     Player.STATE_ENDED -> {
@@ -987,13 +993,39 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
 
     private fun showAudioTrackDialog() {
         val arr = JSONArray(ArgusNativePlayerState.audioTracksJson)
-        if (arr.length() == 0) return
-        val labels = Array(arr.length()) { i -> arr.getJSONObject(i).optString("label", "Track ${i + 1}") }
-        val ids = Array(arr.length()) { i -> arr.getJSONObject(i).optString("id", "") }
+        val extraCount = if (activeEngine == "libvlc") 3 else 0
+        val total = arr.length() + extraCount
+        if (total == 0) return
+        val labels = Array(total) { i ->
+            when {
+                i < arr.length() -> arr.getJSONObject(i).optString("label", "Track ${i + 1}")
+                i == arr.length() -> "Audio Sync: -250ms (currently ${audioDelayMs}ms)"
+                i == arr.length() + 1 -> "Audio Sync: +250ms (currently ${audioDelayMs}ms)"
+                else -> "Audio Sync: Reset (0ms)"
+            }
+        }
+        val ids = Array(total) { i ->
+            if (i < arr.length()) arr.getJSONObject(i).optString("id", "") else ""
+        }
         AlertDialog.Builder(this)
             .setTitle("Audio Track")
-            .setItems(labels) { _, which -> selectAudioTrack(ids[which]) }
+            .setItems(labels) { _, which ->
+                when {
+                    which < arr.length() -> selectAudioTrack(ids[which])
+                    which == arr.length() -> adjustAudioDelay(-250L)
+                    which == arr.length() + 1 -> adjustAudioDelay(250L)
+                    else -> adjustAudioDelay(-audioDelayMs)
+                }
+            }
             .show()
+    }
+
+    private fun adjustAudioDelay(deltaMs: Long) {
+        audioDelayMs += deltaMs
+        if (activeEngine == "libvlc") {
+            vlcPlayer?.setAudioDelay(audioDelayMs * 1000L)
+        }
+        showGesturePill("Audio Sync: ${if (audioDelayMs >= 0) "+" else ""}${audioDelayMs}ms")
     }
 
     private fun showSubtitleTrackDialog() {
@@ -1060,13 +1092,18 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         val speed = speedPresets[currentSpeedIndex]
         val aspect = if (isFillAspect) "Fill / Zoom" else "Fit"
         val engineLabel = if (activeEngine == "libvlc") "LibVLC Native" else "Media3 ExoPlayer"
+        val fps = exoPlayer?.videoFormat?.frameRate?.takeIf { it > 1f }
         val info = buildString {
             appendLine("Title: $streamTitle")
             appendLine("Engine: $engineLabel")
             appendLine("Speed: ${speed}x · Aspect: $aspect")
-            appendLine("Volume Boost: ${if (boostEnabled) "On" else "Off"}")
+            if (fps != null) {
+                appendLine("Video FPS: ${String.format(Locale.US, "%.3f", fps)} Hz (Auto-FPS)")
+            }
+            appendLine("Night Mode: Level $nightModeLevel · Boost: ${if (boostEnabled) "On" else "Off"}")
+            appendLine("Anime4K Sharpener: ${if (anime4kEnabled) "On" else "Off"}")
             if (activeEngine == "libvlc") {
-                appendLine("Subtitle Sync: ${subtitleDelayMs}ms")
+                appendLine("Sub Sync: ${subtitleDelayMs}ms · Audio Sync: ${audioDelayMs}ms")
             }
             appendLine("URL: ${streamUrl.take(120)}${if (streamUrl.length > 120) "..." else ""}")
         }
@@ -1075,6 +1112,28 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             .setMessage(info.trim())
             .setPositiveButton("OK", null)
             .show()
+    }
+
+    private fun applyPreferredDisplayMode(videoFps: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+            val modes = disp?.supportedModes ?: return
+            val curMode = disp.mode
+            val best = modes
+                .filter { it.physicalWidth == curMode.physicalWidth && it.physicalHeight == curMode.physicalHeight }
+                .minByOrNull { mode ->
+                    val ratio = mode.refreshRate / videoFps
+                    val nearestMult = kotlin.math.round(ratio).coerceAtLeast(1f)
+                    kotlin.math.abs(mode.refreshRate - videoFps * nearestMult)
+                } ?: return
+            if (best.modeId != curMode.modeId) {
+                val lp = window.attributes
+                lp.preferredDisplayModeId = best.modeId
+                window.attributes = lp
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun showGesturePill(text: String) {

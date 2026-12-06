@@ -24,7 +24,9 @@ import { useMobileRemote } from "./mobile-remote";
 import { MobileDetail } from "./mobile-detail";
 import { MobilePlayerModal } from "./mobile-player/mobile-player-modal";
 import {
+  purgeWatchedMobileDownloads,
   readMobileDownloads,
+  readSmartDownloadsConfig,
   removeMobileDownload,
   subscribeMobileDownloads,
   type MobileDownloadItem,
@@ -110,7 +112,9 @@ export function MobileLibrary() {
   const [detailMeta, setDetailMeta] = useState<Meta | null>(null);
   const [playingDownload, setPlayingDownload] = useState<PlayerSrc | null>(null);
   const [downloads, setDownloads] = useState<MobileDownloadItem[]>(readMobileDownloads);
+  const [purgedCount, setPurgedCount] = useState<number | null>(null);
   const { data, connected } = useLibraryData();
+  const cwItems = useContinueWatching(undefined, 100);
 
   useEffect(() => subscribeMobileDownloads(() => setDownloads(readMobileDownloads())), []);
 
@@ -134,6 +138,15 @@ export function MobileLibrary() {
         {tab === "downloads" ? (
           <DownloadsSection
             items={downloads}
+            purgedCount={purgedCount}
+            onCleanWatched={async () => {
+              const watched = new Set(
+                cwItems.filter((c) => (c.progress ?? 0) >= 0.9).map((c) => c.id),
+              );
+              const n = await purgeWatchedMobileDownloads(watched);
+              setPurgedCount(n);
+              setTimeout(() => setPurgedCount(null), 2500);
+            }}
             onPlay={(item) =>
               setPlayingDownload({
                 meta: {
@@ -387,16 +400,34 @@ function formatBytes(bytes: number): string {
 
 function DownloadsSection({
   items,
+  purgedCount,
+  onCleanWatched,
   onPlay,
   onDelete,
 }: {
   items: MobileDownloadItem[];
+  purgedCount: number | null;
+  onCleanWatched: () => void;
   onPlay: (item: MobileDownloadItem) => void;
   onDelete: (item: MobileDownloadItem) => void;
 }) {
   if (items.length === 0) return <Empty kind="downloads" />;
+  const smart = readSmartDownloadsConfig();
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between rounded-xl border border-edge-soft/60 bg-surface/60 px-3 py-2 text-[11.5px] text-ink-muted">
+        <span>
+          {smart.wifiOnly ? "Wi-Fi only" : "All networks"} ·{" "}
+          {smart.autoDeleteWatched ? "Auto-clean on" : "Manual clean"}
+        </span>
+        <button
+          type="button"
+          onClick={onCleanWatched}
+          className="font-semibold text-accent hover:underline"
+        >
+          {purgedCount !== null ? `Removed ${purgedCount}` : "Clean Watched"}
+        </button>
+      </div>
       {items.map((item) => {
         const pct =
           item.totalBytes && item.totalBytes > 0

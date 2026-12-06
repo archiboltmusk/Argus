@@ -1,4 +1,4 @@
-import { Bookmark, Home, MonitorSmartphone, User } from "lucide-react";
+import { Bookmark, Home, MonitorSmartphone, Tv, User } from "lucide-react";
 import { Search } from "@/components/icons/search-icon";
 import type { ComponentType } from "react";
 import { useProfiles } from "@/lib/profiles";
@@ -7,7 +7,7 @@ import { safeMediaUrl } from "@/lib/security/url";
 import { useMobileRemote } from "./mobile-remote";
 import { useSheetLock } from "./mobile-sheet-lock";
 
-export type MobileTab = "remote" | "search" | "home" | "mystuff" | "profile";
+export type MobileTab = "remote" | "live" | "search" | "home" | "mystuff" | "profile";
 
 const TABS: Array<{
   id: MobileTab;
@@ -15,6 +15,7 @@ const TABS: Array<{
   icon: ComponentType<{ size?: number | string; className?: string; strokeWidth?: number }>;
 }> = [
   { id: "remote", label: "Remote", icon: MonitorSmartphone },
+  { id: "live", label: "Live", icon: Tv },
   { id: "search", label: "Search", icon: Search },
   { id: "home", label: "Home", icon: Home },
   { id: "mystuff", label: "My Stuff", icon: Bookmark },
@@ -75,7 +76,7 @@ export function BottomTabBar({
               className="flex flex-1 items-center justify-center"
             >
               <span
-                className={`flex h-10 w-[52px] items-center justify-center rounded-[13px] transition-[background-color,transform] duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-95 ${
+                className={`flex h-10 w-[44px] items-center justify-center rounded-[13px] transition-[background-color,transform] duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-95 ${
                   on ? "bg-ink" : "bg-transparent"
                 }`}
               >
