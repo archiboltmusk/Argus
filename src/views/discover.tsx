@@ -88,6 +88,14 @@ const SPECIAL_ROWS: Array<RowItem & { after: number }> = [
 
 const isSpecialRow = (key: string) => key.startsWith("special:");
 
+let discoverCache: {
+  key: string;
+  feat: FeaturedResult;
+  queue: FeedItem[];
+  criticsPickList: Meta[];
+  rails: Record<string, Meta[]>;
+} | null = null;
+
 export function Discover({ active = true }: { active?: boolean }) {
   const scrollRef = useRef<HTMLElement>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
@@ -102,15 +110,28 @@ export function Discover({ active = true }: { active?: boolean }) {
   const letterboxd = useLetterboxd();
   const t = useT();
   const pageRows = usePageRows("discover");
-  const [feat, setFeat] = useState<FeaturedResult>({ featured: [], reserve: [], pool: [] });
-  const [featReady, setFeatReady] = useState(false);
+  const discoverCacheKey = `${settings.tmdbKey}|${settings.region}|${settings.feedLocaleBias}|${settings.tmdbLanguage}|${settings.preferredLanguages.join(",")}`;
+  const [feat, setFeat] = useState<FeaturedResult>(() => {
+    const cached = discoverCache;
+    return cached?.key === discoverCacheKey ? cached.feat : { featured: [], reserve: [], pool: [] };
+  });
+  const [featReady, setFeatReady] = useState(() => {
+    const cached = discoverCache;
+    return cached?.key === discoverCacheKey && cached.feat.featured.length > 0;
+  });
   const featured = feat.featured;
   const poolRef = useRef<FeaturedItem[]>([]);
   poolRef.current = feat.pool;
-  const [queue, setQueue] = useState<FeedItem[]>([]);
-  const [criticsPickList, setCriticsPickList] = useState<Meta[]>([]);
+  const [queue, setQueue] = useState<FeedItem[]>(() =>
+    discoverCache?.key === discoverCacheKey ? discoverCache.queue : [],
+  );
+  const [criticsPickList, setCriticsPickList] = useState<Meta[]>(() =>
+    discoverCache?.key === discoverCacheKey ? discoverCache.criticsPickList : [],
+  );
   const [tasteVersion, setTasteVersion] = useState(0);
-  const [rails, setRails] = useState<Record<string, Meta[]>>({});
+  const [rails, setRails] = useState<Record<string, Meta[]>>(() =>
+    discoverCache?.key === discoverCacheKey ? discoverCache.rails : {},
+  );
   const [letterboxdRows, setLetterboxdRows] = useState<HomeRow[]>([]);
 
   useEffect(() => {
@@ -175,10 +196,22 @@ export function Discover({ active = true }: { active?: boolean }) {
   const rowSig = useMemo(() => dailyRows.map((r) => r.id).join("|"), [dailyRows]);
 
   useEffect(() => {
+    discoverCache = {
+      key: discoverCacheKey,
+      feat,
+      queue,
+      criticsPickList,
+      rails,
+    };
+  }, [discoverCacheKey, feat, queue, criticsPickList, rails]);
+
+  useEffect(() => {
     let cancelled = false;
     let full = false;
-    setFeatReady(false);
-    setFeat({ featured: [], reserve: [], pool: [] });
+    setFeat((prev) => {
+      if (!prev.featured.length) setFeatReady(false);
+      return prev;
+    });
     const fastDone = buildFeaturedFast(settings.tmdbKey, settings)
       .then((r) => {
         if (!cancelled && !full) setFeat(rescoreFeatured(r.pool));

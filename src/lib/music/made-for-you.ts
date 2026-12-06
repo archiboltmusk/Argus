@@ -19,6 +19,8 @@ export type MadeForYouMix = {
 };
 type Snapshot = { day: string; personalized: boolean; mixes: MadeForYouMix[]; genres?: boolean };
 const pending = new Map<string, Promise<MadeForYouMix[]>>();
+const partialListeners = new Map<string, Set<(mixes: MadeForYouMix[]) => void>>();
+const partialMixes = new Map<string, MadeForYouMix[]>();
 const store = (profile: string) => `made-for-you-v2-${dailySeed(profile + tasteCacheRevision())}`;
 const allowed = (tracks: readonly MusicTrack[]) => mixRecordings(filterBlockedTracks(filterBlockedTracks(tracks, "show"), "play"));
 
@@ -57,18 +59,33 @@ export async function loadMadeForYou(taste: MixTaste, day: string, profile: stri
   const personalized = !!(taste.recents.length || taste.liked.length || taste.followed.length);
   const existing = pending.get(key);
   if (existing) {
+    if (onUpdate) {
+      let listeners = partialListeners.get(key);
+      if (!listeners) {
+        listeners = new Set();
+        partialListeners.set(key, listeners);
+      }
+      listeners.add(onUpdate);
+      const latest = partialMixes.get(key);
+      if (latest?.length) onUpdate(latest);
+    }
     const mixes = await existing;
     // Initial library hydration may finish before listening preferences arrive.
     if (personalized && !(await readMadeForYouShelf(day, profile, true)).length && mixes.length) return loadMadeForYou(taste, day, profile, onUpdate);
     return mixes;
   }
+  const emitUpdate = (mixes: MadeForYouMix[]) => {
+    partialMixes.set(key, mixes);
+    onUpdate?.(mixes);
+    partialListeners.get(key)?.forEach(cb => cb(mixes));
+  };
   const request = (async () => {
     const saved = await readLocalJson<Snapshot[]>(store(profile));
     const history = Array.isArray(saved) ? saved : [];
     const held = history.find(value => value.day === day);
     const ranked = rankMixArtists({ ...taste, liked: allowed(taste.liked), recents: allowed(taste.recents), library: allowed(taste.library) });
     const withGenres = async (base: MadeForYouMix[], pool: MusicTrack[]) => {
-      onUpdate?.(base);
+      emitUpdate(base);
       const genres = await loadMadeForYouGenres(ranked, allowed([...pool, ...ranked.flatMap(artist => artist.seeds)]), day, profile).catch(() => []);
       const mixes = [...base.filter(mix => mix.kind !== "genre"), ...genres];
       if (mixes.length) writeLocalJson(store(profile), [...history.filter(value => value.day !== day).slice(-2), { day, personalized, mixes, genres: true }]);
@@ -127,13 +144,17 @@ export async function loadMadeForYou(taste: MixTaste, day: string, profile: stri
       const pages = await Promise.all(unique.map(fetchArtist));
       candidates.push({ anchor, tracks: [...own.tracks, ...pages.flatMap(page => page.tracks)], portrait: own.ref?.artwork || anchor.ref?.artwork });
       const mixes = buildMixes(candidates, day, profile);
-      onUpdate?.(mixes);
+      emitUpdate(mixes);
     }
     const mixes = buildMixes(candidates, day, profile);
     return withGenres(mixes, candidates.flatMap(candidate => candidate.tracks));
   })();
   pending.set(key, request);
-  try { return await request; } finally { pending.delete(key); }
+  try { return await request; } finally {
+    pending.delete(key);
+    partialListeners.delete(key);
+    partialMixes.delete(key);
+  }
 }
 
 function buildMixes(candidates: Array<{ anchor: MixArtist; tracks: MusicTrack[]; portrait?: string }>, day: string, profile: string): MadeForYouMix[] {

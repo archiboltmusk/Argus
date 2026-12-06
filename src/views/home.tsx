@@ -133,6 +133,13 @@ import { RowSkeleton } from "./home/row-skeleton";
 import { AddSourceModal } from "@/components/add-source-modal";
 import type { SourceRow } from "@/lib/custom-sources";
 
+let homeCache: {
+  key: string;
+  rows: HomeRow[];
+  heroPool: Meta[];
+  heroRows: string[];
+} | null = null;
+
 export function Home({
   active = true,
   onReady,
@@ -148,6 +155,7 @@ export function Home({
   const { authKey, user } = useAuth();
   const { activeProfile, profiles } = useProfiles();
   const { settings, update } = useSettings();
+  const homeCacheKey = `${settings.homeMode}|${settings.tmdbKey}|${settings.region}|${settings.tmdbLanguage}|${settings.heroFeed}|${settings.classicCatalogSource}|${settings.homeShowAllAddonRows}`;
   const hideSharedCw =
     settings.cwPerProfile && anyProfileSharesStremioWith(activeProfile, profiles);
   const heroFull = settings.heroFull;
@@ -156,7 +164,9 @@ export function Home({
   const uiLang = useUiLanguage();
   const [editMode, setEditMode] = useState(false);
   const [isAddSourceModalOpen, setAddSourceModalOpen] = useState(false);
-  const [rows, setRows] = useState<HomeRow[]>([]);
+  const [rows, setRows] = useState<HomeRow[]>(() =>
+    homeCache?.key === homeCacheKey ? homeCache.rows : [],
+  );
   const [animeRows, setAnimeRows] = useState<HomeRow[]>([]);
   const [arabicRows, setArabicRows] = useState<HomeRow[]>([]);
   const [russianRows, setRussianRows] = useState<HomeRow[]>([]);
@@ -179,9 +189,15 @@ export function Home({
   );
   const [localWatched, setLocalWatched] = useState<WatchedSet>(() => recentlyPlayed());
   useEffect(() => subscribePlayback(() => setLocalWatched(recentlyPlayed())), []);
-  const [heroPool, setHeroPool] = useState<Meta[]>([]);
-  const [heroRows, setHeroRows] = useState<string[]>([]);
-  const [heroReady, setHeroReady] = useState(false);
+  const [heroPool, setHeroPool] = useState<Meta[]>(() =>
+    homeCache?.key === homeCacheKey ? homeCache.heroPool : [],
+  );
+  const [heroRows, setHeroRows] = useState<string[]>(() =>
+    homeCache?.key === homeCacheKey ? homeCache.heroRows : [],
+  );
+  const [heroReady, setHeroReady] = useState(() =>
+    homeCache?.key === homeCacheKey && homeCache.heroPool.length > 0,
+  );
   useEffect(() => {
     if (!active || !heroReady) return;
     onReady?.();
@@ -244,12 +260,31 @@ export function Home({
     };
   }, []);
 
+  useEffect(() => {
+    if (rows.length > 0 || heroPool.length > 0) {
+      homeCache = { key: homeCacheKey, rows, heroPool, heroRows };
+    }
+  }, [homeCacheKey, rows, heroPool, heroRows]);
+
   const buildRetryRef = useRef(0);
   useEffect(() => {
     let cancelled = false;
     let retryTimer: number | null = null;
     (async () => {
       const isClassic = settings.homeMode === "classic";
+      const customHeroPromise =
+        !isClassic && settings.heroFeed && settings.heroFeed !== "classic"
+          ? fetchHeroFeed(settings.heroFeed)
+              .then((feed) => {
+                if (!cancelled && feed.length >= 4) {
+                  setHeroPool(feed);
+                  setHeroRows([]);
+                  setHeroReady(true);
+                }
+                return feed;
+              })
+              .catch(() => [] as Meta[])
+          : null;
 
       let built: { rows: HomeRow[]; hero: Meta[]; heroRows?: string[]; failed?: number } = {
         rows: [],
@@ -286,18 +321,13 @@ export function Home({
           ),
         );
       commitRows(mergeRows(built.rows, []));
-      if (!degraded || built.hero.length > 0) {
+      const customFeed = customHeroPromise ? await customHeroPromise : [];
+      if (cancelled) return;
+      if (customFeed.length < 4 && (!degraded || built.hero.length > 0)) {
         setHeroPool(built.hero);
         setHeroRows(built.heroRows ?? []);
       }
       setHeroReady(true);
-      if (settings.heroFeed && settings.heroFeed !== "classic") {
-        const feed = await fetchHeroFeed(settings.heroFeed).catch(() => [] as Meta[]);
-        if (!cancelled && feed.length >= 4) {
-          setHeroPool(feed);
-          setHeroRows([]);
-        }
-      }
 
       const dedupRows = isClassic ? false : !settings.homeShowAllAddonRows;
       const addons = await loadAddonRows(authKey, {

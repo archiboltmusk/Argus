@@ -53,6 +53,8 @@ type ShowRow = {
   variant?: "rank";
 };
 
+let showsCache: { key: string; hero: Meta[]; rows: ShowRow[] } | null = null;
+
 export function Shows({ active = true }: { active?: boolean }) {
   const { settings } = useSettings();
   const { authKey } = useAuth();
@@ -62,8 +64,13 @@ export function Shows({ active = true }: { active?: boolean }) {
   const cwVersion = useCwDismissVersion();
   const t = useT();
   const pageRows = usePageRows("shows");
-  const [hero, setHero] = useState<Meta[]>([]);
-  const [rows, setRows] = useState<ShowRow[]>([]);
+  const showsCacheKey = `${settings.tmdbKey}`;
+  const [hero, setHero] = useState<Meta[]>(() =>
+    showsCache?.key === showsCacheKey ? showsCache.hero : [],
+  );
+  const [rows, setRows] = useState<ShowRow[]>(() =>
+    showsCache?.key === showsCacheKey ? showsCache.rows : [],
+  );
   const [items, setItems] = useState<LibraryItem[]>([]);
   const rowsRef = useRef<ShowRow[]>([]);
   const loadingRef = useRef<Set<string>>(new Set());
@@ -72,7 +79,10 @@ export function Shows({ active = true }: { active?: boolean }) {
 
   useEffect(() => {
     rowsRef.current = rows;
-  }, [rows]);
+    if (rows.length > 0 || hero.length > 0) {
+      showsCache = { key: showsCacheKey, hero, rows };
+    }
+  }, [rows, hero, showsCacheKey]);
 
   useScrollMemory("shows", scrollRef, active);
 
@@ -93,8 +103,10 @@ export function Shows({ active = true }: { active?: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
-    setHero([]);
-    setRows([]);
+    if (showsCache?.key !== showsCacheKey) {
+      setHero([]);
+      setRows([]);
+    }
     (async () => {
       if (settings.tmdbKey) {
         const specs = showSpecs(settings.tmdbKey);

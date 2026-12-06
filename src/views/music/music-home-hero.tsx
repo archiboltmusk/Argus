@@ -74,17 +74,17 @@ export function MusicHomeHero({
     ...charts,
     ...rows.filter((row) => row.source !== "local" && !charts.includes(row)),
   ].flatMap((row) => row.items);
-  const candidates = useMemo(
-    () =>
-      [
-        ...catalog.filter((item) => item.kind === "track"),
-        ...catalog.filter((item) => item.kind !== "track"),
-      ]
-        .filter((item) => item.kind === "track" || item.kind === "album")
-        .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index)
-        .slice(0, 6),
-    [rows],
-  );
+  const candidates = useMemo(() => {
+    const tracksAndAlbums = [
+      ...catalog.filter((item) => item.kind === "track"),
+      ...catalog.filter((item) => item.kind !== "track"),
+    ]
+      .filter((item) => item.kind === "track" || item.kind === "album")
+      .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
+    const withArt = tracksAndAlbums.filter((item) => !!item.artwork);
+    const withoutArt = tracksAndAlbums.filter((item) => !item.artwork);
+    return [...withArt, ...withoutArt].slice(0, 6);
+  }, [rows]);
   const [selectedId, setSelectedId] = useState("");
   const selected = Math.max(
     0,

@@ -38,14 +38,21 @@ type MovieRow = {
   variant?: "rank";
 };
 
+let moviesCache: { key: string; hero: Meta[]; rows: MovieRow[] } | null = null;
+
 export function Movies({ active = true }: { active?: boolean }) {
   const { settings } = useSettings();
   const { openGrid } = useView();
   const t = useT();
   const letterboxd = useLetterboxd();
   const pageRows = usePageRows("movies");
-  const [hero, setHero] = useState<Meta[]>([]);
-  const [rows, setRows] = useState<MovieRow[]>([]);
+  const moviesCacheKey = `${settings.tmdbKey}|${settings.region}`;
+  const [hero, setHero] = useState<Meta[]>(() =>
+    moviesCache?.key === moviesCacheKey ? moviesCache.hero : [],
+  );
+  const [rows, setRows] = useState<MovieRow[]>(() =>
+    moviesCache?.key === moviesCacheKey ? moviesCache.rows : [],
+  );
   const [letterboxdRows, setLetterboxdRows] = useState<HomeRow[]>([]);
   const rowsRef = useRef<MovieRow[]>([]);
   const loadingRef = useRef<Set<string>>(new Set());
@@ -54,7 +61,10 @@ export function Movies({ active = true }: { active?: boolean }) {
 
   useEffect(() => {
     rowsRef.current = rows;
-  }, [rows]);
+    if (rows.length > 0 || hero.length > 0) {
+      moviesCache = { key: moviesCacheKey, hero, rows };
+    }
+  }, [rows, hero, moviesCacheKey]);
 
   useScrollMemory("movies", scrollRef, active);
 
@@ -105,8 +115,10 @@ export function Movies({ active = true }: { active?: boolean }) {
 
   useEffect(() => {
     let cancelled = false;
-    setHero([]);
-    setRows([]);
+    if (moviesCache?.key !== moviesCacheKey) {
+      setHero([]);
+      setRows([]);
+    }
     (async () => {
       const seen = recentlyPlayed();
       if (settings.tmdbKey) {
