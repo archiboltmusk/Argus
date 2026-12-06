@@ -204,6 +204,14 @@ export function DebridTab({
           value={settings.usenetNzbAdd}
           onChange={(usenetNzbAdd) => update({ usenetNzbAdd })}
         />
+        <ToggleRow
+          label={t("Memory-only stream cache")}
+          sub={t(
+            "Keep torrent and stream buffers in RAM only (0 GB disk cache) to eliminate flash wear on TV sticks and laptops.",
+          )}
+          value={settings.streamCacheMaxGb === 0}
+          onChange={(memOnly) => update({ streamCacheMaxGb: memOnly ? 0 : 4 })}
+        />
         <UsenetNntpCard />
       </Section>
 
@@ -397,6 +405,7 @@ function UsenetNntpCard() {
   const [useTls, setUseTls] = useState(initial.useTls);
   const [status, setStatus] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [tuning, setTuning] = useState(false);
 
   const buildConfig = () => ({
     host: host.trim(),
@@ -421,6 +430,35 @@ function UsenetNntpCard() {
       setStatus(err instanceof Error ? err.message : String(err));
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleTune = async () => {
+    const cfg = buildConfig();
+    if (!cfg.host) {
+      setStatus(t("Enter an NNTP host first."));
+      return;
+    }
+    setTuning(true);
+    setStatus(t("Tuning concurrent connections..."));
+    try {
+      const maxConns = await invoke<number>("usenet_tune_connections", { config: cfg, maxProbe: 12 });
+      localStorage.setItem(
+        NNTP_STORAGE_KEY,
+        JSON.stringify({
+          host: cfg.host,
+          port: cfg.port,
+          username: cfg.username ?? "",
+          password: cfg.password ?? "",
+          useTls: cfg.useTls,
+          maxConnections: maxConns,
+        }),
+      );
+      setStatus(t("Tuned: {n} concurrent connections", { n: maxConns }));
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTuning(false);
     }
   };
 
@@ -517,6 +555,14 @@ function UsenetNntpCard() {
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
         <span className="text-[13.5px] text-ink-subtle">{status ?? ""}</span>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={tuning}
+            onClick={() => void handleTune()}
+            className="h-10 rounded-md border border-edge-soft bg-canvas px-3.5 text-[14px] font-semibold text-ink transition-colors hover:bg-raised disabled:opacity-50"
+          >
+            {tuning ? t("Tuning...") : t("Tune")}
+          </button>
           <button
             type="button"
             disabled={testing}

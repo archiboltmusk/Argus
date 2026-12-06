@@ -362,6 +362,7 @@ pub async fn web_serve_start(app: AppHandle) -> Result<u16, String> {
     RUNNING.store(true, Ordering::SeqCst);
 
     let router = axum::Router::new()
+        .route("/.well-known/argus", get(well_known_argus))
         .route("/api/ping", get(remote_http_ping))
         .route("/api/remote", get(remote_ws_handler))
         .route("/api/remote/command", axum::routing::post(remote_http_command))
@@ -487,6 +488,19 @@ async fn remote_http_library_post(
         *guard = items;
     }
     axum::http::StatusCode::OK
+}
+
+async fn well_known_argus() -> (axum::http::StatusCode, axum::Json<serde_json::Value>) {
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "service": "argus",
+            "version": env!("CARGO_PKG_VERSION"),
+            "ping": "/api/ping",
+            "remote": "/api/remote",
+            "usenet": "/api/usenet/stream"
+        })),
+    )
 }
 
 async fn remote_http_ping() -> (axum::http::StatusCode, axum::Json<serde_json::Value>) {

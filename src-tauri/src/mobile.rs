@@ -142,6 +142,7 @@ pub fn run() {
             local_lib::argus_scan_folder,
             download::download_start,
             crate::usenet::usenet_test_connection,
+            crate::usenet::usenet_tune_connections,
             crate::usenet::usenet_open_nzb_session,
             crate::usenet::usenet_close_session,
             download::download_cancel,

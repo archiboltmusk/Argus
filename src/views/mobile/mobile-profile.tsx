@@ -1,4 +1,6 @@
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronRight,
   Cloud,
@@ -30,7 +32,7 @@ import { setMobileRemoteStyle, useMobileRemoteStyle, type MobileRemoteStyle } fr
 import { ARGUS_BUGS_BASE } from "@/lib/config/endpoints";
 import { safeMediaUrl } from "@/lib/security/url";
 import { openUrl } from "@/lib/window";
-import { fetchInstalledAddons, installFromUrl, uninstallAddon } from "@/lib/addon-store";
+import { fetchInstalledAddons, installFromUrl, reorderInstalled, uninstallAddon } from "@/lib/addon-store";
 import type { Addon } from "@/lib/addons";
 import { readSmartDownloadsConfig, writeSmartDownloadsConfig } from "./mobile-downloads";
 import { discoverProjectorHosts } from "@/lib/player/beam-to-projector";
@@ -113,6 +115,8 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
     }
   });
   const [nntpStatus, setNntpStatus] = useState<string | null>(null);
+  const [selfHostUrl, setSelfHostUrl] = useState(settings.e2eSyncEndpoint || "");
+  const [selfHostStatus, setSelfHostStatus] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
   const reloadAddons = () => {
@@ -268,6 +272,53 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
             </div>
           </div>
         )}
+        <div className="rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3 flex flex-col gap-2">
+          <span className="text-[11px] font-medium text-ink-muted">
+            {t("Self-Hosted Backend URL (/.well-known/argus)")}
+          </span>
+          <div className="flex items-center gap-2">
+            <input
+              type="url"
+              placeholder="https://argus.yourdomain.com"
+              value={selfHostUrl}
+              onChange={(e) => {
+                setSelfHostUrl(e.target.value);
+                setSelfHostStatus(null);
+              }}
+              className="flex-1 px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                const base = selfHostUrl.trim().replace(/\/+$/, "");
+                if (!base) {
+                  update({ e2eSyncEnabled: false, e2eSyncEndpoint: "" });
+                  setSelfHostStatus("Cleared");
+                  return;
+                }
+                setSelfHostStatus("Probing...");
+                try {
+                  const res = await fetch(`${base}/.well-known/argus`);
+                  if (res.ok) {
+                    const meta = (await res.json().catch(() => ({}))) as { service?: string };
+                    update({ e2eSyncEnabled: true, e2eSyncEndpoint: base });
+                    setSelfHostStatus(meta.service === "argus" ? "Connected!" : "Saved!");
+                  } else {
+                    update({ e2eSyncEnabled: true, e2eSyncEndpoint: base });
+                    setSelfHostStatus(`Saved (HTTP ${res.status})`);
+                  }
+                } catch {
+                  update({ e2eSyncEnabled: true, e2eSyncEndpoint: base });
+                  setSelfHostStatus("Saved (offline)");
+                }
+              }}
+              className="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold shrink-0 active:scale-95"
+            >
+              Connect
+            </button>
+          </div>
+          {selfHostStatus && <span className="text-[11px] text-ink-subtle">{selfHostStatus}</span>}
+        </div>
       </section>
 
       {/* SECTION: Remote Style */}
@@ -437,6 +488,38 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                     password: nntpPass || null,
                     useTls: false,
                   };
+                  setNntpStatus("Tuning...");
+                  try {
+                    const maxConns = await invoke<number>("usenet_tune_connections", { config: cfg, maxProbe: 12 });
+                    localStorage.setItem(
+                      "argus.usenet.nntp.v1",
+                      JSON.stringify({
+                        host: cfg.host,
+                        port: cfg.port,
+                        username: cfg.username || "",
+                        password: cfg.password || "",
+                        maxConnections: maxConns,
+                      }),
+                    );
+                    setNntpStatus(`Tuned: ${maxConns} conns`);
+                  } catch (err: any) {
+                    setNntpStatus(err?.message || String(err));
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs font-semibold active:scale-95"
+              >
+                Tune
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const cfg = {
+                    host: nntpHost.trim(),
+                    port: Number(nntpPort) || 119,
+                    username: nntpUser.trim() || null,
+                    password: nntpPass || null,
+                    useTls: false,
+                  };
                   setNntpStatus("Testing...");
                   try {
                     await invoke("usenet_test_connection", { config: cfg });
@@ -525,26 +608,56 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
             </p>
           ) : (
             <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
-              {addons.map((a) => (
+              {addons.map((a, idx) => (
                 <div
                   key={a.transportUrl}
                   className="flex items-center justify-between gap-2 rounded-xl bg-surface/70 px-3 py-2 border border-edge-soft/60"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-ink truncate">{a.manifest.name}</p>
                     <p className="text-[10px] text-ink-subtle truncate">v{a.manifest.version}</p>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${a.manifest.name}`}
-                    onClick={async () => {
-                      await uninstallAddon(a.manifest.id, a.transportUrl);
-                      reloadAddons();
-                    }}
-                    className="p-1.5 rounded-lg text-danger hover:bg-danger/10 active:scale-95"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      aria-label={`Move ${a.manifest.name} up`}
+                      onClick={() => {
+                        const urls = addons.map((x) => x.transportUrl);
+                        [urls[idx - 1], urls[idx]] = [urls[idx], urls[idx - 1]];
+                        reorderInstalled(urls);
+                        reloadAddons();
+                      }}
+                      className="p-1 rounded-lg text-ink-muted hover:text-ink disabled:opacity-30 active:scale-95"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === addons.length - 1}
+                      aria-label={`Move ${a.manifest.name} down`}
+                      onClick={() => {
+                        const urls = addons.map((x) => x.transportUrl);
+                        [urls[idx], urls[idx + 1]] = [urls[idx + 1], urls[idx]];
+                        reorderInstalled(urls);
+                        reloadAddons();
+                      }}
+                      className="p-1 rounded-lg text-ink-muted hover:text-ink disabled:opacity-30 active:scale-95"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${a.manifest.name}`}
+                      onClick={async () => {
+                        await uninstallAddon(a.manifest.id, a.transportUrl);
+                        reloadAddons();
+                      }}
+                      className="p-1.5 rounded-lg text-danger hover:bg-danger/10 active:scale-95"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -752,6 +865,21 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
               }`}
             >
               {smartDl.autoDeleteWatched ? "On" : "Off"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink">Memory-Only Stream Cache (0 GB Disk)</span>
+            <button
+              type="button"
+              onClick={() => update({ streamCacheMaxGb: settings.streamCacheMaxGb === 0 ? 4 : 0 })}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                settings.streamCacheMaxGb === 0
+                  ? "bg-cyan-500 text-black"
+                  : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+              }`}
+            >
+              {settings.streamCacheMaxGb === 0 ? "On" : "Off"}
             </button>
           </div>
         </div>

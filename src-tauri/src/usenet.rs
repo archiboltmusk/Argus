@@ -329,6 +329,33 @@ pub async fn usenet_test_connection(config: NntpConfig) -> Result<bool, String> 
 }
 
 #[tauri::command]
+pub async fn usenet_tune_connections(
+    config: NntpConfig,
+    max_probe: Option<u8>,
+) -> Result<u8, String> {
+    let limit = max_probe.unwrap_or(12).clamp(1, 32);
+    let mut conns = Vec::with_capacity(limit as usize);
+    let mut last_err = None;
+    for _ in 0..limit {
+        match nntp_connect_and_auth(&config).await {
+            Ok(reader) => conns.push(reader),
+            Err(e) => {
+                last_err = Some(e);
+                break;
+            }
+        }
+    }
+    let count = conns.len() as u8;
+    for mut reader in conns {
+        let _ = reader.get_mut().write_all(b"QUIT\r\n").await;
+    }
+    if count == 0 {
+        return Err(last_err.unwrap_or_else(|| "NNTP connection tuning failed".to_string()));
+    }
+    Ok(count)
+}
+
+#[tauri::command]
 pub async fn usenet_open_nzb_session(
     config: NntpConfig,
     nzb_xml: String,

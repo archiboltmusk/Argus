@@ -1738,6 +1738,7 @@ pub fn run() {
             temp_prune::temp_clear,
             download::download_start,
             usenet::usenet_test_connection,
+            usenet::usenet_tune_connections,
             usenet::usenet_open_nzb_session,
             usenet::usenet_close_session,
             download::download_cancel,

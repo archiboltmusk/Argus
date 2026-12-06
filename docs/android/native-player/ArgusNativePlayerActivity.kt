@@ -1128,6 +1128,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                     else -> adjustAudioDelay(-audioDelayMs)
                 }
             }
+            .setOnDismissListener { applyImmersiveFullscreen() }
             .show()
     }
 
@@ -1184,6 +1185,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                     else -> adjustSubtitleDelay(-subtitleDelayMs)
                 }
             }
+            .setOnDismissListener { applyImmersiveFullscreen() }
             .show()
     }
 
@@ -1248,6 +1250,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             .setTitle("Stream Info")
             .setMessage(info.trim())
             .setPositiveButton("OK", null)
+            .setOnDismissListener { applyImmersiveFullscreen() }
             .show()
     }
 
