@@ -15,7 +15,9 @@ import type { Meta } from "@/lib/cinemeta";
 import type { PlayerBridge, PlayerSnapshot } from "@/lib/player/bridge";
 import {
   checkOllamaAvailability,
+  pickBestOllamaModel,
   queryOllamaCinemaCompanion,
+  setPreferredOllamaModel,
 } from "@/lib/ai/ollama-client";
 import { useT } from "@/lib/i18n";
 
@@ -50,6 +52,7 @@ export function CinemaAiCompanion({
   const t = useT();
   const [open, setOpen] = useState(false);
   const [ollamaReady, setOllamaReady] = useState<boolean | null>(null);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [activeModel, setActiveModel] = useState<string>("none");
   const [messages, setMessages] = useState<CompanionMessage[]>([]);
   const [input, setInput] = useState("");
@@ -63,7 +66,8 @@ export function CinemaAiCompanion({
     try {
       const { available, models } = await checkOllamaAvailability();
       setOllamaReady(available && models.length > 0);
-      setActiveModel(models[0] || "none");
+      setAvailableModels(models);
+      setActiveModel(pickBestOllamaModel(models));
     } catch {
       setOllamaReady(false);
     }
@@ -160,7 +164,7 @@ export function CinemaAiCompanion({
   };
 
   const copyOllamaCmd = () => {
-    navigator.clipboard?.writeText("ollama run llama3.2");
+    navigator.clipboard?.writeText("ollama run qwen3");
     setCopiedCmd(true);
     setTimeout(() => setCopiedCmd(false), 2000);
   };
@@ -210,10 +214,28 @@ export function CinemaAiCompanion({
                     {t("Cinema Companion")}
                   </h3>
                   {ollamaReady ? (
-                    <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.5 rounded-full">
-                      <Cpu size={10} />
-                      {activeModel.replace(/:latest$/, "")}
-                    </span>
+                    availableModels.length > 1 ? (
+                      <select
+                        value={activeModel}
+                        onChange={(e) => {
+                          setActiveModel(e.target.value);
+                          setPreferredOllamaModel(e.target.value);
+                        }}
+                        aria-label={t("Select local AI model")}
+                        className="h-5 rounded-full bg-emerald-950/60 border border-emerald-500/30 px-2 text-[10px] font-medium text-emerald-400 outline-none"
+                      >
+                        {availableModels.map((m) => (
+                          <option key={m} value={m} className="bg-zinc-900 text-white">
+                            {m.replace(/:latest$/, "")}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-1.5 py-0.5 rounded-full">
+                        <Cpu size={10} />
+                        {activeModel.replace(/:latest$/, "")}
+                      </span>
+                    )
                   ) : (
                     <span className="text-[10px] font-medium text-amber-400/80 bg-amber-950/40 border border-amber-500/20 px-1.5 py-0.5 rounded-full">
                       {t("Ollama Offline")}
@@ -304,7 +326,7 @@ export function CinemaAiCompanion({
                       {t("Run this in your terminal for 100% free, private AI:")}
                     </p>
                     <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-black/60 font-mono text-[11px] text-amber-200">
-                      <code>ollama run llama3.2</code>
+                      <code>ollama run qwen3</code>
                       <button
                         type="button"
                         onClick={copyOllamaCmd}

@@ -20,6 +20,48 @@ export interface OllamaQueryResult {
 }
 
 const OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434";
+const OLLAMA_MODEL_PREF_KEY = "argus.ai.ollama_model.v1";
+
+export const OLLAMA_MODEL_PRIORITY = [
+  /qwen3/i,
+  /gemma3/i,
+  /llama3\.3/i,
+  /llama3\.2/i,
+  /deepseek/i,
+  /phi4/i,
+  /qwen2\.5/i,
+  /mistral/i,
+  /llama3/i,
+  /qwen/i,
+  /phi/i,
+];
+
+export function getPreferredOllamaModel(): string {
+  try {
+    return localStorage.getItem(OLLAMA_MODEL_PREF_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setPreferredOllamaModel(model: string): void {
+  try {
+    if (model) localStorage.setItem(OLLAMA_MODEL_PREF_KEY, model);
+    else localStorage.removeItem(OLLAMA_MODEL_PREF_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function pickBestOllamaModel(models: readonly string[], preferred?: string): string {
+  const pref = preferred || getPreferredOllamaModel();
+  if (pref && models.includes(pref)) return pref;
+  for (const re of OLLAMA_MODEL_PRIORITY) {
+    const hit = models.find((m) => re.test(m));
+    if (hit) return hit;
+  }
+  return models[0] ?? "none";
+}
 
 /**
  * Checks whether an Ollama daemon is currently running locally
@@ -67,17 +109,13 @@ export async function queryOllamaCinemaCompanion(params: {
   if (!available || models.length === 0) {
     // Graceful offline fallback
     return {
-      response: `[Local AI Offline] Ollama was not detected on ${baseUrl}. Start Ollama locally with 'ollama run llama3.2' for real-time cinema lore and scene explanations.`,
+      response: `[Local AI Offline] Ollama was not detected on ${baseUrl}. Start Ollama locally with 'ollama run qwen3' for real-time cinema lore and scene explanations.`,
       model: "none",
       isLocal: false,
     };
   }
 
-  // Pick best available model: preferred -> llama3.2 -> mistral -> qwen -> first
-  const selectedModel =
-    (preferredModel && models.includes(preferredModel) && preferredModel) ||
-    models.find((m) => /llama3|mistral|qwen|phi/i.test(m)) ||
-    models[0];
+  const selectedModel = pickBestOllamaModel(models, preferredModel);
 
   const timeFormatted = `${Math.floor(currentTimestampSec / 60)}:${String(
     Math.floor(currentTimestampSec % 60),
