@@ -153,22 +153,48 @@ for (const ktFile of [
 }
 
 if (!mainActivitySrc.includes("onWebViewCreate")) {
-  if (!mainActivitySrc.includes("android.webkit.WebView")) {
+  const requiredImports = [
+    "import android.app.UiModeManager",
+    "import android.content.Context",
+    "import android.content.pm.ActivityInfo",
+    "import android.content.res.Configuration",
+    "import android.os.Bundle",
+    "import android.webkit.WebView",
+  ].filter((imp) => !mainActivitySrc.includes(imp));
+
+  if (requiredImports.length > 0) {
     mainActivitySrc = mainActivitySrc.replace(
       /(package\s+[^\r\n]+)/,
-      "$1\n\nimport android.app.UiModeManager\nimport android.content.Context\nimport android.content.pm.ActivityInfo\nimport android.content.res.Configuration\nimport android.os.Bundle\nimport android.webkit.WebView",
+      `$1\n\n${requiredImports.join("\n")}`,
     );
   }
-  const webViewHook =
-    "\n  override fun onCreate(savedInstanceState: Bundle?) {\n" +
-    "    super.onCreate(savedInstanceState)\n" +
+
+  const orientationLockBody =
     "    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager\n" +
     "    val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION\n" +
     "    val swDp = resources.configuration.smallestScreenWidthDp\n" +
     "    if (!isTv && swDp in 1..599) {\n" +
     "      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT\n" +
-    "    }\n" +
-    "  }\n" +
+    "    }";
+
+  let onCreateHook = "";
+  if (mainActivitySrc.includes("override fun onCreate")) {
+    if (!mainActivitySrc.includes("SCREEN_ORIENTATION_SENSOR_PORTRAIT")) {
+      mainActivitySrc = mainActivitySrc.replace(
+        /super\.onCreate\(savedInstanceState\)/,
+        `super.onCreate(savedInstanceState)\n${orientationLockBody}`,
+      );
+    }
+  } else {
+    onCreateHook =
+      "\n  override fun onCreate(savedInstanceState: Bundle?) {\n" +
+      "    super.onCreate(savedInstanceState)\n" +
+      `${orientationLockBody}\n` +
+      "  }\n";
+  }
+
+  const webViewHook =
+    onCreateHook +
     "\n  override fun onWebViewCreate(webView: WebView) {\n" +
     "    super.onWebViewCreate(webView)\n" +
     "    webView.settings.domStorageEnabled = true\n" +
