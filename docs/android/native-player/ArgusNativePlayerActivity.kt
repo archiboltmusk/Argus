@@ -1291,6 +1291,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private fun applyPreferredDisplayMode(videoFps: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         try {
+            @Suppress("DEPRECATION")
             val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
             val modes = disp?.supportedModes ?: return
             val curMode = disp.mode

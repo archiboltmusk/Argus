@@ -40,7 +40,6 @@ pub struct NzbFileEntry {
 
 #[derive(Debug, Clone)]
 pub struct UsenetSession {
-    pub id: String,
     pub config: NntpConfig,
     pub file: NzbFileEntry,
     pub article_cache: Arc<Mutex<HashMap<u32, Vec<u8>>>>,
@@ -101,7 +100,7 @@ pub fn parse_nzb(xml: &str) -> Result<Vec<NzbFileEntry>, String> {
                     let mut subj = String::from("stream.mkv");
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"subject" {
-                            if let Ok(v) = attr.unescape_value() {
+                            if let Ok(v) = attr.decode_and_unescape_value(reader.decoder()) {
                                 subj = v.into_owned();
                             }
                         }
@@ -114,11 +113,11 @@ pub fn parse_nzb(xml: &str) -> Result<Vec<NzbFileEntry>, String> {
                     let mut bytes = 0u64;
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"number" {
-                            if let Ok(v) = attr.unescape_value() {
+                            if let Ok(v) = attr.decode_and_unescape_value(reader.decoder()) {
                                 num = v.parse().unwrap_or(0);
                             }
                         } else if attr.key.as_ref() == b"bytes" {
-                            if let Ok(v) = attr.unescape_value() {
+                            if let Ok(v) = attr.decode_and_unescape_value(reader.decoder()) {
                                 bytes = v.parse().unwrap_or(0);
                             }
                         }
@@ -379,7 +378,6 @@ pub async fn usenet_open_nzb_session(
     };
 
     let session = UsenetSession {
-        id: session_id.clone(),
         config,
         file: chosen,
         article_cache: Arc::new(Mutex::new(HashMap::new())),
