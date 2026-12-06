@@ -49,8 +49,8 @@ export function useNuvioScrobble({
     return resolveNuvioProfileIndex(argusProfile);
   };
 
-  const doPush = async (reason: string) => {
-    if (!isNuvioSignedIn() || !isNuvioProviderActive() || isIncognito() || isPushingRef.current) return;
+  const doPush = async (reason: string, force = false) => {
+    if (!isNuvioSignedIn() || !isNuvioProviderActive() || isIncognito() || (!force && isPushingRef.current)) return;
     const currentSnap = snapRef.current;
     const clockPos = getPlaybackPosition();
     const effectivePos = Number.isFinite(clockPos) && clockPos > 0 ? clockPos : currentSnap.positionSec;
@@ -135,7 +135,7 @@ export function useNuvioScrobble({
     if (snap.status === "paused") {
       const clockPos = getPlaybackPosition();
       if (clockPos >= 3 && Math.abs(clockPos - lastPushedPosRef.current) >= 1) {
-        void doPush("pause");
+        void doPush("pause", true);
       }
     }
   }, [snap.status]);
@@ -143,7 +143,7 @@ export function useNuvioScrobble({
   // Flush on unmount, pagehide, and beforeunload
   useEffect(() => {
     const handleUnload = () => {
-      void doPush("unload");
+      void doPush("unload", true);
     };
 
     window.addEventListener("pagehide", handleUnload);
@@ -152,7 +152,7 @@ export function useNuvioScrobble({
     return () => {
       window.removeEventListener("pagehide", handleUnload);
       window.removeEventListener("beforeunload", handleUnload);
-      void doPush("unmount");
+      void doPush("unmount", true);
     };
   }, [metaId, effSeason, effEpisode]);
 }

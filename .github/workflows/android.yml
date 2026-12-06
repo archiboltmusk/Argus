@@ -202,7 +202,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v3.17.1"
+          TAG="v$(node -p "require('./package.json').version")"
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             TAG="${{ github.ref_name }}"
           fi

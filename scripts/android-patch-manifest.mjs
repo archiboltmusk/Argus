@@ -93,9 +93,11 @@ if (!xml.includes("ArgusNativePlayerActivity")) {
   const playerActivity =
     "      <activity\n" +
     '          android:name=".ArgusNativePlayerActivity"\n' +
+    '          android:screenOrientation="sensorLandscape"\n' +
     '          android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"\n' +
     '          android:theme="@style/Theme.AppCompat.NoActionBar"\n' +
     '          android:launchMode="singleTop"\n' +
+    '          android:supportsPictureInPicture="true"\n' +
     '          android:exported="false" />\n';
   must(/<\/application>/.test(xml), "no </application> tag in AndroidManifest.xml");
   xml = xml.replace(/<\/application>/, `${playerActivity}    </application>`);
@@ -154,10 +156,19 @@ if (!mainActivitySrc.includes("onWebViewCreate")) {
   if (!mainActivitySrc.includes("android.webkit.WebView")) {
     mainActivitySrc = mainActivitySrc.replace(
       /(package\s+[^\r\n]+)/,
-      "$1\n\nimport android.webkit.WebView",
+      "$1\n\nimport android.app.UiModeManager\nimport android.content.Context\nimport android.content.pm.ActivityInfo\nimport android.content.res.Configuration\nimport android.os.Bundle\nimport android.webkit.WebView",
     );
   }
   const webViewHook =
+    "\n  override fun onCreate(savedInstanceState: Bundle?) {\n" +
+    "    super.onCreate(savedInstanceState)\n" +
+    "    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager\n" +
+    "    val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION\n" +
+    "    val swDp = resources.configuration.smallestScreenWidthDp\n" +
+    "    if (!isTv && swDp in 1..599) {\n" +
+    "      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT\n" +
+    "    }\n" +
+    "  }\n" +
     "\n  override fun onWebViewCreate(webView: WebView) {\n" +
     "    super.onWebViewCreate(webView)\n" +
     "    webView.settings.domStorageEnabled = true\n" +

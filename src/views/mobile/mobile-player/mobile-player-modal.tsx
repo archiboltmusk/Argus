@@ -14,6 +14,7 @@ import {
   Tv,
 } from "lucide-react";
 import type { PlayerSrc } from "@/lib/view";
+import { isAndroid } from "@/lib/platform";
 import {
   launchIosExternalPlayer,
   type IosPlayerId,
@@ -34,6 +35,19 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const [showHud, setShowHud] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const hudTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
+  const androidDevice = isAndroid();
+
+  // Lock landscape orientation for Netflix-style sideways playback on phones
+  useEffect(() => {
+    const orient = (screen as Screen & { orientation?: { lock?: (o: string) => Promise<void>; unlock?: () => void } }).orientation;
+    void orient?.lock?.("landscape").catch(() => {});
+    return () => {
+      try {
+        orient?.unlock?.();
+      } catch {}
+    };
+  }, []);
 
   // Auto hide HUD after 4s of inactivity
   const bumpTimer = () => {
@@ -104,7 +118,19 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   return (
     <div
       className="fixed inset-0 z-50 bg-black flex flex-col justify-between select-none overflow-hidden"
-      onClick={bumpTimer}
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        const side: "left" | "right" | null = relX < 0.35 ? "left" : relX > 0.65 ? "right" : null;
+        const now = Date.now();
+        if (side && lastTapRef.current && lastTapRef.current.side === side && now - lastTapRef.current.time < 320) {
+          lastTapRef.current = null;
+          handleSkip(side === "left" ? -10 : 10);
+          return;
+        }
+        if (side) lastTapRef.current = { time: now, side };
+        bumpTimer();
+      }}
     >
       {/* Underlying Video Surface */}
       <video
@@ -119,7 +145,9 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
         onPause={() => setPlaying(false)}
         onError={() => {
           setPlayerError(
-            "iOS WebKit cannot decode this container or audio track (.mkv / DTS / AC3). Open in Outplayer or Infuse for instant hardware playback.",
+            androidDevice
+              ? "WebView cannot decode this container or audio track (.mkv / DTS / AC3). Switch to the native dual-engine player or VLC."
+              : "iOS WebKit cannot decode this container or audio track (.mkv / DTS / AC3). Open in Outplayer or Infuse for instant hardware playback.",
           );
         }}
       />
@@ -133,30 +161,36 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
             </div>
 
             <div>
-              <h3 className="text-lg font-bold text-white">Playback Format Unsupported in Safari</h3>
+              <h3 className="text-lg font-bold text-white">
+                {androidDevice ? "Playback Format Unsupported in WebView" : "Playback Format Unsupported in Safari"}
+              </h3>
               <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed">
                 {playerError}
               </p>
             </div>
 
             <div className="w-full flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => handleExternalHandoff("outplayer")}
-                className="w-full py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-black font-bold text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all"
-              >
-                <span>Open in Outplayer (Recommended)</span>
-                <ExternalLink size={16} />
-              </button>
+              {!androidDevice && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleExternalHandoff("outplayer")}
+                    className="w-full py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-black font-bold text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all"
+                  >
+                    <span>Open in Outplayer (Recommended)</span>
+                    <ExternalLink size={16} />
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleExternalHandoff("infuse")}
-                className="w-full py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all border border-white/5"
-              >
-                <span>Open in Infuse</span>
-                <ExternalLink size={16} />
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExternalHandoff("infuse")}
+                    className="w-full py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all border border-white/5"
+                  >
+                    <span>Open in Infuse</span>
+                    <ExternalLink size={16} />
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"

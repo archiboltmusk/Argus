@@ -4,6 +4,7 @@
  */
 
 import { safeFetch as fetch } from "@/lib/safe-fetch";
+import { detectExtendedPlatform } from "@/lib/platform";
 import { openUrl } from "@/lib/window";
 import {
   NUVIO_ANON_KEY,
@@ -87,13 +88,14 @@ export async function signInWithEmailPassword(
 
     // Fetch user profiles immediately after login
     await fetchNuvioProfiles();
+    const activeSlot = loadNuvioState().activeProfileIndex || 1;
 
     // Trigger cloud data hydration in background
     setTimeout(async () => {
       try {
-        await pullWatchProgressFromNuvio(1);
-        await pullAddonsFromNuvio("1");
-        await pullNuvioLibrarySnapshot(1);
+        await pullWatchProgressFromNuvio(activeSlot);
+        await pullAddonsFromNuvio(String(activeSlot));
+        await pullNuvioLibrarySnapshot(activeSlot);
       } catch (e) {
         console.warn("[nuvio-auth] initial hydration error", e);
       }
@@ -105,6 +107,28 @@ export async function signInWithEmailPassword(
   }
 }
 
+function resolveNuvioDeviceIdentity(): { name: string; type: string } {
+  const p = detectExtendedPlatform();
+  switch (p) {
+    case "android-tv":
+      return { name: "Argus Android TV", type: "tv" };
+    case "android-projector":
+      return { name: "Argus Smart Projector", type: "tv" };
+    case "android-tablet":
+    case "ipados":
+      return { name: "Argus Tablet", type: "mobile" };
+    case "android-phone":
+    case "ios":
+      return { name: "Argus Phone", type: "mobile" };
+    case "tizen":
+    case "webos":
+    case "tvos":
+      return { name: "Argus Smart TV", type: "tv" };
+    default:
+      return { name: "Argus Desktop", type: "desktop" };
+  }
+}
+
 /**
  * Initiates TV / Device Code link flow.
  * Returns device_code, user_code, and complete verification URL.
@@ -113,6 +137,7 @@ export async function startDeviceCodeSession(
   nonce?: string,
 ): Promise<NuvioDeviceCodeSession & { nonce: string }> {
   const deviceNonce = nonce || crypto.randomUUID();
+  const deviceIdentity = resolveNuvioDeviceIdentity();
   const res = await fetch(`${NUVIO_DEFAULT_API}/rest/v1/rpc/start_device_login_session`, {
     method: "POST",
     headers: {
@@ -124,8 +149,8 @@ export async function startDeviceCodeSession(
     body: JSON.stringify({
       p_device_nonce: deviceNonce,
       p_redirect_base_url: NUVIO_DEFAULT_LINK_URL,
-      p_device_name: "Argus Desktop",
-      p_device_type: "mobile",
+      p_device_name: deviceIdentity.name,
+      p_device_type: deviceIdentity.type,
     }),
   });
 
@@ -224,13 +249,14 @@ export async function pollDeviceCodeSession(
         );
 
         await fetchNuvioProfiles();
+        const activeSlot = loadNuvioState().activeProfileIndex || 1;
 
         // Trigger cloud data hydration in background
         setTimeout(async () => {
           try {
-            await pullWatchProgressFromNuvio(1);
-            await pullAddonsFromNuvio("1");
-            await pullNuvioLibrarySnapshot(1);
+            await pullWatchProgressFromNuvio(activeSlot);
+            await pullAddonsFromNuvio(String(activeSlot));
+            await pullNuvioLibrarySnapshot(activeSlot);
           } catch (e) {
             console.warn("[nuvio-auth] initial device hydration error", e);
           }

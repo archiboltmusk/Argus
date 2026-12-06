@@ -123,12 +123,14 @@ export function buildNuvioPlaybackItems(
     });
 
     const libMatch = libMap.get(contentId);
+    const hasEpisodeKeySuffix = (key?: string | null) =>
+      Boolean(key && (/_s\d+e\d+$/i.test(key) || /:\d+:\d+$/.test(key)));
     const isSeries =
       libMatch?.content_type === "series" ||
       list.some(
         (r) =>
           (r.season != null && r.season > 0 && r.episode != null && r.episode > 0) ||
-          (r.progress_key && (r.progress_key.includes("_s") || r.progress_key.includes(":"))),
+          hasEpisodeKeySuffix(r.progress_key),
       );
 
     const localMatch = localCwEntry(contentId, true, ownerId) || localCwEntry(contentId, false, ownerId);

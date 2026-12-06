@@ -832,7 +832,7 @@ export async function pullWatchProgressFromNuvio(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         p_profile_id: profileIndex,
-        p_limit: 50,
+        p_limit: 250,
       }),
     });
 
@@ -987,7 +987,6 @@ export async function pullWatchProgressFromNuvio(
           if (!isCurrentAccount()) return [];
           writeCachedWatchProgress(profileIndex, [], startingAccountId);
           clearAllLocalCw(`nuvio-${profileIndex}`);
-          clearAllLocalCw();
           writeCachedNuvioPlaybackItems(profileIndex, [], startingAccountId);
           try {
             localStorage.removeItem(`argus.nuvio.playback_items.slot.${profileIndex}`);

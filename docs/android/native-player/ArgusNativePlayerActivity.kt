@@ -1,8 +1,12 @@
 package __PACKAGE_NAME__
 
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.audiofx.LoudnessEnhancer
@@ -11,9 +15,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Rational
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -140,6 +147,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         ArgusNativePlayerState.activityRef = WeakReference(this)
 
         readExtras(intent)
+        if (!projectorMode) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         buildViews()
         applyImmersiveFullscreen()
         startConfiguredEngine(pendingStartMs)
@@ -248,7 +258,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         overlayHud = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.argb(195, 10, 12, 16))
-            setPadding(dp(28), dp(20), dp(28), dp(22))
+            if (projectorMode) {
+                setPadding(dp(42), dp(22), dp(42), dp(30))
+            } else {
+                setPadding(dp(28), dp(20), dp(28), dp(22))
+            }
         }
 
         val topRow = LinearLayout(this).apply {
@@ -355,12 +369,45 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         rootLayout.addView(loadingSpinner, spinnerParams)
         rootLayout.addView(overlayHud, hudParams)
 
-        rootLayout.setOnClickListener {
-            setHudVisible(!hudVisible)
+        val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                setHudVisible(!hudVisible)
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val width = rootLayout.width.coerceAtLeast(1)
+                if (e.x < width * 0.4f) {
+                    seekByMs(-10_000L)
+                } else if (e.x > width * 0.6f) {
+                    seekByMs(10_000L)
+                } else {
+                    togglePlayPause()
+                }
+                return true
+            }
+        })
+        rootLayout.setOnTouchListener { _, event ->
+            gestureDetector.onTouchEvent(event)
+            true
         }
 
         setContentView(rootLayout)
         btnPlayPause.requestFocus()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+        if (!isTv && !projectorMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ArgusNativePlayerState.status == "playing") {
+            try {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun makeHudButton(label: String, onClick: () -> Unit): Button {
@@ -414,7 +461,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         vlcView.visibility = View.GONE
         exoView.visibility = View.VISIBLE
 
-        val ua = headersMap["User-Agent"] ?: headersMap["user-agent"] ?: "Argus-AndroidTV/3.17"
+        val ua = headersMap["User-Agent"] ?: headersMap["user-agent"] ?: "Argus-AndroidTV/3.18"
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(ua)
             .setAllowCrossProtocolRedirects(true)

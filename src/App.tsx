@@ -57,7 +57,7 @@ import {
 import { synchronizeMediaServer } from "@/lib/media-server/sync";
 import { setNativeMemoryActive } from "@/lib/native-memory";
 import { useOverlayPinned } from "@/lib/overlay-pin";
-import { isAndroid, isIPadOS, isIOS, isLauncherRoute, isMobilePlatform, isRemoteRoute, isSmartProjector } from "@/lib/platform";
+import { detectExtendedPlatform, isAndroid, isIPadOS, isIOS, isLauncherRoute, isMobilePlatform, isRemoteRoute, isSmartProjector } from "@/lib/platform";
 import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
 import { activeLayout } from "@/lib/theme";
 import { useThemePreview } from "@/lib/theme-preview";
@@ -511,7 +511,7 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                       <Profiled id="startup.watchlist-sync">
                                                         <WatchlistSync />
                                                       </Profiled>
-                                                      {(isRemoteRoute() || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mobile") === "1")) ? (
+                                                      {(isRemoteRoute() || detectExtendedPlatform() === "android-phone" || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mobile") === "1")) ? (
                                                         <>
                                                           <Suspense fallback={null}>
                                                             <MobileShell />

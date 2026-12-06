@@ -1,12 +1,14 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { hydrateCustomThemes } from "@/lib/custom-themes";
-import { applyOsDataset } from "@/lib/platform";
+import { applyOsDataset, detectExtendedPlatform, isLauncherRoute } from "@/lib/platform";
 import { getUiLanguage } from "@/lib/i18n/store";
 import { ensureUiLocale } from "@/lib/i18n/load-locale";
 import { loadSecrets } from "@/lib/secret-store";
 import { BpTvApp } from "@/views/big-picture/bp-tv-app";
 import "@/index.css";
+
+const MobileApp = lazy(() => import("@/App").then((m) => ({ default: m.App })));
 
 // The Android TV entry. index.html / main.tsx stay the desktop entry and must
 // never import this file: pulling BpTvApp into that graph changes the desktop
@@ -71,11 +73,21 @@ async function mount() {
     await withTimeout(ensureUiLocale(getUiLanguage()), 1500);
     performance.mark("argus:locale-done");
 
+    const extPlatform = detectExtendedPlatform();
+    const useTouchShell =
+      !isLauncherRoute() && (extPlatform === "android-phone" || extPlatform === "android-tablet");
+
     const rootEl = document.getElementById("root");
     if (rootEl) {
       createRoot(rootEl).render(
         <StrictMode>
-          <BpTvApp />
+          {useTouchShell ? (
+            <Suspense fallback={null}>
+              <MobileApp onReady={dismissSplash} />
+            </Suspense>
+          ) : (
+            <BpTvApp />
+          )}
         </StrictMode>,
       );
       performance.mark("argus:render-called");

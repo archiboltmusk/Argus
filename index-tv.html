@@ -143,25 +143,30 @@
             /Android ?TV|Google ?TV|SMART-?TV|Tizen|Web ?0S|WebOS|NetCast|BRAVIA|HbbTV|CrKey|VIDAA|Titan|Panasonic|Viera|HomeOS|Roku|Projector|Portronics|Beem|Wanbo|Egate/i.test(
               ua,
             );
-          /* A phone is not a television, and the TV canvas is far too wide for it. A phone
-             gets the same Big Picture layout on a 960px canvas, which fits a phone held
-             sideways at a readable size. Settings, Argus phone layout, turns this off.
-             Keep the 960 in step with PHONE_CANVAS in src/lib/phone-layout.ts. */
+          /* Phones boot directly in vertical portrait using MobileShell by default,
+             and only apply the legacy 960px landscape canvas if androidPhoneLayout is
+             explicitly enabled. Keep data-projector / data-android-phone for hooks. */
+          if (tv && /Projector|Portronics|Beem|Wanbo|Egate|XGIMI|Nebula|Dangbei|Formovie|JMGO|HY300|HY320/i.test(ua)) {
+            document.documentElement.setAttribute("data-projector", "true");
+          }
           if (
             !tv &&
             /Android/i.test(ua) &&
             Math.min(screen.width, screen.height) < 600
           ) {
-            var off = false;
+            var tvPhoneMode = false;
             try {
-              off =
+              tvPhoneMode =
                 JSON.parse(localStorage.getItem("argus.settings") || "{}").androidPhoneLayout ===
-                false;
+                true;
             } catch (e) {}
-            if (off) return;
-            document.documentElement.setAttribute("data-phone", "");
-            var phoneMeta = document.querySelector('meta[name="viewport"]');
-            if (phoneMeta) phoneMeta.setAttribute("content", "width=960, viewport-fit=cover");
+            if (tvPhoneMode) {
+              document.documentElement.setAttribute("data-phone", "");
+              var phoneMeta = document.querySelector('meta[name="viewport"]');
+              if (phoneMeta) phoneMeta.setAttribute("content", "width=960, viewport-fit=cover");
+              return;
+            }
+            document.documentElement.setAttribute("data-android-phone", "true");
             return;
           }
           if (!tv) return;
