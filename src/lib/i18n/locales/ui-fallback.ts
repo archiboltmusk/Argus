@@ -1,5 +1,8 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "Addons Manager": "Addons Manager",
+  "No standalone addons installed yet. Paste a manifest URL or sign in to sync.": "No standalone addons installed yet. Paste a manifest URL or sign in to sync.",
+  "Projector & Playback": "Projector & Playback",
   "Dolby Vision Profile 7 compatibility": "Dolby Vision Profile 7 compatibility",
   "Enables colorspace hint and dynamic fallback so dual-layer Blu-ray Profile 7 streams map cleanly without tinting.": "Enables colorspace hint and dynamic fallback so dual-layer Blu-ray Profile 7 streams map cleanly without tinting.",
   "LFE downmix level": "LFE downmix level",

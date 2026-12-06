@@ -348,6 +348,53 @@ export function AdultView({ active }: { active: boolean }) {
   const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
   const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
   const [catalogQuickFilter, setCatalogQuickFilter] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!catalogQuickFilter || !active || settings.hideContent.adult) return;
+    const targetLower = catalogQuickFilter.toLowerCase();
+    const alreadyLoaded = inputs.some(
+      (inp) => inp.catalogName?.trim().toLowerCase() === targetLower,
+    );
+    if (alreadyLoaded) return;
+    let cancelled = false;
+    const matchingCatalogs = adultAddons.flatMap((addon) =>
+      (addon.manifest?.catalogs ?? [])
+        .filter((cat) => (cat.name ?? "").trim().toLowerCase() === targetLower)
+        .map((cat) => ({ addon, cat })),
+    );
+    if (matchingCatalogs.length === 0) return;
+    void Promise.all(
+      matchingCatalogs.map(({ addon, cat }) => {
+        const resolved = { transportUrl: addon.transportUrl, manifest: addon.manifest! };
+        const addonId = addon.manifest?.id ?? addon.transportUrl;
+        const addonName = addon.manifest?.name ?? "Add-on";
+        return fetchCatalogRow(resolved, cat)
+          .then((res) =>
+            (res.value?.metas ?? []).map(
+              (meta): AdultSceneInput => ({
+                meta,
+                addonId,
+                addonName,
+                catalogName: cat.name,
+              }),
+            ),
+          )
+          .catch(() => [] as AdultSceneInput[]);
+      }),
+    ).then((batches) => {
+      if (cancelled) return;
+      const flat = batches.flat();
+      if (flat.length === 0) return;
+      setInputs((prev) => {
+        const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
+        const added = flat.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
+        return added.length > 0 ? [...prev, ...added] : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogQuickFilter, active, settings.hideContent.adult, adultAddons, inputs]);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
 
