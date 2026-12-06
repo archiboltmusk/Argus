@@ -41,6 +41,10 @@ class ArgusNativePlayerBridge(
         val headersJson = opts.optJSONObject("headers")?.toString() ?: "{}"
         val projectorMode = opts.optBoolean("projectorMode", true)
         val lowRam = opts.optBoolean("lowRam", false)
+        val subFontFamily = opts.optString("subFontFamily", "")
+        val subFontDataUrl = opts.optString("subFontDataUrl", "")
+        val subFontSize = opts.optInt("subFontSize", 46)
+        val dvFallback = opts.optBoolean("dvFallback", false)
 
         val intent = ArgusNativePlayerActivity.createIntent(
             context = hostActivity,
@@ -51,7 +55,11 @@ class ArgusNativePlayerBridge(
             preferredEngine = engine,
             headersJson = headersJson,
             projectorMode = projectorMode,
-            lowRam = lowRam
+            lowRam = lowRam,
+            subFontFamily = subFontFamily,
+            subFontDataUrl = subFontDataUrl,
+            subFontSize = subFontSize,
+            dvFallback = dvFallback
         )
         hostActivity.runOnUiThread {
             hostActivity.startActivity(intent)

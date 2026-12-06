@@ -12,6 +12,7 @@ import { createHtml5Bridge } from "../html5";
 import { WebAudioDownmixer } from "../web-audio-downmixer";
 import { getProjectorCssFilter, isBudgetProjectorDevice } from "../projector-mode";
 import { isSmartProjector, isAndroidProjector, isAndroidTv } from "@/lib/platform";
+import { loadStoredSettings } from "@/lib/settings/load";
 
 interface AndroidNativePlayerJsBridge {
   isAvailable(): boolean;
@@ -26,6 +27,7 @@ interface AndroidNativePlayerJsBridge {
   enterPiP?(): void;
   setSubtitleDelayMs?(delayMs: number): void;
   setAudioDelayMs?(delayMs: number): void;
+  setScrubPreview?(base64Png: string): void;
   setAudioTrack(trackId: string): void;
   setSubtitleTrack(trackId: string): void;
   addSubtitle(url: string): void;
@@ -179,6 +181,10 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
         emit();
         startPolling();
 
+        const s = loadStoredSettings();
+        const customFont = s.customFonts?.find(
+          (f) => f.name === s.subFontFamily || f.family === s.subFontFamily,
+        );
         const started = nativeBridge.play(
           JSON.stringify({
             url: src.url,
@@ -189,6 +195,10 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
             headers: src.headers ?? {},
             projectorMode: isProj,
             lowRam: isProj,
+            subFontFamily: s.subFontFamily || "",
+            subFontDataUrl: customFont?.dataUrl || "",
+            subFontSize: s.subFontSize || 46,
+            dvFallback: Boolean(s.mpvDv7To81 || s.playerHdrToSdr),
           }),
         );
         if (!started) {

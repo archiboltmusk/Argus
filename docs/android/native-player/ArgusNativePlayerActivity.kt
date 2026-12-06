@@ -85,6 +85,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         const val EXTRA_HEADERS = "headersJson"
         const val EXTRA_PROJECTOR = "projectorMode"
         const val EXTRA_LOW_RAM = "lowRam"
+        const val EXTRA_SUB_FONT_FAMILY = "subFontFamily"
+        const val EXTRA_SUB_FONT_DATA_URL = "subFontDataUrl"
+        const val EXTRA_SUB_FONT_SIZE = "subFontSize"
+        const val EXTRA_DV_FALLBACK = "dvFallback"
 
         fun createIntent(
             context: Context,
@@ -95,7 +99,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             preferredEngine: String,
             headersJson: String,
             projectorMode: Boolean,
-            lowRam: Boolean
+            lowRam: Boolean,
+            subFontFamily: String = "",
+            subFontDataUrl: String = "",
+            subFontSize: Int = 46,
+            dvFallback: Boolean = false
         ): Intent {
             return Intent(context, ArgusNativePlayerActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
@@ -106,6 +114,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_HEADERS, headersJson)
                 putExtra(EXTRA_PROJECTOR, projectorMode)
                 putExtra(EXTRA_LOW_RAM, lowRam)
+                putExtra(EXTRA_SUB_FONT_FAMILY, subFontFamily)
+                putExtra(EXTRA_SUB_FONT_DATA_URL, subFontDataUrl)
+                putExtra(EXTRA_SUB_FONT_SIZE, subFontSize)
+                putExtra(EXTRA_DV_FALLBACK, dvFallback)
             }
         }
     }
@@ -147,6 +159,12 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var headersMap: Map<String, String> = emptyMap()
     private var projectorMode: Boolean = true
     private var lowRamMode: Boolean = false
+    private var subFontFamily: String = ""
+    private var subFontDataUrl: String = ""
+    private var subFontSize: Int = 46
+    private var dvFallbackEnabled: Boolean = false
+    private var customSubFontPath: String? = null
+    private var customSubTypeface: Typeface? = null
     private var activeEngine: String = "exoplayer"
     private var fallbackAttempted: Boolean = false
     private var pendingStartMs: Long = 0L
@@ -208,6 +226,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         pendingStartMs = srcIntent.getLongExtra(EXTRA_START_MS, 0L).coerceAtLeast(0L)
         projectorMode = srcIntent.getBooleanExtra(EXTRA_PROJECTOR, true)
         lowRamMode = srcIntent.getBooleanExtra(EXTRA_LOW_RAM, false)
+        subFontFamily = srcIntent.getStringExtra(EXTRA_SUB_FONT_FAMILY) ?: ""
+        subFontDataUrl = srcIntent.getStringExtra(EXTRA_SUB_FONT_DATA_URL) ?: ""
+        subFontSize = srcIntent.getIntExtra(EXTRA_SUB_FONT_SIZE, 46).coerceIn(24, 72)
+        dvFallbackEnabled = srcIntent.getBooleanExtra(EXTRA_DV_FALLBACK, false)
+        resolveCustomSubFont()
         boostEnabled = projectorMode
         ArgusNativePlayerState.volumeBoostEnabled = boostEnabled
 
@@ -260,18 +283,19 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         exoView = PlayerView(this).apply {
             useController = false
             setBackgroundColor(Color.BLACK)
-            if (projectorMode) {
-                subtitleView?.setStyle(
-                    CaptionStyleCompat(
-                        Color.parseColor("#FFF8E7"),
-                        Color.argb(185, 0, 0, 0),
-                        Color.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                        Color.BLACK,
-                        null
-                    )
+            val fg = if (projectorMode) Color.parseColor("#FFF8E7") else Color.WHITE
+            val bg = if (projectorMode) Color.argb(185, 0, 0, 0) else Color.argb(120, 0, 0, 0)
+            subtitleView?.setStyle(
+                CaptionStyleCompat(
+                    fg,
+                    bg,
+                    Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                    Color.BLACK,
+                    customSubTypeface
                 )
-            }
+            )
+            subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, (subFontSize * 0.45f).coerceIn(14f, 34f))
         }
 
         vlcView = VLCVideoLayout(this).apply {
@@ -732,6 +756,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             override fun onPlayerError(error: PlaybackException) {
                 if (!fallbackAttempted) {
                     fallbackAttempted = true
+                    showGesturePill("Switching to LibVLC (DV7/Codec fallback)")
                     val resumeMs = player.currentPosition.coerceAtLeast(pendingStartMs)
                     releaseExoOnly()
                     startLibVlc(resumeMs)
@@ -767,6 +792,13 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 add("--freetype-color=16775399") // Warm amber #FFF8E7
                 add("--freetype-outline-thickness=4")
                 add("--sub-text-scale=110")
+            } else {
+                val scalePct = ((subFontSize / 46f) * 100f).toInt().coerceIn(70, 160)
+                add("--sub-text-scale=$scalePct")
+            }
+            val fontArg = customSubFontPath ?: subFontFamily.takeIf { it.isNotBlank() }
+            if (!fontArg.isNullOrBlank()) {
+                add("--freetype-font=$fontArg")
             }
             val ua = headersMap["User-Agent"] ?: headersMap["user-agent"]
             if (!ua.isNullOrBlank()) {
@@ -1154,6 +1186,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             }
             appendLine("Night Mode: Level $nightModeLevel · Boost: ${if (boostEnabled) "On" else "Off"}")
             appendLine("Anime4K Sharpener: ${if (anime4kEnabled) "On" else "Off"}")
+            appendLine("DV7 / HDR Fallback: ${if (dvFallbackEnabled) "On" else "Off"}")
+            if (subFontFamily.isNotBlank()) {
+                appendLine("Subtitle Font: $subFontFamily (${subFontSize}px)")
+            }
             if (activeEngine == "libvlc") {
                 appendLine("Sub Sync: ${subtitleDelayMs}ms · Audio Sync: ${audioDelayMs}ms")
             }
@@ -1523,6 +1559,32 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                     View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 )
+        }
+    }
+
+    private fun resolveCustomSubFont() {
+        customSubFontPath = null
+        customSubTypeface = null
+        if (subFontDataUrl.isNotBlank()) {
+            try {
+                val clean = subFontDataUrl.substringAfter(",", subFontDataUrl)
+                val bytes = Base64.decode(clean, Base64.DEFAULT)
+                if (bytes.isNotEmpty()) {
+                    val ext = if (subFontDataUrl.contains("otf", ignoreCase = true)) "otf" else "ttf"
+                    val outFile = File(cacheDir, "custom_sub_font.$ext")
+                    outFile.writeBytes(bytes)
+                    customSubFontPath = outFile.absolutePath
+                    customSubTypeface = Typeface.createFromFile(outFile)
+                    return
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        if (subFontFamily.isNotBlank()) {
+            try {
+                customSubTypeface = Typeface.create(subFontFamily, Typeface.NORMAL)
+            } catch (_: Throwable) {
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 import { Activity, AlertTriangle, ChevronRight } from "../icons";
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import allDebridLogo from "@/assets/addon-logos/alldebrid.webp";
 import debridLinkLogo from "@/assets/addon-logos/debridlink.png";
 import premiumizeLogo from "@/assets/addon-logos/premiumize.png";
@@ -203,6 +204,7 @@ export function DebridTab({
           value={settings.usenetNzbAdd}
           onChange={(usenetNzbAdd) => update({ usenetNzbAdd })}
         />
+        <UsenetNntpCard />
       </Section>
 
       <Section
@@ -359,5 +361,179 @@ function HealthBadge({ health, logo }: { health: ServiceHealth | undefined; logo
         <span>AIOStatus</span>
       </span>
     </span>
+  );
+}
+
+const NNTP_STORAGE_KEY = "argus.usenet.nntp.v1";
+
+function readStoredNntp(): {
+  host: string;
+  port: string;
+  username: string;
+  password: string;
+  useTls: boolean;
+} {
+  try {
+    const raw = JSON.parse(localStorage.getItem(NNTP_STORAGE_KEY) || "{}");
+    return {
+      host: typeof raw.host === "string" ? raw.host : "",
+      port: raw.port != null ? String(raw.port) : "119",
+      username: typeof raw.username === "string" ? raw.username : "",
+      password: typeof raw.password === "string" ? raw.password : "",
+      useTls: raw.useTls === true,
+    };
+  } catch {
+    return { host: "", port: "119", username: "", password: "", useTls: false };
+  }
+}
+
+function UsenetNntpCard() {
+  const t = useT();
+  const initial = readStoredNntp();
+  const [host, setHost] = useState(initial.host);
+  const [port, setPort] = useState(initial.port);
+  const [username, setUsername] = useState(initial.username);
+  const [password, setPassword] = useState(initial.password);
+  const [useTls, setUseTls] = useState(initial.useTls);
+  const [status, setStatus] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  const buildConfig = () => ({
+    host: host.trim(),
+    port: Number(port) || (useTls ? 563 : 119),
+    username: username.trim() || null,
+    password: password || null,
+    useTls,
+  });
+
+  const handleTest = async () => {
+    const cfg = buildConfig();
+    if (!cfg.host) {
+      setStatus(t("Enter an NNTP host first."));
+      return;
+    }
+    setTesting(true);
+    setStatus(t("Testing connection..."));
+    try {
+      await invoke("usenet_test_connection", { config: cfg });
+      setStatus(t("Connected!"));
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSave = () => {
+    try {
+      const cfg = buildConfig();
+      localStorage.setItem(
+        NNTP_STORAGE_KEY,
+        JSON.stringify({
+          host: cfg.host,
+          port: cfg.port,
+          username: cfg.username ?? "",
+          password: cfg.password ?? "",
+          useTls: cfg.useTls,
+        }),
+      );
+      setStatus(t("Saved!"));
+      window.setTimeout(() => setStatus(null), 2500);
+    } catch {
+      setStatus(t("Could not save NNTP settings."));
+    }
+  };
+
+  return (
+    <div
+      data-settings-row
+      className="flex flex-col gap-3 rounded-[10px] border border-edge-soft bg-elevated p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[16px] font-medium text-ink">{t("Native Usenet (NNTP) Server")}</span>
+          <span className="text-[14px] text-ink-muted">
+            {t("Direct NZB yEnc segment streaming over local HTTP range requests.")}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const nextTls = !useTls;
+            setUseTls(nextTls);
+            if (port === "119" && nextTls) setPort("563");
+            if (port === "563" && !nextTls) setPort("119");
+          }}
+          className={`h-9 rounded-md border px-3 text-[13.5px] font-semibold transition-colors ${
+            useTls
+              ? "border-accent bg-accent-soft text-accent"
+              : "border-edge-soft bg-canvas text-ink-muted hover:text-ink"
+          }`}
+        >
+          {useTls ? t("TLS On (563)") : t("Plain (119)")}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <input
+          type="text"
+          value={host}
+          onChange={(e) => setHost(e.target.value)}
+          placeholder="news.provider.com"
+          aria-label={t("NNTP host")}
+          className="h-11 rounded-[8px] border border-edge-soft bg-canvas px-3 text-[15px] text-ink placeholder:text-ink-subtle/60 outline-none focus:border-edge sm:col-span-2"
+        />
+        <input
+          type="number"
+          value={port}
+          onChange={(e) => setPort(e.target.value)}
+          placeholder="119"
+          aria-label={t("NNTP port")}
+          className="h-11 rounded-[8px] border border-edge-soft bg-canvas px-3 text-[15px] text-ink placeholder:text-ink-subtle/60 outline-none focus:border-edge"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <input
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder={t("Username")}
+          aria-label={t("NNTP username")}
+          autoComplete="off"
+          className="h-11 rounded-[8px] border border-edge-soft bg-canvas px-3 text-[15px] text-ink placeholder:text-ink-subtle/60 outline-none focus:border-edge"
+        />
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={t("Password")}
+          aria-label={t("NNTP password")}
+          autoComplete="off"
+          className="h-11 rounded-[8px] border border-edge-soft bg-canvas px-3 text-[15px] text-ink placeholder:text-ink-subtle/60 outline-none focus:border-edge"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <span className="text-[13.5px] text-ink-subtle">{status ?? ""}</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={testing}
+            onClick={() => void handleTest()}
+            className="h-10 rounded-md border border-edge-soft bg-canvas px-3.5 text-[14px] font-semibold text-ink transition-colors hover:bg-raised disabled:opacity-50"
+          >
+            {testing ? t("Testing...") : t("Test Connection")}
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="h-10 rounded-md bg-ink px-4 text-[14px] font-semibold text-canvas transition-transform hover:scale-[1.02] active:scale-[0.98]"
+          >
+            {t("Save")}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
