@@ -46,6 +46,7 @@ mod subtitle_credentials;
 mod temp_prune;
 mod thumb_cache;
 mod torrent_engine;
+mod usenet;
 #[cfg(target_os = "android")]
 mod projector_bridge;
 mod transcode;
@@ -1736,6 +1737,9 @@ pub fn run() {
             temp_prune::temp_usage_bytes,
             temp_prune::temp_clear,
             download::download_start,
+            usenet::usenet_test_connection,
+            usenet::usenet_open_nzb_session,
+            usenet::usenet_close_session,
             download::download_cancel,
             download_files::download_file_info,
             download_files::download_delete_file,
