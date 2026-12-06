@@ -52,6 +52,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
@@ -145,6 +146,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var btnEngine: Button
     private lateinit var btnBoost: Button
     private lateinit var btnPip: Button
+    private lateinit var btnSkipPrompt: Button
+    private var skipTargetMs: Long = -1L
 
     private var exoPlayer: ExoPlayer? = null
     private var simpleCache: SimpleCache? = null
@@ -493,6 +496,26 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         rootLayout.addView(loadingSpinner, spinnerParams)
         rootLayout.addView(scrubPreviewImage, previewParams)
         rootLayout.addView(gesturePill, pillParams)
+        btnSkipPrompt = makeHudButton("Skip Intro ->") {
+            if (skipTargetMs >= 0L) {
+                seekToPositionMs(skipTargetMs)
+            }
+            btnSkipPrompt.visibility = View.GONE
+            skipTargetMs = -1L
+        }.apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#E8A95C"))
+            setTextColor(Color.BLACK)
+        }
+        val skipParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            dp(42),
+            Gravity.END or Gravity.BOTTOM
+        ).apply {
+            bottomMargin = dp(118)
+            marginEnd = dp(24)
+        }
+        rootLayout.addView(btnSkipPrompt, skipParams)
         rootLayout.addView(topHud, topHudParams)
         rootLayout.addView(overlayHud, hudParams)
 
@@ -687,7 +710,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             .setEnableDecoderFallback(true)
 
+        val trackSelector = DefaultTrackSelector(this).apply {
+            parameters = buildUponParameters()
+                .setTunnelingEnabled(projectorMode || isTvDevice())
+                .build()
+        }
+
         val player = ExoPlayer.Builder(this, renderersFactory)
+            .setTrackSelector(trackSelector)
             .setMediaSourceFactory(DefaultMediaSourceFactory(mediaSourceDataFactory))
             .setLoadControl(loadControl)
             .build()
@@ -1426,15 +1456,49 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         ArgusNativePlayerState.notifyWebView()
     }
 
+    private fun isTvDevice(): Boolean {
+        val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        return uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
+    fun showSkipPrompt(label: String, targetMs: Long) {
+        if (targetMs < 0L || label.isBlank()) {
+            btnSkipPrompt.visibility = View.GONE
+            skipTargetMs = -1L
+            return
+        }
+        skipTargetMs = targetMs
+        btnSkipPrompt.text = label
+        btnSkipPrompt.alpha = 0f
+        btnSkipPrompt.visibility = View.VISIBLE
+        btnSkipPrompt.animate().alpha(1f).setDuration(180L).start()
+        btnSkipPrompt.requestFocus()
+    }
+
     private fun setHudVisible(show: Boolean) {
         hudVisible = show
-        val vis = if (show) View.VISIBLE else View.GONE
-        topHud.visibility = vis
-        overlayHud.visibility = vis
         if (show) {
+            topHud.animate().cancel()
+            overlayHud.animate().cancel()
+            if (topHud.visibility != View.VISIBLE) {
+                topHud.alpha = 0f
+                topHud.visibility = View.VISIBLE
+            }
+            if (overlayHud.visibility != View.VISIBLE) {
+                overlayHud.alpha = 0f
+                overlayHud.visibility = View.VISIBLE
+            }
+            topHud.animate().alpha(1f).setDuration(180L).start()
+            overlayHud.animate().alpha(1f).setDuration(180L).start()
             scheduleHudAutoHide()
         } else {
             uiHandler.removeCallbacks(hideHudRunnable)
+            topHud.animate().alpha(0f).setDuration(180L).withEndAction {
+                if (!hudVisible) topHud.visibility = View.GONE
+            }.start()
+            overlayHud.animate().alpha(0f).setDuration(180L).withEndAction {
+                if (!hudVisible) overlayHud.visibility = View.GONE
+            }.start()
         }
     }
 

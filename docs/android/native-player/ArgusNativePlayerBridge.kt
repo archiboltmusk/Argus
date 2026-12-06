@@ -152,6 +152,12 @@ class ArgusNativePlayerBridge(
     }
 
     @JavascriptInterface
+    fun showSkipPrompt(label: String, targetMs: Long) {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.showSkipPrompt(label, targetMs) }
+    }
+
+    @JavascriptInterface
     fun getStateJson(): String {
         return ArgusNativePlayerState.toJsonString()
     }

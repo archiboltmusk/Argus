@@ -28,6 +28,7 @@ interface AndroidNativePlayerJsBridge {
   setSubtitleDelayMs?(delayMs: number): void;
   setAudioDelayMs?(delayMs: number): void;
   setScrubPreview?(base64Png: string): void;
+  showSkipPrompt?(label: string, targetMs: number): void;
   setAudioTrack(trackId: string): void;
   setSubtitleTrack(trackId: string): void;
   addSubtitle(url: string): void;
