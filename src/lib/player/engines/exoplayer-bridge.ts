@@ -21,6 +21,9 @@ interface AndroidNativePlayerJsBridge {
   resume(): void;
   seekTo(positionMs: number): void;
   setRate(rate: number): void;
+  setVolume?(volume: number): void;
+  setMuted?(muted: boolean): void;
+  enterPiP?(): void;
   setAudioTrack(trackId: string): void;
   setSubtitleTrack(trackId: string): void;
   addSubtitle(url: string): void;
@@ -202,8 +205,12 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
       seek(sec: number) {
         nativeBridge.seekTo(Math.max(0, Math.round(sec * 1000)));
       },
-      setVolume() {},
-      setMuted() {},
+      setVolume(v: number) {
+        nativeBridge.setVolume?.(v);
+      },
+      setMuted(m: boolean) {
+        nativeBridge.setMuted?.(m);
+      },
       setRate(r: number) {
         nativeBridge.setRate(r);
       },
@@ -246,7 +253,9 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
         return { ok: false, error: "Screenshot not supported on native Android playback surface" };
       },
       setAbLoop() {},
-      async requestPiP() {},
+      async requestPiP() {
+        nativeBridge.enterPiP?.();
+      },
       async exitPiP() {},
       async requestFullscreen() {},
       async exitFullscreen() {},

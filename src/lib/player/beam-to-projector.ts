@@ -46,12 +46,22 @@ export async function beamStreamToTarget(
   payload: Omit<HandoffPayload, "version" | "generatedAt">,
 ): Promise<{ ok: boolean; url: string; error?: string }> {
   try {
-    const url = generateCouchHandoffUrl(targetIp, targetPort, payload);
-    const res = await safeFetch(`http://${targetIp}:${targetPort}/api/handoff/receive`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }).catch(() => null);
+    const cleanHost = targetIp.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+    const hostHasPort = /:\d+$/.test(cleanHost);
+    const base = hostHasPort ? `http://${cleanHost}` : `http://${cleanHost}:${targetPort}`;
+    const url = generateCouchHandoffUrl(cleanHost, targetPort, payload);
+    const body = JSON.stringify(payload);
+    const res =
+      (await safeFetch(`${base}/api/handoff`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      }).catch(() => null)) ??
+      (await safeFetch(`${base}/api/remote/handoff`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      }).catch(() => null));
 
     return {
       ok: res?.ok === true,

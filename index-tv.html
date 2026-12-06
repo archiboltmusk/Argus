@@ -156,9 +156,10 @@
           ) {
             var tvPhoneMode = false;
             try {
+              var savedSettings = JSON.parse(localStorage.getItem("argus.settings") || "{}");
               tvPhoneMode =
-                JSON.parse(localStorage.getItem("argus.settings") || "{}").androidPhoneLayout ===
-                true;
+                savedSettings._androidPortraitDefaultV1 === true &&
+                savedSettings.androidPhoneLayout === true;
             } catch (e) {}
             if (tvPhoneMode) {
               document.documentElement.setAttribute("data-phone", "");

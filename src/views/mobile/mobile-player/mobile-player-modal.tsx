@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import type { PlayerSrc } from "@/lib/view";
 import { isAndroid } from "@/lib/platform";
+import { getAndroidNativePlayerBridge } from "@/lib/player/engines/exoplayer-bridge";
+import {
+  launchAndroidPlayer,
+  type AndroidPlayerId,
+} from "@/lib/player/android-external-players";
 import {
   launchIosExternalPlayer,
   type IosPlayerId,
@@ -37,6 +42,51 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const hudTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const androidDevice = isAndroid();
+  const nativeAndroidBridge = getAndroidNativePlayerBridge();
+
+  // Delegate directly to ArgusNativePlayerActivity (Media3 ExoPlayer + LibVLC) on Android APK
+  useEffect(() => {
+    if (!nativeAndroidBridge) return;
+    const started = nativeAndroidBridge.play(
+      JSON.stringify({
+        url: src.url,
+        title: src.title || src.meta.name || "Argus",
+        subtitleUrl: src.subtitles?.[0]?.url ?? "",
+        startPositionMs: 0,
+        engine: "auto",
+        projectorMode: false,
+        lowRam: false,
+      }),
+    );
+    if (!started) {
+      setPlayerError("Native Android player could not open this stream.");
+      return;
+    }
+    const timer = window.setInterval(() => {
+      try {
+        const st = JSON.parse(nativeAndroidBridge.getStateJson()) as {
+          status?: string;
+          positionMs?: number;
+          durationMs?: number;
+          errorMessage?: string | null;
+        };
+        if (typeof st.positionMs === "number") setCurrentTime(st.positionMs / 1000);
+        if (typeof st.durationMs === "number") setDuration(st.durationMs / 1000);
+        setPlaying(st.status === "playing");
+        if (st.status === "ended") {
+          onClose();
+        } else if (st.status === "error" && st.errorMessage) {
+          setPlayerError(st.errorMessage);
+        }
+      } catch {}
+    }, 500);
+    return () => {
+      window.clearInterval(timer);
+      try {
+        nativeAndroidBridge.stop();
+      } catch {}
+    };
+  }, [nativeAndroidBridge, src.url]);
 
   // Lock landscape orientation for Netflix-style sideways playback on phones
   useEffect(() => {
@@ -110,8 +160,15 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
     return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
-  const handleExternalHandoff = async (player: IosPlayerId) => {
-    await launchIosExternalPlayer(player, src.url, src.title);
+  const handleExternalHandoff = async (player: IosPlayerId | AndroidPlayerId) => {
+    if (androidDevice) {
+      await launchAndroidPlayer(player as AndroidPlayerId, src.url, {
+        title: src.title,
+        subtitleUrl: src.subtitles?.[0]?.url,
+      });
+    } else {
+      await launchIosExternalPlayer(player as IosPlayerId, src.url, src.title);
+    }
     onClose();
   };
 
@@ -192,6 +249,17 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
                 </>
               )}
 
+              {androidDevice && (
+                <button
+                  type="button"
+                  onClick={() => handleExternalHandoff("justplayer")}
+                  className="w-full py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-black font-bold text-sm flex items-center justify-center gap-2 transition-all"
+                >
+                  <span>Open in Just Player</span>
+                  <ExternalLink size={16} />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleExternalHandoff("vlc")}
@@ -238,14 +306,25 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
         </div>
 
         {/* Quick External Player Switcher Pill */}
-        <button
-          type="button"
-          onClick={() => handleExternalHandoff("outplayer")}
-          className="px-3 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-500/50 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 active:scale-95 shadow-[0_0_15px_rgba(6,182,212,0.3)] backdrop-blur-md"
-        >
-          <span>Outplayer</span>
-          <ExternalLink size={12} />
-        </button>
+        {androidDevice ? (
+          <button
+            type="button"
+            onClick={() => handleExternalHandoff("vlc")}
+            className="px-3 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-500/50 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 active:scale-95 shadow-[0_0_15px_rgba(6,182,212,0.3)] backdrop-blur-md"
+          >
+            <span>VLC</span>
+            <ExternalLink size={12} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleExternalHandoff("outplayer")}
+            className="px-3 py-1.5 rounded-full bg-cyan-950/80 border border-cyan-500/50 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 active:scale-95 shadow-[0_0_15px_rgba(6,182,212,0.3)] backdrop-blur-md"
+          >
+            <span>Outplayer</span>
+            <ExternalLink size={12} />
+          </button>
+        )}
       </div>
 
       {/* Center Controls (Skip 10s, Play/Pause) */}
@@ -329,7 +408,25 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
             <button
               type="button"
               onClick={async () => {
-                const res = await beamStreamToTarget("127.0.0.1", 11470, {
+                let targetHost = "";
+                try {
+                  targetHost =
+                    localStorage.getItem("argus.projector.host") ||
+                    localStorage.getItem("argus.remote.host") ||
+                    "";
+                } catch {}
+                if (!targetHost) {
+                  const entered = window.prompt(
+                    "Enter your Projector or TV IP address (e.g. 192.168.1.50):",
+                    "",
+                  );
+                  if (!entered || !entered.trim()) return;
+                  targetHost = entered.trim();
+                  try {
+                    localStorage.setItem("argus.projector.host", targetHost);
+                  } catch {}
+                }
+                const res = await beamStreamToTarget(targetHost, 11470, {
                   title: src.title || src.meta.name,
                   streamUrl: src.url,
                   positionSec: currentTime,
@@ -337,6 +434,10 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
                 });
                 if (res.ok) {
                   bumpTimer();
+                } else {
+                  setPlayerError(
+                    `Could not reach projector at ${targetHost}. Check that Argus is open on the same Wi-Fi.`,
+                  );
                 }
               }}
               title="Beam to Projector"
@@ -346,17 +447,19 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
               <span>Projector</span>
             </button>
 
-            {/* Native Apple AirPlay Trigger */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerNativeAirPlay(videoRef.current);
-              }}
-              title="AirPlay"
-              className="p-2 text-zinc-300 hover:text-white"
-            >
-              <Cast size={18} />
-            </button>
+            {/* Native Apple AirPlay Trigger (iOS/macOS only) */}
+            {!androidDevice && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerNativeAirPlay(videoRef.current);
+                }}
+                title="AirPlay"
+                className="p-2 text-zinc-300 hover:text-white"
+              >
+                <Cast size={18} />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-3">

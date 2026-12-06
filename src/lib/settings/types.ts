@@ -352,6 +352,8 @@ export type Settings = {
   playerEngine: "auto" | "html5" | "mpv";
   /** External player handoff selection for iOS / iPadOS */
   iosExternalPlayer: "ask" | "outplayer" | "infuse" | "vlc" | "vidhub" | "nplayer" | "in-app";
+  /** External or native player selection for Android Phone / Tablet */
+  androidExternalPlayer: "ask" | "in-app" | "justplayer" | "vlc" | "nova" | "mxplayer" | "vimu" | "generic";
   /** Play in the user's own external mpv, with IPC to keep progress synced. */
   playerExternalMpv: boolean;
   /** Path to the mpv executable. If left empty then it uses mpv from PATH. */

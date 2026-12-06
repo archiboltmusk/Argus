@@ -9,6 +9,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
@@ -25,6 +26,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
@@ -44,6 +46,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import org.json.JSONArray
@@ -102,7 +105,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var rootLayout: FrameLayout
     private lateinit var exoView: PlayerView
     private lateinit var vlcView: VLCVideoLayout
+    private lateinit var topHud: LinearLayout
     private lateinit var overlayHud: LinearLayout
+    private lateinit var gesturePill: TextView
     private lateinit var loadingSpinner: ProgressBar
     private lateinit var titleText: TextView
     private lateinit var engineBadge: TextView
@@ -111,8 +116,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var btnPlayPause: Button
     private lateinit var btnAudio: Button
     private lateinit var btnSub: Button
+    private lateinit var btnSpeed: Button
+    private lateinit var btnAspect: Button
     private lateinit var btnEngine: Button
     private lateinit var btnBoost: Button
+    private lateinit var btnPip: Button
 
     private var exoPlayer: ExoPlayer? = null
     private var libVlc: LibVLC? = null
@@ -131,6 +139,13 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var boostEnabled: Boolean = false
     private var hudVisible: Boolean = true
     private var isSeekingBar: Boolean = false
+    private val speedPresets = floatArrayOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+    private var currentSpeedIndex: Int = 1
+    private var isFillAspect: Boolean = false
+    private var subtitleDelayMs: Long = 0L
+    private var gestureStartBrightness: Float = -1f
+    private var gestureStartVolume: Int = -1
+    private val hideGesturePillRunnable = Runnable { gesturePill.visibility = View.GONE }
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val hideHudRunnable = Runnable { setHudVisible(false) }
@@ -255,38 +270,61 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             Gravity.CENTER
         )
 
-        overlayHud = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(195, 10, 12, 16))
+        topHud = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.argb(185, 10, 12, 16))
             if (projectorMode) {
-                setPadding(dp(42), dp(22), dp(42), dp(30))
+                setPadding(dp(36), dp(18), dp(36), dp(14))
             } else {
-                setPadding(dp(28), dp(20), dp(28), dp(22))
+                setPadding(dp(16), dp(14), dp(16), dp(12))
             }
         }
 
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
+        val btnBack = makeHudButton("←") { finishPlayback() }
         titleText = TextView(this).apply {
             text = streamTitle
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (projectorMode) 20f else 16f)
             setTypeface(null, Typeface.BOLD)
             maxLines = 1
+            setPadding(dp(10), 0, dp(10), 0)
         }
         val titleLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
         engineBadge = TextView(this).apply {
             setTextColor(Color.parseColor("#E8A95C"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(null, Typeface.BOLD)
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
-        topRow.addView(titleText, titleLp)
-        topRow.addView(engineBadge)
+        val btnInfo = makeHudButton("Info") { showStreamInfoDialog() }
+        btnPip = makeHudButton("PiP") { enterPiPMode() }.apply {
+            val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+            val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+            visibility = if (isTv || projectorMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) View.GONE else View.VISIBLE
+        }
+
+        topHud.addView(btnBack)
+        topHud.addView(titleText, titleLp)
+        topHud.addView(engineBadge)
+        topHud.addView(btnInfo)
+        topHud.addView(btnPip)
+
+        overlayHud = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(195, 10, 12, 16))
+            if (projectorMode) {
+                setPadding(dp(42), dp(16), dp(42), dp(26))
+            } else {
+                setPadding(dp(16), dp(12), dp(16), dp(16))
+            }
+        }
+
+        val seekRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
 
         seekBar = SeekBar(this).apply {
             max = 1000
@@ -317,47 +355,68 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             })
         }
 
+        timeText = TextView(this).apply {
+            text = "00:00 / 00:00"
+            setTextColor(Color.parseColor("#E5E7EB"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(dp(10), 0, dp(4), 0)
+        }
+
+        seekRow.addView(seekBar, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        seekRow.addView(timeText)
+
+        val controlsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
         val controlsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
 
-        val btnRew = makeHudButton("-10s") {
-            seekByMs(-10_000L)
-        }
-        btnPlayPause = makeHudButton("Pause") {
-            togglePlayPause()
-        }
-        val btnFwd = makeHudButton("+10s") {
-            seekByMs(10_000L)
-        }
-        timeText = TextView(this).apply {
-            text = "00:00 / 00:00"
-            setTextColor(Color.parseColor("#E5E7EB"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setPadding(dp(14), 0, dp(14), 0)
-        }
+        val btnRew = makeHudButton("-10s") { seekByMs(-10_000L) }
+        btnPlayPause = makeHudButton("Pause") { togglePlayPause() }
+        val btnFwd = makeHudButton("+10s") { seekByMs(10_000L) }
         btnAudio = makeHudButton("Audio") { showAudioTrackDialog() }
         btnSub = makeHudButton("Subtitles") { showSubtitleTrackDialog() }
+        btnSpeed = makeHudButton("1.0x") { cyclePlaybackSpeed() }
+        btnAspect = makeHudButton("Fit") { toggleAspectMode() }
         btnBoost = makeHudButton(if (boostEnabled) "Boost On" else "Boost Off") { toggleBoost() }
-        btnEngine = makeHudButton("Switch Engine") { switchEngine() }
-        val btnClose = makeHudButton("Close") { finishPlayback() }
+        btnEngine = makeHudButton("Engine") { switchEngine() }
 
         controlsRow.addView(btnRew)
         controlsRow.addView(btnPlayPause)
         controlsRow.addView(btnFwd)
-        controlsRow.addView(timeText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         controlsRow.addView(btnAudio)
         controlsRow.addView(btnSub)
+        controlsRow.addView(btnSpeed)
+        controlsRow.addView(btnAspect)
         controlsRow.addView(btnBoost)
         controlsRow.addView(btnEngine)
-        controlsRow.addView(btnClose)
+        controlsScroll.addView(controlsRow)
 
-        overlayHud.addView(topRow)
-        overlayHud.addView(seekBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        overlayHud.addView(controlsRow)
+        overlayHud.addView(seekRow)
+        overlayHud.addView(controlsScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
+        gesturePill = TextView(this).apply {
+            visibility = View.GONE
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(null, Typeface.BOLD)
+            setBackgroundColor(Color.argb(210, 16, 18, 24))
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+        }
+        val pillParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        )
+
+        val topHudParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP
+        )
         val hudParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -367,6 +426,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         rootLayout.addView(exoView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         rootLayout.addView(vlcView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         rootLayout.addView(loadingSpinner, spinnerParams)
+        rootLayout.addView(gesturePill, pillParams)
+        rootLayout.addView(topHud, topHudParams)
         rootLayout.addView(overlayHud, hudParams)
 
         val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -385,8 +446,50 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 }
                 return true
             }
+            override fun onScroll(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                distanceX: Float,
+                distanceY: Float
+            ): Boolean {
+                if (e1 == null || projectorMode) return false
+                val dx = kotlin.math.abs(e2.x - e1.x)
+                val dy = e1.y - e2.y
+                if (kotlin.math.abs(dy) <= dx || kotlin.math.abs(dy) < dp(12)) return false
+                val height = rootLayout.height.coerceAtLeast(1).toFloat()
+                val width = rootLayout.width.coerceAtLeast(1).toFloat()
+                val deltaFraction = dy / (height * 0.65f)
+                if (e1.x < width * 0.45f) {
+                    if (gestureStartBrightness < 0f) {
+                        val cur = window.attributes.screenBrightness
+                        gestureStartBrightness = if (cur in 0f..1f) cur else 0.5f
+                    }
+                    val next = (gestureStartBrightness + deltaFraction).coerceIn(0.05f, 1.0f)
+                    val lp = window.attributes
+                    lp.screenBrightness = next
+                    window.attributes = lp
+                    showGesturePill("Brightness ${(next * 100).toInt()}%")
+                    return true
+                } else if (e1.x > width * 0.55f) {
+                    val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    if (gestureStartVolume < 0) {
+                        gestureStartVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    }
+                    val nextVol = (gestureStartVolume + (deltaFraction * maxVol).toInt()).coerceIn(0, maxVol)
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                    val pct = (nextVol * 100) / maxVol
+                    showGesturePill("Volume $pct%")
+                    return true
+                }
+                return false
+            }
         })
         rootLayout.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                gestureStartBrightness = -1f
+                gestureStartVolume = -1
+            }
             gestureDetector.onTouchEvent(event)
             true
         }
@@ -397,6 +500,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        enterPiPMode()
+    }
+
+    fun enterPiPMode() {
         val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
         val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
         if (!isTv && !projectorMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ArgusNativePlayerState.status == "playing") {
@@ -407,6 +514,19 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 enterPictureInPictureMode(params)
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            setHudVisible(false)
+            loadingSpinner.visibility = View.GONE
+        } else {
+            setHudVisible(true)
         }
     }
 
@@ -802,16 +922,90 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
 
     private fun showSubtitleTrackDialog() {
         val arr = JSONArray(ArgusNativePlayerState.subtitleTracksJson)
-        val labels = Array(arr.length() + 1) { i ->
-            if (i == 0) "Off" else arr.getJSONObject(i - 1).optString("label", "Subtitle $i")
+        val extraCount = if (activeEngine == "libvlc") 3 else 0
+        val total = 1 + arr.length() + extraCount
+        val labels = Array(total) { i ->
+            when {
+                i == 0 -> "Off"
+                i <= arr.length() -> arr.getJSONObject(i - 1).optString("label", "Subtitle $i")
+                i == arr.length() + 1 -> "Sync: -250ms (currently ${subtitleDelayMs}ms)"
+                i == arr.length() + 2 -> "Sync: +250ms (currently ${subtitleDelayMs}ms)"
+                else -> "Sync: Reset (0ms)"
+            }
         }
-        val ids = Array(arr.length() + 1) { i ->
-            if (i == 0) "" else arr.getJSONObject(i - 1).optString("id", "")
+        val ids = Array(total) { i ->
+            if (i in 1..arr.length()) arr.getJSONObject(i - 1).optString("id", "") else ""
         }
         AlertDialog.Builder(this)
             .setTitle("Subtitles")
-            .setItems(labels) { _, which -> selectSubtitleTrack(ids[which].takeIf { it.isNotEmpty() }) }
+            .setItems(labels) { _, which ->
+                when {
+                    which == 0 -> selectSubtitleTrack(null)
+                    which <= arr.length() -> selectSubtitleTrack(ids[which].takeIf { it.isNotEmpty() })
+                    which == arr.length() + 1 -> adjustSubtitleDelay(-250L)
+                    which == arr.length() + 2 -> adjustSubtitleDelay(250L)
+                    else -> adjustSubtitleDelay(-subtitleDelayMs)
+                }
+            }
             .show()
+    }
+
+    private fun adjustSubtitleDelay(deltaMs: Long) {
+        subtitleDelayMs += deltaMs
+        if (activeEngine == "libvlc") {
+            vlcPlayer?.setSpuDelay(subtitleDelayMs * 1000L)
+        }
+        showGesturePill("Sub Sync: ${if (subtitleDelayMs >= 0) "+" else ""}${subtitleDelayMs}ms")
+    }
+
+    private fun cyclePlaybackSpeed() {
+        currentSpeedIndex = (currentSpeedIndex + 1) % speedPresets.size
+        val rate = speedPresets[currentSpeedIndex]
+        setPlaybackRate(rate)
+        btnSpeed.text = "${rate}x"
+        showGesturePill("Speed ${rate}x")
+    }
+
+    private fun toggleAspectMode() {
+        isFillAspect = !isFillAspect
+        btnAspect.text = if (isFillAspect) "Fill" else "Fit"
+        exoView.resizeMode = if (isFillAspect) {
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        } else {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        if (activeEngine == "libvlc") {
+            vlcPlayer?.scale = if (isFillAspect) 1.0f else 0f
+        }
+        showGesturePill(if (isFillAspect) "Aspect: Fill" else "Aspect: Fit")
+    }
+
+    private fun showStreamInfoDialog() {
+        val speed = speedPresets[currentSpeedIndex]
+        val aspect = if (isFillAspect) "Fill / Zoom" else "Fit"
+        val engineLabel = if (activeEngine == "libvlc") "LibVLC Native" else "Media3 ExoPlayer"
+        val info = buildString {
+            appendLine("Title: $streamTitle")
+            appendLine("Engine: $engineLabel")
+            appendLine("Speed: ${speed}x · Aspect: $aspect")
+            appendLine("Volume Boost: ${if (boostEnabled) "On" else "Off"}")
+            if (activeEngine == "libvlc") {
+                appendLine("Subtitle Sync: ${subtitleDelayMs}ms")
+            }
+            appendLine("URL: ${streamUrl.take(120)}${if (streamUrl.length > 120) "..." else ""}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Stream Info")
+            .setMessage(info.trim())
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun showGesturePill(text: String) {
+        gesturePill.text = text
+        gesturePill.visibility = View.VISIBLE
+        uiHandler.removeCallbacks(hideGesturePillRunnable)
+        uiHandler.postDelayed(hideGesturePillRunnable, 1200L)
     }
 
     fun selectAudioTrack(trackId: String) {
@@ -911,6 +1105,24 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         }
     }
 
+    fun setPlayerVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        if (activeEngine == "libvlc") {
+            val maxVol = if (boostEnabled) 160 else 100
+            vlcPlayer?.setVolume((clamped * maxVol).toInt())
+        } else {
+            exoPlayer?.volume = clamped
+        }
+    }
+
+    fun setPlayerMuted(muted: Boolean) {
+        if (activeEngine == "libvlc") {
+            vlcPlayer?.setVolume(if (muted) 0 else if (boostEnabled) 160 else 100)
+        } else {
+            exoPlayer?.volume = if (muted) 0f else 1f
+        }
+    }
+
     private fun seekByMs(deltaMs: Long) {
         seekToPositionMs(currentPositionMs() + deltaMs)
         setHudVisible(true)
@@ -953,7 +1165,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
 
     private fun setHudVisible(show: Boolean) {
         hudVisible = show
-        overlayHud.visibility = if (show) View.VISIBLE else View.GONE
+        val vis = if (show) View.VISIBLE else View.GONE
+        topHud.visibility = vis
+        overlayHud.visibility = vis
         if (show) {
             scheduleHudAutoHide()
         } else {

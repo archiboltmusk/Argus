@@ -103,12 +103,8 @@ if (!xml.includes("ArgusNativePlayerActivity")) {
   xml = xml.replace(/<\/application>/, `${playerActivity}    </application>`);
 }
 
-// Phones/tablets launch .MainActivity (full React app); TV/Projectors use NativeTvActivity via LEANBACK_LAUNCHER.
-xml = xml.replace(/<activity\b[^>]*>[\s\S]*?<\/activity>/g, (activity) => {
-  if (!/android:name="\.MainActivity"/.test(activity.slice(0, activity.indexOf(">"))))
-    return activity;
-  return activity.replace('        <category android:name="android.intent.category.LEANBACK_LAUNCHER" />\n', "");
-});
+// Phones/tablets launch .MainActivity (full React app); TV/Projectors also launch .MainActivity
+// (index-tv.html routes to BpTvApp on TV/Projector UAs), so keep LEANBACK_LAUNCHER intact.
 must(/android:name="\.MainActivity"/.test(xml), "no MainActivity in generated manifest");
 writeFileSync(manifestPath, xml);
 console.log("[android-patch] patched", manifestPath);

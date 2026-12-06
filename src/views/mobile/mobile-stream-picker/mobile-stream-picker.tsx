@@ -1,7 +1,7 @@
-import { useState, useMemo } from "react";
-import { X, Play, ExternalLink, Copy, Check, Sparkles, AlertCircle, Loader2 } from "lucide-react";
+import { useState, useMemo, type MouseEvent } from "react";
+import { X, Play, ExternalLink, Copy, Check, Sparkles, AlertCircle, Loader2, Download } from "lucide-react";
 import type { Meta } from "@/lib/cinemeta";
-import { useSettings } from "@/lib/settings";
+import { useSettings, type Settings } from "@/lib/settings";
 import { useAuth } from "@/lib/auth";
 import { useDebridClients } from "@/lib/debrid/registry";
 import { useAddons } from "@/views/play-picker/use-addons";
@@ -11,6 +11,14 @@ import { buildStreamIds } from "@/lib/streams/stream-ids";
 import { resolveStream } from "@/lib/streams/resolve";
 import type { ScoredStream } from "@/lib/streams/types";
 import type { PlayEpisode, PlayerSrc } from "@/lib/view";
+import { isAndroid } from "@/lib/platform";
+import { startMobileDownload } from "../mobile-downloads";
+import { isAndroidNativePlayerAvailable } from "@/lib/player/engines/exoplayer-bridge";
+import {
+  ANDROID_PLAYER_OPTIONS,
+  launchAndroidPlayer,
+  type AndroidPlayerId,
+} from "@/lib/player/android-external-players";
 import {
   IOS_PLAYER_OPTIONS,
   launchIosExternalPlayer,
@@ -43,6 +51,11 @@ export function MobileStreamPicker({
   const [copied, setCopied] = useState(false);
   const [rememberChoice, setRememberChoice] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
+  const [downloadingIdx, setDownloadingIdx] = useState<number | null>(null);
+  const [downloadedIdx, setDownloadedIdx] = useState<number | null>(null);
+  const android = isAndroid();
+  const canDownload = android && typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  const nativeAndroid = isAndroidNativePlayerAvailable();
 
   const streamIds = useMemo(
     () => buildStreamIds(meta.id, episode, imdb.id),
@@ -101,7 +114,9 @@ export function MobileStreamPicker({
       }
 
       const streamUrl = res.data.url;
-      const defaultChoice = settings.iosExternalPlayer;
+      const defaultChoice = android
+        ? (settings.androidExternalPlayer ?? (nativeAndroid ? "in-app" : "ask"))
+        : settings.iosExternalPlayer;
 
       // If user has a set preference and it's not "ask", execute directly
       if (defaultChoice && defaultChoice !== "ask") {
@@ -118,7 +133,14 @@ export function MobileStreamPicker({
           return;
         }
 
-        await launchIosExternalPlayer(defaultChoice, streamUrl, titleText);
+        if (android) {
+          await launchAndroidPlayer(defaultChoice as AndroidPlayerId, streamUrl, {
+            title: titleText,
+            subtitleUrl: res.data.subtitles?.[0]?.url,
+          });
+        } else {
+          await launchIosExternalPlayer(defaultChoice as IosPlayerId, streamUrl, titleText);
+        }
         setResolvingStream(null);
         onClose();
         return;
@@ -134,11 +156,56 @@ export function MobileStreamPicker({
     }
   };
 
-  const handleLaunchChoice = async (playerId: IosPlayerId) => {
+  const handleDownloadStream = async (
+    e: MouseEvent<HTMLButtonElement>,
+    stream: ScoredStream,
+    idx: number,
+  ) => {
+    e.stopPropagation();
+    if (downloadingIdx !== null || resolvingStream) return;
+    setDownloadingIdx(idx);
+    setResolveError(null);
+    try {
+      const res = await resolveStream(
+        stream,
+        debrids,
+        new AbortController().signal,
+        false,
+        false,
+        meta.type === "series"
+          ? { season: episode?.season ?? 1, episode: episode?.episode ?? 1 }
+          : undefined,
+      );
+      if (!res.ok) {
+        setResolveError(`Download failed: ${res.code || "Source unavailable"}`);
+        setDownloadingIdx(null);
+        return;
+      }
+      await startMobileDownload({
+        metaId: meta.id,
+        title: titleText,
+        poster: meta.poster,
+        type: meta.type === "series" ? "series" : "movie",
+        url: res.data.url,
+      });
+      setDownloadedIdx(idx);
+      setTimeout(() => setDownloadedIdx((cur) => (cur === idx ? null : cur)), 2500);
+    } catch (err: any) {
+      setResolveError(err?.message || "Error starting download");
+    } finally {
+      setDownloadingIdx(null);
+    }
+  };
+
+  const handleLaunchChoice = async (playerId: IosPlayerId | AndroidPlayerId) => {
     if (!resolvedLink) return;
 
-    if (rememberChoice && playerId !== "copy" && playerId !== "iina") {
-      update({ iosExternalPlayer: playerId });
+    if (rememberChoice && playerId !== "copy" && playerId !== "iina" && playerId !== "exoplayer") {
+      if (android) {
+        update({ androidExternalPlayer: playerId as Settings["androidExternalPlayer"] });
+      } else {
+        update({ iosExternalPlayer: playerId as Settings["iosExternalPlayer"] });
+      }
     }
 
     if (playerId === "in-app") {
@@ -161,7 +228,11 @@ export function MobileStreamPicker({
       return;
     }
 
-    await launchIosExternalPlayer(playerId, resolvedLink.url, titleText);
+    if (android) {
+      await launchAndroidPlayer(playerId as AndroidPlayerId, resolvedLink.url, { title: titleText });
+    } else {
+      await launchIosExternalPlayer(playerId as IosPlayerId, resolvedLink.url, titleText);
+    }
     setShowPlayerChoice(false);
     onClose();
   };
@@ -258,12 +329,20 @@ export function MobileStreamPicker({
               ].filter(Boolean) as string[];
 
               return (
-                <button
+                <div
                   key={`${stream.addonId}-${stream.url || stream.infoHash}-${idx}`}
-                  type="button"
-                  disabled={!!resolvingStream}
-                  onClick={() => handleSelectStream(stream)}
-                  className="w-full text-left p-3.5 rounded-2xl bg-zinc-800/60 hover:bg-zinc-800/90 active:scale-[0.99] border border-white/5 hover:border-cyan-500/40 transition-all flex flex-col gap-2 group relative overflow-hidden"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (!resolvingStream) void handleSelectStream(stream);
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !resolvingStream) {
+                      e.preventDefault();
+                      void handleSelectStream(stream);
+                    }
+                  }}
+                  className="w-full text-left p-3.5 rounded-2xl bg-zinc-800/60 hover:bg-zinc-800/90 active:scale-[0.99] border border-white/5 hover:border-cyan-500/40 transition-all flex flex-col gap-2 group relative overflow-hidden cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -306,9 +385,28 @@ export function MobileStreamPicker({
                       )}
                     </div>
 
-                    <span className="text-[11px] font-semibold text-zinc-400 px-2 py-0.5 rounded bg-zinc-900/60 border border-white/5">
-                      {stream.addonName || stream.name || "Stream"}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {canDownload && (
+                        <button
+                          type="button"
+                          aria-label="Download for offline playback"
+                          disabled={downloadingIdx !== null}
+                          onClick={(e) => handleDownloadStream(e, stream, idx)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-zinc-900/80 border border-white/10 text-zinc-300 hover:text-cyan-300 hover:border-cyan-500/40 active:scale-95 transition-all"
+                        >
+                          {downloadingIdx === idx ? (
+                            <Loader2 size={13} className="animate-spin text-cyan-400" />
+                          ) : downloadedIdx === idx ? (
+                            <Check size={13} className="text-emerald-400" />
+                          ) : (
+                            <Download size={13} />
+                          )}
+                        </button>
+                      )}
+                      <span className="text-[11px] font-semibold text-zinc-400 px-2 py-0.5 rounded bg-zinc-900/60 border border-white/5">
+                        {stream.addonName || stream.name || "Stream"}
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-xs text-zinc-200 line-clamp-2 leading-relaxed font-mono">
@@ -321,14 +419,14 @@ export function MobileStreamPicker({
                       <span>Preparing playback link...</span>
                     </div>
                   )}
-                </button>
+                </div>
               );
             })
           )}
         </div>
       </div>
 
-      {/* iOS External Player Choice Modal Sheet */}
+      {/* External / Native Player Choice Modal Sheet */}
       {showPlayerChoice && resolvedLink && (
         <div className="fixed inset-0 z-60 flex flex-col justify-end bg-black/80 backdrop-blur-lg animate-in fade-in duration-150">
           <div
@@ -337,7 +435,9 @@ export function MobileStreamPicker({
           >
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <div>
-                <h3 className="text-lg font-bold text-white">Watch on iOS</h3>
+                <h3 className="text-lg font-bold text-white">
+                  {android ? "Watch on Android" : "Watch on iOS"}
+                </h3>
                 <p className="text-xs text-zinc-400 mt-0.5">
                   Select your preferred media player for instant hardware playback.
                 </p>
@@ -352,13 +452,34 @@ export function MobileStreamPicker({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 max-h-[50vh] overflow-y-auto">
-              {IOS_PLAYER_OPTIONS.map((opt) => (
+              {android && nativeAndroid && (
+                <button
+                  type="button"
+                  onClick={() => handleLaunchChoice("in-app")}
+                  className="flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all bg-cyan-950/40 border-cyan-500/50 hover:bg-cyan-900/50"
+                >
+                  <div className="min-w-0 pr-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-white">Argus Native Player</span>
+                      <span className="px-2 py-0.5 rounded-full bg-cyan-400 text-black text-[10px] font-black uppercase">
+                        Recommended
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Built-in Media3 ExoPlayer &amp; LibVLC · MKV, HEVC, AC3/DTS &amp; ASS subtitles
+                    </p>
+                  </div>
+                  <Play size={16} className="text-cyan-400 shrink-0" />
+                </button>
+              )}
+
+              {(android ? ANDROID_PLAYER_OPTIONS : IOS_PLAYER_OPTIONS).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => handleLaunchChoice(opt.id)}
                   className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all ${
-                    opt.recommended
+                    !nativeAndroid && opt.recommended
                       ? "bg-cyan-950/40 border-cyan-500/50 hover:bg-cyan-900/50"
                       : "bg-zinc-800/70 border-white/5 hover:bg-zinc-800"
                   }`}
@@ -366,7 +487,7 @@ export function MobileStreamPicker({
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-white">{opt.name}</span>
-                      {opt.recommended && (
+                      {!nativeAndroid && opt.recommended && (
                         <span className="px-2 py-0.5 rounded-full bg-cyan-400 text-black text-[10px] font-black uppercase">
                           Recommended
                         </span>
@@ -378,20 +499,24 @@ export function MobileStreamPicker({
                 </button>
               ))}
 
-              {/* In-app WebKit Player */}
-              <button
-                type="button"
-                onClick={() => handleLaunchChoice("in-app")}
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-800/70 border border-white/5 hover:bg-zinc-800 text-left transition-all"
-              >
-                <div>
-                  <span className="text-sm font-bold text-white">Play in App</span>
-                  <p className="text-xs text-zinc-400 mt-0.5">
-                    Inline player (Note: .mkv files require Outplayer or Infuse)
-                  </p>
-                </div>
-                <Play size={16} className="text-zinc-300 shrink-0" />
-              </button>
+              {/* In-app WebView / WebKit Player (when not already shown as Android native) */}
+              {!(android && nativeAndroid) && (
+                <button
+                  type="button"
+                  onClick={() => handleLaunchChoice("in-app")}
+                  className="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-800/70 border border-white/5 hover:bg-zinc-800 text-left transition-all"
+                >
+                  <div>
+                    <span className="text-sm font-bold text-white">Play in App</span>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      {android
+                        ? "Inline WebView player (.mkv / DTS require VLC or Just Player)"
+                        : "Inline player (Note: .mkv files require Outplayer or Infuse)"}
+                    </p>
+                  </div>
+                  <Play size={16} className="text-zinc-300 shrink-0" />
+                </button>
+              )}
 
               {/* Copy stream link */}
               <button

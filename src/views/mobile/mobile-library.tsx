@@ -1,15 +1,36 @@
 import { useEffect, useMemo, useState } from "react";
-import { Bookmark, Clock, FolderOpen, Server, Star, WifiOff } from "lucide-react";
+import {
+  Bookmark,
+  Clock,
+  Download,
+  FolderOpen,
+  Play,
+  Server,
+  Star,
+  Trash2,
+  WifiOff,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Meta } from "@/lib/cinemeta";
 import { Poster, usePosterChain } from "@/components/poster";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
 import type { RemoteLibraryItem } from "@/lib/remote/protocol";
+import { readLocalEntries, subscribeWatchlist } from "@/lib/watchlist";
+import { useMediaFavorites } from "@/lib/media-favorites";
+import { useContinueWatching } from "@/lib/continue-watching";
+import type { PlayerSrc } from "@/lib/view";
 import { useMobileRemote } from "./mobile-remote";
 import { MobileDetail } from "./mobile-detail";
+import { MobilePlayerModal } from "./mobile-player/mobile-player-modal";
+import {
+  readMobileDownloads,
+  removeMobileDownload,
+  subscribeMobileDownloads,
+  type MobileDownloadItem,
+} from "./mobile-downloads";
 
-type SectionId = "watchlist" | "history" | "favorites" | "local" | "mediaServers";
+type SectionId = "watchlist" | "history" | "favorites" | "downloads" | "local" | "mediaServers";
 type Entry = { meta: Meta; date: number };
 type SectionState = { entries: Entry[]; loading: boolean };
 
@@ -17,6 +38,7 @@ const SECTIONS: Array<{ id: SectionId; label: string; icon: LucideIcon }> = [
   { id: "watchlist", label: "Watchlist", icon: Bookmark },
   { id: "history", label: "History", icon: Clock },
   { id: "favorites", label: "Favorites", icon: Star },
+  { id: "downloads", label: "Downloads", icon: Download },
   { id: "local", label: "Local Library", icon: FolderOpen },
   { id: "mediaServers", label: "Media Servers", icon: Server },
 ];
@@ -36,6 +58,11 @@ const EMPTY: Record<SectionId, { icon: LucideIcon; title: string; body: string }
     icon: Star,
     title: "No favorites yet",
     body: "Tap the star on any movie or show to keep it close.",
+  },
+  downloads: {
+    icon: Download,
+    title: "No offline downloads",
+    body: "Tap the download button on any stream to save it for offline playback.",
   },
   local: {
     icon: FolderOpen,
@@ -69,6 +96,7 @@ function readSavedTab(): SectionId {
       v === "watchlist" ||
       v === "history" ||
       v === "favorites" ||
+      v === "downloads" ||
       v === "local" ||
       v === "mediaServers"
     )
@@ -80,7 +108,11 @@ function readSavedTab(): SectionId {
 export function MobileLibrary() {
   const [tab, setTab] = useState<SectionId>(readSavedTab);
   const [detailMeta, setDetailMeta] = useState<Meta | null>(null);
+  const [playingDownload, setPlayingDownload] = useState<PlayerSrc | null>(null);
+  const [downloads, setDownloads] = useState<MobileDownloadItem[]>(readMobileDownloads);
   const { data, connected } = useLibraryData();
+
+  useEffect(() => subscribeMobileDownloads(() => setDownloads(readMobileDownloads())), []);
 
   useEffect(() => {
     try {
@@ -99,9 +131,32 @@ export function MobileLibrary() {
       <Header />
       <TabStrip tab={tab} onTab={setTab} />
       <div key={tab} className="ml-view-in">
-        <Section state={active} kind={tab} connected={connected} onOpenDetail={setDetailMeta} />
+        {tab === "downloads" ? (
+          <DownloadsSection
+            items={downloads}
+            onPlay={(item) =>
+              setPlayingDownload({
+                meta: {
+                  id: item.metaId,
+                  type: item.type,
+                  name: item.title,
+                  poster: item.poster,
+                },
+                url: `file://${item.dest}`,
+                title: item.title,
+                isLive: false,
+              })
+            }
+            onDelete={(item) => void removeMobileDownload(item)}
+          />
+        ) : (
+          <Section state={active} kind={tab} connected={connected} onOpenDetail={setDetailMeta} />
+        )}
       </div>
       {detailMeta && <MobileDetail meta={detailMeta} onClose={() => setDetailMeta(null)} />}
+      {playingDownload && (
+        <MobilePlayerModal src={playingDownload} onClose={() => setPlayingDownload(null)} />
+      )}
     </div>
   );
 }
@@ -268,17 +323,129 @@ function toEntries(items?: RemoteLibraryItem[]): Entry[] {
 function useLibraryData(): { data: Record<SectionId, SectionState>; connected: boolean } {
   const { connected, snapshot } = useMobileRemote();
   const lib = snapshot.library;
+  const [localTick, setLocalTick] = useState(0);
+  useEffect(() => subscribeWatchlist(() => setLocalTick((n) => n + 1)), []);
+  const { items: favItems } = useMediaFavorites();
+  const cwItems = useContinueWatching(undefined, 40);
+
   return useMemo(() => {
     const loading = connected && !lib;
+    if (connected) {
+      return {
+        connected: true,
+        data: {
+          watchlist: { entries: toEntries(lib?.watchlist), loading },
+          history: { entries: toEntries(lib?.history), loading },
+          favorites: { entries: toEntries(lib?.favorites), loading },
+          downloads: { entries: [], loading: false },
+          local: { entries: toEntries(lib?.local), loading },
+          mediaServers: { entries: toEntries(lib?.mediaServers), loading },
+        },
+      };
+    }
+
+    const localWatchlist: Entry[] = readLocalEntries().map((e) => ({
+      meta: { id: e.id, type: e.type, name: e.name, poster: e.poster },
+      date: e.addedAt,
+    }));
+    const localFavorites: Entry[] = [...favItems.values()]
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .map((e) => ({
+        meta: { id: e.id, type: e.type, name: e.name, poster: e.poster },
+        date: e.addedAt,
+      }));
+    const localHistory: Entry[] = cwItems.map((c) => ({
+      meta: {
+        id: c.id,
+        type: c.type,
+        name: c.name,
+        poster: c.poster,
+        background: c.background,
+      },
+      date: c.at,
+    }));
+
     return {
-      connected,
+      connected: true,
       data: {
-        watchlist: { entries: toEntries(lib?.watchlist), loading },
-        history: { entries: toEntries(lib?.history), loading },
-        favorites: { entries: toEntries(lib?.favorites), loading },
-        local: { entries: toEntries(lib?.local), loading },
-        mediaServers: { entries: toEntries(lib?.mediaServers), loading },
+        watchlist: { entries: localWatchlist, loading: false },
+        history: { entries: localHistory, loading: false },
+        favorites: { entries: localFavorites, loading: false },
+        downloads: { entries: [], loading: false },
+        local: { entries: [], loading: false },
+        mediaServers: { entries: [], loading: false },
       },
     };
-  }, [connected, lib]);
+  }, [connected, lib, localTick, favItems, cwItems]);
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function DownloadsSection({
+  items,
+  onPlay,
+  onDelete,
+}: {
+  items: MobileDownloadItem[];
+  onPlay: (item: MobileDownloadItem) => void;
+  onDelete: (item: MobileDownloadItem) => void;
+}) {
+  if (items.length === 0) return <Empty kind="downloads" />;
+  return (
+    <div className="flex flex-col gap-3">
+      {items.map((item) => {
+        const pct =
+          item.totalBytes && item.totalBytes > 0
+            ? Math.min(100, Math.round((item.receivedBytes / item.totalBytes) * 100))
+            : null;
+        return (
+          <div
+            key={item.id}
+            className="flex items-center gap-3 rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14px] font-semibold text-ink">{item.title}</p>
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
+                {item.status === "done"
+                  ? `Ready offline · ${formatBytes(item.receivedBytes)}`
+                  : item.status === "error"
+                    ? `Error: ${item.error || "Download failed"}`
+                    : `Downloading${pct !== null ? ` · ${pct}%` : ""} (${formatBytes(item.receivedBytes)})`}
+              </p>
+              {item.status === "downloading" && pct !== null && (
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              )}
+            </div>
+            {item.status === "done" && (
+              <button
+                type="button"
+                onClick={() => onPlay(item)}
+                aria-label={`Play ${item.title}`}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-canvas active:scale-95 transition-transform"
+              >
+                <Play size={16} fill="currentColor" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onDelete(item)}
+              aria-label={`Delete ${item.title}`}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-danger ring-1 ring-edge-soft active:scale-95 transition-transform"
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
 }

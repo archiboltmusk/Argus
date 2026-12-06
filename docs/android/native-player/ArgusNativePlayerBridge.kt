@@ -108,6 +108,24 @@ class ArgusNativePlayerBridge(
     }
 
     @JavascriptInterface
+    fun setVolume(volume: Float) {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.setPlayerVolume(volume) }
+    }
+
+    @JavascriptInterface
+    fun setMuted(muted: Boolean) {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.setPlayerMuted(muted) }
+    }
+
+    @JavascriptInterface
+    fun enterPiP() {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.enterPiPMode() }
+    }
+
+    @JavascriptInterface
     fun getStateJson(): String {
         return ArgusNativePlayerState.toJsonString()
     }

@@ -206,6 +206,7 @@ function parseStoredSettings(raw: string | null): { settings: Settings; cacheabl
       _playbackSourcePreferenceV1?: boolean;
       _playbackSourcePreferenceV2?: boolean;
       _gamesShippedV1?: boolean;
+      _androidPortraitDefaultV1?: boolean;
     };
     // Legacy defaults and playlist adoption depend on other stores. Re-read them
     // until a self-contained settings blob has been persisted by the normal flow.
@@ -256,7 +257,12 @@ function parseStoredSettings(raw: string | null): { settings: Settings; cacheabl
     parsed.addonTestAll = parsed.addonTestAll !== false;
     parsed.usenetNzbAdd = parsed.usenetNzbAdd === true;
     parsed.playFromArchives = parsed.playFromArchives === true;
-    parsed.androidPhoneLayout = parsed.androidPhoneLayout !== false;
+    if (!parsed._androidPortraitDefaultV1) {
+      parsed.androidPhoneLayout = false;
+      parsed._androidPortraitDefaultV1 = true;
+    } else {
+      parsed.androidPhoneLayout = parsed.androidPhoneLayout === true;
+    }
     parsed.contentAdvisoryToast = parsed.contentAdvisoryToast === true;
     parsed.contentAdvisoryDetail = parsed.contentAdvisoryDetail === true;
     if (parsed.contentAdvisoryTheme !== "monochrome" && parsed.contentAdvisoryTheme !== "colored") {

@@ -7,11 +7,16 @@ import {
   LogIn,
   LogOut,
   MonitorSmartphone,
+  Plus,
+  Projector,
+  Puzzle,
   RefreshCw,
   Sparkles,
+  Trash2,
   Users,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { isAndroid } from "@/lib/platform";
+import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
@@ -25,6 +30,8 @@ import { setMobileRemoteStyle, useMobileRemoteStyle, type MobileRemoteStyle } fr
 import { ARGUS_BUGS_BASE } from "@/lib/config/endpoints";
 import { safeMediaUrl } from "@/lib/security/url";
 import { openUrl } from "@/lib/window";
+import { fetchInstalledAddons, installFromUrl, uninstallAddon } from "@/lib/addon-store";
+import type { Addon } from "@/lib/addons";
 
 export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const t = useT();
@@ -56,8 +63,33 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const [showNuvioAuth, setShowNuvioAuth] = useState(false);
   const [showStremioAuth, setShowStremioAuth] = useState(false);
   const [rdKeyInput, setRdKeyInput] = useState(settings.rdKey || "");
-  const [rdSaved, setRdSaved] = useState(false);
+  const [tbKeyInput, setTbKeyInput] = useState(settings.tbKey || "");
+  const [adKeyInput, setAdKeyInput] = useState(settings.adKey || "");
+  const [pmKeyInput, setPmKeyInput] = useState(settings.pmKey || "");
+  const [debridSaved, setDebridSaved] = useState(false);
+  const [projectorHost, setProjectorHost] = useState(() => {
+    try {
+      return localStorage.getItem("argus.projector.host") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [projectorHostSaved, setProjectorHostSaved] = useState(false);
+  const [addons, setAddons] = useState<Addon[]>([]);
+  const [addonUrlInput, setAddonUrlInput] = useState("");
+  const [addonBusy, setAddonBusy] = useState(false);
+  const [addonError, setAddonError] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+
+  const reloadAddons = () => {
+    void fetchInstalledAddons()
+      .then(setAddons)
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    reloadAddons();
+  }, []);
 
   const handleSyncClick = async () => {
     setSyncFeedback(null);
@@ -174,7 +206,9 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 </h3>
                 <p className="text-[12px] text-ink-subtle leading-relaxed mt-0.5">
                   {t(
-                    "Sign in with your account so your Continue Watching, Library, and Addons follow you seamlessly between this iPhone, your Android Projector, and Mac.",
+                    isAndroid()
+                      ? "Sign in with your account so your Continue Watching, Library, and Addons follow you seamlessly between this Android device, your Android Projector, and Mac."
+                      : "Sign in with your account so your Continue Watching, Library, and Addons follow you seamlessly between this iPhone, your Android Projector, and Mac.",
                   )}
                 </p>
               </div>
@@ -213,26 +247,42 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
         </div>
       </section>
 
-      {/* SECTION: Media Player on iOS */}
+      {/* SECTION: Media Player */}
       <section className="flex flex-col gap-3">
         <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle">
-          {t("Media Player on iOS")}
+          {t(isAndroid() ? "Media Player on Android" : "Media Player on iOS")}
         </h2>
         <div className="grid grid-cols-3 gap-2">
-          {[
-            { id: "ask", label: "Ask Every Time" },
-            { id: "outplayer", label: "Outplayer" },
-            { id: "infuse", label: "Infuse" },
-            { id: "vlc", label: "VLC" },
-            { id: "vidhub", label: "VidHub" },
-            { id: "in-app", label: "In-App" },
-          ].map((opt) => {
-            const active = (settings.iosExternalPlayer || "ask") === opt.id;
+          {(isAndroid()
+            ? [
+                { id: "in-app", label: "Argus Native" },
+                { id: "ask", label: "Ask Every Time" },
+                { id: "justplayer", label: "Just Player" },
+                { id: "vlc", label: "VLC" },
+                { id: "nova", label: "Nova" },
+                { id: "mxplayer", label: "MX Player" },
+              ]
+            : [
+                { id: "ask", label: "Ask Every Time" },
+                { id: "outplayer", label: "Outplayer" },
+                { id: "infuse", label: "Infuse" },
+                { id: "vlc", label: "VLC" },
+                { id: "vidhub", label: "VidHub" },
+                { id: "in-app", label: "In-App" },
+              ]
+          ).map((opt) => {
+            const active = isAndroid()
+              ? (settings.androidExternalPlayer || "in-app") === opt.id
+              : (settings.iosExternalPlayer || "ask") === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => update({ iosExternalPlayer: opt.id as any })}
+                onClick={() =>
+                  isAndroid()
+                    ? update({ androidExternalPlayer: opt.id as any })
+                    : update({ iosExternalPlayer: opt.id as any })
+                }
                 className={`py-2.5 px-3 rounded-xl border text-xs font-semibold text-center transition-all ${
                   active
                     ? "bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-[0_0_12px_rgba(6,182,212,0.3)]"
@@ -250,38 +300,233 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       <section className="flex flex-col gap-3">
         <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center justify-between">
           <span>{t("Debrid & Streaming Accounts")}</span>
-          <span className="text-[10px] text-cyan-400 font-normal">Real-Debrid / TorBox</span>
+          <span className="text-[10px] text-cyan-400 font-normal">RD / TorBox / AD / PM</span>
         </h2>
-        <div className="rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5 flex flex-col gap-2.5">
-          <label className="text-xs font-medium text-ink-muted">
-            Real-Debrid API Key:
-          </label>
+        <div className="rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5 flex flex-col gap-3">
+          {[
+            { label: "Real-Debrid API Key", val: rdKeyInput, set: setRdKeyInput, ph: "Paste Real-Debrid key" },
+            { label: "TorBox API Key", val: tbKeyInput, set: setTbKeyInput, ph: "Paste TorBox key" },
+            { label: "AllDebrid API Key", val: adKeyInput, set: setAdKeyInput, ph: "Paste AllDebrid key" },
+            { label: "Premiumize API Key", val: pmKeyInput, set: setPmKeyInput, ph: "Paste Premiumize key" },
+          ].map((field) => (
+            <div key={field.label} className="flex flex-col gap-1">
+              <label className="text-[11px] font-medium text-ink-muted">{field.label}</label>
+              <input
+                type="password"
+                placeholder={field.ph}
+                value={field.val}
+                onChange={(e) => {
+                  field.set(e.target.value);
+                  setDebridSaved(false);
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
+              />
+            </div>
+          ))}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <p className="text-[11px] text-ink-subtle">
+              {isAndroid()
+                ? "Enables instant 4K & 1080p cached streams on Android."
+                : "Enables instant 4K & 1080p cached streams on iOS."}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                update({
+                  rdKey: rdKeyInput.trim(),
+                  tbKey: tbKeyInput.trim(),
+                  adKey: adKeyInput.trim(),
+                  pmKey: pmKeyInput.trim(),
+                });
+                setDebridSaved(true);
+                setTimeout(() => setDebridSaved(false), 2500);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
+            >
+              {debridSaved ? "Saved!" : "Save Keys"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION: Addons Manager */}
+      <section className="flex flex-col gap-3">
+        <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Puzzle size={14} className="text-cyan-400" />
+            {t("Addons Manager")}
+          </span>
+          <span className="text-[10px] text-ink-subtle font-normal">{addons.length} installed</span>
+        </h2>
+        <div className="rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5 flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <input
-              type="password"
-              placeholder="Paste Real-Debrid API key here"
-              value={rdKeyInput}
+              type="url"
+              placeholder="https://.../manifest.json or stremio://"
+              value={addonUrlInput}
               onChange={(e) => {
-                setRdKeyInput(e.target.value);
-                setRdSaved(false);
+                setAddonUrlInput(e.target.value);
+                setAddonError(null);
               }}
               className="flex-1 px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
             />
             <button
               type="button"
-              onClick={() => {
-                update({ rdKey: rdKeyInput.trim() });
-                setRdSaved(true);
-                setTimeout(() => setRdSaved(false), 2500);
+              disabled={addonBusy || !addonUrlInput.trim()}
+              onClick={async () => {
+                setAddonBusy(true);
+                setAddonError(null);
+                try {
+                  await installFromUrl(addonUrlInput.trim());
+                  setAddonUrlInput("");
+                  reloadAddons();
+                } catch (err: any) {
+                  setAddonError(err?.message || "Failed to install addon");
+                } finally {
+                  setAddonBusy(false);
+                }
               }}
-              className="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
+              className="flex items-center gap-1 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
             >
-              {rdSaved ? "Saved!" : "Save"}
+              <Plus size={14} />
+              <span>{addonBusy ? "..." : "Install"}</span>
             </button>
           </div>
-          <p className="text-[11px] text-ink-subtle">
-            Enables instant 4K &amp; 1080p cached streams for all movies and shows on your iPhone.
-          </p>
+          {addonError && <p className="text-[11px] text-danger">{addonError}</p>}
+          {addons.length === 0 ? (
+            <p className="text-[11px] text-ink-subtle">
+              {t("No standalone addons installed yet. Paste a manifest URL or sign in to sync.")}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
+              {addons.map((a) => (
+                <div
+                  key={a.transportUrl}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-surface/70 px-3 py-2 border border-edge-soft/60"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-ink truncate">{a.manifest.name}</p>
+                    <p className="text-[10px] text-ink-subtle truncate">v{a.manifest.version}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${a.manifest.name}`}
+                    onClick={async () => {
+                      await uninstallAddon(a.manifest.id, a.transportUrl);
+                      reloadAddons();
+                    }}
+                    className="p-1.5 rounded-lg text-danger hover:bg-danger/10 active:scale-95"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* SECTION: Projector & Playback */}
+      <section className="flex flex-col gap-3">
+        <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center gap-1.5">
+          <Projector size={14} className="text-amber-400" />
+          <span>{t("Projector & Playback")}</span>
+        </h2>
+        <div className="rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5 flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-[11px] font-medium text-ink-muted">
+              Projector LAN IP (for Beam to Projector)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="e.g. 192.168.1.42"
+                value={projectorHost}
+                onChange={(e) => {
+                  setProjectorHost(e.target.value);
+                  setProjectorHostSaved(false);
+                }}
+                className="flex-1 px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const clean = projectorHost.trim();
+                    if (clean) localStorage.setItem("argus.projector.host", clean);
+                    else localStorage.removeItem("argus.projector.host");
+                  } catch {}
+                  setProjectorHostSaved(true);
+                  setTimeout(() => setProjectorHostSaved(false), 2500);
+                }}
+                className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
+              >
+                {projectorHostSaved ? "Saved!" : "Save"}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs font-medium text-ink">Projector Mode (Warm Subtitles &amp; Boost)</span>
+            <button
+              type="button"
+              onClick={() => update({ projectorModeEnabled: !settings.projectorModeEnabled })}
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                settings.projectorModeEnabled
+                  ? "bg-amber-400 text-black"
+                  : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+              }`}
+            >
+              {settings.projectorModeEnabled ? "On" : "Off"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink">Auto-Skip Intro &amp; Credits</span>
+            <button
+              type="button"
+              onClick={() =>
+                update({
+                  autoSkipIntro: !settings.autoSkipIntro,
+                  autoSkipOutro: !settings.autoSkipIntro,
+                })
+              }
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                settings.autoSkipIntro
+                  ? "bg-cyan-500 text-black"
+                  : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+              }`}
+            >
+              {settings.autoSkipIntro ? "On" : "Off"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-ink">Subtitle Size</span>
+            <div className="flex items-center gap-1.5">
+              {[
+                { label: "S", size: 36 },
+                { label: "M", size: 46 },
+                { label: "L", size: 56 },
+              ].map((opt) => {
+                const active = (settings.subFontSize || 46) === opt.size;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => update({ subFontSize: opt.size })}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                      active
+                        ? "bg-cyan-500 text-black"
+                        : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
