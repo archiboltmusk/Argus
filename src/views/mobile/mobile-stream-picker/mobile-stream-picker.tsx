@@ -1,5 +1,5 @@
 import { useState, useMemo, type MouseEvent } from "react";
-import { X, Play, ExternalLink, Copy, Check, Sparkles, AlertCircle, Loader2, Download } from "lucide-react";
+import { X, Play, ExternalLink, Copy, Check, Sparkles, AlertCircle, Loader2, Download, Search, Zap } from "lucide-react";
 import type { Meta } from "@/lib/cinemeta";
 import { useSettings, type Settings } from "@/lib/settings";
 import { useAuth } from "@/lib/auth";
@@ -45,6 +45,8 @@ export function MobileStreamPicker({
   const imdb = useImdbId(meta, settings.tmdbKey);
 
   const [filterQuality, setFilterQuality] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [hideLowQuality, setHideLowQuality] = useState<boolean>(true);
   const [resolvingStream, setResolvingStream] = useState<ScoredStream | null>(null);
   const [resolvedLink, setResolvedLink] = useState<{ url: string; stream: ScoredStream } | null>(null);
   const [showPlayerChoice, setShowPlayerChoice] = useState(false);
@@ -79,13 +81,68 @@ export function MobileStreamPicker({
   const streams: ScoredStream[] = (result?.picker?.all ?? []) as ScoredStream[];
 
   const filteredStreams = useMemo(() => {
-    if (filterQuality === "all") return streams;
-    if (filterQuality === "4k") return streams.filter((s: ScoredStream) => s.resolution === "4K");
-    if (filterQuality === "1080p") return streams.filter((s: ScoredStream) => s.resolution === "1080p");
-    if (filterQuality === "720p") return streams.filter((s: ScoredStream) => s.resolution === "720p");
-    if (filterQuality === "debrid") return streams.filter((s: ScoredStream) => Object.values(s.cached ?? {}).some(Boolean));
-    return streams;
-  }, [streams, filterQuality]);
+    let list = streams;
+    if (hideLowQuality) {
+      list = list.filter((s: ScoredStream) => {
+        const hay = `${s.title || ""} ${s.parsedTitle || ""} ${s.source || ""}`.toLowerCase();
+        return !/\b(cam|hdcam|ts|hdts|telesync|telecine|screener)\b/.test(hay);
+      });
+    }
+    if (filterQuality === "4k") list = list.filter((s: ScoredStream) => s.resolution === "4K");
+    else if (filterQuality === "1080p") list = list.filter((s: ScoredStream) => s.resolution === "1080p");
+    else if (filterQuality === "720p") list = list.filter((s: ScoredStream) => s.resolution === "720p");
+    else if (filterQuality === "debrid") list = list.filter((s: ScoredStream) => Object.values(s.cached ?? {}).some(Boolean));
+
+    const terms = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length > 0) {
+      list = list.filter((s: ScoredStream) => {
+        const hay = [
+          s.title,
+          s.parsedTitle,
+          s.name,
+          s.addonName,
+          s.resolution,
+          s.codec,
+          s.hdrFormat,
+          s.source,
+          s.audio?.codec,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      });
+    }
+    return list;
+  }, [streams, filterQuality, hideLowQuality, searchQuery]);
+
+  const bestStream = useMemo(() => {
+    if (filteredStreams.length === 0) return null;
+    const maxPx =
+      typeof window !== "undefined"
+        ? Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1)
+        : 1920;
+    const prefer4k = maxPx >= 2200;
+    let best: ScoredStream = filteredStreams[0];
+    let bestScore = -Infinity;
+    for (const s of filteredStreams) {
+      let score = 0;
+      if (Object.values(s.cached ?? {}).some(Boolean)) score += 1000;
+      if (s.resolution === "1080p") score += prefer4k ? 190 : 240;
+      else if (s.resolution === "4K") score += prefer4k ? 240 : 120;
+      else if (s.resolution === "720p") score += 90;
+      const gb = s.size ? s.size / (1024 * 1024 * 1024) : 0;
+      if (gb > 25) score -= 180;
+      else if (gb > 0 && gb <= 10) score += 40;
+      const codec = (s.codec || "").toLowerCase();
+      if (codec.includes("hevc") || codec.includes("265") || codec.includes("264")) score += 25;
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    return best;
+  }, [filteredStreams]);
 
   const titleText = useMemo(() => {
     if (!episode) return meta.name;
@@ -263,28 +320,68 @@ export function MobileStreamPicker({
           </button>
         </div>
 
-        {/* Quality Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto px-6 py-2.5 scrollbar-none border-b border-white/5 bg-zinc-950/40">
-          {[
-            { id: "all", label: "All" },
-            { id: "4k", label: "4K UHD" },
-            { id: "1080p", label: "1080p" },
-            { id: "720p", label: "720p" },
-            { id: "debrid", label: "⚡ Cached" },
-          ].map((pill) => (
+        {/* Quality Filter Pills & Search */}
+        <div className="flex flex-col gap-2 px-6 py-2.5 border-b border-white/5 bg-zinc-950/40">
+          <div className="relative flex items-center">
+            <Search size={14} className="absolute left-3 text-zinc-400 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search streams (e.g. 1080 hevc multi)..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400"
+            />
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+            {[
+              { id: "all", label: "All" },
+              { id: "4k", label: "4K UHD" },
+              { id: "1080p", label: "1080p" },
+              { id: "720p", label: "720p" },
+              { id: "debrid", label: "⚡ Cached" },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setFilterQuality(pill.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  filterQuality === pill.id
+                    ? "bg-cyan-500 text-black shadow-[0_0_12px_rgba(6,182,212,0.5)]"
+                    : "bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700/80"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
             <button
-              key={pill.id}
               type="button"
-              onClick={() => setFilterQuality(pill.id)}
+              onClick={() => setHideLowQuality((v) => !v)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
-                filterQuality === pill.id
-                  ? "bg-cyan-500 text-black shadow-[0_0_12px_rgba(6,182,212,0.5)]"
-                  : "bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700/80"
+                hideLowQuality
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  : "bg-zinc-800/80 text-zinc-400 hover:bg-zinc-700/80"
               }`}
             >
-              {pill.label}
+              {hideLowQuality ? "No CAM/TS" : "Show CAM/TS"}
             </button>
-          ))}
+          </div>
+          {bestStream && (
+            <button
+              type="button"
+              disabled={!!resolvingStream}
+              onClick={() => void handleSelectStream(bestStream)}
+              className="flex items-center justify-between gap-2 w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-400 text-black font-bold text-xs shadow-lg shadow-cyan-500/20 active:scale-[0.99] transition-all"
+            >
+              <span className="flex items-center gap-1.5">
+                <Zap size={14} fill="currentColor" />
+                <span>Play Best for This Device</span>
+              </span>
+              <span className="font-mono text-[11px] opacity-85 truncate max-w-[140px]">
+                {(bestStream.resolution || "HD").toUpperCase()}
+                {bestStream.codec ? ` · ${bestStream.codec.toUpperCase()}` : ""}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Error notification if resolution failed */}

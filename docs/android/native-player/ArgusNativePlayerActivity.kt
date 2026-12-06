@@ -118,6 +118,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var btnSub: Button
     private lateinit var btnSpeed: Button
     private lateinit var btnAspect: Button
+    private lateinit var btnNight: Button
+    private lateinit var btnAnime4k: Button
     private lateinit var btnEngine: Button
     private lateinit var btnBoost: Button
     private lateinit var btnPip: Button
@@ -137,6 +139,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var fallbackAttempted: Boolean = false
     private var pendingStartMs: Long = 0L
     private var boostEnabled: Boolean = false
+    private var nightModeLevel: Int = 0
+    private var anime4kEnabled: Boolean = false
     private var hudVisible: Boolean = true
     private var isSeekingBar: Boolean = false
     private val speedPresets = floatArrayOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
@@ -381,6 +385,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         btnSub = makeHudButton("Subtitles") { showSubtitleTrackDialog() }
         btnSpeed = makeHudButton("1.0x") { cyclePlaybackSpeed() }
         btnAspect = makeHudButton("Fit") { toggleAspectMode() }
+        btnNight = makeHudButton("Night: Off") { cycleNightMode() }
+        btnAnime4k = makeHudButton("Anime4K: Off") { toggleAnime4k() }
         btnBoost = makeHudButton(if (boostEnabled) "Boost On" else "Boost Off") { toggleBoost() }
         btnEngine = makeHudButton("Engine") { switchEngine() }
 
@@ -391,6 +397,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         controlsRow.addView(btnSub)
         controlsRow.addView(btnSpeed)
         controlsRow.addView(btnAspect)
+        controlsRow.addView(btnNight)
+        controlsRow.addView(btnAnime4k)
         controlsRow.addView(btnBoost)
         controlsRow.addView(btnEngine)
         controlsScroll.addView(controlsRow)
@@ -777,6 +785,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         val media = Media(vlc, Uri.parse(streamUrl)).apply {
             setHWDecoderEnabled(true, false)
             addOption(":network-caching=" + if (lowRamMode) "2000" else "3000")
+            if (anime4kEnabled) {
+                addOption(":video-filter=sharpen")
+                addOption(":sharpen-sigma=0.35")
+            }
             if (startPosMs > 0L) {
                 addOption(":start-time=${startPosMs / 1000L}")
             }
@@ -791,16 +803,56 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             }
         }
         mp.play()
+        applyEffectiveAudioGain()
         updateEngineBadge()
+    }
+
+    private fun nightGainMb(): Int {
+        return when (nightModeLevel) {
+            1 -> 600
+            2 -> 1000
+            3 -> 1500
+            else -> 0
+        }
+    }
+
+    private fun effectiveExoGainMb(): Int {
+        val boostMb = if (boostEnabled) 600 else 0
+        return maxOf(boostMb, nightGainMb())
+    }
+
+    private fun effectiveVlcVolume(): Int {
+        val nightVol = when (nightModeLevel) {
+            1 -> 125
+            2 -> 145
+            3 -> 170
+            else -> 100
+        }
+        val boostVol = if (boostEnabled) 160 else 100
+        return maxOf(boostVol, nightVol)
+    }
+
+    private fun applyEffectiveAudioGain() {
+        if (activeEngine == "libvlc") {
+            vlcPlayer?.setVolume(effectiveVlcVolume())
+        } else {
+            val gain = effectiveExoGainMb()
+            try {
+                loudnessEnhancer?.setTargetGain(gain)
+                loudnessEnhancer?.enabled = gain > 0
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun applyExoLoudnessBoost(audioSessionId: Int) {
         if (audioSessionId == 0) return
         try {
             loudnessEnhancer?.release()
+            val gain = effectiveExoGainMb()
             loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
-                setTargetGain(if (boostEnabled) 600 else 0)
-                enabled = boostEnabled
+                setTargetGain(gain)
+                enabled = gain > 0
             }
         } catch (_: Throwable) {
             loudnessEnhancer = null
@@ -811,14 +863,38 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         boostEnabled = !boostEnabled
         ArgusNativePlayerState.volumeBoostEnabled = boostEnabled
         btnBoost.text = if (boostEnabled) "Boost On" else "Boost Off"
+        applyEffectiveAudioGain()
+    }
+
+    private fun cycleNightMode() {
+        nightModeLevel = (nightModeLevel + 1) % 4
+        val label = when (nightModeLevel) {
+            1 -> "Night: Light"
+            2 -> "Night: Med"
+            3 -> "Night: Strong"
+            else -> "Night: Off"
+        }
+        btnNight.text = label
+        applyEffectiveAudioGain()
+        val pill = when (nightModeLevel) {
+            1 -> "Night Mode: Light (+6 dB)"
+            2 -> "Night Mode: Medium (+10 dB)"
+            3 -> "Night Mode: Strong (+15 dB)"
+            else -> "Night Mode: Off"
+        }
+        showGesturePill(pill)
+    }
+
+    private fun toggleAnime4k() {
+        anime4kEnabled = !anime4kEnabled
+        btnAnime4k.text = if (anime4kEnabled) "Anime4K: On" else "Anime4K: Off"
         if (activeEngine == "libvlc") {
-            vlcPlayer?.setVolume(if (boostEnabled) 160 else 100)
+            val resumeMs = currentPositionMs()
+            releasePlayers()
+            startLibVlc(resumeMs)
+            showGesturePill(if (anime4kEnabled) "Anime4K Sharpener: On" else "Anime4K Sharpener: Off")
         } else {
-            try {
-                loudnessEnhancer?.setTargetGain(if (boostEnabled) 600 else 0)
-                loudnessEnhancer?.enabled = boostEnabled
-            } catch (_: Throwable) {
-            }
+            showGesturePill(if (anime4kEnabled) "Anime4K: On (Switch to LibVLC for shader)" else "Anime4K: Off")
         }
     }
 
