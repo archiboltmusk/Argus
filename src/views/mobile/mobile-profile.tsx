@@ -33,6 +33,7 @@ import { openUrl } from "@/lib/window";
 import { fetchInstalledAddons, installFromUrl, uninstallAddon } from "@/lib/addon-store";
 import type { Addon } from "@/lib/addons";
 import { readSmartDownloadsConfig, writeSmartDownloadsConfig } from "./mobile-downloads";
+import { discoverProjectorHosts } from "@/lib/player/beam-to-projector";
 
 export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const t = useT();
@@ -76,6 +77,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
     }
   });
   const [projectorHostSaved, setProjectorHostSaved] = useState(false);
+  const [discoveringProjector, setDiscoveringProjector] = useState(false);
   const [addons, setAddons] = useState<Addon[]>([]);
   const [addonUrlInput, setAddonUrlInput] = useState("");
   const [addonBusy, setAddonBusy] = useState(false);
@@ -450,6 +452,27 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 }}
                 className="flex-1 px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
+              <button
+                type="button"
+                disabled={discoveringProjector}
+                onClick={async () => {
+                  setDiscoveringProjector(true);
+                  try {
+                    const hits = await discoverProjectorHosts();
+                    if (hits[0]) {
+                      setProjectorHost(hits[0]);
+                      localStorage.setItem("argus.projector.host", hits[0]);
+                      setProjectorHostSaved(true);
+                      setTimeout(() => setProjectorHostSaved(false), 2500);
+                    }
+                  } finally {
+                    setDiscoveringProjector(false);
+                  }
+                }}
+                className="px-2.5 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs font-semibold shrink-0 active:scale-95"
+              >
+                {discoveringProjector ? "..." : "Find"}
+              </button>
               <button
                 type="button"
                 onClick={() => {

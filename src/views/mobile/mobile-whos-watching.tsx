@@ -1,9 +1,10 @@
-import { Check, X } from "lucide-react";
+import { Check, Fingerprint, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RemoteProfile } from "@/lib/remote/protocol";
 import { useT } from "@/lib/i18n";
 import { useMobileRemote } from "./mobile-remote";
 import { safeMediaUrl } from "@/lib/security/url";
+import { isBiometricSupported, verifyBiometric } from "@/lib/profiles/biometric";
 
 type TileState = "idle" | "chosen" | "dimmed";
 
@@ -37,9 +38,14 @@ export function MobileWhosWatching({ onClose }: { onClose: () => void }) {
   const [reduced] = useState(prefersReducedMotion);
   const [selectingId, setSelectingId] = useState<string | null>(null);
   const [exiting, setExiting] = useState(false);
+  const [bioSupported, setBioSupported] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
   const timers = useRef<number[]>([]);
 
-  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
+  useEffect(() => {
+    void isBiometricSupported().then(setBioSupported);
+    return () => timers.current.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const choose = (id: string) => {
     if (selectingId) return;
@@ -103,6 +109,22 @@ export function MobileWhosWatching({ onClose }: { onClose: () => void }) {
                 ? t("Tap a profile to switch")
                 : t("Connect to your computer to switch")}
             </p>
+            {bioSupported && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setBioError(null);
+                  const ok = await verifyBiometric();
+                  if (ok && activeId) onClose();
+                  else if (!ok) setBioError(t("Biometric check cancelled or unavailable"));
+                }}
+                className="mt-2 flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-xs font-semibold text-accent ring-1 ring-edge-soft active:scale-95"
+              >
+                <Fingerprint size={14} />
+                <span>{t("Verify with Biometrics")}</span>
+              </button>
+            )}
+            {bioError && <p className="mt-1 text-[11px] text-danger">{bioError}</p>}
           </div>
 
           <div className="flex w-full max-w-[440px] flex-wrap justify-center gap-x-4 gap-y-7">

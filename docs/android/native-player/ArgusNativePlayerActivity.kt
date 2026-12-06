@@ -40,8 +40,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -56,6 +60,7 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.util.VLCVideoLayout
+import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Locale
 
@@ -120,11 +125,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var btnAspect: Button
     private lateinit var btnNight: Button
     private lateinit var btnAnime4k: Button
+    private lateinit var btnBuffer: Button
     private lateinit var btnEngine: Button
     private lateinit var btnBoost: Button
     private lateinit var btnPip: Button
 
     private var exoPlayer: ExoPlayer? = null
+    private var simpleCache: SimpleCache? = null
+    private var seekBufferMb: Int = 256
     private var libVlc: LibVLC? = null
     private var vlcPlayer: MediaPlayer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
@@ -389,6 +397,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         btnAspect = makeHudButton("Fit") { toggleAspectMode() }
         btnNight = makeHudButton("Night: Off") { cycleNightMode() }
         btnAnime4k = makeHudButton("Anime4K: Off") { toggleAnime4k() }
+        btnBuffer = makeHudButton("Buf: 256MB") { cycleSeekBuffer() }
         btnBoost = makeHudButton(if (boostEnabled) "Boost On" else "Boost Off") { toggleBoost() }
         btnEngine = makeHudButton("Engine") { switchEngine() }
 
@@ -401,6 +410,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         controlsRow.addView(btnAspect)
         controlsRow.addView(btnNight)
         controlsRow.addView(btnAnime4k)
+        controlsRow.addView(btnBuffer)
         controlsRow.addView(btnBoost)
         controlsRow.addView(btnEngine)
         controlsScroll.addView(controlsRow)
@@ -600,7 +610,23 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         if (headersMap.isNotEmpty()) {
             httpFactory.setDefaultRequestProperties(headersMap)
         }
-        val dataFactory = DefaultDataSource.Factory(this, httpFactory)
+        val upstreamFactory = DefaultDataSource.Factory(this, httpFactory)
+        val mediaSourceDataFactory: androidx.media3.datasource.DataSource.Factory = if (seekBufferMb > 0) {
+            val cacheDir = File(cacheDir, "argus_seek_cache")
+            if (simpleCache == null) {
+                simpleCache = SimpleCache(
+                    cacheDir,
+                    LeastRecentlyUsedCacheEvictor(seekBufferMb.toLong() * 1024L * 1024L),
+                    StandaloneDatabaseProvider(this)
+                )
+            }
+            CacheDataSource.Factory()
+                .setCache(simpleCache!!)
+                .setUpstreamDataSourceFactory(upstreamFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else {
+            upstreamFactory
+        }
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -616,7 +642,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             .setEnableDecoderFallback(true)
 
         val player = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(mediaSourceDataFactory))
             .setLoadControl(loadControl)
             .build()
 
@@ -1385,6 +1411,16 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         finish()
     }
 
+    private fun cycleSeekBuffer() {
+        seekBufferMb = when (seekBufferMb) {
+            256 -> 512
+            512 -> 0
+            else -> 256
+        }
+        btnBuffer.text = if (seekBufferMb > 0) "Buf: ${seekBufferMb}MB" else "Buf: Off"
+        showGesturePill(if (seekBufferMb > 0) "Seek Buffer: ${seekBufferMb} MB" else "Seek Buffer: Off")
+    }
+
     private fun releaseExoOnly() {
         try {
             loudnessEnhancer?.release()
@@ -1394,6 +1430,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         exoView.player = null
         exoPlayer?.release()
         exoPlayer = null
+        try {
+            simpleCache?.release()
+        } catch (_: Throwable) {
+        }
+        simpleCache = null
     }
 
     private fun releaseVlcOnly() {

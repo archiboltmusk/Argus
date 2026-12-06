@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Play, Plus, RefreshCw, Search, Tv } from "lucide-react";
+import { Columns2, Loader2, Play, Plus, RefreshCw, Search, Tv, X } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
 import { loadPlaylist, getCachedPlaylist, subscribePlaylists } from "@/lib/iptv/store";
@@ -50,6 +50,8 @@ export function MobileLive() {
   const [newUrl, setNewUrl] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [playingChannel, setPlayingChannel] = useState<PlayerSrc | null>(null);
+  const [multiviewOn, setMultiviewOn] = useState(false);
+  const [multiviewSlots, setMultiviewSlots] = useState<Array<IptvChannel | null>>([null, null]);
 
   useEffect(() => {
     const u1 = subscribePlaylists(() => setTick((n) => n + 1));
@@ -157,6 +159,17 @@ export function MobileLive() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMultiviewOn((v) => !v)}
+            aria-label={t("Toggle Multiview")}
+            className={`flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold ring-1 ring-edge-soft active:scale-95 ${
+              multiviewOn ? "bg-accent text-canvas" : "bg-surface text-ink-muted"
+            }`}
+          >
+            <Columns2 size={14} />
+            <span>2x</span>
+          </button>
           {activeSource && (
             <button
               type="button"
@@ -298,7 +311,14 @@ export function MobileLive() {
                   <button
                     key={ch.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      if (multiviewOn) {
+                        setMultiviewSlots((prev) => {
+                          if (!prev[0] || prev[0].id === ch.id) return [ch, prev[1]];
+                          return [prev[0], ch];
+                        });
+                        return;
+                      }
                       setPlayingChannel({
                         meta: {
                           id: `iptv:${ch.id}`,
@@ -309,8 +329,8 @@ export function MobileLive() {
                         url: ch.url,
                         title: now ? `${ch.name} · ${now.title}` : ch.name,
                         isLive: true,
-                      })
-                    }
+                      });
+                    }}
                     className="flex items-center gap-3 rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3 text-start transition-transform active:scale-[0.98]"
                   >
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface ring-1 ring-edge-soft/50">
@@ -347,6 +367,43 @@ export function MobileLive() {
             </div>
           )}
         </>
+      )}
+
+      {multiviewOn && (multiviewSlots[0] || multiviewSlots[1]) && (
+        <div className="fixed inset-x-0 top-12 z-40 mx-4 flex flex-col gap-2 rounded-2xl border border-edge-soft bg-canvas/95 p-2 shadow-2xl backdrop-blur-xl">
+          <div className="flex items-center justify-between px-2 py-1">
+            <span className="text-xs font-bold text-ink">Multiview (2x Live)</span>
+            <button
+              type="button"
+              onClick={() => {
+                setMultiviewOn(false);
+                setMultiviewSlots([null, null]);
+              }}
+              className="rounded-full p-1 text-ink-muted hover:bg-surface"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-2">
+            {multiviewSlots.map((slot, idx) =>
+              slot ? (
+                <div key={`${slot.id}-${idx}`} className="relative overflow-hidden rounded-xl bg-black">
+                  <video
+                    src={slot.url}
+                    autoPlay
+                    playsInline
+                    controls
+                    muted={idx === 1}
+                    className="aspect-video w-full object-contain"
+                  />
+                  <span className="absolute start-2 top-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    {slot.name}
+                  </span>
+                </div>
+              ) : null,
+            )}
+          </div>
+        </div>
       )}
 
       {playingChannel && (

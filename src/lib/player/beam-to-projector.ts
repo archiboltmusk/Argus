@@ -76,3 +76,53 @@ export async function beamStreamToTarget(
     };
   }
 }
+
+/**
+ * Probes common local LAN IP candidates on port 11470 (or custom port) to auto-discover
+ * an active Argus Desktop or Android Projector receiver without manual IP entry.
+ */
+export async function discoverProjectorHosts(
+  port: number = 11470,
+  extraHosts: string[] = [],
+): Promise<string[]> {
+  const candidates = new Set<string>(extraHosts.filter(Boolean));
+  try {
+    const saved = localStorage.getItem("argus.projector.host");
+    if (saved) candidates.add(saved.trim());
+    const remote = localStorage.getItem("argus.remote.host");
+    if (remote) candidates.add(remote.trim());
+  } catch {}
+
+  for (const subnet of ["192.168.1", "192.168.0", "192.168.29"]) {
+    for (let i = 2; i <= 40; i++) {
+      candidates.add(`${subnet}.${i}`);
+    }
+  }
+
+  const found: string[] = [];
+  const list = [...candidates];
+  const batchSize = 20;
+  for (let i = 0; i < list.length; i += batchSize) {
+    const batch = list.slice(i, i + batchSize);
+    const hits = await Promise.all(
+      batch.map(async (host) => {
+        const clean = host.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+        const base = /:\d+$/.test(clean) ? `http://${clean}` : `http://${clean}:${port}`;
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 450);
+          const res = await safeFetch(`${base}/api/ping`, { method: "GET", signal: ctrl.signal });
+          clearTimeout(timer);
+          return res.ok ? clean : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const h of hits) {
+      if (h) found.push(h);
+    }
+    if (found.length > 0) break;
+  }
+  return found;
+}
