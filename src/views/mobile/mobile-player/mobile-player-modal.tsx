@@ -46,6 +46,38 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
 
   // Delegate directly to ArgusNativePlayerActivity (Media3 ExoPlayer + LibVLC) on Android APK
   useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    try {
+      const artworkUrl = src.meta.poster || src.meta.background;
+      ms.metadata = new MediaMetadata({
+        title: src.title || src.meta.name || "Argus",
+        artist: src.subtitle || "Argus",
+        artwork: artworkUrl ? [{ src: artworkUrl }] : [],
+      });
+      ms.setActionHandler("play", () => void videoRef.current?.play());
+      ms.setActionHandler("pause", () => videoRef.current?.pause());
+      ms.setActionHandler("seekbackward", () => {
+        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+      });
+      ms.setActionHandler("seekforward", () => {
+        if (videoRef.current) videoRef.current.currentTime += 10;
+      });
+    } catch {
+      // ignore unsupported MediaSession actions
+    }
+    return () => {
+      try {
+        ms.setActionHandler("play", null);
+        ms.setActionHandler("pause", null);
+        ms.setActionHandler("seekbackward", null);
+        ms.setActionHandler("seekforward", null);
+      } catch {}
+    };
+  }, [src.title, src.subtitle, src.meta.name, src.meta.poster, src.meta.background]);
+
+  // Delegate directly to ArgusNativePlayerActivity (Media3 ExoPlayer + LibVLC) on Android APK
+  useEffect(() => {
     if (!nativeAndroidBridge) return;
     const started = nativeAndroidBridge.play(
       JSON.stringify({
@@ -467,10 +499,20 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
             <button
               type="button"
               onClick={() => {
+                const v = videoRef.current as (HTMLVideoElement & {
+                  webkitSupportsPresentationMode?: (mode: string) => boolean;
+                  webkitPresentationMode?: string;
+                  webkitSetPresentationMode?: (mode: string) => void;
+                }) | null;
+                if (!v) return;
                 if (document.pictureInPictureElement) {
                   void document.exitPictureInPicture();
-                } else if (videoRef.current && document.pictureInPictureEnabled) {
-                  void videoRef.current.requestPictureInPicture();
+                } else if (document.pictureInPictureEnabled) {
+                  void v.requestPictureInPicture();
+                } else if (v.webkitSupportsPresentationMode?.("picture-in-picture")) {
+                  v.webkitSetPresentationMode?.(
+                    v.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture",
+                  );
                 }
               }}
               className="text-xs text-zinc-300 hover:text-white font-medium px-2 py-1"
