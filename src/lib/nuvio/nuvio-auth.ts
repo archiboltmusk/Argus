@@ -14,11 +14,11 @@ import {
   saveNuvioState,
 } from "./nuvio-client";
 import { clearAllNuvioPinCaches, clearNuvioSessionUnlocks } from "./nuvio-profiles";
-import { clearCachedWatchProgress } from "./nuvio-sync";
+import { clearCachedWatchProgress, pullAddonsFromNuvio, pullWatchProgressFromNuvio } from "./nuvio-sync";
 import { clearCachedPlaybackItems } from "./nuvio-playback";
 import { clearAllNuvioLocalCw } from "@/lib/local-cw";
 import { clearAllNuvioResume } from "@/lib/resume";
-import { clearNuvioLibraryCache } from "./nuvio-library";
+import { clearNuvioLibraryCache, pullNuvioLibrarySnapshot } from "./nuvio-library";
 import type {
 
   NuvioDeviceCodeSession,
@@ -91,8 +91,6 @@ export async function signInWithEmailPassword(
     // Trigger cloud data hydration in background
     setTimeout(async () => {
       try {
-        const { pullWatchProgressFromNuvio, pullAddonsFromNuvio } = await import("./nuvio-sync");
-        const { pullNuvioLibrarySnapshot } = await import("./nuvio-library");
         await pullWatchProgressFromNuvio(1);
         await pullAddonsFromNuvio("1");
         await pullNuvioLibrarySnapshot(1);
@@ -230,8 +228,6 @@ export async function pollDeviceCodeSession(
         // Trigger cloud data hydration in background
         setTimeout(async () => {
           try {
-            const { pullWatchProgressFromNuvio, pullAddonsFromNuvio } = await import("./nuvio-sync");
-            const { pullNuvioLibrarySnapshot } = await import("./nuvio-library");
             await pullWatchProgressFromNuvio(1);
             await pullAddonsFromNuvio("1");
             await pullNuvioLibrarySnapshot(1);

@@ -22,6 +22,7 @@ import {
 } from "@/components/music/music-connections";
 import { MusicHomeHero } from "./music/music-home-hero";
 import {
+  MusicTastes,
   readMusicTastes,
   useMusicTasteRows,
 } from "./music/music-tastes";
@@ -108,7 +109,6 @@ const MusicGenres = lazy(() => import("./music/music-genres").then((m) => ({ def
 const MusicExploreBands = lazy(() => import("./music/music-explore-bands").then((m) => ({ default: m.MusicExploreBands })));
 const MusicAudioSettings = lazy(() => import("@/components/music/music-audio-settings").then((m) => ({ default: m.MusicAudioSettings })));
 const MusicSpeakers = lazy(() => import("@/components/music/music-speakers").then((m) => ({ default: m.MusicSpeakers })));
-const MusicTastes = lazy(() => import("./music/music-tastes").then((m) => ({ default: m.MusicTastes })));
 const MusicYouTube = lazy(() => import("@/components/music/music-youtube").then((m) => ({ default: m.MusicYouTube })));
 const MusicWatch = lazy(() => import("@/components/music/music-watch").then((m) => ({ default: m.MusicWatch })));
 const MusicVideoDiscovery = lazy(() => import("@/components/music/music-video-discovery").then((m) => ({ default: m.MusicVideoDiscovery })));

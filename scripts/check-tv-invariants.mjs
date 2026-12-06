@@ -1,7 +1,12 @@
+import { existsSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const mainDir = resolve("android-native/app/src/main/java/com/argus/tv");
+if (!existsSync(mainDir)) {
+  console.log("[skip] android-native/app/src/main/java/com/argus/tv not present in checkout.");
+  process.exit(0);
+}
 const baselinePath = resolve("scripts/tv-invariants-baseline.json");
 const writing = process.argv.includes("--update");
 

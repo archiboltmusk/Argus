@@ -134,6 +134,18 @@ function manualChunks(id: string) {
   if (id.includes("node_modules/tldts")) {
     return "domain-parser";
   }
+  if (id.includes("node_modules/@tanstack/")) {
+    return "virtual-vendor";
+  }
+  if (id.includes("node_modules/qrcode")) {
+    return "qrcode-vendor";
+  }
+  if (id.includes("node_modules/ts-fsrs")) {
+    return "fsrs-vendor";
+  }
+  if (id.includes("node_modules/flag-icons")) {
+    return "flag-icons";
+  }
 }
 
 export default defineConfig(({ mode }) => {

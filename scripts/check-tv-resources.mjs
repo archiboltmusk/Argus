@@ -1,8 +1,13 @@
+import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const mainDir = resolve("android-native/app/src/main/java/com/argus/tv");
 const stringsPath = resolve("android-native/app/src/main/res/values/strings.xml");
+if (!existsSync(mainDir) || !existsSync(stringsPath)) {
+  console.log("[skip] android-native TV resources not present in checkout.");
+  process.exit(0);
+}
 
 const quote = String.fromCharCode(34);
 const backslash = String.fromCharCode(92);
