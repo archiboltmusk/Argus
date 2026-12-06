@@ -349,6 +349,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                         if (dur > 0L) {
                             val targetMs = (dur * progress) / 1000L
                             timeText.text = "${formatMs(targetMs)} / ${formatMs(dur)}"
+                            showGesturePill("Seek -> ${formatMs(targetMs)}")
                         }
                     }
                 }
@@ -1047,7 +1048,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     }
 
     private fun adjustAudioDelay(deltaMs: Long) {
-        audioDelayMs += deltaMs
+        setAudioDelayMs(audioDelayMs + deltaMs)
+    }
+
+    fun setAudioDelayMs(delayMs: Long) {
+        audioDelayMs = delayMs
         if (activeEngine == "libvlc") {
             vlcPlayer?.setAudioDelay(audioDelayMs * 1000L)
         }
@@ -1085,7 +1090,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     }
 
     private fun adjustSubtitleDelay(deltaMs: Long) {
-        subtitleDelayMs += deltaMs
+        setSubtitleDelayMs(subtitleDelayMs + deltaMs)
+    }
+
+    fun setSubtitleDelayMs(delayMs: Long) {
+        subtitleDelayMs = delayMs
         if (activeEngine == "libvlc") {
             vlcPlayer?.setSpuDelay(subtitleDelayMs * 1000L)
         }

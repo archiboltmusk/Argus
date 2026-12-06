@@ -24,6 +24,8 @@ interface AndroidNativePlayerJsBridge {
   setVolume?(volume: number): void;
   setMuted?(muted: boolean): void;
   enterPiP?(): void;
+  setSubtitleDelayMs?(delayMs: number): void;
+  setAudioDelayMs?(delayMs: number): void;
   setAudioTrack(trackId: string): void;
   setSubtitleTrack(trackId: string): void;
   addSubtitle(url: string): void;
@@ -228,8 +230,12 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
         if (!on) nativeBridge.setSubtitleTrack("");
       },
       setSubHideSdh() {},
-      setSubDelay() {},
-      setAudioDelay() {},
+      setSubDelay(sec: number) {
+        nativeBridge.setSubtitleDelayMs?.(Math.round(sec * 1000));
+      },
+      setAudioDelay(sec: number) {
+        nativeBridge.setAudioDelayMs?.(Math.round(sec * 1000));
+      },
       setPanscan() {},
       setVideoZoom() {},
       setAspectOverride() {},

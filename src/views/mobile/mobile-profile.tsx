@@ -34,6 +34,7 @@ import { fetchInstalledAddons, installFromUrl, uninstallAddon } from "@/lib/addo
 import type { Addon } from "@/lib/addons";
 import { readSmartDownloadsConfig, writeSmartDownloadsConfig } from "./mobile-downloads";
 import { discoverProjectorHosts } from "@/lib/player/beam-to-projector";
+import { invoke } from "@tauri-apps/api/core";
 
 export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const t = useT();
@@ -83,6 +84,35 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const [addonBusy, setAddonBusy] = useState(false);
   const [addonError, setAddonError] = useState<string | null>(null);
   const [smartDl, setSmartDl] = useState(readSmartDownloadsConfig);
+  const [nntpHost, setNntpHost] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("argus.usenet.nntp.v1") || "{}").host || "";
+    } catch {
+      return "";
+    }
+  });
+  const [nntpPort, setNntpPort] = useState(() => {
+    try {
+      return String(JSON.parse(localStorage.getItem("argus.usenet.nntp.v1") || "{}").port || "119");
+    } catch {
+      return "119";
+    }
+  });
+  const [nntpUser, setNntpUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("argus.usenet.nntp.v1") || "{}").username || "";
+    } catch {
+      return "";
+    }
+  });
+  const [nntpPass, setNntpPass] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("argus.usenet.nntp.v1") || "{}").password || "";
+    } catch {
+      return "";
+    }
+  });
+  const [nntpStatus, setNntpStatus] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
 
   const reloadAddons = () => {
@@ -349,6 +379,98 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
             >
               {debridSaved ? "Saved!" : "Save Keys"}
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION: Usenet (NNTP) Server */}
+      <section className="flex flex-col gap-3">
+        <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center justify-between">
+          <span>{t("Usenet (NNTP) Server")}</span>
+          <span className="text-[10px] text-cyan-400 font-normal">Native Rust Engine</span>
+        </h2>
+        <div className="rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5 flex flex-col gap-2.5">
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              type="text"
+              placeholder="news.provider.com"
+              value={nntpHost}
+              onChange={(e) => setNntpHost(e.target.value)}
+              className="col-span-2 px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
+            />
+            <input
+              type="number"
+              placeholder="119"
+              value={nntpPort}
+              onChange={(e) => setNntpPort(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              placeholder="Username"
+              value={nntpUser}
+              onChange={(e) => setNntpUser(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
+            />
+            <input
+              type="password"
+              placeholder="Password"
+              value={nntpPass}
+              onChange={(e) => setNntpPass(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs focus:outline-none focus:ring-1 focus:ring-cyan-400"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-ink-subtle truncate">
+              {nntpStatus || "Streams NZB segments directly over HTTP range-requests."}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  const cfg = {
+                    host: nntpHost.trim(),
+                    port: Number(nntpPort) || 119,
+                    username: nntpUser.trim() || null,
+                    password: nntpPass || null,
+                    useTls: false,
+                  };
+                  setNntpStatus("Testing...");
+                  try {
+                    await invoke("usenet_test_connection", { config: cfg });
+                    setNntpStatus("Connected!");
+                  } catch (err: any) {
+                    setNntpStatus(err?.message || String(err));
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-surface border border-edge-soft/70 text-ink text-xs font-semibold active:scale-95"
+              >
+                Test
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.setItem(
+                      "argus.usenet.nntp.v1",
+                      JSON.stringify({
+                        host: nntpHost.trim(),
+                        port: Number(nntpPort) || 119,
+                        username: nntpUser.trim(),
+                        password: nntpPass,
+                      }),
+                    );
+                    setNntpStatus("Saved!");
+                    setTimeout(() => setNntpStatus(null), 2500);
+                  } catch {}
+                }}
+                className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold active:scale-95"
+              >
+                Save
+              </button>
+            </div>
           </div>
         </div>
       </section>

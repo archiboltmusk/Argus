@@ -126,6 +126,18 @@ class ArgusNativePlayerBridge(
     }
 
     @JavascriptInterface
+    fun setSubtitleDelayMs(delayMs: Long) {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.setSubtitleDelayMs(delayMs) }
+    }
+
+    @JavascriptInterface
+    fun setAudioDelayMs(delayMs: Long) {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.setAudioDelayMs(delayMs) }
+    }
+
+    @JavascriptInterface
     fun getStateJson(): String {
         return ArgusNativePlayerState.toJsonString()
     }
