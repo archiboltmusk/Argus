@@ -21,7 +21,7 @@ test("Ollama client: handles offline gracefully with informative start command",
   assert.equal(res.isLocal, false);
   assert.equal(res.model, "none");
   assert.ok(res.response.includes("Ollama was not detected"));
-  assert.ok(res.response.includes("ollama run llama3.2"));
+  assert.ok(res.response.includes("ollama run qwen3"));
 });
 
 test("CinemaLoreBot: integrates with askAICompanion maintaining spoiler bounds", async () => {
