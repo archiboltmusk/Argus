@@ -4,12 +4,14 @@ import PackageDescription
 let package = Package(
     name: "ArgusApple",
     platforms: [
+        .iOS(.v16),
         .macOS(.v13),
         .tvOS(.v16),
         .watchOS(.v9),
         .visionOS(.v1),
     ],
     products: [
+        .executable(name: "ArgusIOS", targets: ["ArgusIOS"]),
         .executable(name: "ArgusTV", targets: ["ArgusTV"]),
         .executable(name: "ArgusVision", targets: ["ArgusVision"]),
     ],
@@ -17,6 +19,11 @@ let package = Package(
         .package(url: "https://github.com/mpvkit/MPVKit.git", from: "1.0.0"),
     ],
     targets: [
+        .executableTarget(
+            name: "ArgusIOS",
+            dependencies: [.product(name: "MPVKit", package: "MPVKit")],
+            path: "ArgusIOS"
+        ),
         .executableTarget(
             name: "ArgusTV",
             dependencies: [.product(name: "MPVKit", package: "MPVKit")],

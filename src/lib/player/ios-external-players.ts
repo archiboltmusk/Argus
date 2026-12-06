@@ -157,3 +157,62 @@ export async function launchIosExternalPlayer(
 
   return { success: false, fallbackUrl: schemeUrl };
 }
+
+export interface IosInAppPlaybackOptions {
+  url: string;
+  title?: string;
+  subtitleUrl?: string;
+  startPositionMs?: number;
+  preferredAudioLang?: string;
+  preferredSubLang?: string;
+}
+
+interface WebkitIosWindow {
+  webkit?: {
+    messageHandlers?: {
+      argusIosPlayer?: {
+        postMessage: (payload: IosInAppPlaybackOptions) => void;
+      };
+    };
+  };
+}
+
+/**
+ * Returns true when running inside the native Argus iOS SwiftUI shell
+ * with AVPlayerViewController + PiP + Now Playing integration.
+ */
+export function hasNativeIosPlayerBridge(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as WebkitIosWindow;
+  return typeof w.webkit?.messageHandlers?.argusIosPlayer?.postMessage === "function";
+}
+
+/**
+ * Plays a stream inside the native Argus iOS player (with PiP and Now Playing)
+ * when available, or falls back to Outplayer on Safari/WebKit.
+ */
+export async function launchIosInAppPlayer(
+  opts: IosInAppPlaybackOptions,
+): Promise<{ success: boolean; mode: "native" | "external"; fallbackUrl?: string }> {
+  if (!opts.url) return { success: false, mode: "external" };
+
+  if (hasNativeIosPlayerBridge()) {
+    try {
+      const w = window as unknown as WebkitIosWindow;
+      w.webkit!.messageHandlers!.argusIosPlayer!.postMessage({
+        url: opts.url,
+        title: opts.title ?? "Argus",
+        subtitleUrl: opts.subtitleUrl ?? "",
+        startPositionMs: Math.max(0, Math.round(opts.startPositionMs ?? 0)),
+        preferredAudioLang: opts.preferredAudioLang ?? "",
+        preferredSubLang: opts.preferredSubLang ?? "",
+      });
+      return { success: true, mode: "native" };
+    } catch {
+      // Fall through to external player
+    }
+  }
+
+  const ext = await launchIosExternalPlayer("outplayer", opts.url, opts.title);
+  return { success: ext.success, mode: "external", fallbackUrl: ext.fallbackUrl };
+}
