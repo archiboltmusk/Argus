@@ -200,6 +200,9 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
             subFontDataUrl: customFont?.dataUrl || "",
             subFontSize: s.subFontSize || 46,
             dvFallback: Boolean(s.mpvDv7To81 || s.playerHdrToSdr),
+            preferredAudioLang: s.preferredAudioLangs?.[0] || "",
+            preferredSubLang: s.preferredSubLangs?.[0] || "",
+            passthrough: Boolean(s.mpvPassthrough),
           }),
         );
         if (!started) {

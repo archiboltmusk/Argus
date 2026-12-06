@@ -45,6 +45,9 @@ class ArgusNativePlayerBridge(
         val subFontDataUrl = opts.optString("subFontDataUrl", "")
         val subFontSize = opts.optInt("subFontSize", 46)
         val dvFallback = opts.optBoolean("dvFallback", false)
+        val preferredAudioLang = opts.optString("preferredAudioLang", "")
+        val preferredSubLang = opts.optString("preferredSubLang", "")
+        val passthrough = opts.optBoolean("passthrough", false)
 
         val intent = ArgusNativePlayerActivity.createIntent(
             context = hostActivity,
@@ -59,7 +62,10 @@ class ArgusNativePlayerBridge(
             subFontFamily = subFontFamily,
             subFontDataUrl = subFontDataUrl,
             subFontSize = subFontSize,
-            dvFallback = dvFallback
+            dvFallback = dvFallback,
+            preferredAudioLang = preferredAudioLang,
+            preferredSubLang = preferredSubLang,
+            passthrough = passthrough
         )
         hostActivity.runOnUiThread {
             hostActivity.startActivity(intent)

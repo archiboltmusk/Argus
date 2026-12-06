@@ -90,6 +90,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         const val EXTRA_SUB_FONT_DATA_URL = "subFontDataUrl"
         const val EXTRA_SUB_FONT_SIZE = "subFontSize"
         const val EXTRA_DV_FALLBACK = "dvFallback"
+        const val EXTRA_PREFERRED_AUDIO_LANG = "preferredAudioLang"
+        const val EXTRA_PREFERRED_SUB_LANG = "preferredSubLang"
+        const val EXTRA_PASSTHROUGH = "passthrough"
 
         fun createIntent(
             context: Context,
@@ -104,7 +107,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             subFontFamily: String = "",
             subFontDataUrl: String = "",
             subFontSize: Int = 46,
-            dvFallback: Boolean = false
+            dvFallback: Boolean = false,
+            preferredAudioLang: String = "",
+            preferredSubLang: String = "",
+            passthrough: Boolean = false
         ): Intent {
             return Intent(context, ArgusNativePlayerActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
@@ -119,6 +125,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_SUB_FONT_DATA_URL, subFontDataUrl)
                 putExtra(EXTRA_SUB_FONT_SIZE, subFontSize)
                 putExtra(EXTRA_DV_FALLBACK, dvFallback)
+                putExtra(EXTRA_PREFERRED_AUDIO_LANG, preferredAudioLang)
+                putExtra(EXTRA_PREFERRED_SUB_LANG, preferredSubLang)
+                putExtra(EXTRA_PASSTHROUGH, passthrough)
             }
         }
     }
@@ -133,6 +142,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var loadingSpinner: ProgressBar
     private lateinit var titleText: TextView
     private lateinit var engineBadge: TextView
+    private lateinit var clockText: TextView
     private lateinit var timeText: TextView
     private lateinit var seekBar: SeekBar
     private lateinit var btnPlayPause: Button
@@ -166,6 +176,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var subFontDataUrl: String = ""
     private var subFontSize: Int = 46
     private var dvFallbackEnabled: Boolean = false
+    private var preferredAudioLang: String = ""
+    private var preferredSubLang: String = ""
+    private var passthroughEnabled: Boolean = false
     private var customSubFontPath: String? = null
     private var customSubTypeface: Typeface? = null
     private var activeEngine: String = "exoplayer"
@@ -233,6 +246,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         subFontDataUrl = srcIntent.getStringExtra(EXTRA_SUB_FONT_DATA_URL) ?: ""
         subFontSize = srcIntent.getIntExtra(EXTRA_SUB_FONT_SIZE, 46).coerceIn(24, 72)
         dvFallbackEnabled = srcIntent.getBooleanExtra(EXTRA_DV_FALLBACK, false)
+        preferredAudioLang = srcIntent.getStringExtra(EXTRA_PREFERRED_AUDIO_LANG) ?: ""
+        preferredSubLang = srcIntent.getStringExtra(EXTRA_PREFERRED_SUB_LANG) ?: ""
+        passthroughEnabled = srcIntent.getBooleanExtra(EXTRA_PASSTHROUGH, false)
         resolveCustomSubFont()
         boostEnabled = projectorMode
         ArgusNativePlayerState.volumeBoostEnabled = boostEnabled
@@ -354,8 +370,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             visibility = if (isTv || projectorMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) View.GONE else View.VISIBLE
         }
 
+        clockText = TextView(this).apply {
+            setTextColor(Color.parseColor("#9CA3AF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(dp(8), 0, dp(8), 0)
+        }
         topHud.addView(btnBack)
         topHud.addView(titleText, titleLp)
+        topHud.addView(clockText)
         topHud.addView(engineBadge)
         topHud.addView(btnInfo)
         topHud.addView(btnPip)
@@ -711,9 +733,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             .setEnableDecoderFallback(true)
 
         val trackSelector = DefaultTrackSelector(this).apply {
-            parameters = buildUponParameters()
+            val b = buildUponParameters()
                 .setTunnelingEnabled(projectorMode || isTvDevice())
-                .build()
+            if (preferredAudioLang.isNotBlank()) b.setPreferredAudioLanguage(preferredAudioLang)
+            if (preferredSubLang.isNotBlank()) b.setPreferredTextLanguage(preferredSubLang)
+            parameters = b.build()
         }
 
         val player = ExoPlayer.Builder(this, renderersFactory)
@@ -821,6 +845,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             add("--no-drop-late-frames")
             add("--no-skip-frames")
             add("--avcodec-hw=any")
+            if (passthroughEnabled) add("--spdif")
             add("--network-caching=" + if (lowRamMode) "2000" else "3000")
             if (projectorMode) {
                 add("--freetype-color=16775399") // Warm amber #FFF8E7
@@ -1227,14 +1252,23 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         val speed = speedPresets[currentSpeedIndex]
         val aspect = if (isFillAspect) "Fill / Zoom" else "Fit"
         val engineLabel = if (activeEngine == "libvlc") "LibVLC Native" else "Media3 ExoPlayer"
-        val fps = exoPlayer?.videoFormat?.frameRate?.takeIf { it > 1f }
+        val vf = exoPlayer?.videoFormat
+        val af = exoPlayer?.audioFormat
+        val fps = vf?.frameRate?.takeIf { it > 1f }
         val info = buildString {
             appendLine("Title: $streamTitle")
             appendLine("Engine: $engineLabel")
             appendLine("Speed: ${speed}x · Aspect: $aspect")
+            if (vf != null && vf.width > 0 && vf.height > 0) {
+                appendLine("Video: ${vf.width}x${vf.height} (${vf.sampleMimeType ?: "unknown"})")
+            }
+            if (af != null) {
+                appendLine("Audio: ${af.sampleMimeType ?: "unknown"} · ${af.channelCount}ch ${if (passthroughEnabled) "(Passthrough)" else ""}")
+            }
             if (fps != null) {
                 appendLine("Video FPS: ${String.format(Locale.US, "%.3f", fps)} Hz (Auto-FPS)")
             }
+            appendLine("Buffer: ${ArgusNativePlayerState.bufferedMs / 1000L}s · Cache: ${seekBufferMb}MB")
             appendLine("Night Mode: Level $nightModeLevel · Boost: ${if (boostEnabled) "On" else "Off"}")
             appendLine("Anime4K Sharpener: ${if (anime4kEnabled) "On" else "Off"}")
             appendLine("DV7 / HDR Fallback: ${if (dvFallbackEnabled) "On" else "Off"}")
@@ -1443,6 +1477,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     }
 
     private fun syncProgressUi() {
+        clockText.text = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
         val pos = currentPositionMs()
         val dur = currentDurationMs()
         ArgusNativePlayerState.positionMs = pos
