@@ -4,6 +4,7 @@ import { Play } from "@/components/icons/play-filled";
 import simklLogo from "@/assets/simkl.png";
 import traktLogo from "@/assets/trakt.svg";
 import type { Meta } from "@/lib/cinemeta";
+import { meta as fetchCinemetaMeta } from "@/lib/cinemeta";
 import { useAuth } from "@/lib/auth";
 import { providerMappedEpisode } from "@/lib/cw-anime-episode";
 import { resolveCwAnimeVideo } from "@/lib/cw-anime-video";
@@ -274,6 +275,7 @@ function MobileCwCard({
   const inView = useInViewport(cardRef);
   const ep = episodeInfo(item);
   const mapped = useMappedCwEpisode(item, ep, inView);
+  const remainingEps = useRemainingAiredEpisodes(item, ep, inView);
   const sub =
     item.type !== "movie" && ep
       ? isAnimeCwItem(item)
@@ -314,6 +316,11 @@ function MobileCwCard({
                 className="max-h-[50%] w-auto max-w-[76%] object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]"
               />
             </div>
+          )}
+          {remainingEps != null && remainingEps > 0 && (
+            <span className="absolute start-2.5 top-2.5 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-amber-300 backdrop-blur-sm">
+              {remainingEps === 1 ? t("1 ep left") : t("{count} eps left", { count: remainingEps })}
+            </span>
           )}
           <span className="absolute bottom-2.5 start-2.5 flex max-w-[calc(100%-20px)] items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
             {item.external ? (
@@ -395,4 +402,52 @@ function formatRemaining(ms: number, t: Translate): string {
 function downscaleTmdb(url?: string): string | undefined {
   if (!url) return url;
   return url.replace(/\/t\/p\/(original|w1280|w780|w500)\//, "/t/p/w500/");
+}
+
+const remainingEpsCache = new Map<string, number>();
+
+function useRemainingAiredEpisodes(
+  item: LibraryItem,
+  ep: { season: number; episode: number } | null,
+  enabled: boolean,
+): number | null {
+  const key = ep ? `${item._id}:${ep.season}:${ep.episode}` : "";
+  const [count, setCount] = useState<number | null>(() =>
+    key && remainingEpsCache.has(key) ? (remainingEpsCache.get(key) ?? null) : null,
+  );
+  const epSeason = ep?.season;
+  const epNumber = ep?.episode;
+
+  useEffect(() => {
+    if (!enabled || item.type === "movie" || epSeason == null || epNumber == null) return;
+    if (!/^tt\d/.test(item._id)) return;
+    if (remainingEpsCache.has(key)) {
+      setCount(remainingEpsCache.get(key) ?? null);
+      return;
+    }
+    let cancelled = false;
+    void fetchCinemetaMeta("series", item._id)
+      .then((m) => {
+        if (cancelled || !m?.videos?.length) return;
+        const now = Date.now();
+        const left = m.videos.filter((v) => {
+          const s = v.season ?? 0;
+          const e = v.episode ?? v.number ?? 0;
+          if (s <= 0 || e <= 0) return false;
+          if (v.released) {
+            const ts = Date.parse(v.released);
+            if (!Number.isNaN(ts) && ts > now) return false;
+          }
+          return s > epSeason || (s === epSeason && e > epNumber);
+        }).length;
+        remainingEpsCache.set(key, left);
+        if (!cancelled) setCount(left);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, item._id, item.type, epSeason, epNumber, key]);
+
+  return count;
 }

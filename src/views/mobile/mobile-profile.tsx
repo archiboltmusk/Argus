@@ -554,6 +554,54 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
           </div>
 
           <div className="flex items-center justify-between pt-1">
+            <span className="text-xs font-medium text-ink">Subtitle Font (.ttf / .otf)</span>
+            <div className="flex items-center gap-1.5">
+              {settings.subFontFamily && (
+                <button
+                  type="button"
+                  onClick={() => update({ subFontFamily: "" })}
+                  className="px-2 py-1 rounded-lg bg-surface text-[11px] font-medium text-ink-muted ring-1 ring-edge-soft"
+                >
+                  Reset
+                </button>
+              )}
+              <label className="cursor-pointer px-2.5 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-semibold text-cyan-200 active:scale-95">
+                <span className="max-w-[110px] truncate inline-block align-bottom">
+                  {settings.subFontFamily || "Upload Font"}
+                </span>
+                <input
+                  type="file"
+                  accept=".ttf,.otf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+                      if (!dataUrl) return;
+                      const cleanName = file.name.replace(/\.(ttf|otf)$/i, "");
+                      const ext = file.name.toLowerCase().endsWith(".otf") ? "otf" : "ttf";
+                      const nextFonts = [
+                        ...(settings.customFonts || []).filter((f) => f.name !== cleanName),
+                        {
+                          id: `font_${Date.now()}`,
+                          name: cleanName,
+                          format: ext,
+                          family: cleanName,
+                          dataUrl,
+                        },
+                      ];
+                      update({ customFonts: nextFonts, subFontFamily: cleanName });
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
             <span className="text-xs font-medium text-ink">Wi-Fi Only Downloads</span>
             <button
               type="button"
