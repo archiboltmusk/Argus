@@ -399,6 +399,17 @@ struct ArgusTVApp: App {
                 .background(argusBg.ignoresSafeArea())
                 .tabItem { Label("Remote", systemImage: "appletvremote.gen4.fill") }
             }
+            #if os(macOS)
+            .sheet(isPresented: Binding(
+                get: { store.activePlayer != nil },
+                set: { if !$0 { store.activePlayer?.pause(); store.activePlayer = nil } }
+            )) {
+                if let player = store.activePlayer {
+                    VideoPlayer(player: player)
+                        .frame(minWidth: 720, minHeight: 420)
+                }
+            }
+            #else
             .fullScreenCover(isPresented: Binding(
                 get: { store.activePlayer != nil },
                 set: { if !$0 { store.activePlayer?.pause(); store.activePlayer = nil } }
@@ -407,6 +418,7 @@ struct ArgusTVApp: App {
                     VideoPlayer(player: player).ignoresSafeArea()
                 }
             }
+            #endif
             .task { await store.loadAll() }
         }
     }

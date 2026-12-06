@@ -4,6 +4,7 @@ import PackageDescription
 let package = Package(
     name: "ArgusApple",
     platforms: [
+        .macOS(.v13),
         .tvOS(.v16),
         .watchOS(.v9),
         .visionOS(.v1),
