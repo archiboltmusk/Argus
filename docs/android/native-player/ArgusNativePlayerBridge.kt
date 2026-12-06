@@ -138,6 +138,12 @@ class ArgusNativePlayerBridge(
     }
 
     @JavascriptInterface
+    fun setScrubPreview(base64Png: String) {
+        val act = ArgusNativePlayerState.activityRef?.get() ?: return
+        act.runOnUiThread { act.updateScrubPreviewBase64(base64Png) }
+    }
+
+    @JavascriptInterface
     fun getStateJson(): String {
         return ArgusNativePlayerState.toJsonString()
     }

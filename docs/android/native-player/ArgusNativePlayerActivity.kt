@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioManager
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.util.Rational
 import android.util.TypedValue
 import android.view.GestureDetector
@@ -27,6 +29,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
@@ -113,6 +116,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var topHud: LinearLayout
     private lateinit var overlayHud: LinearLayout
     private lateinit var gesturePill: TextView
+    private lateinit var scrubPreviewImage: ImageView
     private lateinit var loadingSpinner: ProgressBar
     private lateinit var titleText: TextView
     private lateinit var engineBadge: TextView
@@ -427,6 +431,18 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             setBackgroundColor(Color.argb(210, 16, 18, 24))
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
+        scrubPreviewImage = ImageView(this).apply {
+            visibility = View.GONE
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.BLACK)
+        }
+        val previewParams = FrameLayout.LayoutParams(
+            dp(192),
+            dp(108),
+            Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+        ).apply {
+            bottomMargin = dp(116)
+        }
         val pillParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -447,6 +463,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         rootLayout.addView(exoView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         rootLayout.addView(vlcView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         rootLayout.addView(loadingSpinner, spinnerParams)
+        rootLayout.addView(scrubPreviewImage, previewParams)
         rootLayout.addView(gesturePill, pillParams)
         rootLayout.addView(topHud, topHudParams)
         rootLayout.addView(overlayHud, hudParams)
@@ -1176,6 +1193,26 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         gesturePill.visibility = View.VISIBLE
         uiHandler.removeCallbacks(hideGesturePillRunnable)
         uiHandler.postDelayed(hideGesturePillRunnable, 1200L)
+    }
+
+    fun updateScrubPreviewBase64(base64Png: String) {
+        if (base64Png.isBlank()) {
+            scrubPreviewImage.visibility = View.GONE
+            return
+        }
+        try {
+            val clean = base64Png.substringAfter(",", base64Png)
+            val bytes = Base64.decode(clean, Base64.DEFAULT)
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+            scrubPreviewImage.setImageBitmap(bmp)
+            scrubPreviewImage.visibility = View.VISIBLE
+            uiHandler.removeCallbacks(hideGesturePillRunnable)
+            uiHandler.postDelayed({
+                gesturePill.visibility = View.GONE
+                scrubPreviewImage.visibility = View.GONE
+            }, 1500L)
+        } catch (_: Throwable) {
+        }
     }
 
     fun selectAudioTrack(trackId: String) {
