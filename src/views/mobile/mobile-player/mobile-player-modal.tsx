@@ -37,6 +37,8 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [skipFeedback, setSkipFeedback] = useState<"left" | "right" | null>(null);
   const [showHud, setShowHud] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const hudTimerRef = useRef<number | null>(null);
@@ -215,6 +217,8 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
         if (side && lastTapRef.current && lastTapRef.current.side === side && now - lastTapRef.current.time < 320) {
           lastTapRef.current = null;
           handleSkip(side === "left" ? -10 : 10);
+          setSkipFeedback(side);
+          window.setTimeout(() => setSkipFeedback(null), 650);
           return;
         }
         if (side) lastTapRef.current = { time: now, side };
@@ -240,6 +244,17 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
           );
         }}
       />
+
+      {/* Double-Tap Seek Feedback */}
+      {skipFeedback && (
+        <div
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-20 rounded-full bg-black/75 px-4 py-2 text-sm font-bold text-white backdrop-blur-md animate-in fade-in duration-150 ${
+            skipFeedback === "left" ? "start-8" : "end-8"
+          }`}
+        >
+          {skipFeedback === "left" ? "« 10s" : "10s »"}
+        </div>
+      )}
 
       {/* Codec Error Fallback Overlay */}
       {playerError && (
@@ -495,6 +510,21 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Playback Speed */}
+            <button
+              type="button"
+              onClick={() => {
+                const speeds = [1, 1.25, 1.5, 2, 0.75];
+                const next = speeds[(speeds.indexOf(playbackRate) + 1) % speeds.length];
+                setPlaybackRate(next);
+                if (videoRef.current) videoRef.current.playbackRate = next;
+                bumpTimer();
+              }}
+              className="text-xs text-zinc-300 hover:text-white font-semibold px-2 py-1 rounded-lg bg-white/10"
+            >
+              {playbackRate}x
+            </button>
+
             {/* Picture-in-Picture */}
             <button
               type="button"
