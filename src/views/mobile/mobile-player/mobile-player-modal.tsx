@@ -25,6 +25,7 @@ import {
   type IosPlayerId,
 } from "@/lib/player/ios-external-players";
 import { triggerNativeAirPlay, beamStreamToTarget } from "@/lib/player/beam-to-projector";
+import { registerStreamProxy } from "@/lib/stream-proxy";
 
 interface MobilePlayerModalProps {
   src: PlayerSrc;
@@ -37,6 +38,8 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [activeUrl, setActiveUrl] = useState(src.url);
+  const [transcoding, setTranscoding] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [skipFeedback, setSkipFeedback] = useState<"left" | "right" | null>(null);
   const [showHud, setShowHud] = useState(true);
@@ -228,7 +231,7 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
       {/* Underlying Video Surface */}
       <video
         ref={videoRef}
-        src={src.url}
+        src={activeUrl}
         autoPlay
         playsInline
         className="w-full h-full object-contain"
@@ -274,6 +277,28 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
             </div>
 
             <div className="w-full flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                disabled={transcoding}
+                onClick={async () => {
+                  setTranscoding(true);
+                  try {
+                    const proxied = await registerStreamProxy(src.url, src.headers, { transcode: true });
+                    if (proxied?.url) {
+                      setActiveUrl(proxied.url);
+                      setPlayerError(null);
+                    }
+                  } catch {
+                    setPlayerError("Companion transcode unavailable. Try Outplayer or Infuse below.");
+                  } finally {
+                    setTranscoding(false);
+                  }
+                }}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-black font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+              >
+                <span>{transcoding ? "Starting Transcode..." : "Play via Companion Transcode (In-App)"}</span>
+              </button>
+
               {!androidDevice && (
                 <>
                   <button
