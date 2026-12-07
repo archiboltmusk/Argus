@@ -16,6 +16,7 @@ import {
   Heart,
   History,
   Home,
+  LayoutGrid,
   ListMusic,
   Loader2,
   Lock,
@@ -79,8 +80,11 @@ import {
   buildAdultGraph,
   enrichAdultInputsWithApis,
   fetchStashDbCatalogScenes,
+  fetchStashDbPerformerScenes,
+  fetchStashDbStudioScenes,
   fetchTpdbCatalogScenes,
   fetchTpdbPerformerScenes,
+  fetchTpdbStudioScenes,
   searchAdultAllSources,
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
@@ -94,6 +98,8 @@ import {
   type AdultSource,
   type AdultStudio,
 } from "@/lib/adult/graph";
+import { clearAdultSnapshotIdb, readAdultSnapshotIdb, writeAdultSnapshotIdb } from "@/lib/adult/idb-store";
+import { AdultCatalogsTab } from "./adult/adult-catalogs";
 import { loadSpriteCues, type SpriteCue } from "@/lib/adult/stash-sprites";
 import {
   getActiveStashConfig,
@@ -119,7 +125,7 @@ import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useActiveKid, useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
-import { useView } from "@/lib/view";
+import { useScrollMemory, useView } from "@/lib/view";
 
 const ADULT_CACHE_TTL_MS = 30 * 60 * 1000;
 const ADULT_PERSISTED_SNAPSHOT_KEY = "argus.adult.snapshot.v1";
@@ -146,10 +152,11 @@ function readPersistedAdultSnapshot(): AdultSnapshot | null {
 
 function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
   if (typeof window === "undefined") return;
+  void writeAdultSnapshotIdb(snap);
   try {
     const trimmed: AdultSnapshot = {
       ...snap,
-      inputs: snap.inputs.slice(0, 600),
+      inputs: snap.inputs.slice(0, 300),
     };
     window.localStorage.setItem(ADULT_PERSISTED_SNAPSHOT_KEY, JSON.stringify(trimmed));
   } catch {
@@ -159,7 +166,7 @@ function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
 
 let cachedAdultSnapshot: AdultSnapshot | null = readPersistedAdultSnapshot();
 
-type HubTab = "home" | "discover" | "performers" | "studios" | "tags" | "addons";
+type HubTab = "home" | "discover" | "catalogs" | "performers" | "studios" | "tags" | "addons";
 type FocusEntity =
   | { kind: "scene"; key: string }
   | { kind: "performer"; id: string }
@@ -242,6 +249,7 @@ export function AdultView({ active }: { active: boolean }) {
     update({ hideContent: next });
     if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
     cachedAdultSnapshot = null;
+    void clearAdultSnapshotIdb();
     setFocusState(null);
     setView("home");
   };
@@ -397,6 +405,23 @@ export function AdultView({ active }: { active: boolean }) {
   }, [catalogQuickFilter, active, settings.hideContent.adult, adultAddons, inputs]);
   const [ageGateOpen, setAgeGateOpen] = useState(false);
   const scrollRef = useRef<HTMLElement>(null);
+  useScrollMemory("adult", scrollRef, active && !focus);
+
+  useEffect(() => {
+    if (settings.hideContent.adult) return;
+    let cancelled = false;
+    void readAdultSnapshotIdb().then((snap) => {
+      if (cancelled || !snap || snap.inputs.length === 0) return;
+      if (!cachedAdultSnapshot || snap.inputs.length > cachedAdultSnapshot.inputs.length) {
+        cachedAdultSnapshot = snap;
+        setInputs((prev) => (prev.length < snap.inputs.length ? snap.inputs : prev));
+        setHasMoreCatalogs(snap.hasMoreCatalogs);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.hideContent.adult]);
 
   const openSceneFocus = (sceneKey: string) => {
     const sc = graph.sceneByKey.get(sceneKey);
@@ -906,6 +931,14 @@ export function AdultView({ active }: { active: boolean }) {
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
         onSelectTag={(name) => setFocus({ kind: "tag", name })}
         onSelectScene={(key) => setFocus({ kind: "scene", key })}
+        onMergeInputs={(extra) => {
+          if (extra.length === 0) return;
+          setInputs((prev) => {
+            const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
+            const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
+            return added.length > 0 ? [...prev, ...added] : prev;
+          });
+        }}
       />
     );
   }
@@ -1007,6 +1040,7 @@ export function AdultView({ active }: { active: boolean }) {
               [
                 ["home", t("Home"), Home],
                 ["discover", t("Discover"), Compass],
+                ["catalogs", t("Catalogs"), LayoutGrid],
                 ["performers", `${t("Performers")} (${filtered.performers.length})`, Users],
                 ["studios", `${t("Studios")} (${filtered.studios.length})`, Building2],
                 ["tags", `${t("Tags")} (${filtered.tags.length})`, Hash],
@@ -1054,12 +1088,18 @@ export function AdultView({ active }: { active: boolean }) {
               ) : undefined
             }
           />
+        ) : tab === "catalogs" ? (
+          <AdultCatalogsTab
+            externalQuery={query}
+            onOpenAddons={() => setTab("addons")}
+          />
         ) : tab === "addons" ? (
           <AdultAddonsTab
             query={query}
             installedAddons={installedAddons}
             onChanged={() => {
               cachedAdultSnapshot = null;
+              void clearAdultSnapshotIdb();
               try {
                 localStorage.removeItem(ADULT_PERSISTED_SNAPSHOT_KEY);
               } catch {
@@ -2800,10 +2840,27 @@ function SceneDetailView({
     }
     let cancelled = false;
     setResolvedStreams([]);
+    const accumulated: ResolvedAdultStream[] = [];
+    const seenKeys = new Set<string>();
+    const pushResolved = (items: ResolvedAdultStream[]) => {
+      if (cancelled || items.length === 0) return;
+      let added = false;
+      for (const item of items) {
+        const dedup = item.url ?? item.infoHash ?? item.id;
+        if (seenKeys.has(dedup)) continue;
+        seenKeys.add(dedup);
+        accumulated.push(item);
+        added = true;
+      }
+      if (added) {
+        accumulated.sort((a, b) => b.score - a.score);
+        setResolvedStreams([...accumulated]);
+      }
+    };
     void Promise.all(
       candidates.map(async (src) => {
         if (src.streamUrl) {
-          return [
+          pushResolved([
             {
               id: `${src.addonId}:${src.streamUrl}`,
               addonName: src.addonName,
@@ -2815,10 +2872,11 @@ function SceneDetailView({
               score: 20,
               quality: null,
             },
-          ];
+          ]);
+          return;
         }
         const addon = addonById.get(src.addonId);
-        if (!addon?.transportUrl) return [];
+        if (!addon?.transportUrl) return;
         const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
         const type = encodeURIComponent(src.meta.type ?? "movie");
         const id = encodeURIComponent(src.meta.id);
@@ -2827,7 +2885,7 @@ function SceneDetailView({
             headers: { Accept: "application/json" },
             signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined,
           });
-          if (!res.ok) return [];
+          if (!res.ok) return;
           const json = (await res.json()) as {
             streams?: Array<{
               url?: string;
@@ -2838,7 +2896,7 @@ function SceneDetailView({
               behaviorHints?: { proxyHeaders?: { request?: Record<string, string> } };
             }>;
           };
-          return (json.streams ?? [])
+          const parsed: ResolvedAdultStream[] = (json.streams ?? [])
             .filter((st) => Boolean(st.url || st.infoHash))
             .map((st, idx) => {
               const label = (st.title ?? st.name ?? src.addonName).replace(/\s+/g, " ").trim();
@@ -2870,24 +2928,15 @@ function SceneDetailView({
                 quality,
               };
             });
+          pushResolved(parsed);
         } catch {
-          return [];
+          /* ignore failed addon */
         }
       }),
-    ).then((batches) => {
-      if (cancelled) return;
-      const seenKeys = new Set<string>();
-      const flat = batches
-        .flat()
-        .filter((item) => {
-          const dedup = item.url ?? item.infoHash ?? item.id;
-          if (seenKeys.has(dedup)) return false;
-          seenKeys.add(dedup);
-          return true;
-        })
-        .sort((a, b) => b.score - a.score);
-      resolvedStreamCache.set(cacheKey, { fetchedAt: Date.now(), streams: flat });
-      setResolvedStreams(flat);
+    ).then(() => {
+      if (!cancelled) {
+        resolvedStreamCache.set(cacheKey, { fetchedAt: Date.now(), streams: [...accumulated] });
+      }
     });
     return () => {
       cancelled = true;
@@ -3814,12 +3863,49 @@ function PerformerDetailView({
   const [showAllAwards, setShowAllAwards] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "title" | "sources">("newest");
   const [studioFilter, setStudioFilter] = useState<string | null>(null);
+  const [perfPage, setPerfPage] = useState(1);
+  const [loadingMorePerf, setLoadingMorePerf] = useState(false);
+  const [hasMorePerf, setHasMorePerf] = useState(false);
+
+  const tpdbApi = (settings.adultMetadataApis ?? []).find(
+    (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+  );
+  const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
+  const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
+  const stashDbApi = (settings.adultMetadataApis ?? []).find(
+    (a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim(),
+  );
+  const hasPerfApis = Boolean(tpdbKey || stashDbApi);
+
+  const fetchPerformerPage = async (pageNum: number) => {
+    const tasks: Promise<AdultSceneInput[]>[] = [];
+    if (tpdbKey) {
+      tasks.push(fetchTpdbPerformerScenes(performer.name, tpdbKey, tpdbEndpoint, 40, pageNum).catch(() => []));
+    }
+    if (stashDbApi) {
+      tasks.push(
+        fetchStashDbPerformerScenes(
+          performer.name,
+          stashDbApi.endpoint || "https://stashdb.org/graphql",
+          stashDbApi.apiKey,
+          40,
+          pageNum,
+        ).catch(() => []),
+      );
+    }
+    const batches = await Promise.all(tasks);
+    const flat = batches.flat();
+    if (flat.length > 0 && onMergeInputs) onMergeInputs(flat);
+    return batches.some((b) => b.length >= 25);
+  };
 
   useEffect(() => {
     let cancelled = false;
     setProfile(null);
     setBioExpanded(false);
     setStudioFilter(null);
+    setPerfPage(1);
+    setHasMorePerf(false);
     void fetchAdultPerformerProfile(performer.name, {
       tpdbApiKey: settings.tpdbApiKey,
       adultMetadataApis: settings.adultMetadataApis,
@@ -3827,17 +3913,10 @@ function PerformerDetailView({
     }).then((res) => {
       if (!cancelled && res) setProfile(res);
     });
-    const tpdbApi = (settings.adultMetadataApis ?? []).find(
-      (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
-    );
-    const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
-    const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
-    if (tpdbKey && onMergeInputs) {
-      void fetchTpdbPerformerScenes(performer.name, tpdbKey, tpdbEndpoint, 40)
-        .then((extra) => {
-          if (!cancelled && extra.length > 0) onMergeInputs(extra);
-        })
-        .catch(() => {});
+    if (hasPerfApis && onMergeInputs) {
+      void fetchPerformerPage(1).then((more) => {
+        if (!cancelled) setHasMorePerf(more);
+      });
     }
     return () => {
       cancelled = true;
@@ -4240,11 +4319,42 @@ function PerformerDetailView({
           </section>
         )}
 
+        {performer.scenes.length >= 6 && (() => {
+          const knownFor = [...performer.scenes]
+            .sort(
+              (a, b) =>
+                b.sources.length - a.sources.length ||
+                (b.rating100 ?? 0) - (a.rating100 ?? 0) ||
+                (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0),
+            )
+            .slice(0, 8);
+          return (
+            <section className="flex flex-col gap-4">
+              <h2 className="font-display text-[24px] font-medium tracking-tight text-ink">
+                {t("Known For")}
+              </h2>
+              <SceneRail scenes={knownFor} onSelect={onSelectScene} />
+            </section>
+          );
+        })()}
+
         <section className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-edge-soft/70 pb-4">
-            <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
-              {t("Filmography")} · {filmography.length}
-            </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
+                {t("Filmography")} · {filmography.length}
+              </h2>
+              {(() => {
+                const watchedSet = new Set(loadAdultHistory().map((h) => h.key));
+                const watchedCount = performer.scenes.filter((s) => watchedSet.has(s.key) || (s.playCount ?? 0) > 0).length;
+                if (watchedCount === 0) return null;
+                return (
+                  <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[12px] font-semibold text-emerald-300">
+                    {watchedCount}/{performer.scenes.length} {t("watched")}
+                  </span>
+                );
+              })()}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {performer.studios.length > 1 && (
                 <select
@@ -4274,6 +4384,29 @@ function PerformerDetailView({
             </div>
           </div>
           <SceneGrid scenes={filmography} onSelect={onSelectScene} />
+          {hasMorePerf && hasPerfApis && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={loadingMorePerf}
+                onClick={() => {
+                  if (loadingMorePerf) return;
+                  const nextPage = perfPage + 1;
+                  setLoadingMorePerf(true);
+                  void fetchPerformerPage(nextPage)
+                    .then((more) => {
+                      setPerfPage(nextPage);
+                      setHasMorePerf(more);
+                    })
+                    .finally(() => setLoadingMorePerf(false));
+                }}
+                className="inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised disabled:opacity-50"
+              >
+                {loadingMorePerf && <Loader2 size={14} className="animate-spin" />}
+                <span>{t("Load more from TPDB / StashDB")}</span>
+              </button>
+            </div>
+          )}
         </section>
       </div>
       <BackToTop scrollRef={scrollRef} />
@@ -4340,6 +4473,7 @@ function StudioDetailView({
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
+  onMergeInputs,
 }: {
   studio: AdultStudio;
   graph: ReturnType<typeof buildAdultGraph>;
@@ -4347,10 +4481,48 @@ function StudioDetailView({
   onSelectPerformer: (id: string) => void;
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
+  onMergeInputs?: (extra: AdultSceneInput[]) => void;
 }) {
   const t = useT();
   const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!onMergeInputs || studio.name === "Independent") return;
+    let cancelled = false;
+    const tpdbApi = (settings.adultMetadataApis ?? []).find(
+      (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+    );
+    const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
+    const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
+    const stashDbApi = (settings.adultMetadataApis ?? []).find(
+      (a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim(),
+    );
+    const tasks: Promise<AdultSceneInput[]>[] = [];
+    if (tpdbKey) {
+      tasks.push(fetchTpdbStudioScenes(studio.name, tpdbKey, tpdbEndpoint, 40, 1).catch(() => []));
+    }
+    if (stashDbApi) {
+      tasks.push(
+        fetchStashDbStudioScenes(
+          studio.name,
+          stashDbApi.endpoint || "https://stashdb.org/graphql",
+          stashDbApi.apiKey,
+          40,
+          1,
+        ).catch(() => []),
+      );
+    }
+    if (tasks.length === 0) return;
+    void Promise.all(tasks).then((batches) => {
+      if (cancelled) return;
+      const flat = batches.flat();
+      if (flat.length > 0) onMergeInputs(flat);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [studio.id, studio.name, settings.tpdbApiKey, settings.adultMetadataApis]);
 
   useEffect(() => {
     const names = studio.performers.slice(0, 16).map((p) => p.name);

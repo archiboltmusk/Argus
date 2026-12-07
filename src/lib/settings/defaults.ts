@@ -410,6 +410,8 @@ export const DEFAULT: Settings = {
   localScanMode: null,
   catalogsPinned: [],
   catalogsHidden: [],
+  adultCatalogsPinned: [],
+  adultCatalogsHidden: [],
   posterBaseUrl: "",
   hidePosterTitles: false,
   hoverPreviewEnabled: false,

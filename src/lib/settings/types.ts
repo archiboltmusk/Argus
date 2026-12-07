@@ -509,6 +509,8 @@ export type Settings = {
   localScanMode: "tmdb" | "nfo" | "courses" | null;
   catalogsPinned: string[];
   catalogsHidden: string[];
+  adultCatalogsPinned: string[];
+  adultCatalogsHidden: string[];
   posterBaseUrl: string;
   hidePosterTitles: boolean;
   hoverPreviewEnabled: boolean;

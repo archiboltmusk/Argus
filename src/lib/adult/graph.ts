@@ -1562,6 +1562,7 @@ export async function fetchTpdbPerformerScenes(
   apiKey: string,
   baseUrl = "https://api.theporndb.net",
   limit = 40,
+  page = 1,
 ): Promise<AdultSceneInput[]> {
   const token = (apiKey ?? "").trim();
   const q = performerName.trim();
@@ -1569,7 +1570,7 @@ export async function fetchTpdbPerformerScenes(
   try {
     const cleanBase = baseUrl.replace(/\/+$/, "");
     const res = await fetch(
-      `${cleanBase}/scenes?q=${encodeURIComponent(q)}&per_page=${limit}&orderBy=date`,
+      `${cleanBase}/scenes?q=${encodeURIComponent(q)}&per_page=${limit}&page=${page}&orderBy=date`,
       {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
@@ -1623,6 +1624,86 @@ export async function fetchTpdbPerformerScenes(
           genres: tags,
           cast: performers.length > 0 ? performers : [q],
           studio: s.site?.name?.trim(),
+        } as Meta & { cast?: string[]; studio?: string },
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetches a studio's chronological catalog directly from ThePornDB.
+ */
+export async function fetchTpdbStudioScenes(
+  studioName: string,
+  apiKey: string,
+  baseUrl = "https://api.theporndb.net",
+  limit = 40,
+  page = 1,
+): Promise<AdultSceneInput[]> {
+  const token = (apiKey ?? "").trim();
+  const q = studioName.trim();
+  if (!token || !q || q === "Independent" || typeof fetch !== "function") return [];
+  try {
+    const cleanBase = baseUrl.replace(/\/+$/, "");
+    const res = await fetch(
+      `${cleanBase}/scenes?q=${encodeURIComponent(q)}&per_page=${limit}&page=${page}&orderBy=date`,
+      {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+      },
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: Array<{
+        id?: string | number;
+        slug?: string;
+        title?: string;
+        description?: string;
+        date?: string;
+        duration?: number;
+        image?: string;
+        background?: { full?: string; large?: string };
+        site?: { name?: string };
+        performers?: Array<{ name?: string; image?: string }>;
+        tags?: Array<{ name?: string }>;
+      }>;
+    };
+    const targetLower = q.toLowerCase();
+    const out: AdultSceneInput[] = [];
+    for (const s of json.data ?? []) {
+      const title = s.title?.trim();
+      if (!title) continue;
+      const siteName = s.site?.name?.trim() ?? "";
+      if (siteName && !siteName.toLowerCase().includes(targetLower) && !targetLower.includes(siteName.toLowerCase())) {
+        continue;
+      }
+      const performers = (s.performers ?? [])
+        .map((p) => {
+          const pName = p.name?.trim() ?? "";
+          if (pName && p.image) cachePerformerPortrait(pName, p.image);
+          return pName;
+        })
+        .filter(Boolean);
+      const tags = (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean);
+      out.push({
+        addonId: "tpdb-catalog",
+        addonName: "ThePornDB",
+        metadataSource: "tpdb",
+        meta: {
+          id: `tpdb:${s.id ?? s.slug ?? title}`,
+          type: "movie",
+          name: title,
+          description: s.description?.trim(),
+          poster: s.image || s.background?.large || s.background?.full,
+          backdrop: s.background?.full || s.background?.large || s.image,
+          released: s.date,
+          runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+          genres: tags,
+          cast: performers,
+          studio: siteName || q,
         } as Meta & { cast?: string[]; studio?: string },
       });
     }
@@ -1713,13 +1794,14 @@ export async function fetchStashDbCatalogScenes(
   endpoint: string,
   apiKey: string,
   limit = 40,
+  page = 1,
 ): Promise<AdultSceneInput[]> {
   const url = (endpoint ?? "").trim() || "https://stashdb.org/graphql";
   const key = (apiKey ?? "").trim();
   if (!key || typeof fetch !== "function") return [];
   try {
-    const query = `query($perPage: Int!) {
-      queryScenes(input: { per_page: $perPage, sort: DATE, direction: DESC }) {
+    const query = `query($perPage: Int!, $page: Int!) {
+      queryScenes(input: { per_page: $perPage, page: $page, sort: DATE, direction: DESC }) {
         scenes {
           id
           title
@@ -1740,7 +1822,7 @@ export async function fetchStashDbCatalogScenes(
         Accept: "application/json",
         ApiKey: key,
       },
-      body: JSON.stringify({ query, variables: { perPage: limit } }),
+      body: JSON.stringify({ query, variables: { perPage: limit, page } }),
       signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
     });
     if (!res.ok) return [];
@@ -1790,6 +1872,232 @@ export async function fetchStashDbCatalogScenes(
           genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
           cast: performers,
           studio: s.studio?.name?.trim(),
+        } as Meta & { cast?: string[]; studio?: string },
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetches a performer's chronological filmography from StashDB GraphQL.
+ */
+export async function fetchStashDbPerformerScenes(
+  performerName: string,
+  endpoint: string,
+  apiKey: string,
+  limit = 40,
+  page = 1,
+): Promise<AdultSceneInput[]> {
+  const url = (endpoint ?? "").trim() || "https://stashdb.org/graphql";
+  const key = (apiKey ?? "").trim();
+  const q = performerName.trim();
+  if (!key || !q || typeof fetch !== "function") return [];
+  try {
+    const perfGql = `query($term: String!) {
+      searchPerformer(term: $term, limit: 3) {
+        id
+        name
+        images { url }
+      }
+    }`;
+    const pr = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: key },
+      body: JSON.stringify({ query: perfGql, variables: { term: q } }),
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (!pr.ok) return [];
+    const pJson = (await pr.json()) as {
+      data?: { searchPerformer?: Array<{ id: string; name?: string; images?: Array<{ url?: string }> }> };
+    };
+    const hits = pJson.data?.searchPerformer ?? [];
+    const exact = hits.find((p) => p.name?.trim().toLowerCase() === q.toLowerCase()) ?? hits[0];
+    if (!exact?.id) return [];
+    if (exact.name && exact.images?.[0]?.url) cachePerformerPortrait(exact.name, exact.images[0].url);
+
+    const scenesGql = `query($pid: ID!, $perPage: Int!, $page: Int!) {
+      queryScenes(input: { performers: { value: [$pid], modifier: INCLUDES }, per_page: $perPage, page: $page, sort: DATE, direction: DESC }) {
+        scenes {
+          id
+          title
+          details
+          date
+          duration
+          studio { name }
+          images { url }
+          performers { performer { name images { url } } }
+          tags { name }
+        }
+      }
+    }`;
+    const sr = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: key },
+      body: JSON.stringify({ query: scenesGql, variables: { pid: exact.id, perPage: limit, page } }),
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (!sr.ok) return [];
+    const sJson = (await sr.json()) as {
+      data?: {
+        queryScenes?: {
+          scenes?: Array<{
+            id: string;
+            title?: string;
+            details?: string;
+            date?: string;
+            duration?: number;
+            studio?: { name?: string };
+            images?: Array<{ url?: string }>;
+            performers?: Array<{ performer?: { name?: string; images?: Array<{ url?: string }> } }>;
+            tags?: Array<{ name?: string }>;
+          }>;
+        };
+      };
+    };
+    const out: AdultSceneInput[] = [];
+    for (const s of sJson.data?.queryScenes?.scenes ?? []) {
+      const title = s.title?.trim();
+      if (!title) continue;
+      const performers = (s.performers ?? [])
+        .map((p) => {
+          const n = p.performer?.name?.trim() ?? "";
+          const img = p.performer?.images?.[0]?.url;
+          if (n && img) cachePerformerPortrait(n, img);
+          return n;
+        })
+        .filter(Boolean);
+      const poster = s.images?.[0]?.url;
+      out.push({
+        addonId: "stashdb-catalog",
+        addonName: "StashDB",
+        metadataSource: "stashdb",
+        meta: {
+          id: `stashdb:${s.id}`,
+          type: "movie",
+          name: title,
+          description: s.details?.trim(),
+          poster,
+          backdrop: poster,
+          released: s.date,
+          runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+          genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
+          cast: performers,
+          studio: s.studio?.name?.trim(),
+        } as Meta & { cast?: string[]; studio?: string },
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetches a studio's chronological catalog from StashDB GraphQL.
+ */
+export async function fetchStashDbStudioScenes(
+  studioName: string,
+  endpoint: string,
+  apiKey: string,
+  limit = 40,
+  page = 1,
+): Promise<AdultSceneInput[]> {
+  const url = (endpoint ?? "").trim() || "https://stashdb.org/graphql";
+  const key = (apiKey ?? "").trim();
+  const q = studioName.trim();
+  if (!key || !q || q === "Independent" || typeof fetch !== "function") return [];
+  try {
+    const stGql = `query($term: String!) {
+      searchStudio(term: $term, limit: 3) {
+        id
+        name
+      }
+    }`;
+    const str = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: key },
+      body: JSON.stringify({ query: stGql, variables: { term: q } }),
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (!str.ok) return [];
+    const stJson = (await str.json()) as {
+      data?: { searchStudio?: Array<{ id: string; name?: string }> };
+    };
+    const hits = stJson.data?.searchStudio ?? [];
+    const exact = hits.find((s) => s.name?.trim().toLowerCase() === q.toLowerCase()) ?? hits[0];
+    if (!exact?.id) return [];
+
+    const scenesGql = `query($sid: ID!, $perPage: Int!, $page: Int!) {
+      queryScenes(input: { studios: { value: [$sid], modifier: INCLUDES }, per_page: $perPage, page: $page, sort: DATE, direction: DESC }) {
+        scenes {
+          id
+          title
+          details
+          date
+          duration
+          studio { name }
+          images { url }
+          performers { performer { name images { url } } }
+          tags { name }
+        }
+      }
+    }`;
+    const sr = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: key },
+      body: JSON.stringify({ query: scenesGql, variables: { sid: exact.id, perPage: limit, page } }),
+      signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (!sr.ok) return [];
+    const sJson = (await sr.json()) as {
+      data?: {
+        queryScenes?: {
+          scenes?: Array<{
+            id: string;
+            title?: string;
+            details?: string;
+            date?: string;
+            duration?: number;
+            studio?: { name?: string };
+            images?: Array<{ url?: string }>;
+            performers?: Array<{ performer?: { name?: string; images?: Array<{ url?: string }> } }>;
+            tags?: Array<{ name?: string }>;
+          }>;
+        };
+      };
+    };
+    const out: AdultSceneInput[] = [];
+    for (const s of sJson.data?.queryScenes?.scenes ?? []) {
+      const title = s.title?.trim();
+      if (!title) continue;
+      const performers = (s.performers ?? [])
+        .map((p) => {
+          const n = p.performer?.name?.trim() ?? "";
+          const img = p.performer?.images?.[0]?.url;
+          if (n && img) cachePerformerPortrait(n, img);
+          return n;
+        })
+        .filter(Boolean);
+      const poster = s.images?.[0]?.url;
+      out.push({
+        addonId: "stashdb-catalog",
+        addonName: "StashDB",
+        metadataSource: "stashdb",
+        meta: {
+          id: `stashdb:${s.id}`,
+          type: "movie",
+          name: title,
+          description: s.details?.trim(),
+          poster,
+          backdrop: poster,
+          released: s.date,
+          runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+          genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
+          cast: performers,
+          studio: s.studio?.name?.trim() || exact.name?.trim() || q,
         } as Meta & { cast?: string[]; studio?: string },
       });
     }
