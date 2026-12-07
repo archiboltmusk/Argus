@@ -48,6 +48,7 @@ final class ArgusVisionStore: ObservableObject {
     @Published var macItems: [VisionMediaItem] = []
     @Published var searchResults: [VisionMediaItem] = []
     @Published var activePlayback: ArgusPlaybackRequest?
+    @Published var activeMediaKey: (type: String, id: String)?
     @Published var pendingHandoff: ArgusPlaybackHandoff?
     @Published var selectedItem: VisionMediaItem?
     @Published var e2eEndpoint: String {
@@ -138,16 +139,23 @@ final class ArgusVisionStore: ObservableObject {
         return decoded.meta
     }
 
+    func resumeMs(type: String, id: String) -> Double {
+        guard let prog = ArgusProgressStore.get(type: type, id: id), !prog.isCompleted else { return 0 }
+        return prog.positionSeconds * 1000.0
+    }
+
     func resolveAndPlay(type: String, id: String, title: String, fallbackUrl: String? = nil) async {
+        activeMediaKey = (type, id)
+        let startMs = resumeMs(type: type, id: id)
         let streams = await ArgusAddonClient.resolveStreams(addonUrls: addonUrls, type: type, id: id)
         if streams.count == 1 {
-            activePlayback = ArgusPlaybackRequest(url: streams[0].url, title: title)
+            activePlayback = ArgusPlaybackRequest(url: streams[0].url, title: title, startPositionMs: startMs)
         } else if !streams.isEmpty {
             streamOptions = streams
             streamPickerTitle = title
             showStreamPicker = true
         } else if let direct = fallbackUrl, !direct.isEmpty {
-            activePlayback = ArgusPlaybackRequest(url: direct, title: title)
+            activePlayback = ArgusPlaybackRequest(url: direct, title: title, startPositionMs: startMs)
         }
     }
 }
@@ -247,7 +255,15 @@ struct ArgusVisionApp: App {
                     }
 
                     if let req = store.activePlayback {
-                        ArgusMPVPlayerView(request: req) {
+                        ArgusMPVPlayerView(
+                            request: req,
+                            handoffHost: store.host,
+                            onProgress: { pos, dur in
+                                if let k = store.activeMediaKey {
+                                    ArgusProgressStore.save(type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
+                                }
+                            }
+                        ) {
                             store.activePlayback = nil
                         }
                         .frame(height: 360)
@@ -301,7 +317,8 @@ struct ArgusVisionApp: App {
                     List(store.streamOptions) { stream in
                         Button {
                             store.showStreamPicker = false
-                            store.activePlayback = ArgusPlaybackRequest(url: stream.url, title: store.streamPickerTitle)
+                            let startMs = store.activeMediaKey.map { store.resumeMs(type: $0.type, id: $0.id) } ?? 0
+                            store.activePlayback = ArgusPlaybackRequest(url: stream.url, title: store.streamPickerTitle, startPositionMs: startMs)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {

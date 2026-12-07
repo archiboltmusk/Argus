@@ -58,6 +58,7 @@ final class ArgusTVStore: ObservableObject {
     @Published var searchResults: [ArgusMediaItem] = []
     @Published var watchlistIds: Set<String> = []
     @Published var activePlayback: ArgusPlaybackRequest?
+    @Published var activeMediaKey: (type: String, id: String)?
     @Published var pendingHandoff: ArgusPlaybackHandoff?
     @Published var e2eEndpoint: String {
         didSet { UserDefaults.standard.set(e2eEndpoint, forKey: "argus.tv.e2eEndpoint") }
@@ -162,20 +163,27 @@ final class ArgusTVStore: ObservableObject {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    func playUrl(_ raw: String?, title: String = "Argus") {
+    func playUrl(_ raw: String?, title: String = "Argus", startPositionMs: Double = 0) {
         guard let raw, !raw.isEmpty else { return }
-        activePlayback = ArgusPlaybackRequest(url: raw, title: title)
+        activePlayback = ArgusPlaybackRequest(url: raw, title: title, startPositionMs: startPositionMs)
+    }
+
+    func resumeMs(type: String, id: String) -> Double {
+        guard let prog = ArgusProgressStore.get(type: type, id: id), !prog.isCompleted else { return 0 }
+        return prog.positionSeconds * 1000.0
     }
 
     func playMedia(type: String, id: String, title: String, fallbackUrl: String? = nil) async {
+        activeMediaKey = (type, id)
+        let startMs = resumeMs(type: type, id: id)
         if let direct = fallbackUrl, !direct.isEmpty, addonUrls.isEmpty {
-            playUrl(direct, title: title)
+            playUrl(direct, title: title, startPositionMs: startMs)
             return
         }
         statusText = "Resolving streams for \(title)..."
         let streams = await ArgusAddonClient.resolveStreams(addonUrls: addonUrls, type: type, id: id)
         if streams.count == 1 {
-            playUrl(streams[0].url, title: title)
+            playUrl(streams[0].url, title: title, startPositionMs: startMs)
             statusText = "Playing \(title)"
         } else if !streams.isEmpty {
             streamOptions = streams
@@ -183,7 +191,7 @@ final class ArgusTVStore: ObservableObject {
             showStreamPicker = true
             statusText = "\(streams.count) streams found"
         } else if let direct = fallbackUrl, !direct.isEmpty {
-            playUrl(direct, title: title)
+            playUrl(direct, title: title, startPositionMs: startMs)
         } else {
             statusText = "No HTTP streams found. Sync E2E addons in Remote."
         }
@@ -308,6 +316,8 @@ struct ArgusTVDetailView: View {
                         ForEach(episodes.prefix(30)) { ep in
                             let s = ep.season ?? 1
                             let e = ep.episode ?? 1
+                            let epId = "\(item.id):\(s):\(e)"
+                            let prog = ArgusProgressStore.get(type: "series", id: epId)
                             let epTitle = "\(detail?.name ?? item.displayTitle) · S\(s)E\(e)"
                             Button {
                                 Task { await store.playMedia(type: "series", id: "\(item.id):\(s):\(e)", title: epTitle) }
@@ -324,6 +334,14 @@ struct ArgusTVDetailView: View {
                                         }
                                     }
                                     Spacer()
+                                    if let prog, prog.isCompleted {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.green)
+                                    } else if let prog, prog.fraction > 0.02 {
+                                        ProgressView(value: prog.fraction)
+                                            .frame(width: 60)
+                                            .tint(argusAccent)
+                                    }
                                     Image(systemName: "play.fill")
                                         .foregroundStyle(argusAccent)
                                 }
@@ -533,14 +551,30 @@ struct ArgusTVApp: App {
             }
             #if os(macOS)
             .sheet(item: $store.activePlayback) { req in
-                ArgusMPVPlayerView(request: req) {
+                ArgusMPVPlayerView(
+                    request: req,
+                    handoffHost: store.host,
+                    onProgress: { pos, dur in
+                        if let k = store.activeMediaKey {
+                            ArgusProgressStore.save(type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
+                        }
+                    }
+                ) {
                     store.activePlayback = nil
                 }
                 .frame(minWidth: 720, minHeight: 420)
             }
             #else
             .fullScreenCover(item: $store.activePlayback) { req in
-                ArgusMPVPlayerView(request: req) {
+                ArgusMPVPlayerView(
+                    request: req,
+                    handoffHost: store.host,
+                    onProgress: { pos, dur in
+                        if let k = store.activeMediaKey {
+                            ArgusProgressStore.save(type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
+                        }
+                    }
+                ) {
                     store.activePlayback = nil
                 }
                 .ignoresSafeArea()
@@ -551,7 +585,8 @@ struct ArgusTVApp: App {
                     List(store.streamOptions) { stream in
                         Button {
                             store.showStreamPicker = false
-                            store.playUrl(stream.url, title: store.streamPickerTitle)
+                            let startMs = store.activeMediaKey.map { store.resumeMs(type: $0.type, id: $0.id) } ?? 0
+                            store.playUrl(stream.url, title: store.streamPickerTitle, startPositionMs: startMs)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
