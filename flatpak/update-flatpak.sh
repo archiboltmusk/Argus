@@ -30,6 +30,23 @@ if [[ "${1:-}" == "--check" ]]; then
     echo "Flatpak manifest does not pin $package_manager; run flatpak/update-flatpak.sh" >&2
     exit 1
   }
+  python3 - src-tauri/Cargo.lock flatpak/cargo-sources.json <<'PY'
+import json, re, sys
+lock_text = open(sys.argv[1], encoding="utf-8").read()
+sources_text = open(sys.argv[2], encoding="utf-8").read()
+missing = []
+for block in lock_text.split("[[package]]")[1:]:
+    if 'source = "registry+https://github.com/rust-lang/crates.io-index"' not in block:
+        continue
+    name_m = re.search(r'^name = "([^"]+)"', block, re.M)
+    ver_m = re.search(r'^version = "([^"]+)"', block, re.M)
+    if name_m and ver_m:
+        crate_file = f"{name_m.group(1)}-{ver_m.group(1)}.crate"
+        if crate_file not in sources_text:
+            missing.append(crate_file)
+if missing:
+    raise SystemExit(f"cargo-sources.json is missing crates from Cargo.lock ({len(missing)}): {', '.join(missing[:5])}; run flatpak/update-flatpak.sh")
+PY
   exit 0
 fi
 
