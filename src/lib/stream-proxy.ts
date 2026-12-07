@@ -159,8 +159,13 @@ export async function registerStreamProxy(
     return { sessionId: "drm-bypass", url };
   }
 
-  const affinityBase = normalizeHttpBase(opts?.affinityNodeUrl);
+  const { isAppStoreSafeClient } = await import("@/lib/protocol/umrsp");
+  const affinityBase =
+    normalizeHttpBase(opts?.affinityNodeUrl) ||
+    (isAppStoreSafeClient() ? getWebCompanionUrl() : "");
   if (affinityBase) {
+    // On iOS/tvOS App Store builds, bypass 127.0.0.1 loopback completely and use direct remote
+    // Micro-Cloud HLS so AirPlay and background playback survive iOS app suspension.
     const response = await fetch(`${affinityBase}/api/proxy/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -168,7 +173,7 @@ export async function registerStreamProxy(
         url,
         headers: headers ?? {},
         transcode: Boolean(opts?.transcode),
-        remuxFmp4: Boolean(opts?.remuxFmp4),
+        remuxFmp4: Boolean(opts?.remuxFmp4 || isAppStoreSafeClient()),
         fallbackUrls: opts?.fallbackUrls ?? [],
         fallbackHeaders: opts?.fallbackHeaders ?? {},
         profile: { force_h264: false, force_aac: false },
