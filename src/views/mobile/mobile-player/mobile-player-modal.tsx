@@ -21,7 +21,9 @@ import {
   type AndroidPlayerId,
 } from "@/lib/player/android-external-players";
 import {
+  hasNativeIosPlayerBridge,
   launchIosExternalPlayer,
+  launchIosInAppPlayer,
   type IosPlayerId,
 } from "@/lib/player/ios-external-players";
 import { triggerNativeAirPlay, beamStreamToTarget } from "@/lib/player/beam-to-projector";
@@ -48,6 +50,18 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const androidDevice = isAndroid();
   const nativeAndroidBridge = getAndroidNativePlayerBridge();
+  const nativeIosBridge = !androidDevice && hasNativeIosPlayerBridge();
+
+  // Delegate directly to native ArgusIOS player (AVPlayer + PiP + Now Playing) on iOS shell
+  useEffect(() => {
+    if (!nativeIosBridge) return;
+    void launchIosInAppPlayer({
+      url: src.url,
+      title: src.title || src.meta.name || "Argus",
+      subtitleUrl: src.subtitles?.[0]?.url ?? "",
+      startPositionMs: 0,
+    });
+  }, [nativeIosBridge, src.url]);
 
   // Delegate directly to ArgusNativePlayerActivity (Media3 ExoPlayer + LibVLC) on Android APK
   useEffect(() => {

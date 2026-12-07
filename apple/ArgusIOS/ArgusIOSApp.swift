@@ -137,6 +137,20 @@ struct ArgusIOSAVPlayerViewController: UIViewControllerRepresentable {
             player.pause()
             return .success
         }
+        center.skipForwardCommand.isEnabled = true
+        center.skipForwardCommand.preferredIntervals = [10]
+        center.skipForwardCommand.addTarget { _ in
+            let next = CMTimeAdd(player.currentTime(), CMTime(seconds: 10, preferredTimescale: 600))
+            player.seek(to: next)
+            return .success
+        }
+        center.skipBackwardCommand.isEnabled = true
+        center.skipBackwardCommand.preferredIntervals = [10]
+        center.skipBackwardCommand.addTarget { _ in
+            let prev = CMTimeSubtract(player.currentTime(), CMTime(seconds: 10, preferredTimescale: 600))
+            player.seek(to: max(.zero, prev))
+            return .success
+        }
         center.changePlaybackPositionCommand.isEnabled = true
         center.changePlaybackPositionCommand.addTarget { event in
             guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
