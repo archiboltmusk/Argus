@@ -52,28 +52,64 @@ fn is_spa_path(raw_path: &str) -> bool {
         || raw_path.starts_with("/reader/")
 }
 
+#[derive(Clone)]
+struct CachedBundledAsset {
+    mime_type: String,
+    bytes: axum::body::Bytes,
+}
+
+fn bundled_asset_cache(
+) -> &'static std::sync::RwLock<std::collections::HashMap<String, CachedBundledAsset>> {
+    static CACHE: OnceLock<std::sync::RwLock<std::collections::HashMap<String, CachedBundledAsset>>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
+}
+
 fn serve_bundled_asset(app: &AppHandle, raw_path: &str) -> Response<Body> {
-    let resolver = app.asset_resolver();
     let path = if is_spa_path(raw_path) {
         "/index.html".to_string()
     } else {
         raw_path.to_string()
     };
+    let cache_control = if path.ends_with(".html") || path == "/index.html" {
+        "no-cache"
+    } else {
+        "public, max-age=31536000, immutable"
+    };
+
+    if let Ok(guard) = bundled_asset_cache().read() {
+        if let Some(hit) = guard.get(&path) {
+            return Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, hit.mime_type.as_str())
+                .header(header::CACHE_CONTROL, cache_control)
+                .body(Body::from(hit.bytes.clone()))
+                .unwrap();
+        }
+    }
+
+    let resolver = app.asset_resolver();
     let asset = resolver
         .get(path.clone())
         .or_else(|| resolver.get("/index.html".to_string()));
     match asset {
         Some(a) => {
-            let cache = if path.ends_with(".html") || path == "/index.html" {
-                "no-cache"
-            } else {
-                "public, max-age=31536000, immutable"
+            let cached = CachedBundledAsset {
+                mime_type: a.mime_type,
+                bytes: axum::body::Bytes::from(a.bytes),
             };
+            if cached.bytes.len() <= 8 * 1024 * 1024 {
+                if let Ok(mut guard) = bundled_asset_cache().write() {
+                    if guard.len() < 128 {
+                        guard.insert(path, cached.clone());
+                    }
+                }
+            }
             Response::builder()
                 .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, a.mime_type)
-                .header(header::CACHE_CONTROL, cache)
-                .body(Body::from(a.bytes))
+                .header(header::CONTENT_TYPE, cached.mime_type.as_str())
+                .header(header::CACHE_CONTROL, cache_control)
+                .body(Body::from(cached.bytes))
                 .unwrap()
         }
         None => Response::builder()
