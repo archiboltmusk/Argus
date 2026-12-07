@@ -1705,7 +1705,9 @@ async fn forward_upstream(
 
 fn inject_hls_codecs(body: &str) -> String {
     const CODECS: &str = "avc1.640029,mp4a.40.2";
-    let mut out = String::with_capacity(body.len() + 64);
+    let needs_fmp4_map = body.contains(".m4s") && !body.contains("#EXT-X-MAP");
+    let mut map_inserted = false;
+    let mut out = String::with_capacity(body.len() + 96);
     for line in body.split_inclusive('\n') {
         if line.starts_with("#EXT-X-STREAM-INF:") && !line.contains("CODECS=") {
             let (tag, rest) = line.split_at("#EXT-X-STREAM-INF:".len());
@@ -1715,6 +1717,10 @@ fn inject_hls_codecs(body: &str) -> String {
             out.push_str("\",");
             out.push_str(rest);
         } else {
+            if needs_fmp4_map && !map_inserted && line.starts_with("#EXTINF:") {
+                out.push_str("#EXT-X-MAP:URI=\"init.mp4\"\n");
+                map_inserted = true;
+            }
             out.push_str(line);
         }
     }

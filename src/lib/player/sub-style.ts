@@ -73,6 +73,7 @@ export type SubRenderContext = {
   isLetterboxed?: boolean;
   videoWidth?: number;
   videoHeight?: number;
+  hdrActive?: boolean;
 };
 
 export async function applySubStyle(
@@ -148,13 +149,21 @@ export async function applySubStyle(
     subPos = reposition ? clamp(100 - marginY, 0, 100) : 100;
     mpvMarginY = marginY;
   }
+  const effectiveSubColor = (() => {
+    const raw = (s.subFontColor || "#FFFFFF").trim().toUpperCase();
+    if (context.hdrActive && (raw === "#FFFFFF" || raw === "#FFF")) {
+      // Cinema-reference ~70% SDR white inside PQ/HLG/Dolby Vision containers
+      return mpvColor("#B3B3B3", opacity * 0.88);
+    }
+    return mpvColor(s.subFontColor, opacity);
+  })();
   const props: Array<[string, unknown]> = [
     ["sub-filter-sdh", hideSdh],
     ["sub-filter-sdh-harder", false],
     ["sub-font-size", 32],
     ["sub-font", mpvFontFor(s.subFontFamily, customFontName(s))],
     ["sub-scale", normScale != null ? clamp(normScale, 0.2, 6) : Math.min(4, Math.max(0.4, (Number(s.subFontSize) || 32) / 32))],
-    ["sub-color", mpvColor(s.subFontColor, opacity)],
+    ["sub-color", effectiveSubColor],
     ["sub-border-color", mpvColor(s.subBorderColor, opacity)],
     ["sub-border-size", s.subBorderSize],
     ["sub-back-color", isBox ? mpvColor(s.subBoxColor, boxOpacity * opacity) : "#00000000"],
