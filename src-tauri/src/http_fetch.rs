@@ -867,6 +867,8 @@ const BACKGROUND_PROVIDER_HOSTS: &[&str] = &[
     "api.skipdb.tv",
     "letterboxd.com",
     "www.letterboxd.com",
+    "babepedia.com",
+    "www.babepedia.com",
     "comet.elfhosted.com",
     "elfhosted.com",
 ];
@@ -995,6 +997,8 @@ mod tests {
             "letterboxd.com",
             "www.letterboxd.com",
             "LETTERBOXD.COM.",
+            "babepedia.com",
+            "www.babepedia.com",
             "api.theintrodb.org",
             "api.introdb.app",
             "api.skipdb.tv",
