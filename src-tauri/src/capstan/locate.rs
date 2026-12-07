@@ -55,18 +55,142 @@ fn bundled_runtime(app: &AppHandle) -> Option<PathBuf> {
         .and_then(launchable)
 }
 
+fn find_java_in_dir(dir: &Path) -> Option<PathBuf> {
+    if let Some(direct) = java_under(dir) {
+        return Some(direct);
+    }
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                if let Some(nested) = java_under(&p) {
+                    return Some(nested);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_java_major(output: &str) -> Option<u32> {
+    for line in output.lines() {
+        if let Some(q1) = line.find('"') {
+            let rest = &line[q1 + 1..];
+            if let Some(q2) = rest.find('"') {
+                let ver = &rest[..q2];
+                let mut parts = ver.split('.');
+                if let Some(first) = parts.next() {
+                    if first == "1" {
+                        if let Some(second) = parts.next() {
+                            if let Ok(n) = second.parse::<u32>() {
+                                return Some(n);
+                            }
+                        }
+                    } else if let Ok(n) = first.split(['-', '+', '_']).next()?.parse::<u32>() {
+                        return Some(n);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn runnable(exe: &Path) -> bool {
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("-version")
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    matches!(cmd.status(), Ok(status) if status.success())
+    let Ok(out) = cmd.output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    parse_java_major(&text).map(|m| m >= 17).unwrap_or(true)
+}
+
+fn system_and_cached_jvm() -> Option<Jvm> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        let home_dir = PathBuf::from(home);
+        let cache_dir = home_dir.join(".argus").join("capstan-jdk");
+        if let Ok(entries) = std::fs::read_dir(&cache_dir) {
+            for entry in entries.flatten() {
+                if let Some(exe) = find_java_in_dir(&entry.path()) {
+                    candidates.push(exe);
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let user_jvms = home_dir.join("Library/Java/JavaVirtualMachines");
+            if let Ok(entries) = std::fs::read_dir(&user_jvms) {
+                for entry in entries.flatten() {
+                    if let Some(exe) = java_under(&entry.path()) {
+                        candidates.push(exe);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        for brew_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
+            if let Ok(entries) = std::fs::read_dir(brew_root) {
+                for entry in entries.flatten() {
+                    let s = entry.file_name().to_string_lossy().into_owned();
+                    if s == "openjdk" || s.starts_with("openjdk@") {
+                        let jdk = entry.path().join("libexec/openjdk.jdk");
+                        if let Some(exe) = java_under(&jdk).or_else(|| java_under(&entry.path())) {
+                            candidates.push(exe);
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(entries) = std::fs::read_dir("/Library/Java/JavaVirtualMachines") {
+            for entry in entries.flatten() {
+                if let Some(exe) = java_under(&entry.path()) {
+                    candidates.push(exe);
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = std::fs::read_dir("/usr/lib/jvm") {
+            for entry in entries.flatten() {
+                if let Some(exe) = java_under(&entry.path()) {
+                    candidates.push(exe);
+                }
+            }
+        }
+    }
+
+    for exe in candidates {
+        if let Some(exe) = launchable(exe) {
+            if runnable(&exe) {
+                let source = format!("system/cached runtime, {}", exe.display());
+                return Some(Jvm { exe, source });
+            }
+        }
+    }
+    None
 }
 
 pub(super) fn resolve_jvm(app: &AppHandle) -> Result<Jvm, String> {
@@ -94,8 +218,10 @@ pub(super) fn resolve_jvm(app: &AppHandle) -> Result<Jvm, String> {
     }
     if let Some(home) = std::env::var_os("JAVA_HOME") {
         if let Some(exe) = java_under(Path::new(&home)) {
-            let source = format!("JAVA_HOME, {}", exe.display());
-            return Ok(Jvm { exe, source });
+            if runnable(&exe) {
+                let source = format!("JAVA_HOME, {}", exe.display());
+                return Ok(Jvm { exe, source });
+            }
         }
     }
     let on_path = PathBuf::from(java_name());
@@ -104,6 +230,9 @@ pub(super) fn resolve_jvm(app: &AppHandle) -> Result<Jvm, String> {
             exe: on_path,
             source: "java on PATH".into(),
         });
+    }
+    if let Some(jvm) = system_and_cached_jvm() {
+        return Ok(jvm);
     }
     Err("Argus could not find a Java runtime, which extensions need. Install Java 17 or newer, or set ARGUS_JAVA to a copy you already have, then try again.".into())
 }

@@ -116,8 +116,31 @@ const onlyChild = (dir) => {
   return found ? join(dir, found.name) : "";
 };
 
+function findCachedJdk(feature, os, arch) {
+  const root = cacheRoot();
+  if (!existsSync(root)) return "";
+  const suffix = `-${os}-${arch}`;
+  const prefix = `jdk-${feature}.`;
+  for (const entry of readdirSync(root, { withFileTypes: true }).sort((a, b) =>
+    a.name < b.name ? 1 : -1,
+  )) {
+    if (!entry.isDirectory()) continue;
+    if (!entry.name.startsWith(prefix) || !entry.name.endsWith(suffix)) continue;
+    const candidate = jdkHome(onlyChild(join(root, entry.name)));
+    if (hasJmods(candidate)) return candidate;
+  }
+  return "";
+}
+
 async function fetchJdk(triple, feature, log) {
   const { os, arch } = TARGETS[triple];
+  if (!process.env.ARGUS_CAPSTAN_JDK_VERSION) {
+    const preCached = findCachedJdk(feature, os, arch);
+    if (preCached) {
+      log(`${triple} jmods from cache ${preCached}`);
+      return preCached;
+    }
+  }
   const name = await releaseName(feature);
   const into = join(cacheRoot(), `${name.replace(/\+/g, "_")}-${os}-${arch}`);
   const cached = jdkHome(onlyChild(into));
