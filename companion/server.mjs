@@ -2,28 +2,54 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { Readable } from "node:stream";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "0.0.0.0";
+const COLD_TAIL_DIR = process.env.ARGUS_COLD_TAIL_DIR || path.join(os.tmpdir(), "argus-cold-tail");
 const sessions = new Map();
+let activeStreams = 0;
+
+try {
+  fs.mkdirSync(COLD_TAIL_DIR, { recursive: true });
+} catch {
+  /* ignore if read-only */
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Range, If-Range",
-  "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Range, If-Range, X-Supported-Transports",
+  "Access-Control-Expose-Headers":
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, X-Argus-Egress-Node, X-Argus-MoQ-Ready",
 };
 
 function isPrivateHost(hostname) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "::1" || host === "0.0.0.0") {
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host === "::1" ||
+    host === "0.0.0.0"
+  ) {
     return true;
   }
   const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (!m) return false;
   const [, a, b] = m.map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  return (
+    a === 10 ||
+    a === 127 ||
+    a === 0 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
 }
 
 function validateTarget(raw) {
@@ -34,12 +60,12 @@ function validateTarget(raw) {
   return parsed.toString();
 }
 
-function readJson(req) {
+function readJson(req, maxBytes = 256 * 1024) {
   return new Promise((resolve, reject) => {
     let body = "";
     req.on("data", (chunk) => {
       body += chunk;
-      if (body.length > 64 * 1024) reject(new Error("Payload too large"));
+      if (body.length > maxBytes) reject(new Error("Payload too large"));
     });
     req.on("end", () => {
       try {
@@ -50,6 +76,135 @@ function readJson(req) {
     });
     req.on("error", reject);
   });
+}
+
+function shouldFailoverStatus(status) {
+  return status === 403 || status === 404 || status === 410 || status === 429 || status >= 500;
+}
+
+async function fetchWithMirrorFailover(session, method, rangeHeader) {
+  const candidates = [
+    { url: session.url, headers: session.headers ?? {} },
+    ...(session.fallbackUrls ?? []).map((u) => ({
+      url: u,
+      headers: { ...(session.headers ?? {}), ...(session.fallbackHeaders?.[u] ?? {}) },
+    })),
+  ];
+
+  let lastResp = null;
+  let lastErr = null;
+  for (const candidate of candidates) {
+    try {
+      const headers = new Headers(candidate.headers);
+      if (rangeHeader) headers.set("range", rangeHeader);
+      const upstream = await fetch(candidate.url, {
+        method,
+        headers,
+        redirect: "follow",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!shouldFailoverStatus(upstream.status)) {
+        return upstream;
+      }
+      lastResp = upstream;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (lastResp) return lastResp;
+  throw lastErr ?? new Error("All upstream mirrors failed");
+}
+
+async function startRemuxSession(sessionId, session) {
+  const tempDir = path.join(os.tmpdir(), `argus-microcloud-remux-${sessionId}`);
+  await fsp.mkdir(tempDir, { recursive: true });
+  const headerLines = Object.entries(session.headers ?? {})
+    .filter(([k, v]) => !/[\r\n]/.test(k) && !/[\r\n]/.test(String(v)))
+    .map(([k, v]) => `${k}: ${v}`)
+    .join("\r\n");
+
+  const args = ["-hide_banner", "-loglevel", "error", "-reconnect", "1", "-reconnect_streamed", "1"];
+  if (headerLines) args.push("-headers", `${headerLines}\r\n`);
+  args.push("-i", session.url);
+  if (session.audioUrl) {
+    args.push("-i", session.audioUrl, "-map", "0:v:0?", "-map", "1:a:0?");
+  } else {
+    args.push("-map", "0:v:0?", "-map", "0:a:0?");
+  }
+  args.push(
+    "-c:v",
+    "copy",
+    "-c:a",
+    "copy",
+    "-hls_time",
+    "4",
+    "-hls_segment_type",
+    "fmp4",
+    "-hls_fmp4_init_filename",
+    "init.mp4",
+    "-hls_playlist_type",
+    "event",
+    "-hls_list_size",
+    "0",
+    "-hls_flags",
+    "independent_segments+temp_file",
+    "-hls_segment_filename",
+    "seg%05d.m4s",
+    "-f",
+    "hls",
+    "video.m3u8",
+  );
+
+  const ff = spawn("ffmpeg", args, { cwd: tempDir, stdio: ["ignore", "ignore", "pipe"] });
+  session.remuxDir = tempDir;
+  session.remuxProcess = ff;
+}
+
+async function cleanupSession(session) {
+  if (session?.remuxProcess) {
+    try {
+      session.remuxProcess.kill("SIGTERM");
+    } catch {
+      /* ignore */
+    }
+  }
+  if (session?.remuxDir) {
+    await fsp.rm(session.remuxDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function probeRange64k(target) {
+  const started = Date.now();
+  try {
+    const validated = validateTarget(target.url);
+    const headers = new Headers(target.headers ?? {});
+    headers.set("range", "bytes=0-65535");
+    const res = await fetch(validated, {
+      method: "GET",
+      headers,
+      redirect: "follow",
+      signal: AbortSignal.timeout(1500),
+    });
+    const latencyMs = Date.now() - started;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return {
+      url: validated,
+      ok: res.status === 200 || res.status === 206,
+      status: res.status,
+      latencyMs,
+      bytesProbed: buf.byteLength,
+      contentType: res.headers.get("content-type") ?? "",
+      acceptRanges: res.headers.get("accept-ranges") ?? "",
+    };
+  } catch (err) {
+    return {
+      url: target.url,
+      ok: false,
+      status: 0,
+      latencyMs: Date.now() - started,
+      error: err instanceof Error ? err.message : "Probe failed",
+    };
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -63,7 +218,51 @@ const server = http.createServer(async (req, res) => {
 
   if (reqUrl.pathname === "/health") {
     res.writeHead(200, { ...CORS, "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, service: "argus-companion" }));
+    res.end(
+      JSON.stringify({
+        ok: true,
+        service: "argus-microcloud",
+        activeStreams,
+        sessions: sessions.size,
+        coldTailDir: COLD_TAIL_DIR,
+        capabilities: [
+          "http-range",
+          "hls-fmp4",
+          "session-affinity-egress",
+          "moq-webtransport-ready",
+          "stage1-harvest",
+        ],
+      }),
+    );
+    return;
+  }
+
+  if (reqUrl.pathname === "/.well-known/moq") {
+    res.writeHead(200, { ...CORS, "content-type": "application/json", "X-Argus-MoQ-Ready": "1" });
+    res.end(
+      JSON.stringify({
+        protocol: "moq-transport-draft-07",
+        alpn: ["moq-00", "h3"],
+        webtransportPort: PORT,
+        fallbackHttpRange: true,
+      }),
+    );
+    return;
+  }
+
+  // Stage 1+2 egress-affinity probe/harvest endpoint: runs on the same egress IP that fetches Stage 3 chunks.
+  if (req.method === "POST" && reqUrl.pathname === "/api/microcloud/harvest") {
+    try {
+      const body = await readJson(req);
+      const targets = Array.isArray(body.targets) ? body.targets.slice(0, 12) : [];
+      const probed = await Promise.all(targets.map((t) => probeRange64k(t)));
+      probed.sort((a, b) => Number(b.ok) - Number(a.ok) || a.latencyMs - b.latencyMs);
+      res.writeHead(200, { ...CORS, "content-type": "application/json", "X-Argus-Egress-Node": "microcloud" });
+      res.end(JSON.stringify({ ok: true, egressAffinity: true, candidates: probed }));
+    } catch (err) {
+      res.writeHead(400, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ error: err instanceof Error ? err.message : "Bad request" }));
+    }
     return;
   }
 
@@ -73,19 +272,34 @@ const server = http.createServer(async (req, res) => {
       const url = validateTarget(body.url);
       const sessionId = randomUUID();
       const transcode = Boolean(body.transcode);
-      sessions.set(sessionId, {
+      const remuxFmp4 = Boolean(body.remuxFmp4);
+      const fallbackUrls = Array.isArray(body.fallbackUrls)
+        ? body.fallbackUrls.map((u) => validateTarget(u))
+        : [];
+      const session = {
         url,
+        audioUrl: typeof body.audioUrl === "string" ? validateTarget(body.audioUrl) : null,
         headers: body.headers && typeof body.headers === "object" ? body.headers : {},
+        fallbackUrls,
+        fallbackHeaders:
+          body.fallbackHeaders && typeof body.fallbackHeaders === "object" ? body.fallbackHeaders : {},
         transcode,
+        remuxFmp4,
         createdAt: Date.now(),
-      });
-      res.writeHead(200, { ...CORS, "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          session_id: sessionId,
-          url: transcode ? `/transcode/${sessionId}` : `/stream/${sessionId}`,
-        }),
-      );
+        remuxDir: null,
+        remuxProcess: null,
+      };
+      if (remuxFmp4 && !transcode) {
+        await startRemuxSession(sessionId, session);
+      }
+      sessions.set(sessionId, session);
+      const outUrl = remuxFmp4
+        ? `/remux/${sessionId}/master.m3u8`
+        : transcode
+          ? `/transcode/${sessionId}`
+          : `/stream/${sessionId}`;
+      res.writeHead(200, { ...CORS, "content-type": "application/json", "X-Argus-Egress-Node": "microcloud" });
+      res.end(JSON.stringify({ session_id: sessionId, url: outUrl }));
     } catch (err) {
       res.writeHead(400, { ...CORS, "content-type": "application/json" });
       res.end(JSON.stringify({ error: err instanceof Error ? err.message : "Bad request" }));
@@ -96,13 +310,53 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && reqUrl.pathname === "/api/proxy/unregister") {
     try {
       const body = await readJson(req);
-      if (typeof body.session_id === "string") sessions.delete(body.session_id);
+      if (typeof body.session_id === "string") {
+        const existing = sessions.get(body.session_id);
+        sessions.delete(body.session_id);
+        await cleanupSession(existing);
+      }
       res.writeHead(204, CORS);
       res.end();
     } catch {
       res.writeHead(400, CORS);
       res.end();
     }
+    return;
+  }
+
+  const remuxMatch = reqUrl.pathname.match(/^\/remux\/([a-f0-9-]+)\/([^/]+)$/i);
+  if (remuxMatch && (req.method === "GET" || req.method === "HEAD")) {
+    const [, sid, file] = remuxMatch;
+    const session = sessions.get(sid);
+    if (!session || !session.remuxDir) {
+      res.writeHead(404, CORS);
+      res.end("Remux session not found");
+      return;
+    }
+    if (file === "master.m3u8") {
+      const master = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=8000000\nvideo.m3u8\n";
+      res.writeHead(200, { ...CORS, "content-type": "application/vnd.apple.mpegurl", "cache-control": "no-cache" });
+      res.end(req.method === "HEAD" ? "" : master);
+      return;
+    }
+    const targetPath = path.join(session.remuxDir, file);
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      try {
+        const data = await fsp.readFile(targetPath);
+        if (!file.endsWith(".m3u8") || data.toString("utf8").includes("#EXTINF")) {
+          const ct = file.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp4";
+          res.writeHead(200, { ...CORS, "content-type": ct, "accept-ranges": "bytes" });
+          res.end(req.method === "HEAD" ? undefined : data);
+          return;
+        }
+      } catch {
+        /* wait for FFmpeg segment */
+      }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    res.writeHead(503, CORS);
+    res.end("Remux segment not ready");
     return;
   }
 
@@ -114,27 +368,32 @@ const server = http.createServer(async (req, res) => {
       res.end("Session not found");
       return;
     }
+    activeStreams += 1;
+    let decremented = false;
+    const release = () => {
+      if (!decremented) {
+        decremented = true;
+        activeStreams = Math.max(0, activeStreams - 1);
+      }
+    };
+    res.on("close", release);
     try {
-      const headers = new Headers(session.headers);
-      if (req.headers.range) headers.set("range", req.headers.range);
-      const upstream = await fetch(session.url, {
-        method: req.method,
-        headers,
-        redirect: "follow",
-      });
-      const outHeaders = { ...CORS };
+      const upstream = await fetchWithMirrorFailover(session, req.method, req.headers.range);
+      const outHeaders = { ...CORS, "X-Argus-Egress-Node": "microcloud" };
       for (const k of ["content-type", "content-length", "content-range", "accept-ranges"]) {
         const v = upstream.headers.get(k);
         if (v) outHeaders[k] = v;
       }
       res.writeHead(upstream.status, outHeaders);
       if (req.method === "HEAD" || !upstream.body) {
+        release();
         res.end();
         return;
       }
       Readable.fromWeb(upstream.body).pipe(res);
     } catch {
-      res.writeHead(502, CORS);
+      release();
+      if (!res.headersSent) res.writeHead(502, CORS);
       res.end("Upstream error");
     }
     return;
@@ -148,6 +407,7 @@ const server = http.createServer(async (req, res) => {
       res.end("Session not found");
       return;
     }
+    activeStreams += 1;
     const headerLines = Object.entries(session.headers)
       .map(([k, v]) => `${k}: ${v}`)
       .join("\r\n");
@@ -177,10 +437,14 @@ const server = http.createServer(async (req, res) => {
       "pipe:1",
     );
     const ff = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
-    res.writeHead(200, { ...CORS, "content-type": "video/mp4" });
+    res.writeHead(200, { ...CORS, "content-type": "video/mp4", "X-Argus-Egress-Node": "microcloud" });
     ff.stdout.pipe(res);
-    req.on("close", () => ff.kill("SIGTERM"));
+    req.on("close", () => {
+      activeStreams = Math.max(0, activeStreams - 1);
+      ff.kill("SIGTERM");
+    });
     ff.on("error", () => {
+      activeStreams = Math.max(0, activeStreams - 1);
       if (!res.headersSent) res.writeHead(500, CORS);
       res.end();
     });
@@ -192,5 +456,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[argus-companion] listening on http://${HOST}:${PORT}`);
+  console.log(`[argus-microcloud] listening on http://${HOST}:${PORT}`);
 });

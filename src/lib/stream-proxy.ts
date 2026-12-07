@@ -151,8 +151,39 @@ export async function registerStreamProxy(
     fallbackUrls?: string[];
     fallbackHeaders?: Record<string, Record<string, string>>;
     subtitleTracks?: RemuxSubtitleTrackInput[];
+    affinityNodeUrl?: string;
   },
 ): Promise<ProxyResult> {
+  const { inspectStreamRoutingPolicy } = await import("@/lib/microcloud/drm-moq-router");
+  if (inspectStreamRoutingPolicy({ url }).bypassLoopback) {
+    return { sessionId: "drm-bypass", url };
+  }
+
+  const affinityBase = normalizeHttpBase(opts?.affinityNodeUrl);
+  if (affinityBase) {
+    const response = await fetch(`${affinityBase}/api/proxy/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url,
+        headers: headers ?? {},
+        transcode: Boolean(opts?.transcode),
+        remuxFmp4: Boolean(opts?.remuxFmp4),
+        fallbackUrls: opts?.fallbackUrls ?? [],
+        fallbackHeaders: opts?.fallbackHeaders ?? {},
+        profile: { force_h264: false, force_aac: false },
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Micro-Cloud affinity proxy error (${response.status})`);
+    }
+    const data = (await response.json()) as { session_id: string; url: string };
+    const resolvedUrl = /^https?:\/\//i.test(data.url)
+      ? data.url
+      : `${affinityBase}${data.url.startsWith("/") ? "" : "/"}${data.url}`;
+    return { sessionId: data.session_id, url: resolvedUrl };
+  }
+
   if (isTauriRuntime()) {
     if (!opts?.transcode && !opts?.remuxFmp4 && isSwarmManifestUrl(url)) {
       const swarm = await registerSwarmManifestSession(url);
@@ -191,6 +222,9 @@ export async function registerStreamProxy(
         url,
         headers: headers ?? {},
         transcode: Boolean(opts?.transcode),
+        remuxFmp4: Boolean(opts?.remuxFmp4),
+        fallbackUrls: opts?.fallbackUrls ?? [],
+        fallbackHeaders: opts?.fallbackHeaders ?? {},
         profile: { force_h264: true, force_aac: true },
       }),
     });
