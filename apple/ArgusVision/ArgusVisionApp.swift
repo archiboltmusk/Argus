@@ -304,7 +304,15 @@ struct ArgusVisionApp: App {
                             store.activePlayback = ArgusPlaybackRequest(url: stream.url, title: store.streamPickerTitle)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(stream.name).font(.headline)
+                                HStack {
+                                    Text(stream.name).font(.headline)
+                                    Spacer()
+                                    Text(stream.badgeSummary)
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Color.orange.opacity(0.2), in: Capsule())
+                                }
                                 Text(stream.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }
