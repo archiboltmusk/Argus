@@ -10,7 +10,6 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-#[cfg(target_os = "linux")]
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,13 +27,38 @@ mod cast_audio;
 pub(crate) use cast_audio::{AudioCastFormat, AudioCastInput};
 use cast_audio::AudioCastState;
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemuxSubtitleTrack {
+    pub url: String,
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub format: Option<String>,
+}
+
+#[derive(Clone)]
+struct RemuxSession {
+    temp_dir: PathBuf,
+    process: Arc<tokio::sync::Mutex<Option<tokio::process::Child>>>,
+    has_audio_group: bool,
+    webvtt_tracks: Vec<RemuxSubtitleTrack>,
+    last_access: Arc<std::sync::Mutex<Instant>>,
+}
+
 #[derive(Clone)]
 struct Session {
     url: String,
     audio_url: Option<String>,
     base_url: Option<String>,
     headers: HashMap<String, String>,
+    fallback_urls: Vec<String>,
+    fallback_headers: HashMap<String, HashMap<String, String>>,
     transcode: bool,
+    remux_fmp4: bool,
+    remux: Option<Arc<RemuxSession>>,
     profile: TranscodeProfile,
     burn_sub: Option<(String, String)>,
     prebuffer: Option<watch::Receiver<PrebufferState>>,
@@ -95,7 +119,15 @@ pub struct RegisterArgs {
     #[serde(default)]
     pub headers: HashMap<String, String>,
     #[serde(default)]
+    pub fallback_urls: Vec<String>,
+    #[serde(default)]
+    pub fallback_headers: HashMap<String, HashMap<String, String>>,
+    #[serde(default)]
     pub transcode: bool,
+    #[serde(default)]
+    pub remux_fmp4: bool,
+    #[serde(default)]
+    pub subtitle_tracks: Vec<RemuxSubtitleTrack>,
     #[serde(default)]
     pub prebuffer_bytes: Option<usize>,
     #[serde(default)]
@@ -184,6 +216,10 @@ impl ProxyState {
                 "/p/{id}/{*path}",
                 get(handle_playlist).head(handle_playlist),
             )
+            .route(
+                "/remux/{id}/{*path}",
+                get(handle_remux_hls).head(handle_remux_hls),
+            )
             .route("/health", get(handle_health).options(handle_cors_preflight))
             .route(
                 "/api/proxy/register",
@@ -248,6 +284,34 @@ impl ProxyState {
 
     pub async fn register(&self, args: RegisterArgs) -> RegisterResult {
         let id = Uuid::new_v4().to_string();
+        if args.remux_fmp4 && !args.transcode {
+            if let Ok(remux) = start_fmp4_remux_session(&args).await {
+                let session = Session {
+                    url: args.url.clone(),
+                    audio_url: args.audio_url.clone(),
+                    base_url: None,
+                    headers: args.headers,
+                    fallback_urls: args.fallback_urls,
+                    fallback_headers: args.fallback_headers,
+                    transcode: false,
+                    remux_fmp4: true,
+                    remux: Some(remux),
+                    profile: args.profile.unwrap_or_default(),
+                    burn_sub: None,
+                    prebuffer: None,
+                    created_at: Instant::now(),
+                    cast: None,
+                    cancel: tokio_util::sync::CancellationToken::new(),
+                    current_response: Default::default(),
+                };
+                self.sessions.write().await.insert(id.clone(), session);
+                let url = format!("http://127.0.0.1:{}/remux/{}/master.m3u8", self.port, id);
+                return RegisterResult {
+                    session_id: id,
+                    url,
+                };
+            }
+        }
         if !args.transcode {
             if let Some((base, last_seg, query)) = split_playlist_url(&args.url) {
                 let session = Session {
@@ -255,7 +319,11 @@ impl ProxyState {
                     audio_url: None,
                     base_url: Some(base),
                     headers: args.headers,
+                    fallback_urls: args.fallback_urls,
+                    fallback_headers: args.fallback_headers,
                     transcode: false,
+                    remux_fmp4: false,
+                    remux: None,
                     profile: args.profile.unwrap_or_default(),
                     burn_sub: None,
                     prebuffer: None,
@@ -292,7 +360,11 @@ impl ProxyState {
             audio_url: args.audio_url,
             base_url: None,
             headers: args.headers,
+            fallback_urls: args.fallback_urls,
+            fallback_headers: args.fallback_headers,
             transcode: args.transcode,
+            remux_fmp4: false,
+            remux: None,
             profile: args.profile.unwrap_or_default(),
             burn_sub: None,
             prebuffer,
@@ -335,7 +407,11 @@ impl ProxyState {
                 audio_url: None,
                 base_url: Some(base),
                 headers: args.headers,
+                fallback_urls: args.fallback_urls,
+                fallback_headers: args.fallback_headers,
                 transcode: false,
+                remux_fmp4: false,
+                remux: None,
                 profile: args.profile.unwrap_or_default(),
                 burn_sub: None,
                 prebuffer: None,
@@ -357,7 +433,11 @@ impl ProxyState {
             audio_url: args.audio_url,
             base_url: None,
             headers: args.headers,
+            fallback_urls: args.fallback_urls,
+            fallback_headers: args.fallback_headers,
             transcode: args.transcode,
+            remux_fmp4: false,
+            remux: None,
             profile: args.profile.unwrap_or_default(),
             burn_sub,
             prebuffer: None,
@@ -376,7 +456,12 @@ impl ProxyState {
     }
 
     pub async fn unregister(&self, session_id: &str) {
-        self.sessions.write().await.remove(session_id);
+        if let Some(session) = self.sessions.write().await.remove(session_id) {
+            session.cancel.cancel();
+            if let Some(remux) = session.remux {
+                stop_remux_session(remux).await;
+            }
+        }
     }
 
     /// Starts serving a cast conversion: an HLS event playlist, or one continuous MPEG-TS response
@@ -400,7 +485,11 @@ impl ProxyState {
             audio_url: None,
             base_url: None,
             headers: job.headers.clone(),
+            fallback_urls: Vec::new(),
+            fallback_headers: HashMap::new(),
             transcode: true,
+            remux_fmp4: false,
+            remux: None,
             profile: TranscodeProfile::default(),
             burn_sub: None,
             prebuffer: None,
@@ -466,6 +555,7 @@ impl ProxyState {
     pub async fn gc_idle(&self) -> usize {
         const HLS_IDLE: Duration = Duration::from_secs(5 * 60);
         let now = Instant::now();
+        let mut stale_remux = Vec::new();
         let mut removed = {
             let mut map = self.sessions.write().await;
             let stale: Vec<String> = map
@@ -477,10 +567,16 @@ impl ProxyState {
                 // A response still streaming from it ends with it.
                 if let Some(session) = map.remove(k) {
                     session.cancel.cancel();
+                    if let Some(remux) = session.remux {
+                        stale_remux.push(remux);
+                    }
                 }
             }
             stale.len()
         };
+        for remux in stale_remux {
+            stop_remux_session(remux).await;
+        }
         #[cfg(target_os = "linux")]
         {
             let mut map = self.local_files.write().await;
@@ -1182,19 +1278,224 @@ async fn handle_playlist(
     forward_upstream(&state, &session, &upstream_url, &headers, is_manifest).await
 }
 
-async fn forward_upstream(
-    state: &ProxyState,
-    session: &Session,
-    upstream_url: &str,
-    headers: &HeaderMap,
-    is_manifest: bool,
+async fn start_fmp4_remux_session(args: &RegisterArgs) -> Result<Arc<RemuxSession>, String> {
+    let ffmpeg = crate::transcode::locate_ffmpeg().ok_or_else(|| "ffmpeg not found".to_string())?;
+    let id = Uuid::new_v4().to_string();
+    let temp_dir = std::env::temp_dir().join(format!("argus-remux-{id}"));
+    std::fs::create_dir_all(&temp_dir).map_err(|e| format!("remux mkdir: {e}"))?;
+
+    let mut cmd = tokio::process::Command::new(&ffmpeg);
+    cmd.arg("-hide_banner").arg("-loglevel").arg("error");
+    if crate::cast_transcode::is_http(&args.url) {
+        cmd.args(["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1"]);
+    }
+    if let Some((_, ua)) = args.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("user-agent")) {
+        if !ua.contains(['\r', '\n']) {
+            cmd.arg("-user_agent").arg(ua);
+        }
+    }
+    let mut header_blob = String::new();
+    for (k, v) in &args.headers {
+        if k.eq_ignore_ascii_case("user-agent") || k.contains(['\r', '\n']) || v.contains(['\r', '\n']) {
+            continue;
+        }
+        header_blob.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if !header_blob.is_empty() {
+        cmd.arg("-headers").arg(header_blob);
+    }
+    cmd.arg("-i").arg(&args.url);
+    let has_audio_group = args.audio_url.as_deref().is_some_and(|u| !u.trim().is_empty());
+    if let Some(audio_url) = args.audio_url.as_deref().filter(|u| !u.trim().is_empty()) {
+        cmd.arg("-i").arg(audio_url);
+        cmd.args(["-map", "0:v:0?", "-map", "1:a:0?"]);
+    } else {
+        cmd.args(["-map", "0:v:0?", "-map", "0:a:0?"]);
+    }
+    // Zero-reencode copy into fMP4 HLS Event segments with EXT-X-MAP init.mp4.
+    cmd.args([
+        "-c:v", "copy",
+        "-c:a", "copy",
+        "-hls_time", "4",
+        "-hls_segment_type", "fmp4",
+        "-hls_fmp4_init_filename", "init.mp4",
+        "-hls_playlist_type", "event",
+        "-hls_list_size", "0",
+        "-hls_flags", "independent_segments+temp_file",
+        "-hls_segment_filename", "seg%05d.m4s",
+        "-f", "hls",
+        "video.m3u8",
+    ]);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    cmd.current_dir(&temp_dir)
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    crate::proc_guard::configure_command(&mut cmd);
+    let child = cmd.spawn().map_err(|e| {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        format!("remux ffmpeg spawn: {e}")
+    })?;
+    crate::proc_guard::adopt(&child);
+
+    // Keep ASS/PGS on libmpv; only expose WebVTT/SRT tracks as HLS #EXT-X-MEDIA subtitles.
+    let webvtt_tracks: Vec<RemuxSubtitleTrack> = args
+        .subtitle_tracks
+        .iter()
+        .filter(|t| {
+            let fmt = t.format.as_deref().unwrap_or("").to_ascii_lowercase();
+            let lower_url = t.url.to_ascii_lowercase();
+            !matches!(fmt.as_str(), "ass" | "ssa" | "pgs" | "sup")
+                && !lower_url.ends_with(".ass")
+                && !lower_url.ends_with(".ssa")
+                && !lower_url.ends_with(".sup")
+        })
+        .cloned()
+        .collect();
+
+    Ok(Arc::new(RemuxSession {
+        temp_dir,
+        process: Arc::new(tokio::sync::Mutex::new(Some(child))),
+        has_audio_group,
+        webvtt_tracks,
+        last_access: Arc::new(std::sync::Mutex::new(Instant::now())),
+    }))
+}
+
+async fn stop_remux_session(remux: Arc<RemuxSession>) {
+    if let Some(mut child) = remux.process.lock().await.take() {
+        let _ = child.start_kill();
+        let _ = child.wait().await;
+    }
+    let _ = tokio::fs::remove_dir_all(&remux.temp_dir).await;
+}
+
+fn build_remux_master_playlist(remux: &RemuxSession) -> String {
+    let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
+    let mut audio_attr = String::new();
+    if remux.has_audio_group {
+        out.push_str("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Primary\",DEFAULT=YES,AUTOSELECT=YES,URI=\"video.m3u8\"\n");
+        audio_attr = ",AUDIO=\"audio\"".to_string();
+    }
+    let mut sub_attr = String::new();
+    if !remux.webvtt_tracks.is_empty() {
+        sub_attr = ",SUBTITLES=\"subs\"".to_string();
+        for (idx, track) in remux.webvtt_tracks.iter().enumerate() {
+            let lang = track.lang.as_deref().unwrap_or("und");
+            let name = track.label.as_deref().unwrap_or(lang);
+            let default_str = if idx == 0 { "YES" } else { "NO" };
+            out.push_str(&format!(
+                "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"{name}\",LANGUAGE=\"{lang}\",DEFAULT={default_str},AUTOSELECT={default_str},URI=\"subs/{idx}.m3u8\"\n"
+            ));
+        }
+    }
+    out.push_str(&format!(
+        "#EXT-X-STREAM-INF:BANDWIDTH=8000000{audio_attr}{sub_attr}\nvideo.m3u8\n"
+    ));
+    out
+}
+
+async fn handle_remux_hls(
+    State(state): State<ProxyState>,
+    Path((id, rest)): Path<(String, String)>,
+    method: axum::http::Method,
 ) -> Response {
-    let mut req = state.client.get(upstream_url);
-    let session_keys: std::collections::HashSet<String> =
-        session.headers.keys().map(|k| k.to_lowercase()).collect();
+    let remux = {
+        let map = state.sessions.read().await;
+        match map.get(&id).and_then(|s| s.remux.clone()) {
+            Some(r) => r,
+            None => return (StatusCode::NOT_FOUND, "remux session not found").into_response(),
+        }
+    };
+    if let Ok(mut t) = remux.last_access.lock() {
+        *t = Instant::now();
+    }
+    if rest == "master.m3u8" {
+        let body = build_remux_master_playlist(&remux);
+        return (
+            StatusCode::OK,
+            [
+                ("content-type", "application/vnd.apple.mpegurl"),
+                ("cache-control", "no-cache"),
+                ("access-control-allow-origin", "*"),
+            ],
+            body,
+        )
+            .into_response();
+    }
+    if let Some(sub_rest) = rest.strip_prefix("subs/") {
+        if let Some(idx_str) = sub_rest.strip_suffix(".m3u8") {
+            if let Ok(idx) = idx_str.parse::<usize>() {
+                if let Some(track) = remux.webvtt_tracks.get(idx) {
+                    let playlist = format!(
+                        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:36000\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:36000.0,\n{}\n#EXT-X-ENDLIST\n",
+                        track.url
+                    );
+                    return (
+                        StatusCode::OK,
+                        [
+                            ("content-type", "application/vnd.apple.mpegurl"),
+                            ("cache-control", "no-cache"),
+                            ("access-control-allow-origin", "*"),
+                        ],
+                        playlist,
+                    )
+                        .into_response();
+                }
+            }
+        }
+        return (StatusCode::NOT_FOUND, "subtitle track not found").into_response();
+    }
+    if rest.contains("..") || rest.contains('/') || rest.contains('\\') {
+        return (StatusCode::BAD_REQUEST, "invalid remux path").into_response();
+    }
+    let file_path = remux.temp_dir.join(&rest);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        if let Ok(bytes) = tokio::fs::read(&file_path).await {
+            if !rest.ends_with(".m3u8") || bytes.windows(7).any(|w| w == b"#EXTINF") {
+                let ct = if rest.ends_with(".m3u8") {
+                    "application/vnd.apple.mpegurl"
+                } else {
+                    "video/mp4"
+                };
+                let mut hdrs = HeaderMap::new();
+                hdrs.insert(HeaderName::from_static("content-type"), HeaderValue::from_static(ct));
+                hdrs.insert(HeaderName::from_static("access-control-allow-origin"), HeaderValue::from_static("*"));
+                hdrs.insert(HeaderName::from_static("accept-ranges"), HeaderValue::from_static("bytes"));
+                if method == axum::http::Method::HEAD {
+                    return (StatusCode::OK, hdrs, Body::empty()).into_response();
+                }
+                return (StatusCode::OK, hdrs, Body::from(bytes)).into_response();
+            }
+        }
+        if Instant::now() >= deadline {
+            return (StatusCode::SERVICE_UNAVAILABLE, "remux output not ready").into_response();
+        }
+        tokio::time::sleep(Duration::from_millis(120)).await;
+    }
+}
+
+fn build_upstream_request(
+    client: &reqwest::Client,
+    target_url: &str,
+    base_headers: &HashMap<String, String>,
+    override_headers: Option<&HashMap<String, String>>,
+    incoming_headers: &HeaderMap,
+) -> reqwest::RequestBuilder {
+    let mut merged = base_headers.clone();
+    if let Some(overrides) = override_headers {
+        for (k, v) in overrides {
+            merged.insert(k.clone(), v.clone());
+        }
+    }
+    let mut req = client.get(target_url);
+    let merged_keys: std::collections::HashSet<String> =
+        merged.keys().map(|k| k.to_lowercase()).collect();
     // NOTE: do NOT forward `accept-encoding` — reqwest manages compression
-    // itself and rejects manual setting of this header (the noisy warning we
-    // were seeing). The client gets the upstream encoding handled.
+    // itself and rejects manual setting of this header.
     for forward in [
         "range",
         "accept",
@@ -1205,27 +1506,69 @@ async fn forward_upstream(
         "if-none-match",
         "if-modified-since",
     ] {
-        if session_keys.contains(forward) {
+        if merged_keys.contains(forward) {
             continue;
         }
-        if let Some(val) = headers.get(forward) {
+        if let Some(val) = incoming_headers.get(forward) {
             req = req.header(forward, val);
         }
     }
-    for (k, v) in &session.headers {
+    for (k, v) in &merged {
         if k.to_lowercase() == "accept-encoding" {
             continue;
         }
         req = req.header(k, v);
     }
+    req
+}
 
-    let upstream =
-        match crate::http_redirect::send_get_playback(&state.client, req, &session.url).await {
-            Ok(r) => r,
-            Err(e) => {
-                return (StatusCode::BAD_GATEWAY, format!("upstream error: {}", e)).into_response();
+fn should_failover_status(status: reqwest::StatusCode) -> bool {
+    matches!(status.as_u16(), 403 | 404 | 410 | 429) || status.is_server_error()
+}
+
+async fn forward_upstream(
+    state: &ProxyState,
+    session: &Session,
+    upstream_url: &str,
+    headers: &HeaderMap,
+    is_manifest: bool,
+) -> Response {
+    let primary_req = build_upstream_request(&state.client, upstream_url, &session.headers, None, headers);
+    let mut active_url = upstream_url.to_string();
+    let mut upstream_result = crate::http_redirect::send_get_playback(&state.client, primary_req, &session.url).await;
+
+    let needs_failover = match &upstream_result {
+        Err(_) => true,
+        Ok(resp) => should_failover_status(resp.status()),
+    };
+    if needs_failover && !is_manifest && !session.fallback_urls.is_empty() {
+        for fallback in &session.fallback_urls {
+            let fb_headers = session.fallback_headers.get(fallback);
+            let fb_req = build_upstream_request(&state.client, fallback, &session.headers, fb_headers, headers);
+            match crate::http_redirect::send_get_playback(&state.client, fb_req, fallback).await {
+                Ok(resp) if !should_failover_status(resp.status()) => {
+                    eprintln!("[argus::proxy] mid-stream failover stitched mirror={}", fallback);
+                    active_url = fallback.clone();
+                    upstream_result = Ok(resp);
+                    break;
+                }
+                Ok(resp) => {
+                    eprintln!("[argus::proxy] fallback mirror {} returned {}", fallback, resp.status());
+                }
+                Err(err) => {
+                    eprintln!("[argus::proxy] fallback mirror {} failed: {}", fallback, err);
+                }
             }
-        };
+        }
+    }
+
+    let upstream = match upstream_result {
+        Ok(r) => r,
+        Err(e) => {
+            return (StatusCode::BAD_GATEWAY, format!("upstream error: {}", e)).into_response();
+        }
+    };
+    let upstream_url = active_url.as_str();
 
     let status =
         StatusCode::from_u16(upstream.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
@@ -1556,7 +1899,11 @@ mod tests {
             audio_url: None,
             base_url: None,
             headers: HashMap::new(),
+            fallback_urls: Vec::new(),
+            fallback_headers: HashMap::new(),
             transcode: cast.is_some(),
+            remux_fmp4: false,
+            remux: None,
             profile: TranscodeProfile::default(),
             burn_sub: None,
             prebuffer: None,

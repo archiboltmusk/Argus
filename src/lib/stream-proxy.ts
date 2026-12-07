@@ -134,13 +134,27 @@ export function buildWebRelayUrl(
   return `${base}/proxy?${params.toString()}`;
 }
 
+export type RemuxSubtitleTrackInput = {
+  url: string;
+  lang?: string;
+  label?: string;
+  format?: string;
+};
+
 export async function registerStreamProxy(
   url: string,
   headers?: Record<string, string>,
-  opts?: { transcode?: boolean; prebufferBytes?: number },
+  opts?: {
+    transcode?: boolean;
+    remuxFmp4?: boolean;
+    prebufferBytes?: number;
+    fallbackUrls?: string[];
+    fallbackHeaders?: Record<string, Record<string, string>>;
+    subtitleTracks?: RemuxSubtitleTrackInput[];
+  },
 ): Promise<ProxyResult> {
   if (isTauriRuntime()) {
-    if (!opts?.transcode && isSwarmManifestUrl(url)) {
+    if (!opts?.transcode && !opts?.remuxFmp4 && isSwarmManifestUrl(url)) {
       const swarm = await registerSwarmManifestSession(url);
       return { sessionId: swarm.merkleRoot, url: swarm.url };
     }
@@ -148,6 +162,18 @@ export async function registerStreamProxy(
     if (opts?.transcode) {
       args.transcode = true;
       args.profile = { force_h264: false, force_aac: false };
+    }
+    if (opts?.remuxFmp4) {
+      args.remuxFmp4 = true;
+    }
+    if (opts?.fallbackUrls && opts.fallbackUrls.length > 0) {
+      args.fallbackUrls = opts.fallbackUrls;
+    }
+    if (opts?.fallbackHeaders) {
+      args.fallbackHeaders = opts.fallbackHeaders;
+    }
+    if (opts?.subtitleTracks && opts.subtitleTracks.length > 0) {
+      args.subtitleTracks = opts.subtitleTracks;
     }
     if (opts?.prebufferBytes && opts.prebufferBytes > 0) {
       args.prebufferBytes = opts.prebufferBytes;

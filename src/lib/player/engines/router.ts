@@ -33,17 +33,22 @@ export interface PlayerEngineSelectionOptions {
   cacheDir?: string;
   getEmbedRect?: () => Promise<MpvRect | null> | MpvRect | null;
   external?: ExternalMpvOptions | null;
+  streamCapabilities?: {
+    hasHardwareDrm?: boolean;
+    preferSpatialAudio?: boolean;
+    isDolbyVision?: boolean;
+  };
 }
 
 /**
  * Intelligent Cross-Platform Player Router
  * Automatically determines and loads the highest-performing video engine for each OS:
  *
- * - Apple (iOS, iPadOS, tvOS, visionOS): MPVKit native shell / AVPlayer fallback
- * - Android (Phone, Tablet, TV, Projector): Media3 ExoPlayer + LibVLC native fallback
+ * - Apple (iOS, iPadOS, tvOS, visionOS): MPVKit native shell / AVPlayer fallback (and AVPlayer for DRM/Spatial Audio/DV)
+ * - Android (Phone, Tablet, TV, Projector): Media3 ExoPlayer + LibVLC native fallback (and Media3 for DRM/Spatial Audio)
  * - Samsung Smart TV (Tizen OS): Tizen AVPlay (`webapis.avplay`)
  * - LG Smart TV (webOS): webOS Media Pipeline (`com.webos.media`)
- * - Windows / macOS / Linux Desktop: libmpv (D3D11 / Metal / Vulkan + Anime4K)
+ * - Windows / macOS / Linux Desktop: libmpv (D3D11 / Metal / Vulkan + Anime4K + auto hwdec=no software fallback)
  * - ChromeOS & Web: HTML5 + Hls.js + mpegts.js
  */
 export async function resolveAdaptivePlayerBridge(
@@ -56,6 +61,36 @@ export async function resolveAdaptivePlayerBridge(
   }
 
   const platform = detectExtendedPlatform();
+  const isAppleMobileOrTv =
+    platform === "ios" || platform === "ipados" || platform === "tvos" || platform === "visionos";
+  const isAndroid =
+    platform === "android-phone" ||
+    platform === "android-tablet" ||
+    platform === "android-tv" ||
+    platform === "android-projector" ||
+    isAndroidTv() ||
+    isAndroidProjector();
+
+  const needsTeeOrSpatial =
+    mpvOpts.streamCapabilities?.hasHardwareDrm === true ||
+    mpvOpts.streamCapabilities?.preferSpatialAudio === true ||
+    mpvOpts.streamCapabilities?.isDolbyVision === true;
+
+  if (want === "auto" && needsTeeOrSpatial) {
+    if (isAppleMobileOrTv) {
+      return { bridge: createAvPlayerBridge({ platform, notWebReady }), engine: "html5" };
+    }
+    if (isAndroid) {
+      return {
+        bridge: createExoPlayerBridge({
+          isProjector: isAndroidProjector() || isSmartProjector(),
+          isTv: isAndroidTv() || platform === "android-tv",
+        }),
+        engine: "html5",
+      };
+    }
+  }
+
   const isDesktop =
     platform === "macos" ||
     platform === "windows" ||

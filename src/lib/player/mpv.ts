@@ -368,6 +368,8 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
   let lastUserSeekAt = 0;
   let suppressEndFileUntil = 0;
   let svpFilterFailed = false;
+  let hwdecFallbackApplied = false;
+  let lastHwdecErrorAt = 0;
   let secondarySid: string | null = null;
   let primarySubtitleOff = false;
   const confirmPrimarySubtitleVisibility = (off: boolean) => {
@@ -867,6 +869,16 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
   }
 
   const handleEvent = (raw: MpvEvent) => {
+    if (raw.event === "hwdec-error") {
+      lastHwdecErrorAt = Date.now();
+      if (!hwdecFallbackApplied) {
+        hwdecFallbackApplied = true;
+        console.warn("[mpv] hardware decoder profile error detected; switching to hwdec=no multi-threaded software fallback", raw);
+        void invoke("mpv_set_property", { name: "hwdec", value: "no" }).catch(() => {});
+        void invoke("mpv_set_property", { name: "vd-lavc-threads", value: 0 }).catch(() => {});
+      }
+      return;
+    }
     if (raw.event === "log") {
       const prefix = String((raw as { prefix?: unknown }).prefix ?? "");
       const level = String((raw as { level?: unknown }).level ?? "");
@@ -1093,6 +1105,20 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
       const reason = (raw as { reason?: string }).reason?.toLowerCase();
       if (reason === "stop" || reason === "quit" || reason === "redirect") return;
       if (Date.now() < suppressEndFileUntil) return;
+      if (reason && reason !== "eof" && Date.now() - lastHwdecErrorAt < 5000 && expectedMediaPath) {
+        const resumeAt = Number.isFinite(snap.positionSec) && snap.positionSec > 0 ? snap.positionSec : 0;
+        lastHwdecErrorAt = 0;
+        suppressEndFileUntil = Date.now() + 2000;
+        console.warn(`[mpv] retrying playback in software decode mode (hwdec=no) at ${resumeAt}s`);
+        void (async () => {
+          await invoke("mpv_set_property", { name: "hwdec", value: "no" }).catch(() => {});
+          await invoke("mpv_set_property", { name: "vd-lavc-threads", value: 0 }).catch(() => {});
+          await invoke("mpv_command", {
+            cmd: ["loadfile", expectedMediaPath, "replace", 0, `start=${resumeAt}`],
+          }).catch(() => {});
+        })();
+        return;
+      }
       clearAudioDeviceReload();
       if (reason && reason !== "eof") {
         snap.status = "error";
@@ -1260,6 +1286,8 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
       invalidateSubtitleSelections();
       cancelPendingTranslations();
       svpFilterFailed = false;
+      hwdecFallbackApplied = false;
+      lastHwdecErrorAt = 0;
       snap.status = "loading";
       snap.errorCode = null;
       snap.errorMessage = null;

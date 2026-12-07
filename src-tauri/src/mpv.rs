@@ -1460,6 +1460,34 @@ fn record_event_poll_success(backoff: &mut EventErrorBackoff) {
     backoff.reset();
 }
 
+fn is_hwdec_profile_failure(prefix: &str, text: &str) -> bool {
+    let p = prefix.to_ascii_lowercase();
+    let t = text.to_ascii_lowercase();
+    let is_hwdec_source = p.contains("hwdec")
+        || p.contains("vd")
+        || p.contains("videotoolbox")
+        || p.contains("d3d11va")
+        || p.contains("vaapi")
+        || p.contains("nvdec")
+        || t.contains("hwdec")
+        || t.contains("videotoolbox")
+        || t.contains("d3d11va")
+        || t.contains("vaapi")
+        || t.contains("nvdec")
+        || t.contains("hardware decoding");
+    if !is_hwdec_source {
+        return false;
+    }
+    t.contains("unsupported")
+        || t.contains("profile")
+        || t.contains("hi10p")
+        || t.contains("10-bit")
+        || t.contains("failed")
+        || t.contains("cannot")
+        || t.contains("error")
+        || t.contains("fallback")
+}
+
 fn spawn_event_loop(
     app: AppHandle,
     mpv_keepalive: Arc<Mpv>,
@@ -1513,6 +1541,23 @@ fn spawn_event_loop(
                     {
                         if let Some(log) = &log {
                             let _ = log.try_send(format!("[{prefix}] {level}: {text}"));
+                        }
+                        if matches!(*level, "fatal" | "error" | "warn")
+                            && is_hwdec_profile_failure(prefix, text)
+                        {
+                            eprintln!(
+                                "[argus::mpv] hardware decoder profile error ({prefix}): switching to hwdec=no multi-threaded software decode"
+                            );
+                            let _ = mpv_keepalive.set_property("hwdec", "no");
+                            let _ = mpv_keepalive.set_property("vd-lavc-threads", 0_i64);
+                            let _ = app.emit(
+                                "mpv://event",
+                                json!({
+                                    "event": "hwdec-error",
+                                    "prefix": crate::log_privacy::scrub(prefix),
+                                    "text": crate::log_privacy::scrub(text),
+                                }),
+                            );
                         }
                     }
                     let mut shutdown = false;
