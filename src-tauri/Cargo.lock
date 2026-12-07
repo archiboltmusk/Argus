@@ -140,7 +140,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "core-foundation 0.10.1",
- "core-video",
  "crc32fast",
  "discord-rich-presence",
  "dunce",
@@ -1225,33 +1224,6 @@ dependencies = [
  "bitflags 2.13.2",
  "core-foundation 0.10.1",
  "libc",
-]
-
-[[package]]
-name = "core-graphics2"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b65858d95344d2711161cd92196732f67d6c5fea238cf12f994584828731a5c"
-dependencies = [
- "bitflags 2.13.2",
- "block",
- "cfg-if",
- "core-foundation 0.10.1",
- "libc",
-]
-
-[[package]]
-name = "core-video"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0f83d7bc2e8fbc517a71dcf3227003db7646e6c7aa5b0b5ab3acc89bc692641"
-dependencies = [
- "block",
- "core-foundation 0.10.1",
- "core-graphics2",
- "libc",
- "objc2-core-foundation",
- "objc2-io-surface",
 ]
 
 [[package]]
