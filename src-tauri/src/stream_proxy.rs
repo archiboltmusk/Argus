@@ -1861,7 +1861,7 @@ async fn fetch_verified_gop(
             .get(&mirror.url)
             .timeout(Duration::from_secs(10))
             .header("range", &range_hdr);
-        let resp = match req.send().await {
+        let resp = match crate::http_redirect::send_get_playback(client, req, &mirror.url).await {
             Ok(r) => r,
             Err(e) => {
                 last_err = format!("mirror {} request failed: {e}", mirror.id);

@@ -35,7 +35,7 @@ test("debrid resolution exposes exact-URL size evidence instead of issuing a dup
 });
 
 test("unknown debrid links receive one short probe and transient failures are not memoized", () => {
-  assert.match(preflight, /PREFLIGHT_TIMEOUT_MS = 1200/);
+  assert.match(preflight, /PREFLIGHT_TIMEOUT_MS = 1500/);
   assert.doesNotMatch(preflight, /PROBE_ATTEMPTS|PROBE_RETRY_MS|function sleep/);
   assert.match(preflight, /if \(r\.ok \|\| r\.reason === "stub"\) memo\.set/);
 });
