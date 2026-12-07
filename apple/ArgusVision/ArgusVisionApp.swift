@@ -277,14 +277,8 @@ struct ArgusVisionApp: App {
                                     selectedDetailOrPlay(item)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 8) {
-                                        AsyncImage(url: URL(string: item.poster ?? "")) { phase in
-                                            if case .success(let img) = phase {
-                                                img.resizable().scaledToFill()
-                                            } else {
-                                                Color.white.opacity(0.08)
-                                            }
-                                        }
-                                        .frame(height: 240)
+                                        ArgusCachedPoster(url: item.poster, maxPixelSize: 480)
+                                            .frame(height: 240)
                                         .clipShape(RoundedRectangle(cornerRadius: 14))
 
                                         Text(item.displayTitle)

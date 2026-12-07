@@ -203,20 +203,8 @@ struct ArgusPosterCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AsyncImage(url: URL(string: item.poster ?? "")) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    ZStack {
-                        Color.white.opacity(0.08)
-                        Image(systemName: "film")
-                            .font(.title)
-                            .foregroundStyle(.white.opacity(0.45))
-                    }
-                }
-            }
-            .frame(width: 240, height: 350)
+            ArgusCachedPoster(url: item.poster, maxPixelSize: 520)
+                .frame(width: 240, height: 350)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(
                 RoundedRectangle(cornerRadius: 16)
@@ -247,6 +235,7 @@ struct ArgusTVDetailView: View {
     let item: ArgusMediaItem
     @ObservedObject var store: ArgusTVStore
     @State private var detail: ArgusMediaDetail?
+    @State private var ambient: ArgusAmbientColors?
 
     private let argusBg = Color(red: 0.07, green: 0.075, blue: 0.09)
     private let argusAccent = Color(red: 0.92, green: 0.69, blue: 0.42)
@@ -255,12 +244,8 @@ struct ArgusTVDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 HStack(alignment: .top, spacing: 36) {
-                    AsyncImage(url: URL(string: detail?.poster ?? item.poster ?? "")) { phase in
-                        if case .success(let img) = phase {
-                            img.resizable().scaledToFill()
-                        } else {
-                            Color.white.opacity(0.08)
-                        }
+                    ArgusCachedPoster(url: detail?.poster ?? item.poster, maxPixelSize: 640) { colors in
+                        withAnimation(.easeInOut(duration: 0.45)) { ambient = colors }
                     }
                     .frame(width: 280, height: 410)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -355,7 +340,20 @@ struct ArgusTVDetailView: View {
             }
             .padding(48)
         }
-        .background(argusBg.ignoresSafeArea())
+        .background(
+            ZStack {
+                argusBg
+                if let ambient {
+                    RadialGradient(
+                        colors: [ambient.primary.opacity(0.32), ambient.secondary.opacity(0.14), .clear],
+                        center: .topLeading,
+                        startRadius: 40,
+                        endRadius: 720
+                    )
+                }
+            }
+            .ignoresSafeArea()
+        )
         .task { detail = await store.fetchDetail(for: item) }
     }
 }
