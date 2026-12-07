@@ -396,6 +396,7 @@ pub async fn web_serve_start(app: AppHandle) -> Result<u16, String> {
     };
     *serve_state_slot().lock().unwrap() = Some(state.clone());
     RUNNING.store(true, Ordering::SeqCst);
+    #[cfg(desktop)]
     let _ = crate::argus_lan::argus_lan_advertise(Some(WEB_PORT), true, None);
 
     let router = axum::Router::new()
@@ -444,6 +445,7 @@ pub fn web_serve_stop() {
     }
     *serve_state_slot().lock().unwrap() = None;
     RUNNING.store(false, Ordering::SeqCst);
+    #[cfg(desktop)]
     crate::argus_lan::argus_lan_stop_advertise();
 }
 
