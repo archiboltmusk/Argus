@@ -306,6 +306,7 @@ const OBSERVED_PROPS: &[(&str, u64, PropertyKind)] = &[
     ("width", 22, PropertyKind::Int64),
     ("height", 23, PropertyKind::Int64),
     ("core-idle", 24, PropertyKind::Flag),
+    ("audio-pts", 25, PropertyKind::Double),
 ];
 
 #[derive(Clone, Copy)]

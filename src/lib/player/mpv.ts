@@ -370,6 +370,8 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
   let svpFilterFailed = false;
   let hwdecFallbackApplied = false;
   let lastHwdecErrorAt = 0;
+  let lastAudioPtsSec = 0;
+  let maxObservedPosSec = 0;
   let secondarySid: string | null = null;
   let primarySubtitleOff = false;
   const confirmPrimarySubtitleVisibility = (off: boolean) => {
@@ -917,8 +919,19 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
     } else if (raw.event === "property-change") {
       const name = raw.name;
       const data = raw.data;
+      if (name === "audio-pts" && typeof data === "number" && Number.isFinite(data) && data > 0) {
+        lastAudioPtsSec = data;
+      }
       if (name === "time-pos" && typeof data === "number") {
-        snap.positionSec = data;
+        if (data > 0.05) {
+          maxObservedPosSec = Math.max(maxObservedPosSec, data);
+          snap.positionSec = data;
+        } else if (maxObservedPosSec > 2.0 && lastAudioPtsSec > 2.0 && Date.now() - lastUserSeekAt > 1500) {
+          // Nuvio-style audio-clock PTS fallback when malformed containers drop video PTS to 0
+          snap.positionSec = lastAudioPtsSec;
+        } else {
+          snap.positionSec = data;
+        }
         snap.lastDecodedFrameAt = Date.now();
       }
       if (name === "path" && typeof data === "string") observedMediaPath = data;
@@ -1288,6 +1301,8 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
       svpFilterFailed = false;
       hwdecFallbackApplied = false;
       lastHwdecErrorAt = 0;
+      lastAudioPtsSec = 0;
+      maxObservedPosSec = 0;
       snap.status = "loading";
       snap.errorCode = null;
       snap.errorMessage = null;

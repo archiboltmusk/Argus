@@ -309,6 +309,7 @@ async fn new_session(
     full: bool,
     dht: bool,
     persist_dht: bool,
+    _memory_only: bool,
     cancellation: CancellationToken,
 ) -> Result<Arc<Session>, String> {
     let guard = cancellation.clone().drop_guard();
@@ -332,6 +333,7 @@ async fn new_session(
     full: bool,
     dht: bool,
     persist_dht: bool,
+    memory_only: bool,
     cancellation: CancellationToken,
 ) -> Result<Arc<Session>, String> {
     let guard = cancellation.clone().drop_guard();
@@ -339,13 +341,17 @@ async fn new_session(
         dir.to_path_buf(),
         SessionOptions {
             cancellation_token: Some(cancellation),
-            fastresume: true,
-            persistence: Some(SessionPersistenceConfig::Json {
-                folder: Some(dir.to_path_buf()),
-            }),
+            fastresume: !memory_only,
+            persistence: if memory_only {
+                None
+            } else {
+                Some(SessionPersistenceConfig::Json {
+                    folder: Some(dir.to_path_buf()),
+                })
+            },
             disable_dht: !dht,
-            disable_dht_persistence: !persist_dht,
-            dht_config: persist_dht.then(|| PersistentDhtConfig {
+            disable_dht_persistence: memory_only || !persist_dht,
+            dht_config: (!memory_only && persist_dht).then(|| PersistentDhtConfig {
                 config_filename: Some(dir.join("dht.json")),
                 dump_interval: None,
             }),
@@ -429,6 +435,8 @@ struct EngineConfig {
     upload_enabled: Option<bool>,
     torrent_profile: Option<String>,
     transcode_profile: Option<String>,
+    #[serde(default)]
+    memory_only_cache: Option<bool>,
 }
 
 /// Throttle applied while uploading is off. Not zero: a small trickle keeps peers
@@ -542,24 +550,25 @@ async fn init(app: AppHandle, cancellation: CancellationToken) -> Result<(), Str
             eprintln!("[torrent-engine] could not pre-pause persisted torrents: {error}")
         }
     }
-    let (session, dht_tier) = match new_session(&dir, true, true, true, cancellation.child_token())
+    let memory_only = cfg.memory_only_cache.unwrap_or(false);
+    let (session, dht_tier) = match new_session(&dir, true, true, !memory_only, memory_only, cancellation.child_token())
         .await
     {
         Ok(s) => (s, 1u8),
         Err(e1) => {
             eprintln!("[torrent-engine] tier1 (inbound + warm dht) unavailable ({e1}); trying no-inbound + warm dht");
-            match new_session(&dir, false, true, true, cancellation.child_token()).await {
+            match new_session(&dir, false, true, !memory_only, memory_only, cancellation.child_token()).await {
                 Ok(s) => (s, 2u8),
                 Err(e2) => {
                     eprintln!(
                         "[torrent-engine] tier2 unavailable ({e2}); trying cold ephemeral dht"
                     );
-                    match new_session(&dir, false, true, false, cancellation.child_token()).await {
+                    match new_session(&dir, false, true, false, memory_only, cancellation.child_token()).await {
                         Ok(s) => (s, 3u8),
                         Err(e3) => {
                             eprintln!("[torrent-engine] tier3 (cold dht) unavailable ({e3}); starting without dht");
                             (
-                                new_session(&dir, false, false, false, cancellation.child_token())
+                                new_session(&dir, false, false, false, memory_only, cancellation.child_token())
                                     .await?,
                                 4u8,
                             )
@@ -1253,6 +1262,7 @@ pub async fn torrent_engine_set_options(
     retention_hours: u64,
     max_gb: u64,
     restart: bool,
+    memory_only_cache: Option<bool>,
 ) -> Result<EngineStatusDto, String> {
     let _transition = lifecycle().lock().await;
     let prev = read_config(&app);
@@ -1263,6 +1273,7 @@ pub async fn torrent_engine_set_options(
         upload_enabled: prev.upload_enabled,
         torrent_profile: prev.torrent_profile,
         transcode_profile: prev.transcode_profile,
+        memory_only_cache: memory_only_cache.or(prev.memory_only_cache),
     };
     if let Ok(resolved_dir) = engine_dir(&app, &cfg) {
         stream_route::sync_runtime_settings(
