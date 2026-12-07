@@ -105,7 +105,12 @@ export const Hero = memo(function Hero({
   } | null>(null);
   const trailerInfo = trailerResult?.quality === trailerQuality ? trailerResult.info : null;
   const [overControls, setOverControls] = useState(false);
-  const audioHero = settings.heroTrailerAudio && playTrailer;
+  const prefersReducedMotion =
+    settings.reduceMotion ||
+    (typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+  const allowTrailer = !!playTrailer && !prefersReducedMotion;
+  const audioHero = settings.heroTrailerAudio && allowTrailer;
   const muted = useSyncExternalStore(subscribeHeroMuted, getHeroMuted);
   const [ended, setEnded] = useState(() => getHeroEnded(meta.id));
   const [logoState, setLogo] = useState<string | undefined>(meta.logo);
@@ -122,22 +127,22 @@ export const Hero = memo(function Hero({
   const overlayed = !!(activeDetail || player || picker) || profilePickerOpen || view !== "home";
   const onScreen = pageVisible && !overlayed && visibleRatio > 0.12;
   const wantsPlayback =
-    !!playTrailer && !!trailerInfo && !overControls && onScreen && lingered && !ended;
+    allowTrailer && !!trailerInfo && !overControls && onScreen && lingered && !ended;
   const {
     slot,
     video: videoRef,
     ready: videoReady,
   } = useTrailerVideo({
     src: trailerInfo ? trailerSrc(trailerInfo) : null,
-    active: !!playTrailer && !!trailerInfo && onScreen,
+    active: allowTrailer && !!trailerInfo && onScreen,
     playing: wantsPlayback,
-    muted: muted || !audioHero,
-    volume: audioHero && !muted ? Math.max(0, Math.min(1, (visibleRatio - 0.2) / 0.7)) : 0,
+    muted,
+    volume: !muted ? Math.max(0, Math.min(1, (visibleRatio - 0.2) / 0.7)) : 0,
     onAutoplayMuted: () => setHeroMuted(true),
     className: HERO_VIDEO_CLASS,
-    loop: !audioHero,
+    loop: muted || !audioHero,
     onEnded: () => {
-      if (!audioHero) return;
+      if (muted || !audioHero) return;
       setEnded(true);
       setHeroEnded(meta.id, true);
     },
@@ -301,7 +306,7 @@ export const Hero = memo(function Hero({
         videoSlotRef={slot}
         shadowOpacity={settings.heroShadow / 100}
       />
-      {audioHero && trailerInfo && videoReady && (wantsPlayback || ended) && (
+      {allowTrailer && trailerInfo && videoReady && (wantsPlayback || ended) && (
         <button
           type="button"
           onClick={(e) => {

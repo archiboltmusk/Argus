@@ -22,6 +22,7 @@ import { useViewActions } from "@/lib/view";
 import { resetPosterDock as resetPosterDockItems, updatePosterDock } from "@/lib/poster-dock";
 import { scrollDeltaToRevealCard } from "@/lib/poster-backdrop-expansion";
 import { RowCardExpansionProvider } from "@/components/row-card-expansion";
+import { prefetchShelfPosters } from "@/lib/poster-prefetch";
 
 const GAP = 20;
 
@@ -242,6 +243,7 @@ export function Row({
   headerRight,
   titleClassName = "text-ink",
   titleScale = 1,
+  prefetchUrls,
 }: {
   title?: React.ReactNode;
   titleExtra?: React.ReactNode;
@@ -260,6 +262,7 @@ export function Row({
   headerRight?: React.ReactNode;
   titleClassName?: string;
   titleScale?: number;
+  prefetchUrls?: ReadonlyArray<string | undefined | null>;
 }) {
   const { settings } = useSettings();
   const t = useT();
@@ -294,6 +297,8 @@ export function Row({
   });
 
   const [near, setNear] = useState(false);
+  const prefetchUrlsRef = useRef(prefetchUrls);
+  prefetchUrlsRef.current = prefetchUrls;
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -304,6 +309,10 @@ export function Row({
       ? observeWithin(el, "1600px 0px", onNear, pageScrollRoot)
       : observeWithin(el, "1600px 0px", onNear);
   }, [pageScrollRoot]);
+  useEffect(() => {
+    if ((!near && !alwaysActive) || !prefetchUrls || prefetchUrls.length === 0) return;
+    prefetchShelfPosters(prefetchUrls.slice(0, 14), cellWidth ?? effMin);
+  }, [near, alwaysActive, prefetchUrls, cellWidth, effMin]);
   const measuredRef = useRef({ width: 0, effMin: 0 });
   // Width reported by the ResizeObserver for this row's container, so the measurement below does
   // not need a forced layout read.
@@ -493,7 +502,12 @@ export function Row({
     let saveTimer: number | null = null;
     let scrollRaf: number | null = null;
     const onScroll = () => {
-      readPos(track);
+      const pos = readPos(track);
+      const urls = prefetchUrlsRef.current;
+      if (urls && urls.length > 0 && strideRef.current > 0) {
+        const startIdx = Math.max(0, Math.floor(pos / strideRef.current));
+        prefetchShelfPosters(urls.slice(startIdx, startIdx + 14), strideRef.current - GAP);
+      }
       if (scrollRaf == null) {
         scrollRaf = requestAnimationFrame(() => {
           scrollRaf = null;

@@ -1572,6 +1572,7 @@ export function Home({
                   }
                   min={180}
                   shape="rank"
+                  prefetchUrls={top10.map((m) => m.poster)}
                 >
                   {top10.map((m, i) => (
                     <TopRankCard key={m.id} meta={m} rank={i + 1} />

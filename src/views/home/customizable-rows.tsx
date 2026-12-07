@@ -263,6 +263,7 @@ const CustomizableRow = memo(function CustomizableRow({
           min={180}
           shape="rank"
           scrollKey={`home:${row.key}`}
+          prefetchUrls={metas.slice(0, 10).map((m) => m.poster)}
           onViewAll={viewAll}
         >
           {metas.slice(0, 10).map((m, i) => (
@@ -277,6 +278,7 @@ const CustomizableRow = memo(function CustomizableRow({
           title={<RowTitle row={row} title={title} />}
           titleExtra={<RowTitleExtra row={row} />}
           scrollKey={`home:${row.key}`}
+          prefetchUrls={metas.map((m) => m.poster)}
           onEndReached={row.hasMore ? () => onLoadMore(row.key) : undefined}
           onViewAll={viewAll}
         >

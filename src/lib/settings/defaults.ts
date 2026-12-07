@@ -140,7 +140,7 @@ export const DEFAULT: Settings = {
   heroFull: false,
   heroFullQuality: true,
   heroFeed: "trending",
-  heroTrailers: false,
+  heroTrailers: true,
   heroTrailerAudio: false,
   navIconAnimations: true,
   bigPicturePlayerUi: "tenFoot",
