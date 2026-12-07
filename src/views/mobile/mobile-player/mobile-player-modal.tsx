@@ -42,6 +42,8 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const [muted, setMuted] = useState(false);
   const [activeUrl, setActiveUrl] = useState(src.url);
   const [transcoding, setTranscoding] = useState(false);
+  const [subtitlesOn, setSubtitlesOn] = useState(() => (src.subtitles?.length ?? 0) > 0);
+  const autoTranscodeTriedRef = useRef(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [skipFeedback, setSkipFeedback] = useState<"left" | "right" | null>(null);
   const [showHud, setShowHud] = useState(true);
@@ -254,13 +256,45 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onError={() => {
+          if (!autoTranscodeTriedRef.current) {
+            autoTranscodeTriedRef.current = true;
+            setTranscoding(true);
+            void registerStreamProxy(src.url, src.headers, { transcode: true })
+              .then((proxied) => {
+                if (proxied?.url && proxied.url !== activeUrl) {
+                  setActiveUrl(proxied.url);
+                  return;
+                }
+                throw new Error("no transcode url");
+              })
+              .catch(() => {
+                setPlayerError(
+                  androidDevice
+                    ? "WebView cannot decode this container or audio track (.mkv / DTS / AC3). Switch to the native dual-engine player or VLC."
+                    : "iOS WebKit cannot decode this container or audio track (.mkv / DTS / AC3). Open in Outplayer or Infuse for instant hardware playback.",
+                );
+              })
+              .finally(() => setTranscoding(false));
+            return;
+          }
           setPlayerError(
             androidDevice
               ? "WebView cannot decode this container or audio track (.mkv / DTS / AC3). Switch to the native dual-engine player or VLC."
               : "iOS WebKit cannot decode this container or audio track (.mkv / DTS / AC3). Open in Outplayer or Infuse for instant hardware playback.",
           );
         }}
-      />
+      >
+        {(src.subtitles ?? []).map((sub, i) => (
+          <track
+            key={`${sub.url}:${i}`}
+            kind="subtitles"
+            src={sub.url}
+            srcLang={sub.lang || "en"}
+            label={sub.lang || `Subtitle ${i + 1}`}
+            default={i === 0 && subtitlesOn}
+          />
+        ))}
+      </video>
 
       {/* Double-Tap Seek Feedback */}
       {skipFeedback && (
@@ -549,6 +583,27 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Subtitles Toggle */}
+            {(src.subtitles?.length ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !subtitlesOn;
+                  setSubtitlesOn(next);
+                  const tracks = videoRef.current?.textTracks;
+                  if (tracks && tracks.length > 0) {
+                    tracks[0].mode = next ? "showing" : "disabled";
+                  }
+                  bumpTimer();
+                }}
+                className={`text-xs font-semibold px-2 py-1 rounded-lg ${
+                  subtitlesOn ? "bg-cyan-500/25 text-cyan-300" : "bg-white/10 text-zinc-400"
+                }`}
+              >
+                CC
+              </button>
+            )}
+
             {/* Playback Speed */}
             <button
               type="button"
