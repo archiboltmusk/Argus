@@ -119,6 +119,7 @@ pub fn run() {
             swarm_scheduler::swarm_register_manifest,
             swarm_scheduler::swarm_get_manifest,
             swarm_scheduler::swarm_verify_chunk,
+            stream_proxy::swarm_register_session,
             torrent_engine::torrent_engine_status,
             torrent_engine::torrent_engine_set_enabled,
             torrent_engine::torrent_engine_add,

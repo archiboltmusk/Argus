@@ -1753,6 +1753,7 @@ pub fn run() {
             swarm_scheduler::swarm_register_manifest,
             swarm_scheduler::swarm_get_manifest,
             swarm_scheduler::swarm_verify_chunk,
+            stream_proxy::swarm_register_session,
             cf_relay::cf_list_accounts,
             cf_relay::cf_deploy_relay,
             cf_relay::cf_delete_relay,

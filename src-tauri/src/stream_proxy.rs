@@ -177,6 +177,10 @@ impl ProxyState {
         let proxy_routes = Router::new()
             .route("/s/{id}", get(handle_stream).head(handle_stream))
             .route(
+                "/swarm/{merkle_root}",
+                get(handle_swarm_stream).head(handle_swarm_stream),
+            )
+            .route(
                 "/p/{id}/{*path}",
                 get(handle_playlist).head(handle_playlist),
             )
@@ -685,7 +689,6 @@ async fn handle_local_file(
     (status, response_headers, Body::from_stream(stream)).into_response()
 }
 
-#[cfg(any(target_os = "linux", test))]
 fn parse_file_range(raw: &str, len: u64) -> Option<(u64, u64)> {
     if len == 0 {
         return None;
@@ -1395,6 +1398,152 @@ pub async fn proxy_unregister(
 #[tauri::command]
 pub async fn proxy_gc_idle(state: tauri::State<'_, ProxyState>) -> Result<usize, String> {
     Ok(state.gc_idle().await)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwarmSessionResult {
+    pub merkle_root: String,
+    pub url: String,
+}
+
+#[tauri::command]
+pub async fn swarm_register_session(
+    manifest: crate::swarm_scheduler::ArgusSwarmManifest,
+    state: tauri::State<'_, ProxyState>,
+) -> Result<SwarmSessionResult, String> {
+    let merkle_root = crate::swarm_scheduler::swarm_register_manifest(manifest)?;
+    let url = format!("http://127.0.0.1:{}/swarm/{}", state.port, merkle_root);
+    Ok(SwarmSessionResult { merkle_root, url })
+}
+
+async fn handle_swarm_stream(
+    State(state): State<ProxyState>,
+    Path(merkle_root): Path<String>,
+    method: axum::http::Method,
+    headers: HeaderMap,
+) -> Response {
+    let Some(manifest) = crate::swarm_scheduler::swarm_get_manifest(merkle_root.clone()) else {
+        return (StatusCode::NOT_FOUND, "swarm manifest not found").into_response();
+    };
+    if manifest.total_bytes == 0 {
+        return (StatusCode::BAD_REQUEST, "swarm manifest totalBytes is 0").into_response();
+    }
+
+    let total = manifest.total_bytes;
+    let requested_range = headers.get("range").and_then(|v| v.to_str().ok());
+    let (status, start, end) = match requested_range {
+        Some(raw) => match parse_file_range(raw, total) {
+            Some((s, e)) => (StatusCode::PARTIAL_CONTENT, s, e),
+            None => {
+                let mut resp = (StatusCode::RANGE_NOT_SATISFIABLE, Body::empty()).into_response();
+                if let Ok(val) = HeaderValue::from_str(&format!("bytes */{total}")) {
+                    resp.headers_mut().insert(HeaderName::from_static("content-range"), val);
+                }
+                return resp;
+            }
+        },
+        None => (StatusCode::OK, 0, total),
+    };
+
+    let content_len = end - start;
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(HeaderName::from_static("accept-ranges"), HeaderValue::from_static("bytes"));
+    if let Ok(ct) = HeaderValue::from_str(&manifest.mime_type) {
+        response_headers.insert(HeaderName::from_static("content-type"), ct);
+    }
+    if let Ok(cl) = HeaderValue::from_str(&content_len.to_string()) {
+        response_headers.insert(HeaderName::from_static("content-length"), cl);
+    }
+    response_headers.insert(HeaderName::from_static("access-control-allow-origin"), HeaderValue::from_static("*"));
+    response_headers.insert(
+        HeaderName::from_static("access-control-expose-headers"),
+        HeaderValue::from_static("Content-Length, Content-Range, Accept-Ranges, X-Argus-Swarm-Verified"),
+    );
+    response_headers.insert(HeaderName::from_static("x-argus-swarm-verified"), HeaderValue::from_static("blake3"));
+    if status == StatusCode::PARTIAL_CONTENT {
+        if let Ok(cr) = HeaderValue::from_str(&format!("bytes {}-{}/{total}", start, end - 1)) {
+            response_headers.insert(HeaderName::from_static("content-range"), cr);
+        }
+    }
+
+    if method == axum::http::Method::HEAD {
+        return (status, response_headers, Body::empty()).into_response();
+    }
+
+    let mut mirrors = manifest.mirrors.clone();
+    mirrors.sort_by_key(|m| (m.priority, m.avg_rtt_ms.unwrap_or(500), !m.supports_range));
+    if mirrors.is_empty() {
+        return (StatusCode::SERVICE_UNAVAILABLE, "no swarm mirrors available").into_response();
+    }
+
+    let overlapping: Vec<_> = manifest
+        .gop_index
+        .iter()
+        .filter(|g| g.byte_end >= start && g.byte_start < end)
+        .cloned()
+        .collect();
+    if overlapping.is_empty() {
+        return (StatusCode::RANGE_NOT_SATISFIABLE, "no GOP segments cover requested range").into_response();
+    }
+
+    let mut out = Vec::with_capacity(usize::try_from(content_len).unwrap_or(1024 * 1024).min(16 * 1024 * 1024));
+    for gop in overlapping {
+        let gop_bytes = match fetch_verified_gop(&state.client, &mirrors, &gop).await {
+            Ok(b) => b,
+            Err(err) => return (StatusCode::BAD_GATEWAY, err).into_response(),
+        };
+        let gop_start = gop.byte_start;
+        let gop_end_excl = gop.byte_end.saturating_add(1);
+        let slice_start = start.max(gop_start).saturating_sub(gop_start) as usize;
+        let slice_end = end.min(gop_end_excl).saturating_sub(gop_start) as usize;
+        if slice_end > gop_bytes.len() || slice_start > slice_end {
+            return (StatusCode::BAD_GATEWAY, "swarm GOP length mismatch").into_response();
+        }
+        out.extend_from_slice(&gop_bytes[slice_start..slice_end]);
+    }
+
+    (status, response_headers, Body::from(out)).into_response()
+}
+
+async fn fetch_verified_gop(
+    client: &reqwest::Client,
+    mirrors: &[crate::swarm_scheduler::SwarmMirror],
+    gop: &crate::swarm_scheduler::SwarmGopSegment,
+) -> Result<Vec<u8>, String> {
+    let range_hdr = format!("bytes={}-{}", gop.byte_start, gop.byte_end);
+    let mut last_err = String::from("all swarm mirrors failed");
+    for mirror in mirrors {
+        let req = client
+            .get(&mirror.url)
+            .timeout(Duration::from_secs(10))
+            .header("range", &range_hdr);
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = format!("mirror {} request failed: {e}", mirror.id);
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            last_err = format!("mirror {} returned HTTP {}", mirror.id, resp.status());
+            continue;
+        }
+        let bytes = match resp.bytes().await {
+            Ok(b) => b,
+            Err(e) => {
+                last_err = format!("mirror {} body error: {e}", mirror.id);
+                continue;
+            }
+        };
+        if !crate::swarm_scheduler::verify_chunk_digest(&bytes, &gop.blake3) {
+            last_err = format!("mirror {} failed BLAKE3 verification for GOP {}", mirror.id, gop.index);
+            eprintln!("[argus::swarm] {last_err}");
+            continue;
+        }
+        return Ok(bytes.to_vec());
+    }
+    Err(last_err)
 }
 
 #[cfg(test)]
