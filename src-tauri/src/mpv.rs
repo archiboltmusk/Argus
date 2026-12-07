@@ -58,6 +58,7 @@ pub struct MpvStartArgs {
     pub extra_options: Option<String>,
     pub renderer: Option<String>,
     pub force_yuv420p: Option<bool>,
+    pub alang: Option<String>,
     pub separate_display: Option<crate::monitors::MonitorInfo>,
     /// Fill the whole monitor (cover the taskbar) instead of the work area.
     pub separate_cover_taskbar: Option<bool>,
@@ -680,6 +681,11 @@ fn apply_pre_init(
         }
     }
 
+    if let Some(alang) = &args.alang {
+        if !alang.trim().is_empty() {
+            set("alang", alang.trim());
+        }
+    }
     if let Some(start) = args.start_at_sec {
         if start > 0.0 {
             set("start", &format!("{}", start));

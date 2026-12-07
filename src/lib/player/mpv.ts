@@ -1335,6 +1335,11 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
             await Promise.all([
               invoke("mpv_set_property", { name: "sid", value: "no" }),
               invoke("mpv_set_property", { name: "secondary-sid", value: "no" }),
+              src.alang
+                ? invoke("mpv_set_property", { name: "alang", value: src.alang }).then(() =>
+                    invoke("mpv_set_property", { name: "aid", value: "auto" }),
+                  )
+                : undefined,
               applyHeaderProps(src.headers),
               nextIsLive ? undefined : applyDefaultVodBufferPhase(nextStartupProfile, "startup"),
             ]);
@@ -1382,6 +1387,7 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
             headers: src.headers ?? null,
             renderer: opts.renderer ?? "gpu-next",
             forceYuv420p: opts.forceYuv420p === true,
+            alang: src.alang ?? null,
             extraOptions: opts.extraOptions || undefined,
             cacheDir: opts.cacheDir?.trim() || null,
             separateDisplay: opts.embed === true ? null : (opts.separateDisplay ?? null),

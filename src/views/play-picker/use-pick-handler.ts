@@ -342,7 +342,9 @@ export function usePickHandler({
       const hasTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
       if (intent !== "download" && hasProxyHeaders && hasTauriRuntime) {
         try {
-          const proxied = await registerStreamProxy(r.data.url, r.data.headers);
+          const proxied = await registerStreamProxy(r.data.url, r.data.headers, {
+            prebufferBytes: 512 * 1024,
+          });
           playUrl = proxied.url;
           proxySessionId = proxied.sessionId;
         } catch {

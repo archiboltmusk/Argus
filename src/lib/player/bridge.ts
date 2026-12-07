@@ -112,6 +112,7 @@ export type PlayerSource = {
   title?: string;
   isLive?: boolean;
   headers?: Record<string, string>;
+  alang?: string;
 };
 
 export type PlayerEmbedRect = {
