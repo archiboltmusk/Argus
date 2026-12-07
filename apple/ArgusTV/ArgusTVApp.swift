@@ -1,5 +1,5 @@
 import SwiftUI
-import AVKit
+import ArgusPlayerKit
 
 struct CinemetaCatalogResponse: Codable {
     let metas: [ArgusMediaItem]
@@ -57,7 +57,7 @@ final class ArgusTVStore: ObservableObject {
     @Published var topSeries: [ArgusMediaItem] = []
     @Published var searchResults: [ArgusMediaItem] = []
     @Published var watchlistIds: Set<String> = []
-    @Published var activePlayer: AVPlayer?
+    @Published var activePlayback: ArgusPlaybackRequest?
     @Published var statusText = "Ready"
 
     init() {
@@ -132,10 +132,9 @@ final class ArgusTVStore: ObservableObject {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    func playUrl(_ raw: String?) {
-        guard let raw, let url = URL(string: raw) else { return }
-        activePlayer = AVPlayer(url: url)
-        activePlayer?.play()
+    func playUrl(_ raw: String?, title: String = "Argus") {
+        guard let raw, !raw.isEmpty else { return }
+        activePlayback = ArgusPlaybackRequest(url: raw, title: title)
     }
 }
 
@@ -234,7 +233,7 @@ struct ArgusTVDetailView: View {
 
                         HStack(spacing: 18) {
                             if item.streamUrl != nil {
-                                Button("Play Stream") { store.playUrl(item.streamUrl) }
+                                Button("Play Stream") { store.playUrl(item.streamUrl, title: detail?.name ?? item.displayTitle) }
                                     .buttonStyle(.borderedProminent)
                                     .tint(argusAccent)
                             }
@@ -400,23 +399,18 @@ struct ArgusTVApp: App {
                 .tabItem { Label("Remote", systemImage: "appletvremote.gen4.fill") }
             }
             #if os(macOS)
-            .sheet(isPresented: Binding(
-                get: { store.activePlayer != nil },
-                set: { if !$0 { store.activePlayer?.pause(); store.activePlayer = nil } }
-            )) {
-                if let player = store.activePlayer {
-                    VideoPlayer(player: player)
-                        .frame(minWidth: 720, minHeight: 420)
+            .sheet(item: $store.activePlayback) { req in
+                ArgusMPVPlayerView(request: req) {
+                    store.activePlayback = nil
                 }
+                .frame(minWidth: 720, minHeight: 420)
             }
             #else
-            .fullScreenCover(isPresented: Binding(
-                get: { store.activePlayer != nil },
-                set: { if !$0 { store.activePlayer?.pause(); store.activePlayer = nil } }
-            )) {
-                if let player = store.activePlayer {
-                    VideoPlayer(player: player).ignoresSafeArea()
+            .fullScreenCover(item: $store.activePlayback) { req in
+                ArgusMPVPlayerView(request: req) {
+                    store.activePlayback = nil
                 }
+                .ignoresSafeArea()
             }
             #endif
             .task { await store.loadAll() }
