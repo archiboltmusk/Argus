@@ -360,6 +360,7 @@ pub async fn web_serve_start(app: AppHandle) -> Result<u16, String> {
     };
     *serve_state_slot().lock().unwrap() = Some(state.clone());
     RUNNING.store(true, Ordering::SeqCst);
+    let _ = crate::argus_lan::argus_lan_advertise(Some(WEB_PORT), true, None);
 
     let router = axum::Router::new()
         .route("/.well-known/argus", get(well_known_argus))
@@ -369,7 +370,7 @@ pub async fn web_serve_start(app: AppHandle) -> Result<u16, String> {
         .route("/api/remote/volume", axum::routing::post(remote_http_volume))
         .route("/api/remote/library", get(remote_http_library).post(remote_http_library_post))
         .route("/api/handoff", axum::routing::post(remote_http_handoff))
-        .route("/api/remote/handoff", axum::routing::post(remote_http_handoff))
+        .route("/api/remote/handoff", get(remote_http_handoff_get).post(remote_http_handoff))
         .route("/api/usenet/stream/{session_id}", get(crate::usenet::stream_http_handler))
         .route("/manga-img", get(manga_img_proxy))
         .fallback(serve_http)
@@ -405,6 +406,7 @@ pub fn web_serve_stop() {
     }
     *serve_state_slot().lock().unwrap() = None;
     RUNNING.store(false, Ordering::SeqCst);
+    crate::argus_lan::argus_lan_stop_advertise();
 }
 
 #[tauri::command]
@@ -510,11 +512,30 @@ async fn remote_http_ping() -> (axum::http::StatusCode, axum::Json<serde_json::V
     )
 }
 
+static LATEST_HANDOFF: std::sync::OnceLock<std::sync::Mutex<Option<serde_json::Value>>> =
+    std::sync::OnceLock::new();
+
+fn latest_handoff_slot() -> &'static std::sync::Mutex<Option<serde_json::Value>> {
+    LATEST_HANDOFF.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+async fn remote_http_handoff_get() -> axum::Json<serde_json::Value> {
+    let val = latest_handoff_slot()
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or(serde_json::Value::Null);
+    axum::Json(val)
+}
+
 async fn remote_http_handoff(
     axum::extract::State(state): axum::extract::State<ServeState>,
     axum::Json(payload): axum::Json<serde_json::Value>,
 ) -> (axum::http::StatusCode, axum::Json<serde_json::Value>) {
     use tauri::Emitter;
+    if let Ok(mut guard) = latest_handoff_slot().lock() {
+        *guard = Some(payload.clone());
+    }
     let _ = state.app.emit("argus://remote-handoff", &payload);
     let str_payload = payload.to_string();
     let _ = state.outbound.send(str_payload);

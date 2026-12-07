@@ -9,6 +9,7 @@ import WebKit
 @MainActor
 final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHandler {
     @Published var activePlayback: ArgusPlaybackRequest?
+    let discovery = ArgusLanDiscovery()
     @Published var serverUrl: String {
         didSet { UserDefaults.standard.set(serverUrl, forKey: "argus.ios.serverUrl") }
     }
@@ -79,6 +80,7 @@ struct ArgusIOSApp: App {
         WindowGroup {
             ArgusIOSWebView(store: store)
                 .ignoresSafeArea()
+                .task { store.discovery.start() }
                 .fullScreenCover(item: $store.activePlayback) { req in
                     ArgusMPVPlayerView(request: req) {
                         store.activePlayback = nil

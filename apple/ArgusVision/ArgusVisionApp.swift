@@ -29,20 +29,40 @@ final class ArgusVisionStore: ObservableObject {
     @Published var macItems: [VisionMediaItem] = []
     @Published var searchResults: [VisionMediaItem] = []
     @Published var activePlayback: ArgusPlaybackRequest?
+    @Published var pendingHandoff: ArgusPlaybackHandoff?
     @Published var selectedItem: VisionMediaItem?
+    @Published var e2eEndpoint: String {
+        didSet { UserDefaults.standard.set(e2eEndpoint, forKey: "argus.vision.e2eEndpoint") }
+    }
+    @Published var e2ePassphrase = ""
+    @Published var e2eStatus = ""
 
     init() {
-        self.host = UserDefaults.standard.string(forKey: "argus.vision.host") ?? "http://192.168.1.10:3456"
+        let savedHost = UserDefaults.standard.string(forKey: "argus.vision.host") ?? ""
+        self.host = (savedHost == "http://192.168.1.10:3456") ? "" : savedHost
+        self.e2eEndpoint = UserDefaults.standard.string(forKey: "argus.vision.e2eEndpoint") ?? ""
+    }
+
+    func pullE2ESync() async {
+        e2eStatus = "Decrypting..."
+        do {
+            let snap = try await ArgusE2ESyncClient.pull(endpoint: e2eEndpoint, passphrase: e2ePassphrase)
+            e2eStatus = "Synced \(snap.keyCount) keys · \(snap.addonUrls.count) addons"
+        } catch {
+            e2eStatus = error.localizedDescription
+        }
     }
 
     func loadAll() async {
         async let m = fetchCatalog("https://v3-cinemeta.strem.io/catalog/movie/top.json")
         async let s = fetchCatalog("https://v3-cinemeta.strem.io/catalog/series/top.json")
         async let mac = fetchMac()
-        let (mr, sr, macr) = await (m, s, mac)
+        async let handoff = ArgusHandoffClient.fetchLatest(from: host)
+        let (mr, sr, macr, ho) = await (m, s, mac, handoff)
         movies = mr
         series = sr
         macItems = macr
+        pendingHandoff = ho
     }
 
     private func fetchCatalog(_ urlStr: String) async -> [VisionMediaItem] {
@@ -55,7 +75,7 @@ final class ArgusVisionStore: ObservableObject {
     }
 
     private func fetchMac() async -> [VisionMediaItem] {
-        guard let url = URL(string: "\(host)/api/remote/library"),
+        guard !host.isEmpty, let url = URL(string: "\(host)/api/remote/library"),
               let (data, _) = try? await URLSession.shared.data(from: url),
               let decoded = try? JSONDecoder().decode([VisionMediaItem].self, from: data) else {
             return []
@@ -85,6 +105,7 @@ final class ArgusVisionStore: ObservableObject {
 @main
 struct ArgusVisionApp: App {
     @StateObject private var store = ArgusVisionStore()
+    @StateObject private var discovery = ArgusLanDiscovery()
     @State private var section: String? = "Home"
     @State private var query = ""
     private let argusAccent = Color(red: 0.92, green: 0.69, blue: 0.42)
@@ -115,7 +136,17 @@ struct ArgusVisionApp: App {
                             .font(.largeTitle.bold())
                         Spacer()
                         if section == "Mac Sync" {
-                            TextField("Mac URL", text: $store.host)
+                            if !discovery.peers.isEmpty {
+                                Menu(discovery.peers.first(where: { $0.baseUrl == store.host })?.name ?? "Select Mac") {
+                                    ForEach(discovery.peers) { peer in
+                                        Button("\(peer.name) (\(peer.baseUrl))") {
+                                            store.host = peer.baseUrl
+                                            Task { await store.loadAll() }
+                                        }
+                                    }
+                                }
+                            }
+                            TextField("Mac URL (auto-discovered)", text: $store.host)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 260)
                         }
@@ -124,10 +155,45 @@ struct ArgusVisionApp: App {
                             .tint(argusAccent)
                     }
 
+                    if section == "Mac Sync" {
+                        HStack(spacing: 10) {
+                            TextField("E2E Endpoint URL", text: $store.e2eEndpoint)
+                                .textFieldStyle(.roundedBorder)
+                            SecureField("Passphrase", text: $store.e2ePassphrase)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Pull E2E") { Task { await store.pullE2ESync() } }
+                                .buttonStyle(.bordered)
+                            if !store.e2eStatus.isEmpty {
+                                Text(store.e2eStatus).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
                     if section == "Search" {
                         TextField("Search movies & shows...", text: $query)
                             .textFieldStyle(.roundedBorder)
                             .onSubmit { Task { await store.search(query) } }
+                    }
+
+                    if let handoff = store.pendingHandoff {
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Continue from Mac")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(argusAccent)
+                                Text(handoff.title)
+                                    .font(.headline)
+                            }
+                            Spacer()
+                            Button("Resume") {
+                                store.activePlayback = handoff.toPlaybackRequest()
+                                store.pendingHandoff = nil
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(argusAccent)
+                        }
+                        .padding(14)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                     }
 
                     if let req = store.activePlayback {
@@ -194,7 +260,16 @@ struct ArgusVisionApp: App {
                 .padding(32)
                 .frame(minWidth: 440)
             }
-            .task { await store.loadAll() }
+            .onChange(of: discovery.peers) { peers in
+                if store.host.isEmpty, let first = peers.first {
+                    store.host = first.baseUrl
+                    Task { await store.loadAll() }
+                }
+            }
+            .task {
+                discovery.start()
+                await store.loadAll()
+            }
         }
     }
 

@@ -22,6 +22,7 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
     public let startPositionMs: Double
     public let preferredAudioLang: String?
     public let preferredSubLang: String?
+    public let subtitleDelaySeconds: Double
 
     public init(
         url: String,
@@ -29,7 +30,8 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
         subtitleUrl: String? = nil,
         startPositionMs: Double = 0,
         preferredAudioLang: String? = nil,
-        preferredSubLang: String? = nil
+        preferredSubLang: String? = nil,
+        subtitleDelaySeconds: Double = 0
     ) {
         self.url = url
         self.title = title
@@ -37,6 +39,7 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
         self.startPositionMs = startPositionMs
         self.preferredAudioLang = preferredAudioLang
         self.preferredSubLang = preferredSubLang
+        self.subtitleDelaySeconds = subtitleDelaySeconds
     }
 }
 
@@ -204,6 +207,35 @@ public final class ArgusMPVController: ObservableObject {
         }
     }
 
+    public func exportHandoff(from request: ArgusPlaybackRequest) -> ArgusPlaybackHandoff {
+        let audioLang = readMpvString("current-tracks/audio/lang") ?? request.preferredAudioLang
+        let subLang = readMpvString("current-tracks/sub/lang") ?? request.preferredSubLang
+        let subOff = (readMpvString("sid") == "no")
+        return ArgusPlaybackHandoff(
+            id: "apple-\(UUID().uuidString.prefix(12))",
+            title: request.title,
+            mediaId: request.title,
+            mediaType: "movie",
+            url: request.url,
+            positionMs: max(0, positionSeconds * 1000.0),
+            createdAt: Date().timeIntervalSince1970 * 1000.0,
+            audio: audioLang.map { ArgusPlaybackAudio(id: $0, lang: $0) },
+            subtitle: ArgusPlaybackSubtitle(
+                off: subOff,
+                lang: subLang,
+                url: request.subtitleUrl,
+                delaySec: request.subtitleDelaySeconds != 0 ? request.subtitleDelaySeconds : nil
+            )
+        )
+    }
+
+    private func readMpvString(_ property: String) -> String? {
+        guard let mpv, let ptr = mpv_get_property_string(mpv, property) else { return nil }
+        defer { mpv_free(ptr) }
+        let val = String(cString: ptr).trimmingCharacters(in: .whitespacesAndNewlines)
+        return val.isEmpty ? nil : val
+    }
+
     private func applyPreInitOptions(handle: OpaquePointer, request: ArgusPlaybackRequest) {
         if request.startPositionMs > 0 {
             let startSec = String(format: "%.3f", request.startPositionMs / 1000.0)
@@ -214,6 +246,10 @@ public final class ArgusMPVController: ObservableObject {
         }
         if let slang = request.preferredSubLang, !slang.isEmpty {
             mpv_set_option_string(handle, "slang", slang)
+        }
+        if request.subtitleDelaySeconds != 0 {
+            let delay = String(format: "%.3f", request.subtitleDelaySeconds)
+            mpv_set_option_string(handle, "sub-delay", delay)
         }
     }
 

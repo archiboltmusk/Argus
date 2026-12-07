@@ -58,12 +58,32 @@ final class ArgusTVStore: ObservableObject {
     @Published var searchResults: [ArgusMediaItem] = []
     @Published var watchlistIds: Set<String> = []
     @Published var activePlayback: ArgusPlaybackRequest?
+    @Published var pendingHandoff: ArgusPlaybackHandoff?
+    @Published var e2eEndpoint: String {
+        didSet { UserDefaults.standard.set(e2eEndpoint, forKey: "argus.tv.e2eEndpoint") }
+    }
+    @Published var e2ePassphrase = ""
+    @Published var e2eStatus = ""
     @Published var statusText = "Ready"
 
     init() {
-        self.host = UserDefaults.standard.string(forKey: "argus.tv.host") ?? "http://192.168.1.10:3456"
+        let savedHost = UserDefaults.standard.string(forKey: "argus.tv.host") ?? ""
+        self.host = (savedHost == "http://192.168.1.10:3456") ? "" : savedHost
+        self.e2eEndpoint = UserDefaults.standard.string(forKey: "argus.tv.e2eEndpoint") ?? ""
         if let saved = UserDefaults.standard.array(forKey: "argus.tv.watchlist") as? [String] {
             self.watchlistIds = Set(saved)
+        }
+    }
+
+    func pullE2ESync() async {
+        e2eStatus = "Decrypting cloud backup..."
+        do {
+            let snap = try await ArgusE2ESyncClient.pull(endpoint: e2eEndpoint, passphrase: e2ePassphrase)
+            watchlistIds.formUnion(snap.watchlistIds)
+            UserDefaults.standard.set(Array(watchlistIds), forKey: "argus.tv.watchlist")
+            e2eStatus = "Synced \(snap.keyCount) keys · \(snap.watchlistIds.count) watchlist · \(snap.addonUrls.count) addons"
+        } catch {
+            e2eStatus = error.localizedDescription
         }
     }
 
@@ -77,10 +97,12 @@ final class ArgusTVStore: ObservableObject {
         async let moviesTask: [ArgusMediaItem] = fetchCatalog("https://v3-cinemeta.strem.io/catalog/movie/top.json")
         async let seriesTask: [ArgusMediaItem] = fetchCatalog("https://v3-cinemeta.strem.io/catalog/series/top.json")
         async let macTask: [ArgusMediaItem] = fetchMacLibrary()
-        let (m, s, mac) = await (moviesTask, seriesTask, macTask)
+        async let handoffTask: ArgusPlaybackHandoff? = ArgusHandoffClient.fetchLatest(from: host)
+        let (m, s, mac, handoff) = await (moviesTask, seriesTask, macTask, handoffTask)
         topMovies = m
         topSeries = s
         macItems = mac
+        pendingHandoff = handoff
         statusText = "\(m.count + s.count) catalog titles · \(mac.count) Mac synced"
     }
 
@@ -94,7 +116,7 @@ final class ArgusTVStore: ObservableObject {
     }
 
     private func fetchMacLibrary() async -> [ArgusMediaItem] {
-        guard let url = URL(string: "\(host)/api/remote/library"),
+        guard !host.isEmpty, let url = URL(string: "\(host)/api/remote/library"),
               let (data, _) = try? await URLSession.shared.data(from: url),
               let decoded = try? JSONDecoder().decode([ArgusMediaItem].self, from: data) else {
             return []
@@ -307,6 +329,7 @@ struct ArgusTVShelf: View {
 @main
 struct ArgusTVApp: App {
     @StateObject private var store = ArgusTVStore()
+    @StateObject private var discovery = ArgusLanDiscovery()
     @State private var query = ""
     private let argusBg = Color(red: 0.07, green: 0.075, blue: 0.09)
     private let argusAccent = Color(red: 0.92, green: 0.69, blue: 0.42)
@@ -330,6 +353,27 @@ struct ArgusTVApp: App {
                                 Button("Refresh") { Task { await store.loadAll() } }
                                     .buttonStyle(.borderedProminent)
                                     .tint(argusAccent)
+                            }
+                            if let handoff = store.pendingHandoff {
+                                HStack(spacing: 16) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Continue from Mac")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(argusAccent)
+                                        Text(handoff.title)
+                                            .font(.headline)
+                                            .foregroundStyle(.white)
+                                    }
+                                    Spacer()
+                                    Button("Resume") {
+                                        store.activePlayback = handoff.toPlaybackRequest()
+                                        store.pendingHandoff = nil
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(argusAccent)
+                                }
+                                .padding(16)
+                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
                             }
                             if !store.macItems.isEmpty {
                                 ArgusTVShelf(title: "Synced from Mac", items: store.macItems, store: store)
@@ -380,9 +424,35 @@ struct ArgusTVApp: App {
                 }
                 .tabItem { Label("Library", systemImage: "bookmark.fill") }
 
-                VStack(spacing: 28) {
+                VStack(spacing: 24) {
                     Text("Mac Remote & Host").font(.title.bold())
-                    TextField("Mac Argus URL (e.g. http://192.168.1.10:3456)", text: $store.host)
+                    if !discovery.peers.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Discovered on Wi-Fi")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.65))
+                            ForEach(discovery.peers) { peer in
+                                Button {
+                                    store.host = peer.baseUrl
+                                    Task { await store.loadAll() }
+                                } label: {
+                                    HStack {
+                                        Text(peer.name).fontWeight(.semibold)
+                                        Text(peer.platform).font(.caption).foregroundStyle(.white.opacity(0.6))
+                                        Spacer()
+                                        Text(peer.baseUrl).font(.caption.monospaced()).foregroundStyle(argusAccent)
+                                    }
+                                    .padding(12)
+                                    .background(
+                                        (store.host == peer.baseUrl ? argusAccent.opacity(0.2) : Color.white.opacity(0.08)),
+                                        in: RoundedRectangle(cornerRadius: 12)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    TextField("Mac Argus URL (auto-discovered on Wi-Fi)", text: $store.host)
                         .padding(14)
                         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                     HStack(spacing: 24) {
@@ -391,6 +461,26 @@ struct ArgusTVApp: App {
                             .buttonStyle(.borderedProminent)
                             .tint(argusAccent)
                         Button("Next") { Task { await store.sendCommand("next") } }
+                    }
+                    Divider().opacity(0.2)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("E2E Cloud Sync (Works when Mac is off)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                        TextField("E2E Sync Endpoint URL", text: $store.e2eEndpoint)
+                            .padding(12)
+                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        SecureField("Sync Passphrase", text: $store.e2ePassphrase)
+                            .padding(12)
+                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                        HStack {
+                            Button("Pull Cloud Backup") { Task { await store.pullE2ESync() } }
+                                .buttonStyle(.borderedProminent)
+                                .tint(argusAccent)
+                            if !store.e2eStatus.isEmpty {
+                                Text(store.e2eStatus).font(.caption).foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
                     }
                 }
                 .padding(60)
@@ -413,7 +503,16 @@ struct ArgusTVApp: App {
                 .ignoresSafeArea()
             }
             #endif
-            .task { await store.loadAll() }
+            .onChange(of: discovery.peers) { peers in
+                if store.host.isEmpty, let first = peers.first {
+                    store.host = first.baseUrl
+                    Task { await store.loadAll() }
+                }
+            }
+            .task {
+                discovery.start()
+                await store.loadAll()
+            }
         }
     }
 }
