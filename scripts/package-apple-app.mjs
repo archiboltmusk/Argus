@@ -51,6 +51,22 @@ if (!needsPlist && platform === "ios") {
   for (const key of ["CFBundleShortVersionString", "CFBundleVersion"]) {
     execFileSync("plutil", ["-replace", key, "-string", version, infoPlistPath]);
   }
+  const iosPlistAdditions = [
+    ["UIRequiresFullScreen", "-bool", "false"],
+    ["UIFileSharingEnabled", "-bool", "true"],
+    ["LSSupportsOpeningDocumentsInPlace", "-bool", "true"],
+    [
+      "NSLocalNetworkUsageDescription",
+      "-string",
+      "Argus uses your local network to discover AirPlay, DLNA, and local media servers.",
+    ],
+    ["UIDeviceFamily", "-json", "[1,2]"],
+    ["UIBackgroundModes", "-json", '["audio","fetch"]'],
+    ["NSBonjourServices", "-json", '["_airplay._tcp","_raop._tcp","_googlecast._tcp","_http._tcp"]'],
+  ];
+  for (const [key, typeFlag, value] of iosPlistAdditions) {
+    execFileSync("plutil", ["-replace", key, typeFlag, value, infoPlistPath]);
+  }
 } else if (!needsPlist) {
   try {
     const existing = fs.readFileSync(infoPlistPath, "utf8");
@@ -112,7 +128,25 @@ if (needsPlist) {
         <string>${supportedPlatform}</string>
     </array>
     <key>UIRequiresFullScreen</key>
+    <false/>
+    <key>UIFileSharingEnabled</key>
     <true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Argus uses your local network to discover AirPlay, DLNA, and local media servers.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+        <string>fetch</string>
+    </array>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_airplay._tcp</string>
+        <string>_raop._tcp</string>
+        <string>_googlecast._tcp</string>
+        <string>_http._tcp</string>
+    </array>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>

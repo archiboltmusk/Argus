@@ -21,7 +21,6 @@ chromaprint = []
 games = ["dep:leveldb-sys", "dep:unrar_sys", "dep:argus-udfread", "dep:hadris-iso"]
 
 [target.'cfg(target_os = "android")'.dependencies]
-tauri-plugin-native-player = { path = "native-player" }
 jni = "0.21"
 
 [dependencies]
@@ -136,6 +135,7 @@ librespot-playback = "0.8"
 librespot-oauth = "0.8"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-native-player = { path = "native-player" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [target.'cfg(windows)'.dependencies]

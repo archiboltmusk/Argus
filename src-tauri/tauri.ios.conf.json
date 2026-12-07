@@ -14,7 +14,7 @@
       {
         "label": "main",
         "title": "Argus",
-        "fullscreen": true,
+        "fullscreen": false,
         "resizable": true,
         "backgroundColor": [8, 9, 10, 255]
       }
@@ -25,6 +25,7 @@
   },
   "bundle": {
     "category": "Entertainment",
+    "externalBin": [],
     "iOS": {
       "minimumSystemVersion": "16.0",
       "frameworks": ["AVKit.framework", "AVFoundation.framework", "MediaPlayer.framework"],

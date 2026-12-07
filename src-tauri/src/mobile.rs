@@ -67,7 +67,7 @@ pub fn run() {
         });
 
     let builder = tauri::Builder::default();
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.plugin(tauri_plugin_native_player::init());
     builder
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())

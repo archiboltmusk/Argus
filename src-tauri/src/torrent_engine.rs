@@ -303,7 +303,7 @@ pub struct TorrentEngineStats {
     state: String,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 async fn new_session(
     dir: &std::path::Path,
     full: bool,
@@ -312,8 +312,12 @@ async fn new_session(
     cancellation: CancellationToken,
 ) -> Result<Arc<Session>, String> {
     let guard = cancellation.clone().drop_guard();
+    #[cfg(target_os = "android")]
     let mut options =
         crate::p2p_android::session_options(dir, full, dht, persist_dht, trackers::as_url_set());
+    #[cfg(target_os = "ios")]
+    let mut options =
+        crate::p2p_ios::session_options(dir, full, dht, persist_dht, trackers::as_url_set());
     options.cancellation_token = Some(cancellation);
     let session = Session::new_with_opts(dir.to_path_buf(), options)
         .await
@@ -322,7 +326,7 @@ async fn new_session(
     Ok(session)
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 async fn new_session(
     dir: &std::path::Path,
     full: bool,
@@ -461,7 +465,7 @@ fn read_config(app: &AppHandle) -> EngineConfig {
         .unwrap_or_default()
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn engine_dir(app: &AppHandle, cfg: &EngineConfig) -> Result<std::path::PathBuf, String> {
     if let Some(custom) = cfg.dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         return Ok(std::path::PathBuf::from(custom).join("argus-stream-cache"));
@@ -472,7 +476,7 @@ fn engine_dir(app: &AppHandle, cfg: &EngineConfig) -> Result<std::path::PathBuf,
         .map(|d| d.join("engine"))
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 fn engine_dir(app: &AppHandle, cfg: &EngineConfig) -> Result<std::path::PathBuf, String> {
     if let Some(custom) = cfg.dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         return Ok(std::path::PathBuf::from(custom).join("argus-stream-cache"));
@@ -480,14 +484,23 @@ fn engine_dir(app: &AppHandle, cfg: &EngineConfig) -> Result<std::path::PathBuf,
     app.path()
         .app_data_dir()
         .map_err(|e| e.to_string())
-        .map(|d| crate::p2p_android::engine_root(&d))
+        .map(|d| {
+            #[cfg(target_os = "android")]
+            {
+                crate::p2p_android::engine_root(&d)
+            }
+            #[cfg(target_os = "ios")]
+            {
+                crate::p2p_ios::engine_root(&d)
+            }
+        })
 }
 
 async fn init(app: AppHandle, cancellation: CancellationToken) -> Result<(), String> {
     let cancellation = cancellation.child_token();
     let guard = cancellation.clone().drop_guard();
     let cfg = read_config(&app);
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let dht_qps = match cfg.torrent_profile.as_deref() {
             Some("soft") => "150",
@@ -502,7 +515,12 @@ async fn init(app: AppHandle, cancellation: CancellationToken) -> Result<(), Str
         "DHT_QUERIES_PER_SECOND",
         crate::p2p_android::DHT_QUERIES_PER_SECOND,
     );
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    std::env::set_var(
+        "DHT_QUERIES_PER_SECOND",
+        crate::p2p_ios::DHT_QUERIES_PER_SECOND,
+    );
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     UPLOAD_ENABLED.store(
         cfg.upload_enabled.unwrap_or(false),
         std::sync::atomic::Ordering::Relaxed,

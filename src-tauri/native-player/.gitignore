@@ -2,4 +2,5 @@
 /android/build/
 /android/.gradle/
 /android/.tauri/
+/.tauri/
 /permissions/schemas/

@@ -185,6 +185,8 @@ mod mobile;
 // reclaims mid-stream, and 400 DHT qps that fills a home router's NAT table.
 #[cfg(target_os = "android")]
 mod p2p_android;
+#[cfg(target_os = "ios")]
+mod p2p_ios;
 
 #[cfg(desktop)]
 pub(crate) fn release_stremio_scheme(app: &tauri::AppHandle) {

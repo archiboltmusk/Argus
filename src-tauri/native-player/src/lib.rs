@@ -5,6 +5,9 @@ use tauri::{
 
 struct NativePlayer<R: Runtime>(PluginHandle<R>);
 
+#[cfg(target_os = "ios")]
+tauri::ios_plugin_binding!(init_plugin_native_player);
+
 #[tauri::command]
 async fn request<R: Runtime>(
     _app: tauri::AppHandle<R>,
@@ -25,8 +28,13 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("native-player")
         .invoke_handler(tauri::generate_handler![request])
         .setup(|app, api| {
+            #[cfg(target_os = "android")]
             let handle = api.register_android_plugin("app.argus.player", "NativePlayerPlugin")?;
+            #[cfg(target_os = "ios")]
+            let handle = api.register_ios_plugin(init_plugin_native_player)?;
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             app.manage(NativePlayer(handle));
+            let _ = (app, api);
             Ok(())
         })
         .build()

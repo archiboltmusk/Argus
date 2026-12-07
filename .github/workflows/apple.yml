@@ -97,15 +97,14 @@ jobs:
 
           rm -rf "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/Argus-iOS-iPadOS.ipa"
           mkdir -p "$RUNNER_TEMP/Payload/Argus.app"
-          set +e
+          cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --lib
           pnpm tauri ios build --ci --no-sign --archive-only --ignore-version-mismatches
           APP=$(find src-tauri/gen/apple/build -maxdepth 5 -name '*.app' -type d -print -quit 2>/dev/null || true)
-          if [ -n "$APP" ] && [ -d "$APP" ]; then
-            cp -R "$APP/." "$RUNNER_TEMP/Payload/Argus.app/"
-          else
-            echo "::warning::The iOS archive failed. Packaging the experimental WebView build."
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "::error::iOS archive failed to produce a .app bundle."
+            exit 1
           fi
-          set -e
+          cp -R "$APP/." "$RUNNER_TEMP/Payload/Argus.app/"
 
           node scripts/package-apple-app.mjs --platform ios --app-dir "$RUNNER_TEMP/Payload/Argus.app" --dist-dir dist --version "$(node -p 'require("./src-tauri/tauri.ios.conf.json").version')"
           if [ -d "$RUNNER_TEMP/Payload/Argus.app/Frameworks" ]; then
@@ -129,6 +128,9 @@ jobs:
           plutil -lint "$PLIST"
           EXECUTABLE=$(plutil -extract CFBundleExecutable raw -o - "$PLIST")
           test -s "$(dirname "$PLIST")/$EXECUTABLE"
+          test ! -f "$(dirname "$PLIST")/ArgusWebOnly"
+          plutil -extract UIDeviceFamily raw -o - "$PLIST" >/dev/null
+          plutil -extract UIBackgroundModes raw -o - "$PLIST" >/dev/null
           VERSION=$(node -p 'require("./src-tauri/tauri.ios.conf.json").version')
           test "$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST")" = "$VERSION"
           rm -rf "$TMP"
