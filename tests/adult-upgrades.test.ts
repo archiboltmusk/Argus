@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAdultGraph } from "../src/lib/adult/graph";
+import { buildAdultGraph, isPlaceholderOrNonAdultInput, studioForReleaseCode } from "../src/lib/adult/graph";
 import { evaluateSmartPlaylist } from "../src/lib/adult/collections";
 import { interpolateFunscriptPosition, parseFunscript } from "../src/lib/adult/funscript";
 
@@ -100,4 +100,58 @@ test("evaluateSmartPlaylist supports minRating, minOCount, unwatchedOnly, and ex
   );
   assert.equal(matches.length, 1);
   assert.equal(matches[0].title, "Good Scene");
+});
+
+test("isPlaceholderOrNonAdultInput and studioForReleaseCode filter noise and map JAV studios", () => {
+  const makeInput = (name: string) => ({
+    addonId: "a",
+    addonName: "Addon",
+    meta: { id: name, type: "movie", name } as any,
+  });
+  assert.equal(isPlaceholderOrNonAdultInput(makeInput("Roxxy Hub has moved to hub.roxxy-tech.com")), true);
+  assert.equal(isPlaceholderOrNonAdultInput(makeInput("Agents of the Four Seasons Dance of Spring (Hindi Dubbed)")), true);
+  assert.equal(isPlaceholderOrNonAdultInput(makeInput("Chainsaw Man - The Compilation (Hindi Dubbed)")), true);
+  assert.equal(isPlaceholderOrNonAdultInput(makeInput("SSIS-123 Normal Scene")), false);
+
+  assert.equal(studioForReleaseCode("SSIS-123"), "S1");
+  assert.equal(studioForReleaseCode("IPX-456"), "IdeaPocket");
+  assert.equal(studioForReleaseCode("JUQ-789"), "Madonna");
+
+  const graph = buildAdultGraph([
+    {
+      addonId: "a",
+      addonName: "Addon",
+      meta: {
+        id: "1",
+        type: "movie",
+        name: "Roxxy Hub has moved to hub.roxxy-tech.com",
+        cast: ["Pd", "Sir C"],
+      } as any,
+    },
+    {
+      addonId: "a",
+      addonName: "Addon",
+      meta: {
+        id: "2",
+        type: "movie",
+        name: "SSIS-404 Feature",
+        cast: ["Minami Umeda", "Pd", "Sir C", "Chainsaw Man"],
+      } as any,
+    },
+    {
+      addonId: "b",
+      addonName: "Addon B",
+      meta: {
+        id: "3",
+        type: "movie",
+        name: "SSIS-404 Feature",
+        cast: ["Minami Umeda"],
+      } as any,
+    },
+  ]);
+
+  assert.equal(graph.scenes.length, 1);
+  assert.equal(graph.scenes[0].studio, "S1");
+  assert.equal(graph.scenes[0].sources.length, 2);
+  assert.deepEqual(graph.performers.map((p) => p.name), ["Minami Umeda"]);
 });

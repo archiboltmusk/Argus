@@ -416,17 +416,59 @@ const NON_PERFORMER_TERMS = new Set([
 const NON_PERFORMER_WORD_RE =
   /\b(pussy|cock|dick|tits|titty|boobs|ass|anal|creampie|cum|urine|socks|fingers|toy|dildo|dildos|stepfamily|stepmother|stepdaughter|stepbro|stepmommy|stewardess|neighbor|rimjob|lingerie|areolas|penetration|bbc|amateur|hentai|anime|milf|teen|babysitter|housewife|secretary|schoolgirl|headband|becomes|favorite|thickest|european|blowjob|handjob|threesome|gangbang|facial|squirt|pov|cosplay|tifa|yennefer)\b/i;
 
+const NON_PERFORMER_FRANCHISE_RE =
+  /\b(chainsaw man|demon slayer|blue lock|hindi dubbed|ready or not|roxxy hub|moved to|solo leveling|jujutsu kaisen|one piece|naruto|bleach|attack on titan|dragon ball)\b/i;
+
 function isValidPerformerName(name: string): boolean {
   const clean = name.trim();
-  if (!clean || clean.length < 2 || clean.length > 42) return false;
+  if (!clean || clean.length < 3 || clean.length > 42) return false;
   if (/\d|@|\.(?:com|net|org|tv|xxx)\b/i.test(clean)) return false;
   const lower = clean.toLowerCase();
   if (NON_PERFORMER_TERMS.has(lower)) return false;
   if (NON_PERFORMER_WORD_RE.test(lower)) return false;
+  if (NON_PERFORMER_FRANCHISE_RE.test(lower)) return false;
   if (/^(?:my|her|his|their|our|the|a|an)\s+/i.test(clean)) return false;
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length < 1 || words.length > 3) return false;
+  if (words.length === 1 && words[0].length < 3) return false;
+  if (words.length >= 2 && words[words.length - 1].length === 1) return false;
   return true;
+}
+
+const JAV_CODE_STUDIOS: Record<string, string> = {
+  ssis: "S1",
+  snis: "S1",
+  sone: "S1",
+  ipx: "IdeaPocket",
+  ipzz: "IdeaPocket",
+  ipz: "IdeaPocket",
+  midv: "MOODYZ",
+  mide: "MOODYZ",
+  mifd: "MOODYZ",
+  miaa: "MOODYZ",
+  stars: "SOD",
+  sdde: "SOD",
+  sdnm: "SOD",
+  fsdss: "FALENO",
+  juq: "Madonna",
+  jux: "Madonna",
+  pred: "Premium",
+  cawd: "kawaii*",
+  abw: "Prestige",
+  abf: "Prestige",
+  pppd: "Oppai",
+  meyd: "Tameike Goro",
+  hmn: "Honnaka",
+  waaa: "Wanz Factory",
+  rbd: "Attackers",
+  adn: "Attackers",
+  atid: "Attackers",
+};
+
+export function studioForReleaseCode(code: string | undefined): string | null {
+  if (!code) return null;
+  const prefix = code.split("-")[0]?.toLowerCase() ?? "";
+  return JAV_CODE_STUDIOS[prefix] ?? null;
 }
 
 export function extractKnownStudioFromTitle(title: string): string | null {
@@ -531,10 +573,29 @@ function extractTags(meta: Meta): string[] {
  * Builds an IMDb-style connected entity graph linking Scenes <-> Performers <-> Studios <-> Tags,
  * deduplicating identical scenes across multiple adult add-ons and metadata providers.
  */
+const PLACEHOLDER_BANNER_RE = /(?:roxxy\s*hub\s*(?:has\s*)?moved|has\s+moved\s+to|new\s+domain|hub\.roxxy)/i;
+const NON_ADULT_LEAK_TITLE_RE = /(?:\(hindi\s+dubbed\)|\bseason\s+\d+\b|\bepisode\s+\d+\b)/i;
+const EXPLICIT_ADULT_TAG_RE = /\b(hentai|ecchi|nsfw|porn|xxx|erotica|jav|uncensored|censored|18\+|adult|bdsm|milf|pov|creampie|blowjob|anal)\b/i;
+
+export function isPlaceholderOrNonAdultInput(input: AdultSceneInput): boolean {
+  const title = (input.meta?.name ?? "").trim();
+  if (!title) return true;
+  if (PLACEHOLDER_BANNER_RE.test(title)) return true;
+  if (input.metadataSource === "tpdb" || input.metadataSource === "stashdb" || input.metadataSource === "stash") {
+    return false;
+  }
+  const genres = (input.meta?.genres ?? []).join(" ");
+  const cat = input.catalogName ?? "";
+  if (EXPLICIT_ADULT_TAG_RE.test(`${genres} ${cat} ${title}`)) return false;
+  if (NON_ADULT_LEAK_TITLE_RE.test(title)) return true;
+  return false;
+}
+
 export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph {
   const sceneByKey = new Map<string, AdultScene>();
   const byNormTitle = new Map<string, AdultScene[]>();
   const byStashId = new Map<string, AdultScene>();
+  const tokenIndex = new Map<string, AdultScene[]>();
 
   const indexStashIds = (scene: AdultScene, ids?: readonly string[]) => {
     if (!ids?.length) return;
@@ -623,21 +684,22 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   for (const input of inputs) {
     const { meta } = input;
     if (!meta?.id || !meta?.name) continue;
+    if (isPlaceholderOrNonAdultInput(input)) continue;
     const isVerified =
       input.metadataSource === "tpdb" ||
       input.metadataSource === "stashdb" ||
       input.metadataSource === "stash";
+    const code = extractReleaseCode(meta.name);
     const explicitStudio = extractStudio(input);
     const studio = isVerified
       ? explicitStudio
       : explicitStudio !== "Independent"
         ? explicitStudio
-        : (extractKnownStudioFromTitle(meta.name) ?? "Independent");
+        : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? "Independent");
     const studioId = slugId(studio);
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
     const normTitle = normalizeTitle(meta.name);
-    const code = extractReleaseCode(meta.name);
     const dedupKey = code
       ? `code:${code}`
       : normTitle
@@ -687,8 +749,17 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
 
     const tokens = canonicalSceneTokens(meta.name, studio, performers);
     if (tokens.length >= 2) {
+      const overlapCounts = new Map<AdultScene, number>();
+      for (const tok of tokens) {
+        const bucket = tokenIndex.get(tok);
+        if (!bucket) continue;
+        for (const cand of bucket) {
+          overlapCounts.set(cand, (overlapCounts.get(cand) ?? 0) + 1);
+        }
+      }
       let fuzzyMatch: AdultScene | undefined;
-      for (const candidate of sceneByKey.values()) {
+      for (const [candidate, shared] of overlapCounts) {
+        if (shared < 2) continue;
         if (year && candidate.year && year !== candidate.year) continue;
         const candTokens = canonicalSceneTokens(
           candidate.title,
@@ -761,6 +832,14 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       const list = byNormTitle.get(normTitle) ?? [];
       list.push(created);
       byNormTitle.set(normTitle, list);
+    }
+    for (const tok of new Set(tokens)) {
+      const bucket = tokenIndex.get(tok);
+      if (bucket) {
+        if (bucket.length < 40) bucket.push(created);
+      } else {
+        tokenIndex.set(tok, [created]);
+      }
     }
   }
 

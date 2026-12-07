@@ -121,7 +121,7 @@ import { useActiveKid, useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import { useView } from "@/lib/view";
 
-const ADULT_CACHE_TTL_MS = 10 * 60 * 1000;
+const ADULT_CACHE_TTL_MS = 30 * 60 * 1000;
 const ADULT_PERSISTED_SNAPSHOT_KEY = "argus.adult.snapshot.v1";
 
 type AdultSnapshot = {
@@ -149,7 +149,7 @@ function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
   try {
     const trimmed: AdultSnapshot = {
       ...snap,
-      inputs: snap.inputs.slice(0, 200),
+      inputs: snap.inputs.slice(0, 600),
     };
     window.localStorage.setItem(ADULT_PERSISTED_SNAPSHOT_KEY, JSON.stringify(trimmed));
   } catch {
@@ -494,6 +494,7 @@ export function AdultView({ active }: { active: boolean }) {
       return;
     }
     let cancelled = false;
+    let flushTimer = 0;
     if (!cachedAdultSnapshot || cachedAdultSnapshot.inputs.length === 0 || cachedAdultSnapshot.signature !== cacheSignature) {
       setLoading(true);
     }
@@ -503,16 +504,28 @@ export function AdultView({ active }: { active: boolean }) {
           .filter((entry) => isAdultLocalEntry(entry))
           .map(localEntryToAdultInput);
         const accumulated: AdultSceneInput[] = [...localInputs];
-        if (localInputs.length > 0 && !cancelled) {
+        let lastFlushAt = 0;
+        const flushAccumulated = () => {
+          window.clearTimeout(flushTimer);
+          flushTimer = 0;
+          if (cancelled) return;
+          lastFlushAt = Date.now();
           setInputs([...accumulated]);
           setLoading(false);
+        };
+        if (localInputs.length > 0 && !cancelled) {
+          flushAccumulated();
         }
 
         const pushBatch = (batch: AdultSceneInput[]) => {
           if (cancelled || batch.length === 0) return;
           accumulated.push(...batch);
-          setInputs([...accumulated]);
-          setLoading(false);
+          const elapsed = Date.now() - lastFlushAt;
+          if (elapsed >= 500) {
+            flushAccumulated();
+          } else if (!flushTimer) {
+            flushTimer = window.setTimeout(flushAccumulated, 500 - elapsed);
+          }
         };
 
         const tasks: Promise<void>[] = [];
@@ -583,6 +596,7 @@ export function AdultView({ active }: { active: boolean }) {
         }
         if (cancelled) return;
 
+        window.clearTimeout(flushTimer);
         const combined = [...accumulated];
         cachedAdultSnapshot = {
           signature: cacheSignature,
@@ -599,6 +613,7 @@ export function AdultView({ active }: { active: boolean }) {
     })();
     return () => {
       cancelled = true;
+      window.clearTimeout(flushTimer);
     };
   }, [
     active,
@@ -662,7 +677,7 @@ export function AdultView({ active }: { active: boolean }) {
   const topPerformerKey = topPerformerNames.join("|");
 
   useEffect(() => {
-    if (!active || settings.hideContent.adult || activeKid || topPerformerNames.length === 0) return;
+    if (!active || loading || settings.hideContent.adult || activeKid || topPerformerNames.length === 0) return;
     const controller = new AbortController();
     void prefetchAdultPerformerProfiles(
       topPerformerNames,
@@ -677,6 +692,7 @@ export function AdultView({ active }: { active: boolean }) {
     return () => controller.abort();
   }, [
     active,
+    loading,
     settings.hideContent.adult,
     activeKid,
     topPerformerKey,
@@ -918,30 +934,7 @@ export function AdultView({ active }: { active: boolean }) {
         }}
       />
 
-      {showHero && (
-        <AdultHero
-          scenes={heroScenes}
-          allScenes={graph.scenes}
-          favoriteSceneKeys={favorites.scenes}
-          likedSceneKeys={prefs.likedSceneKeys}
-          dislikedSceneKeys={prefs.dislikedSceneKeys}
-          onOpenScene={openSceneFocus}
-          onSelectPerformer={(name) => setFocus({ kind: "performer", id: slugId(name) })}
-          onSelectStudio={(id) => setFocus({ kind: "studio", id })}
-          onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
-          onReact={(sc, reaction) =>
-            setPrefs(
-              toggleAdultSceneReaction(sc.key, reaction, {
-                performers: sc.performers,
-                studio: sc.studio,
-                tags: sc.tags,
-              }),
-            )
-          }
-        />
-      )}
-
-      <div className={`relative flex w-full flex-col gap-10 px-5 sm:px-8 lg:px-12 pb-28 ${showHero ? "pt-10" : "pt-24 lg:pt-28"}`}>
+      <div className="relative flex w-full flex-col gap-10 px-5 sm:px-8 lg:px-12 pb-28 pt-24 lg:pt-28">
         <PageHeader
           title={t("Adult Hub")}
           subtitle={t("Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.")}
@@ -1142,7 +1135,11 @@ export function AdultView({ active }: { active: boolean }) {
             const sortedPerformers =
               entitySort === "az"
                 ? [...narrowedPerformers].sort((a, b) => a.name.localeCompare(b.name))
-                : narrowedPerformers;
+                : [...narrowedPerformers].sort((a, b) => {
+                    const hasA = Boolean(getPerfProfile(a)?.avatar ?? a.avatar) ? 1 : 0;
+                    const hasB = Boolean(getPerfProfile(b)?.avatar ?? b.avatar) ? 1 : 0;
+                    return hasB - hasA || b.sceneCount - a.sceneCount;
+                  });
             const visiblePerformers = sortedPerformers.slice(0, entityLimit);
             const hasPerfFilters =
               performerFilter !== "all" || Boolean(performerHairFilter) || Boolean(performerCountryFilter);
@@ -1251,28 +1248,31 @@ export function AdultView({ active }: { active: boolean }) {
                   />
                 ) : (
                 <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                  {visiblePerformers.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setFocus({ kind: "performer", id: p.id })}
-                      className="group flex items-center gap-3.5 rounded-2xl border border-edge-soft bg-elevated px-4 py-3.5 text-start transition-colors hover:border-edge hover:bg-raised"
-                    >
-                      <PerformerAvatar name={p.name} avatar={p.avatar} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[15px] font-semibold text-ink">{p.name}</div>
-                        <div className="truncate text-[12.5px] text-ink-muted">
-                          {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
-                          {p.studios[0]?.name ? ` · ${p.studios[0].name}` : ""}
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                  {visiblePerformers.map((p) => {
+                    const prof = getPerfProfile(p);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setFocus({ kind: "performer", id: p.id })}
+                        className="group flex flex-col gap-2 text-start"
+                      >
+                        <div className="w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
+                          <Poster src={prof?.avatar ?? p.avatar} seed={p.id} ratio="portrait" />
                         </div>
-                      </div>
-                      <ChevronRight
-                        size={15}
-                        className="dir-icon shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted rtl:group-hover:-translate-x-0.5"
-                      />
-                    </button>
-                  ))}
+                        <div className="flex flex-col gap-0.5 px-0.5">
+                          <div className="truncate text-[14px] font-semibold text-ink transition-colors group-hover:text-accent">
+                            {p.name}
+                          </div>
+                          <div className="truncate text-[12px] text-ink-muted">
+                            {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                            {p.studios[0]?.name ? ` · ${p.studios[0].name}` : ""}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
                 {sortedPerformers.length > visiblePerformers.length && (
                   <>
@@ -1363,9 +1363,9 @@ export function AdultView({ active }: { active: boolean }) {
                   key={s.id}
                   type="button"
                   onClick={() => setFocus({ kind: "studio", id: s.id })}
-                  className="group relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-5 text-start transition-colors hover:border-edge"
+                  className="group relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-5 text-start transition-colors hover:border-edge"
                 >
-                  {thumb && (
+                  {thumb ? (
                     <img
                       src={thumb}
                       alt=""
@@ -1379,6 +1379,13 @@ export function AdultView({ active }: { active: boolean }) {
                       style={{ opacity: 0 }}
                       className="absolute inset-0 -z-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-50"
                     />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[36px] font-bold tracking-widest text-ink-subtle/20 select-none"
+                    >
+                      {s.name.slice(0, 2).toUpperCase()}
+                    </span>
                   )}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/20" />
                   <div className="relative z-10 flex items-end justify-between gap-3">
@@ -1457,6 +1464,31 @@ export function AdultView({ active }: { active: boolean }) {
           })()
         ) : (
           <div className="flex flex-col gap-10">
+            {showHero && (
+              <div className="overflow-hidden rounded-3xl border border-edge-soft/70">
+                <AdultHero
+                  scenes={heroScenes}
+                  allScenes={graph.scenes}
+                  favoriteSceneKeys={favorites.scenes}
+                  likedSceneKeys={prefs.likedSceneKeys}
+                  dislikedSceneKeys={prefs.dislikedSceneKeys}
+                  onOpenScene={openSceneFocus}
+                  onSelectPerformer={(name) => setFocus({ kind: "performer", id: slugId(name) })}
+                  onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+                  onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+                  onReact={(sc, reaction) =>
+                    setPrefs(
+                      toggleAdultSceneReaction(sc.key, reaction, {
+                        performers: sc.performers,
+                        studio: sc.studio,
+                        tags: sc.tags,
+                      }),
+                    )
+                  }
+                />
+              </div>
+            )}
+
             {/* Unified Search Results View */}
             {query.trim().length > 0 && (
               <div className="flex flex-col gap-8">
@@ -1914,9 +1946,9 @@ export function AdultView({ active }: { active: boolean }) {
                         key={s.id}
                         type="button"
                         onClick={() => setFocus({ kind: "studio", id: s.id })}
-                        className="group relative flex h-28 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-3.5 text-start transition-colors hover:border-edge"
+                        className="group relative flex h-28 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-3.5 text-start transition-colors hover:border-edge"
                       >
-                        {thumb && (
+                        {thumb ? (
                           <img
                             src={thumb}
                             alt=""
@@ -1930,6 +1962,13 @@ export function AdultView({ active }: { active: boolean }) {
                             style={{ opacity: 0 }}
                             className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-50"
                           />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[26px] font-bold tracking-widest text-ink-subtle/20 select-none"
+                          >
+                            {s.name.slice(0, 2).toUpperCase()}
+                          </span>
                         )}
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
                         <div className="relative z-10 min-w-0">
@@ -2024,6 +2063,10 @@ export function AdultView({ active }: { active: boolean }) {
               const collectionsState = readAdultCollections();
               const followedPerformerSet = new Set(collectionsState.followedPerformers);
               const followedStudioSet = new Set(collectionsState.followedStudios);
+              const continueWatching = filtered.scenes
+                .filter((sc) => (sc.resumeTimeSec ?? 0) > 0)
+                .sort((a, b) => (b.resumeTimeSec ?? 0) - (a.resumeTimeSec ?? 0))
+                .slice(0, 12);
               const followedFeed = (followedPerformerSet.size > 0 || followedStudioSet.size > 0)
                 ? filtered.scenes
                     .filter(
@@ -2075,6 +2118,16 @@ export function AdultView({ active }: { active: boolean }) {
 
               return (
                 <>
+                  {continueWatching.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <SectionHeader title={t("Continue Watching")} />
+                      <SceneRail
+                        scenes={continueWatching}
+                        favoriteSceneKeys={favorites.scenes}
+                        onSelect={openSceneFocus}
+                      />
+                    </section>
+                  )}
                   {forYou.length > 0 && (
                     <section className="flex flex-col gap-3">
                       <SectionHeader title={t("For you")} />
@@ -4565,6 +4618,7 @@ function AdultAddonsTab({
   const [actionError, setActionError] = useState<string | null>(null);
   const [customUrl, setCustomUrl] = useState("");
   const [installingUrl, setInstallingUrl] = useState(false);
+  const [expandedSeries, setExpandedSeries] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -4745,140 +4799,266 @@ function AdultAddonsTab({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-          {filteredAddons.map((addon) => {
-            const m = addon.manifest;
-            const id = m?.id ?? addon.uuid;
-            const name = m?.name ?? addon.slug;
-            const installed = installedById.get(id);
-            const isBusy = busyId === id;
-            const configurable =
-              Boolean(addon.configureUrl) || Boolean(m?.behaviorHints?.configurable);
-            const configureTarget =
-              addon.configureUrl ??
-              (installed ? manifestToConfigureUrl(installed.transportUrl) : null);
+          {(() => {
+            const groupedEntries: Array<{
+              key: string;
+              baseName: string;
+              primary: SAAddon;
+              mirrors: SAAddon[];
+            }> = [];
+            const seriesBuckets = new Map<string, SAAddon[]>();
+            for (const addon of filteredAddons) {
+              const name = addon.manifest?.name ?? addon.slug;
+              const match = name.match(/^(.*?)\s*\(\d+\/\d+\)$/);
+              if (match && match[1].trim()) {
+                const baseName = match[1].trim();
+                const list = seriesBuckets.get(baseName) ?? [];
+                list.push(addon);
+                seriesBuckets.set(baseName, list);
+              }
+            }
+            const seenSeries = new Set<string>();
+            for (const addon of filteredAddons) {
+              const name = addon.manifest?.name ?? addon.slug;
+              const match = name.match(/^(.*?)\s*\(\d+\/\d+\)$/);
+              const baseName = match?.[1]?.trim();
+              if (baseName) {
+                const group = seriesBuckets.get(baseName) ?? [];
+                if (group.length >= 2) {
+                  if (seenSeries.has(baseName)) continue;
+                  seenSeries.add(baseName);
+                  const installedFirst =
+                    group.find((g) => installedById.has(g.manifest?.id ?? g.uuid)) ?? group[0];
+                  groupedEntries.push({
+                    key: `series:${baseName}`,
+                    baseName,
+                    primary: installedFirst,
+                    mirrors: group,
+                  });
+                  continue;
+                }
+              }
+              groupedEntries.push({
+                key: addon.uuid || addon.manifest?.id || name,
+                baseName: name,
+                primary: addon,
+                mirrors: [addon],
+              });
+            }
 
-            return (
-              <div
-                key={addon.uuid || id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-edge-soft bg-elevated p-5 transition-colors hover:border-edge"
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-edge-soft bg-surface">
-                    {m?.logo ? (
-                      <img
-                        src={m.logo}
-                        alt=""
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      <Package size={20} className="text-ink-subtle" />
+            return groupedEntries.map(({ key, baseName, primary: addon, mirrors }) => {
+              const m = addon.manifest;
+              const id = m?.id ?? addon.uuid;
+              const name = mirrors.length > 1 ? baseName : (m?.name ?? addon.slug);
+              const installed = installedById.get(id);
+              const installedMirrors = mirrors.filter((item) =>
+                installedById.has(item.manifest?.id ?? item.uuid),
+              );
+              const isBusy = busyId === id;
+              const configurable =
+                Boolean(addon.configureUrl) || Boolean(m?.behaviorHints?.configurable);
+              const configureTarget =
+                addon.configureUrl ??
+                (installed ? manifestToConfigureUrl(installed.transportUrl) : null);
+              const isSeriesExpanded = Boolean(expandedSeries[key]);
+
+              return (
+                <div
+                  key={key}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-edge-soft bg-elevated p-5 transition-colors hover:border-edge"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-edge-soft bg-surface">
+                      {m?.logo ? (
+                        <img
+                          src={m.logo}
+                          alt=""
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+                      ) : (
+                        <Package size={20} className="text-ink-subtle" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-[15px] font-semibold text-ink">{name}</h3>
+                        {mirrors.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSeries((prev) => ({ ...prev, [key]: !prev[key] }))
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-edge-soft bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-muted hover:border-edge hover:text-ink"
+                          >
+                            {t("{n} mirrors", { n: mirrors.length })}
+                          </button>
+                        )}
+                        {(installed || installedMirrors.length > 0) && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                            <Check size={11} />
+                            {installedMirrors.length > 1
+                              ? `${installedMirrors.length} ${t("Installed")}`
+                              : t("Installed")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-subtle">
+                        {m?.version && <span>v{m.version}</span>}
+                        {addon.stars > 0 && (
+                          <span className="inline-flex items-center gap-1">
+                            <Star size={11} className="fill-current text-amber-400" />
+                            {addon.stars}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {addon.slug && (
+                      <button
+                        type="button"
+                        onClick={() => openUrl(addonSiteUrl(addon.slug))}
+                        title={t("View on stremio-addons.net")}
+                        aria-label={t("View on stremio-addons.net")}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-raised hover:text-ink"
+                      >
+                        <ExternalLink size={13} />
+                      </button>
                     )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate text-[15px] font-semibold text-ink">{name}</h3>
-                      {installed && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                          <Check size={11} />
-                          {t("Installed")}
-                        </span>
-                      )}
+
+                  {m?.description && (
+                    <p className="line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
+                      {m.description}
+                    </p>
+                  )}
+
+                  {isSeriesExpanded && mirrors.length > 1 && (
+                    <div className="flex flex-col gap-1.5 rounded-xl border border-edge-soft bg-surface/60 p-2.5">
+                      {mirrors.map((mirror) => {
+                        const mid = mirror.manifest?.id ?? mirror.uuid;
+                        const mName = mirror.manifest?.name ?? mirror.slug;
+                        const mInstalled = installedById.get(mid);
+                        const mBusy = busyId === mid;
+                        const mConfigurable =
+                          Boolean(mirror.configureUrl) ||
+                          Boolean(mirror.manifest?.behaviorHints?.configurable);
+                        const mConfigureTarget =
+                          mirror.configureUrl ??
+                          (mInstalled ? manifestToConfigureUrl(mInstalled.transportUrl) : null);
+                        return (
+                          <div
+                            key={mirror.uuid || mid}
+                            className="flex items-center justify-between gap-2 text-[12px]"
+                          >
+                            <span className="truncate font-medium text-ink">{mName}</span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {mConfigurable && mConfigureTarget && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openInstallerViewport(
+                                      mConfigureTarget,
+                                      mName,
+                                      mirror.manifest?.logo ?? null,
+                                    )
+                                  }
+                                  className="rounded-full border border-edge-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink hover:border-edge"
+                                >
+                                  {t("Configure")}
+                                </button>
+                              )}
+                              {mInstalled ? (
+                                <button
+                                  type="button"
+                                  disabled={mBusy}
+                                  onClick={() => void handleRemove(mirror, mInstalled)}
+                                  className="rounded-full border border-danger/30 bg-danger/10 px-2.5 py-0.5 text-[11px] font-semibold text-danger hover:bg-danger/20 disabled:opacity-50"
+                                >
+                                  {t("Remove")}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={mBusy}
+                                  onClick={() => void handleInstall(mirror)}
+                                  className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold text-canvas hover:opacity-90 disabled:opacity-50"
+                                >
+                                  {t("Install")}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-subtle">
-                      {m?.version && <span>v{m.version}</span>}
-                      {addon.stars > 0 && (
-                        <span className="inline-flex items-center gap-1">
-                          <Star size={11} className="fill-current text-amber-400" />
-                          {addon.stars}
-                        </span>
-                      )}
-                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {installed ? (
+                      <>
+                        {configurable && configureTarget && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openInstallerViewport(configureTarget, name, m?.logo ?? null)
+                            }
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                          >
+                            <SlidersHorizontal size={12} />
+                            <span>{t("Configure")}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleRemove(addon, installed)}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3.5 text-[12.5px] font-semibold text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={12} />
+                          )}
+                          <span>{t("Remove")}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleInstall(addon)}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Plus size={13} />
+                          )}
+                          <span>{t("Install")}</span>
+                        </button>
+                        {addon.configureUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openInstallerViewport(addon.configureUrl!, name, m?.logo ?? null)
+                            }
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                          >
+                            <SlidersHorizontal size={12} />
+                            <span>{t("Configure")}</span>
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
-                  {addon.slug && (
-                    <button
-                      type="button"
-                      onClick={() => openUrl(addonSiteUrl(addon.slug))}
-                      title={t("View on stremio-addons.net")}
-                      aria-label={t("View on stremio-addons.net")}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-raised hover:text-ink"
-                    >
-                      <ExternalLink size={13} />
-                    </button>
-                  )}
                 </div>
-
-                {m?.description && (
-                  <p className="line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
-                    {m.description}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {installed ? (
-                    <>
-                      {configurable && configureTarget && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openInstallerViewport(configureTarget, name, m?.logo ?? null)
-                          }
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                        >
-                          <SlidersHorizontal size={12} />
-                          <span>{t("Configure")}</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleRemove(addon, installed)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3.5 text-[12.5px] font-semibold text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
-                      >
-                        {isBusy ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={12} />
-                        )}
-                        <span>{t("Remove")}</span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleInstall(addon)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
-                      >
-                        {isBusy ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Plus size={13} />
-                        )}
-                        <span>{t("Install")}</span>
-                      </button>
-                      {addon.configureUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openInstallerViewport(addon.configureUrl!, name, m?.logo ?? null)
-                          }
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                        >
-                          <SlidersHorizontal size={12} />
-                          <span>{t("Configure")}</span>
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            });
+          })()}
         </div>
       )}
     </div>
