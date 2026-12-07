@@ -368,6 +368,8 @@ pub async fn web_serve_start(app: AppHandle) -> Result<u16, String> {
         .route("/api/remote", get(remote_ws_handler))
         .route("/api/remote/command", axum::routing::post(remote_http_command))
         .route("/api/remote/volume", axum::routing::post(remote_http_volume))
+        .route("/api/remote/search", axum::routing::post(remote_http_search))
+        .route("/api/remote/open", axum::routing::post(remote_http_open))
         .route("/api/remote/library", get(remote_http_library).post(remote_http_library_post))
         .route("/api/handoff", axum::routing::post(remote_http_handoff))
         .route("/api/remote/handoff", get(remote_http_handoff_get).post(remote_http_handoff))
@@ -464,6 +466,34 @@ async fn remote_http_volume(
         .min(100);
     let _ = state.app.emit("argus://remote-volume", value);
     let payload = serde_json::json!({ "type": "volume", "value": value }).to_string();
+    let _ = state.outbound.send(payload);
+    axum::http::StatusCode::OK
+}
+
+async fn remote_http_search(
+    axum::extract::State(state): axum::extract::State<ServeState>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> axum::http::StatusCode {
+    use tauri::Emitter;
+    let Some(query) = q.get("q").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
+        return axum::http::StatusCode::BAD_REQUEST;
+    };
+    let _ = state.app.emit("argus://remote-search", query.as_str());
+    let payload = serde_json::json!({ "type": "search", "query": query }).to_string();
+    let _ = state.outbound.send(payload);
+    axum::http::StatusCode::OK
+}
+
+async fn remote_http_open(
+    axum::extract::State(state): axum::extract::State<ServeState>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> axum::http::StatusCode {
+    use tauri::Emitter;
+    let Some(url) = q.get("url").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
+        return axum::http::StatusCode::BAD_REQUEST;
+    };
+    let _ = state.app.emit("argus://remote-open", url.as_str());
+    let payload = serde_json::json!({ "type": "open", "url": url }).to_string();
     let _ = state.outbound.send(payload);
     axum::http::StatusCode::OK
 }

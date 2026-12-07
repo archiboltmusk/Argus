@@ -67,7 +67,6 @@ argus-udfread = { path = "vendor/argus-udfread", optional = true }
 regex = "1"
 encoding_rs = "0.8"
 quick-xml = { version = "=0.41.0", features = ["serialize"] }
-yaml-rust2 = { version = "0.13", default-features = false }
 uuid = { version = "1", features = ["v4"] }
 futures-util = "0.3"
 gilrs = { version = "0.11", default-features = false, features = ["xinput"] }
@@ -78,7 +77,6 @@ sha2 = "0.10"
 sha1 = "0.11"
 png = "0.18"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
-hound = "3.5"
 kothok-edge-tts = "0.2.10"
 discord-rich-presence = "1.1"
 rust_cast = { path = "vendor/rust_cast", version = "0.20" }
@@ -111,7 +109,6 @@ whisper-rs = { version = "0.14", optional = true }
 #   unresolved. updater and process declare Android support level "none".
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 leveldb-sys = { path = "vendor/leveldb-sys", features = ["snappy"], optional = true }
-trash = "=5.4.0"
 libmpv2 = "4"
 libmpv2-sys = "4"
 ring = "0.17"
