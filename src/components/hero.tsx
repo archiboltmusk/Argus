@@ -24,6 +24,7 @@ const SOURCE_ICON: Record<string, string> = {
 };
 
 const ROUNDED_ICON = new Set(["TMDB", "Simkl"]);
+import { CinemaStageBackdrop, CinemaTitlePlate } from "@/components/cinema-stage";
 import { MetaAwardsCorner } from "@/components/meta-awards-corner";
 import { RtBadge } from "@/components/rt-badge";
 import { meta as fetchMeta, narrowMediaType, type Meta } from "@/lib/cinemeta";
@@ -290,24 +291,16 @@ export const Hero = memo(function Hero({
       className={`argus-hero-stage group relative cursor-pointer overflow-hidden bg-canvas ${full ? "h-[78vh] min-h-[640px] rounded-none" : "h-[560px] rounded-2xl"}`}
       style={{ isolation: "isolate" }}
     >
-      {bg && loadBackdrop && (
-        <img
-          src={bg}
-          alt=""
-          decoding="async"
-          fetchPriority={active ? "high" : "low"}
-          className={`absolute object-cover transition-opacity duration-500 ${full ? "inset-0 h-full w-full rounded-none" : "inset-[2px] h-[calc(100%-4px)] w-[calc(100%-4px)] rounded-[26px]"}`}
-          style={{ opacity: wantsPlayback && videoReady ? 0 : 0.9 }}
-        />
-      )}
-      {trailerInfo && (
-        <div
-          className={`pointer-events-none absolute overflow-hidden transition-opacity duration-500 ${full ? "inset-0 rounded-none" : "inset-[2px] rounded-[26px]"}`}
-          style={{ opacity: wantsPlayback && videoReady ? 1 : 0 }}
-        >
-          <div ref={slot} className="absolute inset-0" />
-        </div>
-      )}
+      <CinemaStageBackdrop
+        bg={bg}
+        active={active}
+        loadBackdrop={loadBackdrop}
+        rounded={!full}
+        showVideo={wantsPlayback && videoReady}
+        hasTrailer={!!trailerInfo}
+        videoSlotRef={slot}
+        shadowOpacity={settings.heroShadow / 100}
+      />
       {audioHero && trailerInfo && videoReady && (wantsPlayback || ended) && (
         <button
           type="button"
@@ -331,11 +324,6 @@ export const Hero = memo(function Hero({
           {ended ? <RotateCcw size={18} /> : muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </button>
       )}
-      <div
-        className="absolute inset-0 bg-gradient-to-r from-canvas via-canvas/85 via-50% to-transparent rtl:bg-gradient-to-l"
-        style={{ opacity: settings.heroShadow / 100 }}
-      />
-      <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-canvas via-canvas/70 via-50% to-transparent" />
       <MetaAwardsCorner meta={meta} imdbId={resolvedImdb} />
 
       <div
@@ -385,7 +373,7 @@ export const Hero = memo(function Hero({
               )}
             </div>
           )}
-          <HeroTitlePlate
+          <CinemaTitlePlate
             name={meta.name}
             logo={logo}
             loaded={logoLoaded}
@@ -475,59 +463,7 @@ export const Hero = memo(function Hero({
   );
 });
 
-function HeroTitlePlate({
-  name,
-  logo,
-  loaded,
-  resolved: _resolved,
-  onLoad,
-  onError,
-}: {
-  name: string;
-  logo?: string;
-  loaded: boolean;
-  resolved: boolean;
-  onLoad: () => void;
-  onError: () => void;
-}) {
-  return (
-    <div className="relative flex min-h-[112px] items-end">
-      {logo ? (
-        <img
-          ref={(el) => {
-            if (!el || !el.complete || el.naturalWidth === 0) return;
-            if (el.naturalWidth < 40 || el.naturalHeight < 12) onError();
-            else onLoad();
-          }}
-          src={logo}
-          alt={name}
-          decoding="async"
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            if (img.naturalWidth < 40 || img.naturalHeight < 12) onError();
-            else onLoad();
-          }}
-          onError={onError}
-          className="max-h-[120px] w-auto max-w-[460px] object-contain object-left rtl:object-right drop-shadow-[0_8px_24px_rgba(0,0,0,0.65)]"
-          style={{
-            opacity: loaded ? 1 : 0,
-            position: loaded ? "relative" : "absolute",
-            pointerEvents: loaded ? "auto" : "none",
-            transition: "opacity 360ms cubic-bezier(0.32, 0.72, 0.24, 1)",
-          }}
-        />
-      ) : null}
-      {(!logo || !loaded) && (
-        <h2
-          className="font-display text-[44px] sm:text-[56px] lg:text-[68px] font-extrabold leading-[1.02] tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
-          style={{ animation: "argus-fade-in 300ms cubic-bezier(0.32, 0.72, 0.24, 1) both" }}
-        >
-          {name}
-        </h2>
-      )}
-    </div>
-  );
-}
+
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (

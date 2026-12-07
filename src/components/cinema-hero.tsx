@@ -2,6 +2,7 @@ import { ChevronRight, Info } from "lucide-react";
 import { Play } from "@/components/icons/play-filled";
 import { useEffect, useRef, useState } from "react";
 import { ImdbIcon } from "@/components/icons/imdb-icon";
+import { CinemaStageBackdrop, CinemaTitlePlate } from "@/components/cinema-stage";
 import { MetaAwardsCorner } from "@/components/meta-awards-corner";
 import { meta as fetchMeta, narrowMediaType, type Meta } from "@/lib/cinemeta";
 import { tmdbLogo, tmdbTrailerList, useTmdbImdbId } from "@/lib/providers/tmdb";
@@ -316,27 +317,17 @@ function CinemaSlide({
 
   return (
     <div aria-hidden={!active} onContextMenu={onContextMenu} className="relative h-full w-full">
-      {bg && (
-        <img
-          src={bg}
-          alt=""
-          decoding="async"
-          fetchPriority={active ? "high" : "low"}
-          className="absolute inset-0 h-full w-full object-cover transition-opacity duration-700"
-          style={{ opacity: wantsPlayback && videoReady ? 0 : 1 }}
-        />
-      )}
-      {trailerInfo && (
-        <div
-          className="pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700"
-          style={{ opacity: wantsPlayback && videoReady ? 1 : 0 }}
-        >
-          <div ref={slot} className="absolute inset-0" />
-        </div>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/70 via-30% to-transparent" />
+      <CinemaStageBackdrop
+        bg={bg}
+        active={active}
+        showVideo={wantsPlayback && videoReady}
+        hasTrailer={!!trailerInfo}
+        videoSlotRef={slot}
+        imageOpacity={1}
+        sideScrimClass="inset-y-0 start-0 w-3/5 bg-gradient-to-r from-canvas/95 via-canvas/55 to-transparent rtl:bg-gradient-to-l"
+        bottomScrimClass="inset-0 bg-gradient-to-t from-canvas via-canvas/70 via-30% to-transparent"
+      />
       <MetaAwardsCorner meta={meta} imdbId={resolvedImdb} />
-      <div className="absolute inset-y-0 start-0 w-3/5 bg-gradient-to-r from-canvas/95 via-canvas/55 to-transparent rtl:bg-gradient-to-l" />
 
       <div className="relative flex h-full items-end pb-28 ps-20 pe-20">
         <div className="flex max-w-[640px] flex-col gap-5">
@@ -348,6 +339,7 @@ function CinemaSlide({
             logo={logo}
             loaded={logoLoaded}
             resolved={logoResolved}
+            variant="cinema"
             onLoad={() => setLogoLoaded(true)}
             onError={() => {
               setLogo(undefined);
@@ -400,47 +392,7 @@ function CinemaSlide({
   );
 }
 
-function CinemaTitlePlate({
-  name,
-  logo,
-  loaded,
-  resolved,
-  onLoad,
-  onError,
-}: {
-  name: string;
-  logo?: string;
-  loaded: boolean;
-  resolved: boolean;
-  onLoad: () => void;
-  onError: () => void;
-}) {
-  return (
-    <div className="relative flex min-h-[120px] items-end">
-      {logo ? (
-        <img
-          src={logo}
-          alt={name}
-          decoding="async"
-          onLoad={onLoad}
-          onError={onError}
-          className="max-h-[140px] w-auto max-w-[520px] object-contain object-left rtl:object-right drop-shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
-          style={{
-            opacity: loaded ? 1 : 0,
-            transition: "opacity 360ms cubic-bezier(0.32, 0.72, 0.24, 1)",
-          }}
-        />
-      ) : resolved ? (
-        <h2
-          className="font-display text-[72px] font-medium leading-[0.95] tracking-tight text-ink"
-          style={{ animation: "argus-fade-in 420ms cubic-bezier(0.32, 0.72, 0.24, 1) both" }}
-        >
-          {name}
-        </h2>
-      ) : null}
-    </div>
-  );
-}
+
 
 function Dot() {
   return <span className="h-1 w-1 rounded-full bg-ink-subtle/60" />;
