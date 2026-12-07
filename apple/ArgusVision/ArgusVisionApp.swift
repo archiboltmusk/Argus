@@ -5,6 +5,25 @@ struct VisionCatalogResp: Codable {
     let metas: [VisionMediaItem]
 }
 
+struct VisionMetaResp: Codable {
+    let meta: VisionMediaDetail
+}
+
+struct VisionEpisode: Identifiable, Codable, Hashable {
+    let id: String
+    let title: String?
+    let season: Int?
+    let episode: Int?
+    let overview: String?
+}
+
+struct VisionMediaDetail: Codable {
+    let id: String
+    let name: String?
+    let description: String?
+    let videos: [VisionEpisode]?
+}
+
 struct VisionMediaItem: Identifiable, Codable, Hashable {
     let id: String
     let name: String?
@@ -36,6 +55,10 @@ final class ArgusVisionStore: ObservableObject {
     }
     @Published var e2ePassphrase = ""
     @Published var e2eStatus = ""
+    @Published var addonUrls: [String] = ArgusAddonClient.loadSavedAddonUrls()
+    @Published var streamOptions: [ArgusResolvedStream] = []
+    @Published var streamPickerTitle = ""
+    @Published var showStreamPicker = false
 
     init() {
         let savedHost = UserDefaults.standard.string(forKey: "argus.vision.host") ?? ""
@@ -47,6 +70,10 @@ final class ArgusVisionStore: ObservableObject {
         e2eStatus = "Decrypting..."
         do {
             let snap = try await ArgusE2ESyncClient.pull(endpoint: e2eEndpoint, passphrase: e2ePassphrase)
+            if !snap.addonUrls.isEmpty {
+                addonUrls = snap.addonUrls
+                ArgusAddonClient.saveAddonUrls(snap.addonUrls)
+            }
             e2eStatus = "Synced \(snap.keyCount) keys · \(snap.addonUrls.count) addons"
         } catch {
             e2eStatus = error.localizedDescription
@@ -99,6 +126,29 @@ final class ArgusVisionStore: ObservableObject {
     func play(_ item: VisionMediaItem) {
         guard let raw = item.streamUrl, !raw.isEmpty else { return }
         activePlayback = ArgusPlaybackRequest(url: raw, title: item.displayTitle)
+    }
+
+    func fetchDetail(for item: VisionMediaItem) async -> VisionMediaDetail? {
+        let kind = (item.type == "series") ? "series" : "movie"
+        guard let url = URL(string: "https://v3-cinemeta.strem.io/meta/\(kind)/\(item.id).json"),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let decoded = try? JSONDecoder().decode(VisionMetaResp.self, from: data) else {
+            return nil
+        }
+        return decoded.meta
+    }
+
+    func resolveAndPlay(type: String, id: String, title: String, fallbackUrl: String? = nil) async {
+        let streams = await ArgusAddonClient.resolveStreams(addonUrls: addonUrls, type: type, id: id)
+        if streams.count == 1 {
+            activePlayback = ArgusPlaybackRequest(url: streams[0].url, title: title)
+        } else if !streams.isEmpty {
+            streamOptions = streams
+            streamPickerTitle = title
+            showStreamPicker = true
+        } else if let direct = fallbackUrl, !direct.isEmpty {
+            activePlayback = ArgusPlaybackRequest(url: direct, title: title)
+        }
     }
 }
 
@@ -244,21 +294,29 @@ struct ArgusVisionApp: App {
                 .padding(28)
             }
             .sheet(item: $store.selectedItem) { item in
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(item.displayTitle).font(.title.bold())
-                    Text(item.description ?? "Sync stream URL from your Mac Argus app to play directly in visionOS.")
-                        .foregroundStyle(.secondary)
-                    HStack {
-                        if item.streamUrl != nil {
-                            Button("Play") { store.play(item); store.selectedItem = nil }
-                                .buttonStyle(.borderedProminent)
-                                .tint(argusAccent)
+                VisionDetailSheet(item: item, store: store, accent: argusAccent)
+            }
+            .sheet(isPresented: $store.showStreamPicker) {
+                NavigationStack {
+                    List(store.streamOptions) { stream in
+                        Button {
+                            store.showStreamPicker = false
+                            store.activePlayback = ArgusPlaybackRequest(url: stream.url, title: store.streamPickerTitle)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(stream.name).font(.headline)
+                                Text(stream.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
-                        Button("Close") { store.selectedItem = nil }
+                    }
+                    .navigationTitle(store.streamPickerTitle)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { store.showStreamPicker = false }
+                        }
                     }
                 }
-                .padding(32)
-                .frame(minWidth: 440)
+                .frame(minWidth: 480, minHeight: 360)
             }
             .onChange(of: discovery.peers) { peers in
                 if store.host.isEmpty, let first = peers.first {
@@ -279,5 +337,59 @@ struct ArgusVisionApp: App {
         } else {
             store.selectedItem = item
         }
+    }
+}
+
+struct VisionDetailSheet: View {
+    let item: VisionMediaItem
+    @ObservedObject var store: ArgusVisionStore
+    let accent: Color
+    @State private var detail: VisionMediaDetail?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(detail?.name ?? item.displayTitle).font(.title.bold())
+                Text(detail?.description ?? item.description ?? "Sync E2E addons or Mac stream URL to play directly in visionOS.")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    if item.type != "series" || item.streamUrl != nil {
+                        Button(item.streamUrl != nil ? "Play" : "Find Streams") {
+                            let title = detail?.name ?? item.displayTitle
+                            store.selectedItem = nil
+                            Task { await store.resolveAndPlay(type: item.type ?? "movie", id: item.id, title: title, fallbackUrl: item.streamUrl) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(accent)
+                    }
+                    Button("Close") { store.selectedItem = nil }
+                }
+                if let episodes = detail?.videos, !episodes.isEmpty {
+                    Text("Episodes (\(episodes.count))").font(.headline).padding(.top, 8)
+                    ForEach(episodes.prefix(30)) { ep in
+                        let s = ep.season ?? 1
+                        let e = ep.episode ?? 1
+                        let epTitle = "\(detail?.name ?? item.displayTitle) · S\(s)E\(e)"
+                        Button {
+                            store.selectedItem = nil
+                            Task { await store.resolveAndPlay(type: "series", id: "\(item.id):\(s):\(e)", title: epTitle) }
+                        } label: {
+                            HStack {
+                                Text("S\(s)E\(e)").font(.caption.bold()).foregroundStyle(accent).frame(width: 64, alignment: .leading)
+                                Text(ep.title ?? ep.id).lineLimit(1)
+                                Spacer()
+                                Image(systemName: "play.fill").foregroundStyle(accent)
+                            }
+                            .padding(10)
+                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(28)
+        }
+        .frame(minWidth: 480, minHeight: 420)
+        .task { detail = await store.fetchDetail(for: item) }
     }
 }

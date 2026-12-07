@@ -64,6 +64,10 @@ final class ArgusTVStore: ObservableObject {
     }
     @Published var e2ePassphrase = ""
     @Published var e2eStatus = ""
+    @Published var addonUrls: [String] = ArgusAddonClient.loadSavedAddonUrls()
+    @Published var streamOptions: [ArgusResolvedStream] = []
+    @Published var streamPickerTitle = ""
+    @Published var showStreamPicker = false
     @Published var statusText = "Ready"
 
     init() {
@@ -81,6 +85,10 @@ final class ArgusTVStore: ObservableObject {
             let snap = try await ArgusE2ESyncClient.pull(endpoint: e2eEndpoint, passphrase: e2ePassphrase)
             watchlistIds.formUnion(snap.watchlistIds)
             UserDefaults.standard.set(Array(watchlistIds), forKey: "argus.tv.watchlist")
+            if !snap.addonUrls.isEmpty {
+                addonUrls = snap.addonUrls
+                ArgusAddonClient.saveAddonUrls(snap.addonUrls)
+            }
             e2eStatus = "Synced \(snap.keyCount) keys · \(snap.watchlistIds.count) watchlist · \(snap.addonUrls.count) addons"
         } catch {
             e2eStatus = error.localizedDescription
@@ -157,6 +165,28 @@ final class ArgusTVStore: ObservableObject {
     func playUrl(_ raw: String?, title: String = "Argus") {
         guard let raw, !raw.isEmpty else { return }
         activePlayback = ArgusPlaybackRequest(url: raw, title: title)
+    }
+
+    func playMedia(type: String, id: String, title: String, fallbackUrl: String? = nil) async {
+        if let direct = fallbackUrl, !direct.isEmpty, addonUrls.isEmpty {
+            playUrl(direct, title: title)
+            return
+        }
+        statusText = "Resolving streams for \(title)..."
+        let streams = await ArgusAddonClient.resolveStreams(addonUrls: addonUrls, type: type, id: id)
+        if streams.count == 1 {
+            playUrl(streams[0].url, title: title)
+            statusText = "Playing \(title)"
+        } else if !streams.isEmpty {
+            streamOptions = streams
+            streamPickerTitle = title
+            showStreamPicker = true
+            statusText = "\(streams.count) streams found"
+        } else if let direct = fallbackUrl, !direct.isEmpty {
+            playUrl(direct, title: title)
+        } else {
+            statusText = "No HTTP streams found. Sync E2E addons in Remote."
+        }
     }
 }
 
@@ -254,10 +284,13 @@ struct ArgusTVDetailView: View {
                             .lineLimit(5)
 
                         HStack(spacing: 18) {
-                            if item.streamUrl != nil {
-                                Button("Play Stream") { store.playUrl(item.streamUrl, title: detail?.name ?? item.displayTitle) }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(argusAccent)
+                            if item.displayKind == "movie" || item.streamUrl != nil {
+                                Button(item.streamUrl != nil ? "Play Stream" : "Find Streams") {
+                                    let title = detail?.name ?? item.displayTitle
+                                    Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(argusAccent)
                             }
                             Button(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist") {
                                 store.toggleWatchlist(item.id)
@@ -273,21 +306,31 @@ struct ArgusTVDetailView: View {
                         .font(.title3.weight(.semibold))
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(episodes.prefix(30)) { ep in
-                            HStack(spacing: 16) {
-                                Text("S\(ep.season ?? 1)E\(ep.episode ?? 1)")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(argusAccent)
-                                    .frame(width: 80, alignment: .leading)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(ep.title ?? ep.id).font(.headline)
-                                    if let ov = ep.overview, !ov.isEmpty {
-                                        Text(ov).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                            let s = ep.season ?? 1
+                            let e = ep.episode ?? 1
+                            let epTitle = "\(detail?.name ?? item.displayTitle) · S\(s)E\(e)"
+                            Button {
+                                Task { await store.playMedia(type: "series", id: "\(item.id):\(s):\(e)", title: epTitle) }
+                            } label: {
+                                HStack(spacing: 16) {
+                                    Text("S\(s)E\(e)")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(argusAccent)
+                                        .frame(width: 80, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(ep.title ?? ep.id).font(.headline).foregroundStyle(.white)
+                                        if let ov = ep.overview, !ov.isEmpty {
+                                            Text(ov).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+                                        }
                                     }
+                                    Spacer()
+                                    Image(systemName: "play.fill")
+                                        .foregroundStyle(argusAccent)
                                 }
-                                Spacer()
+                                .padding(16)
+                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                             }
-                            .padding(16)
-                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -503,6 +546,28 @@ struct ArgusTVApp: App {
                 .ignoresSafeArea()
             }
             #endif
+            .sheet(isPresented: $store.showStreamPicker) {
+                NavigationStack {
+                    List(store.streamOptions) { stream in
+                        Button {
+                            store.showStreamPicker = false
+                            store.playUrl(stream.url, title: store.streamPickerTitle)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(stream.name).font(.headline)
+                                Text(stream.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }
+                    }
+                    .navigationTitle(store.streamPickerTitle)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { store.showStreamPicker = false }
+                        }
+                    }
+                }
+                .frame(minWidth: 520, minHeight: 380)
+            }
             .onChange(of: discovery.peers) { peers in
                 if store.host.isEmpty, let first = peers.first {
                     store.host = first.baseUrl
