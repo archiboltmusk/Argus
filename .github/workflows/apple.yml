@@ -74,7 +74,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm config set confirmModulesPurge false
       - run: pnpm run setup:fonts
       - name: Build Mobile Frontend
         run: pnpm build
