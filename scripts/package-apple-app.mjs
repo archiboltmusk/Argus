@@ -247,25 +247,36 @@ int main(int argc, char * argv[]) {
     } finally {
       if (fs.existsSync(tempSrc)) fs.unlinkSync(tempSrc);
     }
-  } else if (platform === "tvos" && fs.existsSync(path.resolve("apple/ArgusTV/ArgusTVApp.swift"))) {
-    const tvSwift = path.resolve("apple/ArgusTV/ArgusTVApp.swift");
-    console.log(`[package-apple-app] Compiling SwiftUI ArgusTV binary from ${tvSwift}`);
+  } else if (
+    (platform === "tvos" && fs.existsSync(path.resolve("apple/ArgusTV/ArgusTVApp.swift"))) ||
+    (platform === "visionos" && fs.existsSync(path.resolve("apple/ArgusVision/ArgusVisionApp.swift")))
+  ) {
+    const scheme = platform === "tvos" ? "ArgusTV" : "ArgusVision";
+    const destination = platform === "tvos" ? "generic/platform=tvOS" : "generic/platform=visionOS";
+    const derivedData = path.resolve(appDir, "..", `_dd_${platform}`);
+    console.log(`[package-apple-app] Building SwiftPM scheme ${scheme} via xcodebuild`);
     execSync(
-      `xcrun --sdk appletvos swiftc -parse-as-library -target arm64-apple-tvos16.0 -o "${execPath}" "${tvSwift}"`,
-      { stdio: "inherit" },
+      `xcodebuild -scheme ${scheme} -destination '${destination}' -sdk ${conf.sdk} -configuration Release -derivedDataPath "${derivedData}" CODE_SIGNING_ALLOWED=NO build`,
+      { cwd: path.resolve("apple"), stdio: "inherit" },
     );
+    const builtBin = execFileSync(
+      "find",
+      [path.join(derivedData, "Build/Products"), "-type", "f", "-name", scheme, "-perm", "+111"],
+      { encoding: "utf8" },
+    )
+      .split("\n")
+      .map((s) => s.trim())
+      .find(Boolean);
+    if (!builtBin || !fs.existsSync(builtBin)) {
+      throw new Error(`xcodebuild succeeded for ${scheme} but no executable was found.`);
+    }
+    fs.copyFileSync(builtBin, execPath);
+    fs.chmodSync(execPath, 0o755);
   } else if (platform === "watchos" && fs.existsSync(path.resolve("apple/ArgusWatch/ArgusWatchApp.swift"))) {
     const watchSwift = path.resolve("apple/ArgusWatch/ArgusWatchApp.swift");
     console.log(`[package-apple-app] Compiling SwiftUI ArgusWatch binary from ${watchSwift}`);
     execSync(
       `xcrun --sdk watchos swiftc -parse-as-library -target arm64-apple-watchos9.0 -o "${execPath}" "${watchSwift}"`,
-      { stdio: "inherit" },
-    );
-  } else if (platform === "visionos" && fs.existsSync(path.resolve("apple/ArgusVision/ArgusVisionApp.swift"))) {
-    const visSwift = path.resolve("apple/ArgusVision/ArgusVisionApp.swift");
-    console.log(`[package-apple-app] Compiling SwiftUI ArgusVision binary from ${visSwift}`);
-    execSync(
-      `xcrun --sdk xros swiftc -parse-as-library -target arm64-apple-xros1.0 -o "${execPath}" "${visSwift}"`,
       { stdio: "inherit" },
     );
   } else if (platform === "tvos") {

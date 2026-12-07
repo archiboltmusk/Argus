@@ -928,7 +928,7 @@ pub(crate) async fn projector_request(
                     .map_err(|_| "Cannot reset the temporary torrent cache")?;
             }
             std::fs::create_dir_all(dir).map_err(|_| "Cannot create torrent cache")?;
-            let session = new_session(dir, false, true, false, lifecycle().token()?).await?;
+            let session = new_session(dir, false, true, false, true, lifecycle().token()?).await?;
             let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
                 .await
                 .map_err(|_| "Cannot open torrent stream server")?;
