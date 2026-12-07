@@ -237,6 +237,33 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (reqUrl.pathname === "/api/microcloud/drain-check") {
+    const safeToRestart = activeStreams === 0;
+    res.writeHead(safeToRestart ? 200 : 409, { ...CORS, "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        safeToRestart,
+        activeStreams,
+        sessions: sessions.size,
+      }),
+    );
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/microcloud/evict-check") {
+    try {
+      const stats = fsp.statfs ? await fsp.statfs(COLD_TAIL_DIR) : null;
+      const freeSpacePct =
+        stats && stats.blocks > 0 ? Math.round((stats.bavail / stats.blocks) * 1000) / 10 : 100;
+      res.writeHead(200, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, coldTailDir: COLD_TAIL_DIR, freeSpacePct }));
+    } catch (err) {
+      res.writeHead(500, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "statfs failed" }));
+    }
+    return;
+  }
+
   if (reqUrl.pathname === "/.well-known/moq") {
     res.writeHead(200, { ...CORS, "content-type": "application/json", "X-Argus-MoQ-Ready": "1" });
     res.end(
