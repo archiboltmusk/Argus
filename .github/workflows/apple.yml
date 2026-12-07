@@ -74,9 +74,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm config set confirmModulesPurge false
       - run: pnpm run setup:fonts
       - name: Build Mobile Frontend
-        run: pnpm build:desktop
+        run: pnpm build
       - name: Initialize iOS Scaffolding
         run: |
           pnpm tauri ios init --ci --skip-targets-install --config '{"bundle":{"iOS":{"developmentTeam":"${{ secrets.APPLE_DEVELOPMENT_TEAM || 'ARGUS00000' }}"}}}' || true

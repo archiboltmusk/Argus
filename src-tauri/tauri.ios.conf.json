@@ -5,7 +5,7 @@
   "identifier": "app.argus.mobile.ios",
   "build": {
     "beforeDevCommand": "pnpm dev --mode mobile",
-    "beforeBuildCommand": "pnpm build:desktop",
+    "beforeBuildCommand": "pnpm build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
