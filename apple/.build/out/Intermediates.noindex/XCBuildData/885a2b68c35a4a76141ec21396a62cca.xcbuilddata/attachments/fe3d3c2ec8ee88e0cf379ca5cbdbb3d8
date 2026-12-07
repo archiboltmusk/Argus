@@ -1,4 +1,0 @@
-module _FFmpeg {
-umbrella "/Users/anupam/Documents/Argus/apple/.build/checkouts/MPVKit/Sources/_FFmpeg/include"
-export *
-}

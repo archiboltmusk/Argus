@@ -1,4 +1,0 @@
-module _MPVKit {
-umbrella "/Users/anupam/Documents/Argus/apple/.build/checkouts/MPVKit/Sources/_MPVKit/include"
-export *
-}
