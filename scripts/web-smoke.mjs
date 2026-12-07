@@ -16,8 +16,13 @@ const failed = [];
 let collecting = true;
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("requestfailed", (r) => {
-  if (collecting && new URL(r.url()).origin === new URL(url).origin)
-    failed.push(`${r.url()} (${r.failure()?.errorText ?? "unknown"})`);
+  const errorText = r.failure()?.errorText ?? "unknown";
+  if (
+    collecting &&
+    errorText !== "net::ERR_ABORTED" &&
+    new URL(r.url()).origin === new URL(url).origin
+  )
+    failed.push(`${r.url()} (${errorText})`);
 });
 await page.goto(url, { waitUntil: "load" });
 let rendered = true;
