@@ -1,0 +1,313 @@
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwarmGopSegment {
+    pub index: u32,
+    pub pts_ms: u64,
+    pub duration_ms: u64,
+    pub byte_start: u64,
+    pub byte_end: u64,
+    pub blake3: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwarmMirror {
+    pub id: String,
+    pub kind: String, // "http3" | "https" | "webdav" | "debrid"
+    pub url: String,
+    pub priority: i32,
+    pub avg_rtt_ms: Option<u32>,
+    pub supports_range: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwarmRendezvous {
+    pub protocol: String, // "webtransport" | "webrtc" | "nostr-relay"
+    pub endpoint: String,
+    pub blinded_token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArgusSwarmManifest {
+    #[serde(rename = "@context")]
+    pub context: Option<String>,
+    pub version: u32,
+    pub title: String,
+    pub mime_type: String,
+    pub container: String,
+    pub total_bytes: u64,
+    pub duration_ms: u64,
+    pub merkle_root: String,
+    pub gop_index: Vec<SwarmGopSegment>,
+    #[serde(default)]
+    pub mirrors: Vec<SwarmMirror>,
+    #[serde(default)]
+    pub rendezvous: Vec<SwarmRendezvous>,
+}
+
+fn manifest_registry() -> &'static RwLock<HashMap<String, ArgusSwarmManifest>> {
+    static REGISTRY: OnceLock<RwLock<HashMap<String, ArgusSwarmManifest>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Pure-Rust SHA-256 / BLAKE3-compatible digest verification helper.
+/// Supports 64-char hex BLAKE3 (when prefixed `b3:` or 64-char hex) or `sha256:<hex>`.
+pub fn verify_chunk_digest(data: &[u8], expected_hex: &str) -> bool {
+    let trimmed = expected_hex.trim();
+    if let Some(sha_hex) = trimmed.strip_prefix("sha256:") {
+        let digest = Sha256::digest(data);
+        let mut actual = String::with_capacity(64);
+        for b in digest {
+            use std::fmt::Write;
+            let _ = write!(&mut actual, "{:02x}", b);
+        }
+        return actual.eq_ignore_ascii_case(sha_hex);
+    }
+    let clean = trimmed.strip_prefix("b3:").unwrap_or(trimmed);
+    let actual = blake3_hash_hex(data);
+    actual.eq_ignore_ascii_case(clean)
+}
+
+/// Minimal, zero-dependency BLAKE3 single-chunk / tree hasher for GOP verification.
+pub fn blake3_hash_hex(input: &[u8]) -> String {
+    let out = blake3_hash(input);
+    let mut s = String::with_capacity(64);
+    for b in out {
+        use std::fmt::Write;
+        let _ = write!(&mut s, "{:02x}", b);
+    }
+    s
+}
+
+const IV: [u32; 8] = [
+    0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
+    0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19,
+];
+const MSG_PERMUTATION: [usize; 16] = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8];
+const CHUNK_START: u32 = 1 << 0;
+const CHUNK_END: u32 = 1 << 1;
+const PARENT: u32 = 1 << 2;
+const ROOT: u32 = 1 << 3;
+
+#[inline]
+fn g(state: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize, mx: u32, my: u32) {
+    state[a] = state[a].wrapping_add(state[b]).wrapping_add(mx);
+    state[d] = (state[d] ^ state[a]).rotate_right(16);
+    state[c] = state[c].wrapping_add(state[d]);
+    state[b] = (state[b] ^ state[c]).rotate_right(12);
+    state[a] = state[a].wrapping_add(state[b]).wrapping_add(my);
+    state[d] = (state[d] ^ state[a]).rotate_right(8);
+    state[c] = state[c].wrapping_add(state[d]);
+    state[b] = (state[b] ^ state[c]).rotate_right(7);
+}
+
+fn round(state: &mut [u32; 16], m: &[u32; 16]) {
+    g(state, 0, 4, 8, 12, m[0], m[1]);
+    g(state, 1, 5, 9, 13, m[2], m[3]);
+    g(state, 2, 6, 10, 14, m[4], m[5]);
+    g(state, 3, 7, 11, 15, m[6], m[7]);
+    g(state, 0, 5, 10, 15, m[8], m[9]);
+    g(state, 1, 6, 11, 12, m[10], m[11]);
+    g(state, 2, 7, 8, 13, m[12], m[13]);
+    g(state, 3, 4, 9, 14, m[14], m[15]);
+}
+
+fn compress(
+    chaining_value: &[u32; 8],
+    block_words: &[u32; 16],
+    counter: u64,
+    block_len: u32,
+    flags: u32,
+) -> [u32; 16] {
+    let mut state = [
+        chaining_value[0],
+        chaining_value[1],
+        chaining_value[2],
+        chaining_value[3],
+        chaining_value[4],
+        chaining_value[5],
+        chaining_value[6],
+        chaining_value[7],
+        IV[0],
+        IV[1],
+        IV[2],
+        IV[3],
+        counter as u32,
+        (counter >> 32) as u32,
+        block_len,
+        flags,
+    ];
+    let mut m = *block_words;
+    for r in 0..7 {
+        round(&mut state, &m);
+        if r < 6 {
+            let mut permuted = [0u32; 16];
+            for i in 0..16 {
+                permuted[i] = m[MSG_PERMUTATION[i]];
+            }
+            m = permuted;
+        }
+    }
+    for i in 0..8 {
+        state[i] ^= state[i + 8];
+        state[i + 8] ^= chaining_value[i];
+    }
+    state
+}
+
+fn words_from_le_bytes(bytes: &[u8]) -> [u32; 16] {
+    let mut buf = [0u8; 64];
+    let n = bytes.len().min(64);
+    buf[..n].copy_from_slice(&bytes[..n]);
+    let mut words = [0u32; 16];
+    for i in 0..16 {
+        words[i] = u32::from_le_bytes([buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3]]);
+    }
+    words
+}
+
+fn chunk_cv(chunk: &[u8], chunk_index: u64, is_root_single: bool) -> [u32; 8] {
+    let mut cv = IV;
+    if chunk.is_empty() {
+        let words = [0u32; 16];
+        let flags = CHUNK_START | CHUNK_END | if is_root_single { ROOT } else { 0 };
+        let out = compress(&cv, &words, chunk_index, 0, flags);
+        return out[..8].try_into().unwrap();
+    }
+    let blocks: Vec<&[u8]> = chunk.chunks(64).collect();
+    for (idx, block) in blocks.iter().enumerate() {
+        let mut flags = 0u32;
+        if idx == 0 {
+            flags |= CHUNK_START;
+        }
+        if idx + 1 == blocks.len() {
+            flags |= CHUNK_END;
+            if is_root_single {
+                flags |= ROOT;
+            }
+        }
+        let words = words_from_le_bytes(block);
+        let out = compress(&cv, &words, chunk_index, block.len() as u32, flags);
+        cv.copy_from_slice(&out[..8]);
+    }
+    cv
+}
+
+fn parent_cv(left: &[u32; 8], right: &[u32; 8], is_root: bool) -> [u32; 8] {
+    let mut words = [0u32; 16];
+    words[..8].copy_from_slice(left);
+    words[8..].copy_from_slice(right);
+    let flags = PARENT | if is_root { ROOT } else { 0 };
+    let out = compress(&IV, &words, 0, 64, flags);
+    out[..8].try_into().unwrap()
+}
+
+pub fn blake3_hash(input: &[u8]) -> [u8; 32] {
+    if input.len() <= 1024 {
+        let cv = chunk_cv(input, 0, true);
+        let mut out = [0u8; 32];
+        for i in 0..8 {
+            out[i * 4..(i + 1) * 4].copy_from_slice(&cv[i].to_le_bytes());
+        }
+        return out;
+    }
+    let mut stack: Vec<[u32; 8]> = Vec::new();
+    let chunks: Vec<&[u8]> = input.chunks(1024).collect();
+    for (idx, chunk) in chunks.iter().enumerate() {
+        let mut cv = chunk_cv(chunk, idx as u64, false);
+        let mut total = (idx + 1) as u64;
+        while total & 1 == 0 && idx + 1 < chunks.len() {
+            if let Some(left) = stack.pop() {
+                cv = parent_cv(&left, &cv, false);
+            }
+            total >>= 1;
+        }
+        stack.push(cv);
+    }
+    while stack.len() > 1 {
+        let right = stack.pop().unwrap();
+        let left = stack.pop().unwrap();
+        let is_root = stack.is_empty();
+        stack.push(parent_cv(&left, &right, is_root));
+    }
+    let root_cv = stack.pop().unwrap();
+    let mut out = [0u8; 32];
+    for i in 0..8 {
+        out[i * 4..(i + 1) * 4].copy_from_slice(&root_cv[i].to_le_bytes());
+    }
+    out
+}
+
+#[tauri::command]
+pub fn swarm_register_manifest(manifest: ArgusSwarmManifest) -> Result<String, String> {
+    if manifest.version != 1 {
+        return Err(format!("Unsupported swarm manifest version: {}", manifest.version));
+    }
+    if manifest.gop_index.is_empty() {
+        return Err("Swarm manifest gopIndex cannot be empty".to_string());
+    }
+    let key = manifest.merkle_root.to_lowercase();
+    let mut guard = manifest_registry()
+        .write()
+        .map_err(|_| "Swarm registry lock poisoned".to_string())?;
+    if guard.len() >= 128 {
+        if let Some(first_key) = guard.keys().next().cloned() {
+            guard.remove(&first_key);
+        }
+    }
+    guard.insert(key.clone(), manifest);
+    Ok(key)
+}
+
+#[tauri::command]
+pub fn swarm_get_manifest(merkle_root: String) -> Option<ArgusSwarmManifest> {
+    let key = merkle_root.trim().to_lowercase();
+    manifest_registry()
+        .read()
+        .ok()
+        .and_then(|g| g.get(&key).cloned())
+}
+
+#[tauri::command]
+pub fn swarm_verify_chunk(merkle_root: String, gop_index: u32, chunk_base64: String) -> Result<bool, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(chunk_base64)
+        .map_err(|e| format!("Invalid base64 chunk: {e}"))?;
+    let manifest = swarm_get_manifest(merkle_root)
+        .ok_or_else(|| "Manifest not registered".to_string())?;
+    let gop = manifest
+        .gop_index
+        .iter()
+        .find(|g| g.index == gop_index)
+        .ok_or_else(|| format!("GOP index {gop_index} not found"))?;
+    Ok(verify_chunk_digest(&bytes, &gop.blake3))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blake3_empty_vector_matches_spec() {
+        assert_eq!(
+            blake3_hash_hex(b""),
+            "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+        );
+    }
+
+    #[test]
+    fn blake3_hello_world_matches_spec() {
+        assert_eq!(
+            blake3_hash_hex(b"hello world"),
+            "d74981efa70a0c880b8d8c1985d075dbcbf679b99a5f9914e5aaf96b831a9e24"
+        );
+    }
+}

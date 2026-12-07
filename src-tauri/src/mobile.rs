@@ -17,7 +17,7 @@
 use crate::{
     crash_report, diagnostics, download, ebook_tts, fonts, gamepad, http_fetch, local_lib,
     media_server, power, proc_mem, settings_store, stream_proxy, streams, stremio_auth,
-    subtitle_credentials, temp_prune, torrent_engine, transcode, web_server,
+    subtitle_credentials, swarm_scheduler, temp_prune, torrent_engine, transcode, web_server,
 };
 
 // Desktop answers this from dlna.rs, but that module is #[cfg(desktop)] because
@@ -116,6 +116,9 @@ pub fn run() {
             stream_proxy::proxy_register,
             stream_proxy::proxy_unregister,
             stream_proxy::proxy_gc_idle,
+            swarm_scheduler::swarm_register_manifest,
+            swarm_scheduler::swarm_get_manifest,
+            swarm_scheduler::swarm_verify_chunk,
             torrent_engine::torrent_engine_status,
             torrent_engine::torrent_engine_set_enabled,
             torrent_engine::torrent_engine_add,

@@ -41,6 +41,7 @@ mod proc_mem;
 mod settings_store;
 mod stream_proxy;
 mod streams;
+mod swarm_scheduler;
 mod stremio_auth;
 mod subtitle_credentials;
 mod temp_prune;
@@ -1749,6 +1750,9 @@ pub fn run() {
             streams::resolve_playback_redirect,
             stream_proxy::proxy_unregister,
             stream_proxy::proxy_gc_idle,
+            swarm_scheduler::swarm_register_manifest,
+            swarm_scheduler::swarm_get_manifest,
+            swarm_scheduler::swarm_verify_chunk,
             cf_relay::cf_list_accounts,
             cf_relay::cf_deploy_relay,
             cf_relay::cf_delete_relay,
