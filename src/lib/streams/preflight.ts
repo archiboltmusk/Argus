@@ -143,6 +143,11 @@ async function readPrefixUpTo(res: Response, limit: number): Promise<Uint8Array>
     }
   } finally {
     await reader.cancel().catch(() => {});
+    try {
+      reader.releaseLock();
+    } catch {
+      /* noop */
+    }
   }
   const out = new Uint8Array(total);
   let offset = 0;
@@ -223,7 +228,9 @@ async function probe(url: string, signal?: AbortSignal): Promise<PreflightResult
     window.clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
     try {
-      void rangeRes?.body?.cancel();
+      if (rangeRes?.body && !rangeRes.body.locked) {
+        void rangeRes.body.cancel().catch(() => {});
+      }
     } catch {
       /* noop */
     }
