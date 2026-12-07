@@ -140,6 +140,10 @@ export async function registerStreamProxy(
   opts?: { transcode?: boolean; prebufferBytes?: number },
 ): Promise<ProxyResult> {
   if (isTauriRuntime()) {
+    if (!opts?.transcode && isSwarmManifestUrl(url)) {
+      const swarm = await registerSwarmManifestSession(url);
+      return { sessionId: swarm.merkleRoot, url: swarm.url };
+    }
     const args: Record<string, unknown> = { url, headers: headers ?? {} };
     if (opts?.transcode) {
       args.transcode = true;
@@ -214,4 +218,34 @@ export function releaseStreamProxy(sessionId: string): void {
     void unregisterStreamProxy(sessionId).catch(() => {});
   }, 1500);
   pendingRelease.set(sessionId, timer);
+}
+
+export type SwarmSessionResult = {
+  merkleRoot: string;
+  url: string;
+};
+
+export function isSwarmManifestUrl(url: string): boolean {
+  const clean = url.split("?")[0]?.toLowerCase() ?? "";
+  return clean.endsWith(".argus-swarm.json") || clean.endsWith(".swarm.json");
+}
+
+export async function registerSwarmManifestSession(
+  manifestOrUrl: string | import("@/lib/protocol/swarm-manifest").ArgusSwarmManifest,
+): Promise<SwarmSessionResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Elastic Swarm playback requires Tauri runtime");
+  }
+  const { validateSwarmManifest } = await import("@/lib/protocol/swarm-manifest");
+  let manifest: import("@/lib/protocol/swarm-manifest").ArgusSwarmManifest;
+  if (typeof manifestOrUrl === "string") {
+    const res = await fetch(manifestOrUrl);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch swarm manifest (${res.status})`);
+    }
+    manifest = validateSwarmManifest(await res.json());
+  } else {
+    manifest = validateSwarmManifest(manifestOrUrl);
+  }
+  return invoke<SwarmSessionResult>("swarm_register_session", { manifest });
 }
