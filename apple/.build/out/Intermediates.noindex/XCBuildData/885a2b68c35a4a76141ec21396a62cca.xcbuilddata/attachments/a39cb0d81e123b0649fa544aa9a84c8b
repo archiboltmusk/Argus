@@ -1,0 +1,29 @@
+{
+  "" : {
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusPlayerKit-primary.dia",
+    "emit-module-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusPlayerKit-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusPlayerKit-primary-emit-module.dia",
+    "pch" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusPlayerKit-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusPlayerKit-primary.swiftdeps"
+  },
+  "/Users/anupam/Documents/Argus/apple/ArgusPlayerKit/ArgusDiscovery.swift" : {
+    "const-values" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.swiftconstvalues",
+    "dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.d",
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.dia",
+    "index-unit-output-path" : "/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.o",
+    "llvm-bc" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.bc",
+    "object" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.o",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery.swiftdeps",
+    "swiftmodule" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusDiscovery~partial.swiftmodule"
+  },
+  "/Users/anupam/Documents/Argus/apple/ArgusPlayerKit/ArgusMPVPlayer.swift" : {
+    "const-values" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.swiftconstvalues",
+    "dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.d",
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.dia",
+    "index-unit-output-path" : "/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.o",
+    "llvm-bc" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.bc",
+    "object" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.o",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer.swiftdeps",
+    "swiftmodule" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusPlayerKit-t.build/Objects-normal/arm64/ArgusMPVPlayer~partial.swiftmodule"
+  }
+}

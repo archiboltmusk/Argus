@@ -1,0 +1,789 @@
+{
+  "object" : {
+    "artifacts" : [
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/gnutls/gnutls.xcframework",
+        "source" : {
+          "checksum" : "3dbec5809339189bf9679e218c6cff387ebf8fb72745927835afc2678f5c9f4d",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/gnutls-build/releases/download/3.8.11/gnutls.xcframework.zip"
+        },
+        "targetName" : "gnutls"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/lcms2/lcms2.xcframework",
+        "source" : {
+          "checksum" : "dc0dce0606f6ab6841a8ec5a6bd4448e2f3ef00661a050460f806c9393dc6982",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/lcms2-build/releases/download/2.17.0/lcms2.xcframework.zip"
+        },
+        "targetName" : "lcms2"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libdovi/Libdovi.xcframework",
+        "source" : {
+          "checksum" : "e693e239808350868e79c5448ef9f02e2716bc822dd8632a41a368a1eae5ca7d",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libdovi-build/releases/download/3.3.2/Libdovi.xcframework.zip"
+        },
+        "targetName" : "Libdovi"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libcrypto/Libcrypto.xcframework",
+        "source" : {
+          "checksum" : "593283be2a90f7fd66f6e6ed331b2f099cf403e0926fe3b4ac09a7062b793965",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/openssl-build/releases/download/3.3.5/Libcrypto.xcframework.zip"
+        },
+        "targetName" : "Libcrypto"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/hogweed/hogweed.xcframework",
+        "source" : {
+          "checksum" : "25727c9fa67287fa0a4f4722f88bb8be669b23cd7e837e2d00870eb8a25d3f27",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/gnutls-build/releases/download/3.8.11/hogweed.xcframework.zip"
+        },
+        "targetName" : "hogweed"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libswresample-GPL/Libswresample.xcframework",
+        "source" : {
+          "checksum" : "f59191f210476e24a53a18a3b55158b82c5f685d19f2fb29582d95f5c3dff4eb",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libswresample-GPL.xcframework.zip"
+        },
+        "targetName" : "Libswresample-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libssl/Libssl.xcframework",
+        "source" : {
+          "checksum" : "ff5ffd43d015d7285fd37e4a3145b25cbd8d2842740bd629a711c299a20e226a",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/openssl-build/releases/download/3.3.5/Libssl.xcframework.zip"
+        },
+        "targetName" : "Libssl"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libuchardet/Libuchardet.xcframework",
+        "source" : {
+          "checksum" : "ea4f548a230a755e059144657cc9e2ff563c1cdeae03974c38f8b6e1a40303fb",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libuchardet-build/releases/download/0.0.8/Libuchardet.xcframework.zip"
+        },
+        "targetName" : "Libuchardet"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libswscale-GPL/Libswscale.xcframework",
+        "source" : {
+          "checksum" : "1eb1cc2d67e933837be7e5937e440b6dcf0000fd799b96e212dd2c14c5fe2d62",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libswscale-GPL.xcframework.zip"
+        },
+        "targetName" : "Libswscale-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libdav1d/Libdav1d.xcframework",
+        "source" : {
+          "checksum" : "d1a32ae6a1f0193e9f05c44c9176844af7f6d2a58cb33843f6f1b8dfd9224083",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libdav1d-build/releases/download/1.5.3/Libdav1d.xcframework.zip"
+        },
+        "targetName" : "Libdav1d"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavutil/Libavutil.xcframework",
+        "source" : {
+          "checksum" : "5dc251c8807c501982edfb0bc9bddfee4148733142d6ebb947738c60fb3bf8d8",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavutil.xcframework.zip"
+        },
+        "targetName" : "Libavutil"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavfilter/Libavfilter.xcframework",
+        "source" : {
+          "checksum" : "3e71af8633d99d365f14b88064bceafd57acb23fc64db90e55b715a9c0dca328",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavfilter.xcframework.zip"
+        },
+        "targetName" : "Libavfilter"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libmpv/Libmpv.xcframework",
+        "source" : {
+          "checksum" : "c381ceb4c1504efac12da95293e56585bbeb691634aa64e3a729f517169933ba",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libmpv.xcframework.zip"
+        },
+        "targetName" : "Libmpv"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavformat/Libavformat.xcframework",
+        "source" : {
+          "checksum" : "2afb601375929640e743e7bdaa6c4a88e2b582a07e1c5f2dc95cc7f5b26a0810",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavformat.xcframework.zip"
+        },
+        "targetName" : "Libavformat"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libluajit/Libluajit.xcframework",
+        "source" : {
+          "checksum" : "3a171ef1627fb88260893dc452f989bd93dd8510814771ba3aff7753470d3f3e",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libluajit-build/releases/download/2.1.0-fix/Libluajit.xcframework.zip"
+        },
+        "targetName" : "Libluajit"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libfreetype/Libfreetype.xcframework",
+        "source" : {
+          "checksum" : "496ca62488530e14b1e4624d20ee2b237c0bd675cd70c19da578a5768302d02d",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libass-build/releases/download/0.17.5/Libfreetype.xcframework.zip"
+        },
+        "targetName" : "Libfreetype"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libuavs3d/Libuavs3d.xcframework",
+        "source" : {
+          "checksum" : "bd5256081486d16c51c868d755bf70266c424b54c895269580de44ec6707f789",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libuavs3d-build/releases/download/1.2.1-fix/Libuavs3d.xcframework.zip"
+        },
+        "targetName" : "Libuavs3d"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libplacebo/Libplacebo.xcframework",
+        "source" : {
+          "checksum" : "2fa3d54cb81f302d6f11c7b2f509af30944381c3b11ee9d35096eb4637a6e2dd",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libplacebo-build/releases/download/7.360.1/Libplacebo.xcframework.zip"
+        },
+        "targetName" : "Libplacebo"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavcodec-GPL/Libavcodec.xcframework",
+        "source" : {
+          "checksum" : "8df07384ace5bd48520669db89203e51cc13ce99a6d0bef975a83a45e5ea5855",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavcodec-GPL.xcframework.zip"
+        },
+        "targetName" : "Libavcodec-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavdevice-GPL/Libavdevice.xcframework",
+        "source" : {
+          "checksum" : "14f3bfc950548eeb0d0686f9ddc2fb7ea120def036767c1490d2731df6e91f65",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavdevice-GPL.xcframework.zip"
+        },
+        "targetName" : "Libavdevice-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libsmbclient/Libsmbclient.xcframework",
+        "source" : {
+          "checksum" : "3a53375fab11bc888cc553664ea5dd902208d04f0cc21ec746302bf356246b6f",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libsmbclient-build/releases/download/4.15.13-2512/Libsmbclient.xcframework.zip"
+        },
+        "targetName" : "Libsmbclient"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavformat-GPL/Libavformat.xcframework",
+        "source" : {
+          "checksum" : "90281cdac29184fb618dc8ab6e091faa05b471efbd0b9a1c1a67c235b6961483",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavformat-GPL.xcframework.zip"
+        },
+        "targetName" : "Libavformat-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavdevice/Libavdevice.xcframework",
+        "source" : {
+          "checksum" : "65713615f53352b37baffb38c5b88d88bab647d050d999bcc4684344ab636bdf",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavdevice.xcframework.zip"
+        },
+        "targetName" : "Libavdevice"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavutil-GPL/Libavutil.xcframework",
+        "source" : {
+          "checksum" : "32849241cf71e949b4718dfdb1b69ece0f1ca9cb9d89b84a35051686b6bafbd0",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavutil-GPL.xcframework.zip"
+        },
+        "targetName" : "Libavutil-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libswresample/Libswresample.xcframework",
+        "source" : {
+          "checksum" : "d5c36acf2ff944e15706f4b7bfbf18bb1993ffc5b446c9f67f1aa79de5441f15",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libswresample.xcframework.zip"
+        },
+        "targetName" : "Libswresample"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libfribidi/Libfribidi.xcframework",
+        "source" : {
+          "checksum" : "bc15e097b892f2f90424e4a27ba287070cc2f98a74a4da10e6d2481d15cf5ff9",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libass-build/releases/download/0.17.5/Libfribidi.xcframework.zip"
+        },
+        "targetName" : "Libfribidi"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libswscale/Libswscale.xcframework",
+        "source" : {
+          "checksum" : "4fc00de6a7a8cddcdfe0eeb73b4f919cfaf9a0fd5a442f42a43e0f56e157d7c5",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libswscale.xcframework.zip"
+        },
+        "targetName" : "Libswscale"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavcodec/Libavcodec.xcframework",
+        "source" : {
+          "checksum" : "136e432919a8a7b5b80155c68e9dc91b0ef3ae6623970b87bb8bd96a452543cf",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavcodec.xcframework.zip"
+        },
+        "targetName" : "Libavcodec"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libavfilter-GPL/Libavfilter.xcframework",
+        "source" : {
+          "checksum" : "f9789661088275acac3d84e545beb5def04407418b73283994b6863c4db1582e",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libavfilter-GPL.xcframework.zip"
+        },
+        "targetName" : "Libavfilter-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libbluray/Libbluray.xcframework",
+        "source" : {
+          "checksum" : "bc037d34e2b0b5ab7f202fb371f5fb298136cc66fdf406c2172185d06f53f18d",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libbluray-build/releases/download/1.4.0/Libbluray.xcframework.zip"
+        },
+        "targetName" : "Libbluray"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libshaderc_combined/Libshaderc_combined.xcframework",
+        "source" : {
+          "checksum" : "758047b615708575b580eb960a2d083f760a29dc462d6eaa360416c946ce433b",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libshaderc-build/releases/download/2025.5.0/Libshaderc_combined.xcframework.zip"
+        },
+        "targetName" : "Libshaderc_combined"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libass/Libass.xcframework",
+        "source" : {
+          "checksum" : "3f4c576d2818ceb4544aa2a20e1f55846511c5e706fd19adc3ea9fd842270498",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libass-build/releases/download/0.17.5/Libass.xcframework.zip"
+        },
+        "targetName" : "Libass"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/MoltenVK/MoltenVK.xcframework",
+        "source" : {
+          "checksum" : "aee189c54ad7c62bf734a3dc51eb4cfad5685d1d63b0ec519ecd1b437c332418",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/moltenvk-build/releases/download/1.4.2/MoltenVK.xcframework.zip"
+        },
+        "targetName" : "MoltenVK"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libmpv-GPL/Libmpv.xcframework",
+        "source" : {
+          "checksum" : "45989efd473c9a2295a3d1d0da0bcd004d14f0eeea81bda671be89c78f3925ff",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libmpv-GPL.xcframework.zip"
+        },
+        "targetName" : "Libmpv-GPL"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libunibreak/Libunibreak.xcframework",
+        "source" : {
+          "checksum" : "940d9833cf4477d0a260d9f2b4066125bc0ff7bbc111ac3c90e774765b77a559",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libass-build/releases/download/0.17.5/Libunibreak.xcframework.zip"
+        },
+        "targetName" : "Libunibreak"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/nettle/nettle.xcframework",
+        "source" : {
+          "checksum" : "0fdf3ebf8bd7b8bc8eee837cf27261cb4c52ae520b6576a2f468656aa1691e02",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/gnutls-build/releases/download/3.8.11/nettle.xcframework.zip"
+        },
+        "targetName" : "nettle"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/gmp/gmp.xcframework",
+        "source" : {
+          "checksum" : "ad33c7a08f4cdcb9924c8f0e6d9a054dad33d7794b97667bf8b6fb2b236ae585",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/gnutls-build/releases/download/3.8.11/gmp.xcframework.zip"
+        },
+        "targetName" : "gmp"
+      },
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "path" : "/Users/anupam/Documents/Argus/apple/.build/artifacts/mpvkit/Libharfbuzz/Libharfbuzz.xcframework",
+        "source" : {
+          "checksum" : "aa8e0b9ca0387dac74e3e93c86e34d11982bb013b28022d0e6966a8427a35b2e",
+          "type" : "remote",
+          "url" : "https://github.com/mpvkit/libass-build/releases/download/0.17.5/Libharfbuzz.xcframework.zip"
+        },
+        "targetName" : "Libharfbuzz"
+      }
+    ],
+    "dependencies" : [
+      {
+        "basedOn" : null,
+        "packageRef" : {
+          "identity" : "mpvkit",
+          "kind" : "remoteSourceControl",
+          "location" : "https://github.com/mpvkit/MPVKit.git",
+          "name" : "MPVKit"
+        },
+        "state" : {
+          "checkoutState" : {
+            "revision" : "288527dffbc6d3e63cce147fc7b520c64a791603",
+            "version" : "1.0.0"
+          },
+          "name" : "sourceControlCheckout"
+        },
+        "subpath" : "MPVKit"
+      }
+    ],
+    "prebuilts" : [
+
+    ]
+  },
+  "version" : 7
+}

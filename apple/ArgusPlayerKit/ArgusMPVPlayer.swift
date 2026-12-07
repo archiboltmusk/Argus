@@ -43,6 +43,14 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct ArgusTrackOption: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let type: String
+    public let title: String
+    public let lang: String?
+    public let isSelected: Bool
+}
+
 private struct UncheckedSendableMPVHandle: @unchecked Sendable {
     let pointer: OpaquePointer
 }
@@ -78,6 +86,11 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var isBuffering = true
     @Published public var mediaTitle: String = "Argus"
     @Published public var errorMessage: String?
+    @Published public var audioTracks: [ArgusTrackOption] = []
+    @Published public var subtitleTracks: [ArgusTrackOption] = []
+    @Published public var playbackSpeed: Double = 1.0
+    @Published public var subtitleDelaySeconds: Double = 0
+    @Published public var isAspectFill = false
 
     private var mpv: OpaquePointer?
     private let eventQueue = DispatchQueue(label: "com.argus.mpv.events", qos: .userInitiated)
@@ -140,6 +153,7 @@ public final class ArgusMPVController: ObservableObject {
 
     public func load(request: ArgusPlaybackRequest) {
         mediaTitle = request.title
+        subtitleDelaySeconds = request.subtitleDelaySeconds
         errorMessage = nil
         isBuffering = true
 
@@ -188,11 +202,92 @@ public final class ArgusMPVController: ObservableObject {
     public func cycleAudioTrack() {
         guard let mpv else { return }
         command(mpv, ["cycle", "aid"])
+        refreshTracks()
     }
 
     public func cycleSubtitleTrack() {
         guard let mpv else { return }
         command(mpv, ["cycle", "sid"])
+        refreshTracks()
+    }
+
+    public func selectAudioTrack(_ id: Int) {
+        guard let mpv else { return }
+        mpv_set_property_string(mpv, "aid", "\(id)")
+        refreshTracks()
+    }
+
+    public func selectSubtitleTrack(_ id: Int?) {
+        guard let mpv else { return }
+        mpv_set_property_string(mpv, "sid", id.map(String.init) ?? "no")
+        refreshTracks()
+    }
+
+    public func setSpeed(_ speed: Double) {
+        guard let mpv else { return }
+        playbackSpeed = speed
+        mpv_set_property_string(mpv, "speed", String(format: "%.2f", speed))
+    }
+
+    public func adjustSubDelay(by delta: Double) {
+        guard let mpv else { return }
+        subtitleDelaySeconds += delta
+        mpv_set_property_string(mpv, "sub-delay", String(format: "%.3f", subtitleDelaySeconds))
+    }
+
+    public func resetSubDelay() {
+        guard let mpv else { return }
+        subtitleDelaySeconds = 0
+        mpv_set_property_string(mpv, "sub-delay", "0")
+    }
+
+    public func toggleAspectFill() {
+        guard let mpv else { return }
+        isAspectFill.toggle()
+        mpv_set_property_string(mpv, "panscan", isAspectFill ? "1.0" : "0.0")
+    }
+
+    public func refreshTracks() {
+        guard let mpv else { return }
+        var count: Int64 = 0
+        guard mpv_get_property(mpv, "track-list/count", MPV_FORMAT_INT64, &count) >= 0, count > 0 else {
+            audioTracks = []
+            subtitleTracks = []
+            return
+        }
+
+        var audios: [ArgusTrackOption] = []
+        var subs: [ArgusTrackOption] = []
+        for idx in 0..<Int(count) {
+            guard let type = readMpvString("track-list/\(idx)/type"),
+                  type == "audio" || type == "sub" else {
+                continue
+            }
+            var trackId: Int64 = 0
+            mpv_get_property(mpv, "track-list/\(idx)/id", MPV_FORMAT_INT64, &trackId)
+            var selectedFlag: Int32 = 0
+            mpv_get_property(mpv, "track-list/\(idx)/selected", MPV_FORMAT_FLAG, &selectedFlag)
+            let lang = readMpvString("track-list/\(idx)/lang")
+            let rawTitle = readMpvString("track-list/\(idx)/title")
+            let label = [rawTitle, lang?.uppercased()]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            let option = ArgusTrackOption(
+                id: Int(trackId),
+                type: type,
+                title: label.isEmpty ? "Track \(trackId)" : label,
+                lang: lang,
+                isSelected: selectedFlag != 0
+            )
+            if type == "audio" {
+                audios.append(option)
+            } else {
+                subs.append(option)
+            }
+        }
+        audioTracks = audios
+        subtitleTracks = subs
     }
 
     public func stop() {
@@ -224,7 +319,7 @@ public final class ArgusMPVController: ObservableObject {
                 off: subOff,
                 lang: subLang,
                 url: request.subtitleUrl,
-                delaySec: request.subtitleDelaySeconds != 0 ? request.subtitleDelaySeconds : nil
+                delaySec: subtitleDelaySeconds != 0 ? subtitleDelaySeconds : nil
             )
         )
     }
@@ -282,6 +377,7 @@ public final class ArgusMPVController: ObservableObject {
                 if event.event_id == MPV_EVENT_FILE_LOADED {
                     Task { @MainActor [weak self] in
                         self?.isBuffering = false
+                        self?.refreshTracks()
                         self?.updateNowPlayingInfo()
                     }
                 } else if event.event_id == MPV_EVENT_PROPERTY_CHANGE,
@@ -452,139 +548,356 @@ public struct ArgusMPVMetalView: NSViewRepresentable {
 
 public struct ArgusMPVPlayerView: View {
     public let request: ArgusPlaybackRequest
+    public let handoffHost: String?
     public let onClose: () -> Void
 
     @StateObject private var controller = ArgusMPVController()
     @State private var showHud = true
+    @State private var hideTask: Task<Void, Never>?
+    @State private var seekToast: String?
+    @State private var handoffToast: String?
 
-    public init(request: ArgusPlaybackRequest, onClose: @escaping () -> Void) {
+    private let accent = Color(red: 0.92, green: 0.69, blue: 0.42)
+
+    public init(request: ArgusPlaybackRequest, handoffHost: String? = nil, onClose: @escaping () -> Void) {
         self.request = request
+        self.handoffHost = handoffHost
         self.onClose = onClose
     }
 
     public var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        GeometryReader { geo in
+            ZStack {
+                Color.black.ignoresSafeArea()
 
-            ArgusMPVMetalView(controller: controller, request: request)
-                .ignoresSafeArea()
-                #if !os(tvOS)
-                .onTapGesture {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showHud.toggle()
-                    }
-                }
-                #endif
-
-            if controller.isBuffering && controller.errorMessage == nil {
-                ProgressView()
-                    .tint(.white)
-                    .scaleEffect(1.4)
-            }
-
-            if let error = controller.errorMessage {
-                VStack(spacing: 12) {
-                    Text(error)
-                        .foregroundStyle(.white)
-                        .font(.callout)
-                    Button("Close", action: closePlayer)
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(20)
-                .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
-            }
-
-            if showHud {
-                VStack {
-                    HStack {
-                        Text(controller.mediaTitle)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Spacer()
-                        Button(action: closePlayer) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.title2)
-                                .foregroundStyle(.white.opacity(0.9))
-                        }
-                    }
-                    .padding()
-                    .background(
-                        LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
+                ArgusMPVMetalView(controller: controller, request: request)
+                    .ignoresSafeArea()
+                    #if !os(tvOS)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        SpatialTapGesture(count: 2)
+                            .onEnded { value in
+                                let forward = value.location.x >= (geo.size.width / 2.0)
+                                controller.skip(by: forward ? 10 : -10)
+                                flashSeekToast(forward ? "+10s" : "-10s")
+                                revealHud()
+                            }
                     )
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showHud.toggle()
+                        }
+                        if showHud { scheduleHudAutoHide() }
+                    }
+                    #endif
 
-                    Spacer()
+                if controller.isBuffering && controller.errorMessage == nil {
+                    ProgressView()
+                        .tint(.white)
+                        .scaleEffect(1.4)
+                }
 
+                if let toast = seekToast ?? handoffToast {
+                    Text(toast)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.75), in: Capsule())
+                        .transition(.opacity)
+                }
+
+                if let error = controller.errorMessage {
                     VStack(spacing: 12) {
-                        if controller.durationSeconds > 0 {
-                            #if !os(tvOS)
-                            Slider(
-                                value: Binding(
-                                    get: { controller.positionSeconds },
-                                    set: { controller.seek(to: $0) }
-                                ),
-                                in: 0...max(controller.durationSeconds, 1)
-                            )
-                            .tint(Color(red: 0.92, green: 0.69, blue: 0.42))
-                            #else
-                            ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1))
-                                .tint(Color(red: 0.92, green: 0.69, blue: 0.42))
-                            #endif
-                        }
-
-                        HStack(spacing: 24) {
-                            Text(formatTime(controller.positionSeconds))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.85))
-
-                            Spacer()
-
-                            Button { controller.skip(by: -10) } label: {
-                                Image(systemName: "gobackward.10")
-                                    .font(.title2)
-                            }
-
-                            Button { controller.togglePlayPause() } label: {
-                                Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
-                                    .font(.title)
-                            }
-
-                            Button { controller.skip(by: 10) } label: {
-                                Image(systemName: "goforward.10")
-                                    .font(.title2)
-                            }
-
-                            Spacer()
-
-                            Button { controller.cycleAudioTrack() } label: {
-                                Image(systemName: "waveform")
-                                    .font(.callout)
-                            }
-
-                            Button { controller.cycleSubtitleTrack() } label: {
-                                Image(systemName: "captions.bubble")
-                                    .font(.callout)
-                            }
-
-                            Text(formatTime(controller.durationSeconds))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-                        .foregroundStyle(.white)
+                        Text(error)
+                            .foregroundStyle(.white)
+                            .font(.callout)
+                        Button("Close", action: closePlayer)
+                            .buttonStyle(.borderedProminent)
+                            .tint(accent)
                     }
-                    .padding()
-                    .background(
-                        LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                    )
+                    .padding(20)
+                    .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+                }
+
+                if showHud {
+                    hudOverlay
+                        .transition(.opacity)
                 }
             }
         }
+        #if os(tvOS)
+        .onPlayPauseCommand {
+            controller.togglePlayPause()
+            revealHud()
+        }
+        .onExitCommand {
+            if showHud {
+                withAnimation(.easeInOut(duration: 0.2)) { showHud = false }
+            } else {
+                closePlayer()
+            }
+        }
+        .onMoveCommand { direction in
+            revealHud()
+            if direction == .left {
+                controller.skip(by: -10)
+                flashSeekToast("-10s")
+            } else if direction == .right {
+                controller.skip(by: 10)
+                flashSeekToast("+10s")
+            }
+        }
+        #endif
+        .onAppear {
+            scheduleHudAutoHide()
+        }
+        .onChange(of: controller.isPaused) { paused in
+            if paused {
+                hideTask?.cancel()
+                showHud = true
+            } else {
+                scheduleHudAutoHide()
+            }
+        }
         .onDisappear {
+            hideTask?.cancel()
             controller.stop()
         }
     }
 
+    private var hudOverlay: some View {
+        VStack {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(controller.mediaTitle)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if controller.playbackSpeed != 1.0 {
+                        Text(String(format: "%.2gx", controller.playbackSpeed))
+                            .font(.caption2.bold())
+                            .foregroundStyle(accent)
+                    }
+                }
+                Spacer()
+
+                if let host = resolvedHandoffHost {
+                    Button {
+                        Task { await sendHandoff(to: host) }
+                    } label: {
+                        Image(systemName: "tv.and.mediabox")
+                            .font(.title3)
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
+                }
+
+                Button {
+                    controller.toggleAspectFill()
+                    revealHud()
+                } label: {
+                    Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.title3)
+                        .foregroundStyle(controller.isAspectFill ? accent : .white.opacity(0.9))
+                }
+
+                Button(action: closePlayer) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+            }
+            .padding()
+            .background(
+                LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom)
+            )
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                if controller.durationSeconds > 0 {
+                    #if !os(tvOS)
+                    Slider(
+                        value: Binding(
+                            get: { controller.positionSeconds },
+                            set: {
+                                controller.seek(to: $0)
+                                scheduleHudAutoHide()
+                            }
+                        ),
+                        in: 0...max(controller.durationSeconds, 1)
+                    )
+                    .tint(accent)
+                    #else
+                    ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1))
+                        .tint(accent)
+                    #endif
+                }
+
+                HStack(spacing: 20) {
+                    Text(formatTime(controller.positionSeconds))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.85))
+
+                    Spacer()
+
+                    Button {
+                        controller.skip(by: -10)
+                        revealHud()
+                    } label: {
+                        Image(systemName: "gobackward.10")
+                            .font(.title2)
+                    }
+
+                    Button {
+                        controller.togglePlayPause()
+                        revealHud()
+                    } label: {
+                        Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
+                            .font(.title)
+                    }
+
+                    Button {
+                        controller.skip(by: 10)
+                        revealHud()
+                    } label: {
+                        Image(systemName: "goforward.10")
+                            .font(.title2)
+                    }
+
+                    Spacer()
+
+                    Menu {
+                        if controller.audioTracks.isEmpty {
+                            Button("Cycle Audio") { controller.cycleAudioTrack() }
+                        } else {
+                            ForEach(controller.audioTracks) { track in
+                                Button {
+                                    controller.selectAudioTrack(track.id)
+                                    revealHud()
+                                } label: {
+                                    Label(track.title, systemImage: track.isSelected ? "checkmark" : "waveform")
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "waveform")
+                            .font(.callout)
+                    }
+
+                    Menu {
+                        Button {
+                            controller.selectSubtitleTrack(nil)
+                            revealHud()
+                        } label: {
+                            Label("Off", systemImage: controller.subtitleTracks.allSatisfy({ !$0.isSelected }) ? "checkmark" : "xmark")
+                        }
+                        ForEach(controller.subtitleTracks) { track in
+                            Button {
+                                controller.selectSubtitleTrack(track.id)
+                                revealHud()
+                            } label: {
+                                Label(track.title, systemImage: track.isSelected ? "checkmark" : "captions.bubble")
+                            }
+                        }
+                        Divider()
+                        Button("Sub Delay -0.5s") { controller.adjustSubDelay(by: -0.5) }
+                        Button("Sub Delay +0.5s") { controller.adjustSubDelay(by: 0.5) }
+                        if controller.subtitleDelaySeconds != 0 {
+                            Button("Reset Delay (\(String(format: "%.1fs", controller.subtitleDelaySeconds)))") {
+                                controller.resetSubDelay()
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "captions.bubble")
+                            .font(.callout)
+                    }
+
+                    Menu {
+                        ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { spd in
+                            Button {
+                                controller.setSpeed(spd)
+                                revealHud()
+                            } label: {
+                                Label(
+                                    String(format: "%.2gx", spd),
+                                    systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer"
+                                )
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "speedometer")
+                            .font(.callout)
+                    }
+
+                    Text(formatTime(controller.durationSeconds))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .foregroundStyle(.white)
+            }
+            .padding()
+            .background(
+                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+            )
+        }
+    }
+
+    private var resolvedHandoffHost: String? {
+        if let h = handoffHost, !h.isEmpty { return h }
+        for key in ["argus.tv.host", "argus.vision.host", "argus.ios.serverUrl"] {
+            if let v = UserDefaults.standard.string(forKey: key), !v.isEmpty, v != "http://192.168.1.10:3456" {
+                return v
+            }
+        }
+        return nil
+    }
+
+    private func sendHandoff(to host: String) async {
+        let payload = controller.exportHandoff(from: request)
+        let ok = await ArgusHandoffClient.send(payload, to: host)
+        await MainActor.run {
+            withAnimation {
+                handoffToast = ok ? "Sent to Mac ✓" : "Mac unreachable"
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                withAnimation { handoffToast = nil }
+            }
+        }
+    }
+
+    private func revealHud() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            showHud = true
+        }
+        scheduleHudAutoHide()
+    }
+
+    private func scheduleHudAutoHide() {
+        hideTask?.cancel()
+        guard !controller.isPaused else { return }
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, !controller.isPaused else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showHud = false
+            }
+        }
+    }
+
+    private func flashSeekToast(_ text: String) {
+        withAnimation { seekToast = text }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            withAnimation {
+                if seekToast == text { seekToast = nil }
+            }
+        }
+    }
+
     private func closePlayer() {
+        hideTask?.cancel()
         controller.stop()
         onClose()
     }

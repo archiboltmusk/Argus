@@ -1,0 +1,19 @@
+{
+  "" : {
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOS-primary.dia",
+    "emit-module-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOS-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOS-primary-emit-module.dia",
+    "pch" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOS-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOS-primary.swiftdeps"
+  },
+  "/Users/anupam/Documents/Argus/apple/ArgusIOS/ArgusIOSApp.swift" : {
+    "const-values" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.swiftconstvalues",
+    "dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.d",
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.dia",
+    "index-unit-output-path" : "/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.o",
+    "llvm-bc" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.bc",
+    "object" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.o",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp.swiftdeps",
+    "swiftmodule" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusIOS-p.build/Objects-normal/arm64/ArgusIOSApp~partial.swiftmodule"
+  }
+}

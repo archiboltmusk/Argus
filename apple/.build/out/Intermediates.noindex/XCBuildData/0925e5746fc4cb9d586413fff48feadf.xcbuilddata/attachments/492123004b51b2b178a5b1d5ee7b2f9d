@@ -1,0 +1,4 @@
+module ArgusPlayerKit {
+header "ArgusPlayerKit-Swift.h"
+export *
+}

@@ -1,0 +1,19 @@
+{
+  "" : {
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVision-primary.dia",
+    "emit-module-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVision-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVision-primary-emit-module.dia",
+    "pch" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVision-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVision-primary.swiftdeps"
+  },
+  "/Users/anupam/Documents/Argus/apple/ArgusVision/ArgusVisionApp.swift" : {
+    "const-values" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.swiftconstvalues",
+    "dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.d",
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.dia",
+    "index-unit-output-path" : "/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.o",
+    "llvm-bc" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.bc",
+    "object" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.o",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp.swiftdeps",
+    "swiftmodule" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusVision-p.build/Objects-normal/arm64/ArgusVisionApp~partial.swiftmodule"
+  }
+}

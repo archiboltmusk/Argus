@@ -1,0 +1,19 @@
+{
+  "" : {
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTV-primary.dia",
+    "emit-module-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTV-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTV-primary-emit-module.dia",
+    "pch" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTV-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTV-primary.swiftdeps"
+  },
+  "/Users/anupam/Documents/Argus/apple/ArgusTV/ArgusTVApp.swift" : {
+    "const-values" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.swiftconstvalues",
+    "dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.d",
+    "diagnostics" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.dia",
+    "index-unit-output-path" : "/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.o",
+    "llvm-bc" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.bc",
+    "object" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.o",
+    "swift-dependencies" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp.swiftdeps",
+    "swiftmodule" : "/Users/anupam/Documents/Argus/apple/.build/out/Intermediates.noindex/ArgusApple.build/Debug/ArgusTV-p.build/Objects-normal/arm64/ArgusTVApp~partial.swiftmodule"
+  }
+}
