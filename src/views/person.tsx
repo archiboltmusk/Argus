@@ -72,6 +72,7 @@ export function PersonView({ personId }: { personId: number }) {
   const [openAward, setOpenAward] = useState<{ type: AwardType; anchor: DOMRect } | null>(null);
   const [sort, setSort] = useState<FilmographySort>("popularity");
   const [minRating, setMinRating] = useState(0);
+  const [hideGuest, setHideGuest] = useState(true);
   const openAwardEntries = useMemo(
     () => (openAward && awardEntries ? awardEntries.filter((e) => e.type === openAward.type) : []),
     [openAward, awardEntries],
@@ -130,8 +131,14 @@ export function PersonView({ personId }: { personId: number }) {
   const collaborators = useCollaborators(person);
 
   const film = useMemo(
-    () => buildFilmography(sortedCast, sortedCrew, sort, minRating),
-    [sortedCast, sortedCrew, sort, minRating],
+    () =>
+      buildFilmography(
+        hideGuest ? sortedCast.filter((c) => !isCameoOrGuest(c)) : sortedCast,
+        sortedCrew,
+        sort,
+        minRating,
+      ),
+    [sortedCast, sortedCrew, sort, minRating, hideGuest],
   );
   const watchedVersion = useSyncExternalStore(
     subscribeMovieWatched,
@@ -249,6 +256,8 @@ export function PersonView({ personId }: { personId: number }) {
               onSort={setSort}
               minRating={minRating}
               onMinRating={setMinRating}
+              hideGuest={hideGuest}
+              onToggleHideGuest={() => setHideGuest((v) => !v)}
               resultCount={{ shown: film.shownTotal, total: film.total }}
               completion={completion}
             />

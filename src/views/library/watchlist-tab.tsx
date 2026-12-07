@@ -373,9 +373,32 @@ export function WatchlistTab({
     [localEntries, stremio, trakt, isNuvio, nuvioItems],
   );
 
-  const [type, setType] = useState<TypeKey>("all");
+  const [type, setType] = useState<TypeKey>(() => {
+    try {
+      const saved = localStorage.getItem(`argus.library.type.${mode}`);
+      if (saved === "movie" || saved === "series" || saved === "collections") return saved;
+    } catch {}
+    return "all";
+  });
+  const [genre, setGenre] = useState<string>(() => {
+    try {
+      return localStorage.getItem(`argus.library.genre.${mode}`) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [query, setQuery] = useState("");
   const [flat, setFlat] = useState(() => localStorage.getItem("argus.watchlist.flat") === "1");
+  useEffect(() => {
+    try {
+      localStorage.setItem(`argus.library.type.${mode}`, type);
+    } catch {}
+  }, [mode, type]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(`argus.library.genre.${mode}`, genre);
+    } catch {}
+  }, [mode, genre]);
   useEffect(() => {
     try {
       localStorage.setItem("argus.watchlist.flat", flat ? "1" : "0");
@@ -384,11 +407,21 @@ export function WatchlistTab({
   const toggleFlat = useCallback(() => {
     setFlat((v) => !v);
   }, []);
+  const availableGenres = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of merged) {
+      for (const g of item.meta.genres ?? []) {
+        if (g) set.add(g);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [merged]);
   const counts = useMemo(() => countByType(merged), [merged]);
-  const visible = useMemo(
-    () => applyFilter(merged, type, query, settings.smartLibrarySearch),
-    [merged, type, query, settings.smartLibrarySearch],
-  );
+  const visible = useMemo(() => {
+    const base = applyFilter(merged, type, query, settings.smartLibrarySearch);
+    if (!genre) return base;
+    return base.filter((it) => (it.meta.genres ?? []).includes(genre));
+  }, [merged, type, query, genre, settings.smartLibrarySearch]);
   const groups = useMemo(() => {
     if (settings.librarySort !== "recent") return sortedGroups(visible, settings.librarySort);
     if (flat)
@@ -429,6 +462,21 @@ export function WatchlistTab({
           counts={counts}
           trailing={
             <>
+              {availableGenres.length > 0 && (
+                <select
+                  value={genre}
+                  onChange={(e) => setGenre(e.target.value)}
+                  aria-label={tr("Genre")}
+                  className="rounded-full bg-elevated/40 px-3.5 py-1.5 text-[12.5px] font-semibold text-ink ring-1 ring-edge-soft/60 outline-none focus:ring-edge"
+                >
+                  <option value="">{tr("All genres")}</option>
+                  {availableGenres.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              )}
               <SortControl />
               {settings.librarySort === "recent" && (
                 <ViewModeToggle flat={flat} onToggle={toggleFlat} />

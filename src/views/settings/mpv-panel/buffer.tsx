@@ -12,6 +12,7 @@ import { SettingRow } from "../kit";
 
 const LABELS: Record<BufferSizeId, string> = {
   auto: "Auto",
+  metered: "Metered (64 MB)",
   small: "Small",
   medium: "Medium",
   large: "Large",
@@ -20,6 +21,8 @@ const LABELS: Record<BufferSizeId, string> = {
 
 const DESCRIPTIONS: Record<BufferSizeId, string> = {
   auto: "Adjusts buffering to the video and available resources. Recommended for most connections.",
+  metered:
+    "Caps forward buffer at 64 MB and 10 seconds ahead to save data on hotspots and metered plans.",
   small:
     "Uses less memory and starts quickly. Best for a stable connection.",
   medium:

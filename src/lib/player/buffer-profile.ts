@@ -1,7 +1,8 @@
-export type BufferSizeId = "auto" | "small" | "medium" | "large" | "max";
+export type BufferSizeId = "auto" | "metered" | "small" | "medium" | "large" | "max";
 
 export const BUFFER_SIZES: readonly BufferSizeId[] = [
   "auto",
+  "metered",
   "small",
   "medium",
   "large",
@@ -20,6 +21,13 @@ const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
 
 export const BUFFER_PROFILES: Record<Exclude<BufferSizeId, "auto">, BufferProfile> = {
+  metered: {
+    cacheSecs: 25,
+    readaheadSecs: 10,
+    maxBytes: 64 * MIB,
+    maxBackBytes: 16 * MIB,
+    pauseWaitSecs: 0,
+  },
   small: {
     cacheSecs: 60,
     readaheadSecs: 20,
@@ -53,6 +61,7 @@ export const BUFFER_PROFILES: Record<Exclude<BufferSizeId, "auto">, BufferProfil
 export function isBufferSizeId(value: unknown): value is BufferSizeId {
   return (
     value === "auto" ||
+    value === "metered" ||
     value === "small" ||
     value === "medium" ||
     value === "large" ||

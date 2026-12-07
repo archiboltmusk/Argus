@@ -16,6 +16,8 @@ export function FilmographyBar({
   onSort,
   minRating,
   onMinRating,
+  hideGuest,
+  onToggleHideGuest,
   resultCount,
   completion,
 }: {
@@ -23,6 +25,8 @@ export function FilmographyBar({
   onSort: (s: FilmographySort) => void;
   minRating: number;
   onMinRating: (r: number) => void;
+  hideGuest?: boolean;
+  onToggleHideGuest?: () => void;
   resultCount: { shown: number; total: number } | null;
   completion: FilmographyCompletion | null;
 }) {
@@ -68,6 +72,19 @@ export function FilmographyBar({
             ]}
             className="w-[150px]"
           />
+          {onToggleHideGuest && (
+            <button
+              type="button"
+              onClick={onToggleHideGuest}
+              className={`rounded-full px-3.5 py-2 text-[12.5px] font-semibold ring-1 transition-colors ${
+                hideGuest
+                  ? "bg-ink text-canvas ring-ink"
+                  : "bg-elevated/40 text-ink-muted ring-edge-soft/60 hover:text-ink"
+              }`}
+            >
+              {t("Hide talk shows & guests")}
+            </button>
+          )}
         </div>
       </div>
       <p className="flex flex-wrap gap-x-2 text-[11px] leading-tight text-ink-subtle">

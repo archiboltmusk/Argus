@@ -20,6 +20,8 @@ export const EDITING_JOBS = new Set(["Editor", "Editing", "Supervising Editor"])
 export const PRODUCTION_DESIGN_JOBS = new Set(["Production Design", "Production Designer"]);
 export const COSTUME_JOBS = new Set(["Costume Design", "Costume Designer"]);
 
+const TALK_OR_NEWS_GENRE_IDS = new Set([10767, 10763]);
+
 export function isCameoOrGuest(c: PersonCredit): boolean {
   const ch = (c.character ?? "").toLowerCase().trim();
   const isSelf =
@@ -27,6 +29,9 @@ export function isCameoOrGuest(c: PersonCredit): boolean {
     ch === "himself" ||
     ch === "herself" ||
     ch === "themselves" ||
+    ch === "guest" ||
+    ch === "special guest" ||
+    ch === "panelist" ||
     ch.startsWith("self ") ||
     ch.startsWith("self -") ||
     ch.startsWith("himself ") ||
@@ -34,6 +39,9 @@ export function isCameoOrGuest(c: PersonCredit): boolean {
     ch.startsWith("herself ") ||
     ch.startsWith("herself -");
   if (ch.includes("(uncredited)") || ch.includes("archive footage") || ch.includes("archival footage")) return true;
+  if (c.mediaType === "tv" && c.genreIds?.some((id) => TALK_OR_NEWS_GENRE_IDS.has(id))) {
+    if ((c.episodeCount ?? 0) < 20 || isSelf || ch === "") return true;
+  }
   if (!isSelf) return false;
   if (c.mediaType === "tv" && (c.episodeCount ?? 0) >= 8) return false;
   return true;
