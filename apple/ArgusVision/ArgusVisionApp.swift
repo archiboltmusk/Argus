@@ -1,5 +1,5 @@
 import SwiftUI
-import AVKit
+import ArgusPlayerKit
 
 struct VisionCatalogResp: Codable {
     let metas: [VisionMediaItem]
@@ -28,7 +28,7 @@ final class ArgusVisionStore: ObservableObject {
     @Published var series: [VisionMediaItem] = []
     @Published var macItems: [VisionMediaItem] = []
     @Published var searchResults: [VisionMediaItem] = []
-    @Published var selectedPlayer: AVPlayer?
+    @Published var activePlayback: ArgusPlaybackRequest?
     @Published var selectedItem: VisionMediaItem?
 
     init() {
@@ -77,9 +77,8 @@ final class ArgusVisionStore: ObservableObject {
     }
 
     func play(_ item: VisionMediaItem) {
-        guard let raw = item.streamUrl, let url = URL(string: raw) else { return }
-        selectedPlayer = AVPlayer(url: url)
-        selectedPlayer?.play()
+        guard let raw = item.streamUrl, !raw.isEmpty else { return }
+        activePlayback = ArgusPlaybackRequest(url: raw, title: item.displayTitle)
     }
 }
 
@@ -131,10 +130,12 @@ struct ArgusVisionApp: App {
                             .onSubmit { Task { await store.search(query) } }
                     }
 
-                    if let player = store.selectedPlayer {
-                        VideoPlayer(player: player)
-                            .frame(height: 360)
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                    if let req = store.activePlayback {
+                        ArgusMPVPlayerView(request: req) {
+                            store.activePlayback = nil
+                        }
+                        .frame(height: 360)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
                     }
 
                     ScrollView {
