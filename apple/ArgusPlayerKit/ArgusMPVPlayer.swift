@@ -549,6 +549,7 @@ public struct ArgusMPVMetalView: NSViewRepresentable {
 public struct ArgusMPVPlayerView: View {
     public let request: ArgusPlaybackRequest
     public let handoffHost: String?
+    public let onProgress: ((Double, Double) -> Void)?
     public let onClose: () -> Void
 
     @StateObject private var controller = ArgusMPVController()
@@ -559,9 +560,15 @@ public struct ArgusMPVPlayerView: View {
 
     private let accent = Color(red: 0.92, green: 0.69, blue: 0.42)
 
-    public init(request: ArgusPlaybackRequest, handoffHost: String? = nil, onClose: @escaping () -> Void) {
+    public init(
+        request: ArgusPlaybackRequest,
+        handoffHost: String? = nil,
+        onProgress: ((Double, Double) -> Void)? = nil,
+        onClose: @escaping () -> Void
+    ) {
         self.request = request
         self.handoffHost = handoffHost
+        self.onProgress = onProgress
         self.onClose = onClose
     }
 
@@ -584,17 +591,13 @@ public struct ArgusMPVPlayerView: View {
                             }
                     )
                     .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showHud.toggle()
-                        }
+                        withAnimation(.easeInOut(duration: 0.2)) { showHud.toggle() }
                         if showHud { scheduleHudAutoHide() }
                     }
                     #endif
 
                 if controller.isBuffering && controller.errorMessage == nil {
-                    ProgressView()
-                        .tint(.white)
-                        .scaleEffect(1.4)
+                    ProgressView().tint(.white).scaleEffect(1.4)
                 }
 
                 if let toast = seekToast ?? handoffToast {
@@ -609,59 +612,38 @@ public struct ArgusMPVPlayerView: View {
 
                 if let error = controller.errorMessage {
                     VStack(spacing: 12) {
-                        Text(error)
-                            .foregroundStyle(.white)
-                            .font(.callout)
-                        Button("Close", action: closePlayer)
-                            .buttonStyle(.borderedProminent)
-                            .tint(accent)
+                        Text(error).foregroundStyle(.white).font(.callout)
+                        Button("Close", action: closePlayer).buttonStyle(.borderedProminent).tint(accent)
                     }
                     .padding(20)
                     .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
                 }
 
                 if showHud {
-                    hudOverlay
-                        .transition(.opacity)
+                    hudOverlay.transition(.opacity)
                 }
             }
         }
         #if os(tvOS)
-        .onPlayPauseCommand {
-            controller.togglePlayPause()
-            revealHud()
-        }
+        .onPlayPauseCommand { controller.togglePlayPause(); revealHud() }
         .onExitCommand {
-            if showHud {
-                withAnimation(.easeInOut(duration: 0.2)) { showHud = false }
-            } else {
-                closePlayer()
-            }
+            if showHud { withAnimation(.easeInOut(duration: 0.2)) { showHud = false } }
+            else { closePlayer() }
         }
-        .onMoveCommand { direction in
+        .onMoveCommand { dir in
             revealHud()
-            if direction == .left {
-                controller.skip(by: -10)
-                flashSeekToast("-10s")
-            } else if direction == .right {
-                controller.skip(by: 10)
-                flashSeekToast("+10s")
-            }
+            if dir == .left { controller.skip(by: -10); flashSeekToast("-10s") }
+            else if dir == .right { controller.skip(by: 10); flashSeekToast("+10s") }
         }
         #endif
-        .onAppear {
-            scheduleHudAutoHide()
-        }
+        .onAppear { scheduleHudAutoHide() }
         .onChange(of: controller.isPaused) { paused in
-            if paused {
-                hideTask?.cancel()
-                showHud = true
-            } else {
-                scheduleHudAutoHide()
-            }
+            if paused { hideTask?.cancel(); showHud = true }
+            else { scheduleHudAutoHide() }
         }
         .onDisappear {
             hideTask?.cancel()
+            onProgress?(controller.positionSeconds, controller.durationSeconds)
             controller.stop()
         }
     }
@@ -670,47 +652,28 @@ public struct ArgusMPVPlayerView: View {
         VStack {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(controller.mediaTitle)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                    Text(controller.mediaTitle).font(.headline).foregroundStyle(.white).lineLimit(1)
                     if controller.playbackSpeed != 1.0 {
-                        Text(String(format: "%.2gx", controller.playbackSpeed))
-                            .font(.caption2.bold())
-                            .foregroundStyle(accent)
+                        Text(String(format: "%.2gx", controller.playbackSpeed)).font(.caption2.bold()).foregroundStyle(accent)
                     }
                 }
                 Spacer()
-
                 if let host = resolvedHandoffHost {
-                    Button {
-                        Task { await sendHandoff(to: host) }
-                    } label: {
-                        Image(systemName: "tv.and.mediabox")
-                            .font(.title3)
-                            .foregroundStyle(.white.opacity(0.9))
+                    Button { Task { await sendHandoff(to: host) } } label: {
+                        Image(systemName: "tv.and.mediabox").font(.title3).foregroundStyle(.white.opacity(0.9))
                     }
                 }
-
-                Button {
-                    controller.toggleAspectFill()
-                    revealHud()
-                } label: {
+                Button { controller.toggleAspectFill(); revealHud() } label: {
                     Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                         .font(.title3)
                         .foregroundStyle(controller.isAspectFill ? accent : .white.opacity(0.9))
                 }
-
                 Button(action: closePlayer) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.white.opacity(0.9))
+                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.white.opacity(0.9))
                 }
             }
             .padding()
-            .background(
-                LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom)
-            )
+            .background(LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom))
 
             Spacer()
 
@@ -720,146 +683,79 @@ public struct ArgusMPVPlayerView: View {
                     Slider(
                         value: Binding(
                             get: { controller.positionSeconds },
-                            set: {
-                                controller.seek(to: $0)
-                                scheduleHudAutoHide()
-                            }
+                            set: { controller.seek(to: $0); scheduleHudAutoHide() }
                         ),
                         in: 0...max(controller.durationSeconds, 1)
-                    )
-                    .tint(accent)
+                    ).tint(accent)
                     #else
-                    ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1))
-                        .tint(accent)
+                    ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1)).tint(accent)
                     #endif
                 }
 
                 HStack(spacing: 20) {
-                    Text(formatTime(controller.positionSeconds))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.85))
-
+                    Text(formatTime(controller.positionSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
                     Spacer()
-
-                    Button {
-                        controller.skip(by: -10)
-                        revealHud()
-                    } label: {
-                        Image(systemName: "gobackward.10")
-                            .font(.title2)
-                    }
-
-                    Button {
-                        controller.togglePlayPause()
-                        revealHud()
-                    } label: {
-                        Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
-                            .font(.title)
-                    }
-
-                    Button {
-                        controller.skip(by: 10)
-                        revealHud()
-                    } label: {
-                        Image(systemName: "goforward.10")
-                            .font(.title2)
-                    }
-
+                    Button { controller.skip(by: -10); revealHud() } label: { Image(systemName: "gobackward.10").font(.title2) }
+                    Button { controller.togglePlayPause(); revealHud() } label: { Image(systemName: controller.isPaused ? "play.fill" : "pause.fill").font(.title) }
+                    Button { controller.skip(by: 10); revealHud() } label: { Image(systemName: "goforward.10").font(.title2) }
                     Spacer()
-
                     Menu {
-                        if controller.audioTracks.isEmpty {
-                            Button("Cycle Audio") { controller.cycleAudioTrack() }
-                        } else {
-                            ForEach(controller.audioTracks) { track in
-                                Button {
-                                    controller.selectAudioTrack(track.id)
-                                    revealHud()
-                                } label: {
-                                    Label(track.title, systemImage: track.isSelected ? "checkmark" : "waveform")
+                        if controller.audioTracks.isEmpty { Button("Cycle Audio") { controller.cycleAudioTrack() } }
+                        else {
+                            ForEach(controller.audioTracks) { tr in
+                                Button { controller.selectAudioTrack(tr.id); revealHud() } label: {
+                                    Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
                                 }
                             }
                         }
-                    } label: {
-                        Image(systemName: "waveform")
-                            .font(.callout)
-                    }
+                    } label: { Image(systemName: "waveform").font(.callout) }
 
                     Menu {
-                        Button {
-                            controller.selectSubtitleTrack(nil)
-                            revealHud()
-                        } label: {
+                        Button { controller.selectSubtitleTrack(nil); revealHud() } label: {
                             Label("Off", systemImage: controller.subtitleTracks.allSatisfy({ !$0.isSelected }) ? "checkmark" : "xmark")
                         }
-                        ForEach(controller.subtitleTracks) { track in
-                            Button {
-                                controller.selectSubtitleTrack(track.id)
-                                revealHud()
-                            } label: {
-                                Label(track.title, systemImage: track.isSelected ? "checkmark" : "captions.bubble")
+                        ForEach(controller.subtitleTracks) { tr in
+                            Button { controller.selectSubtitleTrack(tr.id); revealHud() } label: {
+                                Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "captions.bubble")
                             }
                         }
                         Divider()
                         Button("Sub Delay -0.5s") { controller.adjustSubDelay(by: -0.5) }
                         Button("Sub Delay +0.5s") { controller.adjustSubDelay(by: 0.5) }
                         if controller.subtitleDelaySeconds != 0 {
-                            Button("Reset Delay (\(String(format: "%.1fs", controller.subtitleDelaySeconds)))") {
-                                controller.resetSubDelay()
-                            }
+                            Button("Reset Delay") { controller.resetSubDelay() }
                         }
-                    } label: {
-                        Image(systemName: "captions.bubble")
-                            .font(.callout)
-                    }
+                    } label: { Image(systemName: "captions.bubble").font(.callout) }
 
                     Menu {
                         ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { spd in
-                            Button {
-                                controller.setSpeed(spd)
-                                revealHud()
-                            } label: {
-                                Label(
-                                    String(format: "%.2gx", spd),
-                                    systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer"
-                                )
+                            Button { controller.setSpeed(spd); revealHud() } label: {
+                                Label(String(format: "%.2gx", spd), systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer")
                             }
                         }
-                    } label: {
-                        Image(systemName: "speedometer")
-                            .font(.callout)
-                    }
+                    } label: { Image(systemName: "speedometer").font(.callout) }
 
-                    Text(formatTime(controller.durationSeconds))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.85))
+                    Text(formatTime(controller.durationSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
                 }
                 .foregroundStyle(.white)
             }
             .padding()
-            .background(
-                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-            )
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
         }
     }
 
     private var resolvedHandoffHost: String? {
         if let h = handoffHost, !h.isEmpty { return h }
         for key in ["argus.tv.host", "argus.vision.host", "argus.ios.serverUrl"] {
-            if let v = UserDefaults.standard.string(forKey: key), !v.isEmpty, v != "http://192.168.1.10:3456" {
-                return v
-            }
+            if let v = UserDefaults.standard.string(forKey: key), !v.isEmpty, v != "http://192.168.1.10:3456" { return v }
         }
         return nil
     }
 
     private func sendHandoff(to host: String) async {
-        let payload = controller.exportHandoff(from: request)
-        let ok = await ArgusHandoffClient.send(payload, to: host)
+        let ok = await ArgusHandoffClient.send(controller.exportHandoff(from: request), to: host)
         await MainActor.run {
-            withAnimation {
-                handoffToast = ok ? "Sent to Mac ✓" : "Mac unreachable"
-            }
+            withAnimation { handoffToast = ok ? "Sent to Mac ✓" : "Mac unreachable" }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 withAnimation { handoffToast = nil }
@@ -868,9 +764,7 @@ public struct ArgusMPVPlayerView: View {
     }
 
     private func revealHud() {
-        withAnimation(.easeInOut(duration: 0.2)) {
-            showHud = true
-        }
+        withAnimation(.easeInOut(duration: 0.2)) { showHud = true }
         scheduleHudAutoHide()
     }
 
@@ -880,9 +774,7 @@ public struct ArgusMPVPlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             guard !Task.isCancelled, !controller.isPaused else { return }
-            withAnimation(.easeInOut(duration: 0.25)) {
-                showHud = false
-            }
+            withAnimation(.easeInOut(duration: 0.25)) { showHud = false }
         }
     }
 
@@ -890,14 +782,13 @@ public struct ArgusMPVPlayerView: View {
         withAnimation { seekToast = text }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 900_000_000)
-            withAnimation {
-                if seekToast == text { seekToast = nil }
-            }
+            withAnimation { if seekToast == text { seekToast = nil } }
         }
     }
 
     private func closePlayer() {
         hideTask?.cancel()
+        onProgress?(controller.positionSeconds, controller.durationSeconds)
         controller.stop()
         onClose()
     }
@@ -905,9 +796,7 @@ public struct ArgusMPVPlayerView: View {
     private func formatTime(_ totalSeconds: Double) -> String {
         guard totalSeconds.isFinite, totalSeconds >= 0 else { return "00:00" }
         let secs = Int(totalSeconds)
-        let h = secs / 3600
-        let m = (secs % 3600) / 60
-        let s = secs % 60
+        let h = secs / 3600, m = (secs % 3600) / 60, s = secs % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
     }
 }
