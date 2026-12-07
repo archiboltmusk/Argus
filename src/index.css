@@ -200,9 +200,15 @@ html[data-os="linux"][data-mpv-embed="1"] [data-argus-player] * {
   color: #ffffff;
 }
 
-/* Fallback for Linux environments where backdrop-filter is unaccelerated */
+/* Fallback for Linux, Android TV, and Big Picture where heavy backdrop-filter is unaccelerated */
 html[data-os="linux"][data-mpv-embed="1"] .apple-liquid-glass,
-html[data-os="linux"][data-mpv-embed="1"] .player-menu-surface {
+html[data-os="linux"][data-mpv-embed="1"] .player-menu-surface,
+html[data-os="android"] .apple-liquid-glass,
+html[data-os="android"] .player-menu-surface,
+[data-bp-root] .apple-liquid-glass,
+[data-bp-root] .player-menu-surface {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   background:
     linear-gradient(
       135deg,
@@ -251,7 +257,11 @@ html[data-os="linux"][data-mpv-embed="1"] .player-menu-surface {
   color: #ffffff;
 }
 
-html[data-os="linux"][data-mpv-embed="1"] .apple-liquid-glass-modal {
+html[data-os="linux"][data-mpv-embed="1"] .apple-liquid-glass-modal,
+html[data-os="android"] .apple-liquid-glass-modal,
+[data-bp-root] .apple-liquid-glass-modal {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   background:
     linear-gradient(
       135deg,
@@ -263,6 +273,14 @@ html[data-os="linux"][data-mpv-embed="1"] .apple-liquid-glass-modal {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
     0 32px 80px -20px rgba(0, 0, 0, 0.95);
+}
+
+html[data-os="android"] .apple-liquid-glass-pill,
+[data-bp-root] .apple-liquid-glass-pill,
+html[data-os="android"] .argus-vibrancy-rail {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgba(18, 22, 34, 0.94);
 }
 
 /* Apple Liquid Glass Pill (floating HUDs, chips, stream quality badges) */
@@ -4764,6 +4782,15 @@ html[data-theme-card="crunch"][dir="rtl"] .argus-profile-dropdown {
    the visibility observer can toggle it without a React render. */
 .argus-poster[data-idle] .argus-shimmer::after {
   display: none;
+}
+.argus-poster {
+  contain: layout style;
+}
+.group:hover .argus-poster,
+.group:focus-within .argus-poster,
+.argus-tile:hover,
+.argus-tile:focus-within {
+  will-change: transform;
 }
 .argus-poster[data-poster-effect="off"] .argus-poster-img {
   opacity: 1;
