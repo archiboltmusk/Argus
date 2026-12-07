@@ -11,6 +11,7 @@ let package = Package(
         .visionOS(.v1),
     ],
     products: [
+        .library(name: "ArgusPlayerKit", targets: ["ArgusPlayerKit"]),
         .executable(name: "ArgusIOS", targets: ["ArgusIOS"]),
         .executable(name: "ArgusTV", targets: ["ArgusTV"]),
         .executable(name: "ArgusVision", targets: ["ArgusVision"]),
@@ -19,19 +20,24 @@ let package = Package(
         .package(url: "https://github.com/mpvkit/MPVKit.git", from: "1.0.0"),
     ],
     targets: [
+        .target(
+            name: "ArgusPlayerKit",
+            dependencies: [.product(name: "MPVKit", package: "MPVKit")],
+            path: "ArgusPlayerKit"
+        ),
         .executableTarget(
             name: "ArgusIOS",
-            dependencies: [.product(name: "MPVKit", package: "MPVKit")],
+            dependencies: ["ArgusPlayerKit"],
             path: "ArgusIOS"
         ),
         .executableTarget(
             name: "ArgusTV",
-            dependencies: [.product(name: "MPVKit", package: "MPVKit")],
+            dependencies: ["ArgusPlayerKit"],
             path: "ArgusTV"
         ),
         .executableTarget(
             name: "ArgusVision",
-            dependencies: [.product(name: "MPVKit", package: "MPVKit")],
+            dependencies: ["ArgusPlayerKit"],
             path: "ArgusVision"
         ),
     ]
