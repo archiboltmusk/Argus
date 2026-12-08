@@ -165,4 +165,5 @@ everyday-acceptance.json
 .flatpak-work/
 apple/.build/
 apple/Package.resolved
+umrsp-engine/Cargo.lock
 

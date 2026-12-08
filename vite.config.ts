@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type ViteDevServer, type HttpProxy, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -65,6 +66,27 @@ function servePublicMediapipe(): Plugin {
           fileName: `mp-wasm/${file}`,
           source: readFileSync(`${runtime}/${file}`),
         });
+    },
+  };
+}
+
+const WEB_TAURI_CORE_SHIM_PATH = fileURLToPath(
+  new URL("./src/lib/tauri-core-web-shim.ts", import.meta.url),
+);
+
+function webTauriCoreShimPlugin(): Plugin {
+  return {
+    name: "web-tauri-core-shim",
+    enforce: "pre" as const,
+    transform(_code: string, id: string) {
+      const file = id.split("?")[0].replace(/\\/g, "/");
+      if (file.endsWith("/@tauri-apps/api/core.js")) {
+        return {
+          code: `export * from ${JSON.stringify(WEB_TAURI_CORE_SHIM_PATH)};`,
+          map: null,
+        };
+      }
+      return null;
     },
   };
 }
@@ -163,6 +185,7 @@ export default defineConfig(({ mode }) => {
   return {
     staged: { "*": "vp check --fix" },
     plugins: [
+      ...(web ? [webTauriCoreShimPlugin()] : []),
       react(),
       tailwindcss(),
       silenceMediapipeSourcemap(),
@@ -331,10 +354,7 @@ export default defineConfig(({ mode }) => {
       ),
     },
     resolve: {
-      alias: {
-        ...(web ? { "@tauri-apps/api/core": "/src/lib/tauri-core-web-shim.ts" } : {}),
-        "@": "/src",
-      },
+      alias: { "@": "/src" },
     },
     assetsInclude: ["**/*.onnx", "**/*.tflite"],
     optimizeDeps: {

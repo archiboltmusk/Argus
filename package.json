@@ -21,6 +21,7 @@
     "check:capstan": "node scripts/capstan-stage.mjs --check",
     "check:inventory": "node scripts/validate-feature-inventory.mjs",
     "check:ipc": "node scripts/check-ipc-contracts.mjs",
+    "check:web-shim": "node scripts/check-web-tauri-guards.mjs",
     "bench:bundle": "node scripts/bench-startup.mjs",
     "tauri": "tauri",
     "tauri:build:linux-system": "tauri build --config src-tauri/tauri.linux-system.conf.json",
