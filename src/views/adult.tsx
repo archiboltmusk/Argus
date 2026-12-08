@@ -178,7 +178,7 @@ function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
 
 let cachedAdultSnapshot: AdultSnapshot | null = readPersistedAdultSnapshot();
 
-type HubTab = "home" | "discover" | "catalogs" | "performers" | "studios" | "tags" | "addons";
+type HubTab = "home" | "discover" | "reels" | "catalogs" | "performers" | "studios" | "tags" | "addons";
 type FocusEntity =
   | { kind: "scene"; key: string }
   | { kind: "performer"; id: string }
@@ -737,7 +737,18 @@ export function AdultView({ active }: { active: boolean }) {
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs]);
   const performerProfiles = useMemo(() => loadPersistentAdultCache().performers, [profileTick]);
-  const filtered = useMemo(() => searchAdultGraph(graph, query), [graph, query]);
+  const searchAffinity = useMemo(
+    () => ({
+      likedPerformers: prefs.likedPerformers,
+      likedStudios: prefs.likedStudios,
+      likedTags: prefs.likedTags,
+      dislikedSceneKeys: prefs.dislikedSceneKeys,
+      watchedSceneKeys: history.map((h) => h.key),
+      sceneRatings: prefs.sceneRatings,
+    }),
+    [prefs, history],
+  );
+  const filtered = useMemo(() => searchAdultGraph(graph, query, searchAffinity), [graph, query, searchAffinity]);
   const topPerformerNames = useMemo(
     () => graph.performers.slice(0, 36).map((p) => p.name),
     [graph.performers],
@@ -1006,6 +1017,14 @@ export function AdultView({ active }: { active: boolean }) {
       data-tv-chrome-offset
       className="relative h-full overflow-y-auto overflow-x-hidden bg-canvas text-ink"
     >
+      {(loading || searchingAllSources) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 h-0.5 overflow-hidden bg-accent/15"
+        >
+          <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />
+        </div>
+      )}
       <ScrollRootContext.Provider value={scrollEl}>
       <AgeGateModal
         open={ageGateOpen}
@@ -1163,6 +1182,7 @@ export function AdultView({ active }: { active: boolean }) {
               [
                 ["home", t("Home"), Home],
                 ["discover", t("Discover"), Compass],
+                ["reels", t("Reels"), Flame],
                 ["catalogs", t("Catalogs"), LayoutGrid],
                 ["performers", `${t("Performers")} (${filtered.performers.length})`, Users],
                 ["studios", `${t("Studios")} (${filtered.studios.length})`, Building2],
@@ -1624,13 +1644,72 @@ export function AdultView({ active }: { active: boolean }) {
               </div>
             );
           })()
+        ) : tab === "reels" ? (
+          <AdultReelsFeed
+            scenes={filtered.scenes}
+            favoriteSceneKeys={favorites.scenes}
+            likedSceneKeys={prefs.likedSceneKeys}
+            dislikedSceneKeys={prefs.dislikedSceneKeys}
+            onOpenScene={openSceneFocus}
+            onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+            onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+            onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+            onReact={(sc, reaction) =>
+              setPrefs(
+                toggleAdultSceneReaction(sc.key, reaction, {
+                  performers: sc.performers,
+                  studio: sc.studio,
+                  tags: sc.tags,
+                }),
+              )
+            }
+          />
         ) : tab === "tags" ? (
           (() => {
             const popularTags = filtered.tags.filter((tg) => tg.count >= 2);
             const canCollapse = !query.trim() && filtered.tags.length > 60 && popularTags.length > 0 && popularTags.length < filtered.tags.length;
             const visibleTags = canCollapse && !showAllTags ? popularTags : filtered.tags;
+            const featuredCategories = filtered.tags.slice(0, 12);
             return (
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-6">
+                {featuredCategories.length > 0 && (
+                  <section className="flex flex-col gap-3">
+                    <SectionHeader title={t("Category Directory")} />
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                      {featuredCategories.map((tg) => {
+                        const thumb = tg.scenes
+                          .map((sc) => sc.backdrop ?? sc.poster)
+                          .find((u): u is string => Boolean(u));
+                        return (
+                          <button
+                            key={`cat-dir:${tg.name}`}
+                            type="button"
+                            onClick={() => setFocus({ kind: "tag", name: tg.name })}
+                            className="group relative flex h-24 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-3.5 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:shadow-lg"
+                          >
+                            {thumb && (
+                              <img
+                                src={thumb}
+                                alt=""
+                                loading="lazy"
+                                className="absolute inset-0 -z-0 h-full w-full object-cover opacity-40 transition-opacity duration-300 group-hover:opacity-60"
+                              />
+                            )}
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/15" />
+                            <div className="relative z-10 min-w-0">
+                              <div className="truncate text-[14px] font-semibold text-white group-hover:text-accent">
+                                #{tg.name}
+                              </div>
+                              <div className="text-[11.5px] text-white/75">
+                                {formatCount(tg.count, "{n} scene", "{n} scenes", t)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
                 {canCollapse && (
                   <div className="flex items-center justify-between text-[13px] text-ink-muted">
                     <span>
@@ -2727,12 +2806,32 @@ function formatSpriteTime(sec: number): string {
 function ScenePreviewPoster({ scene }: { scene: AdultScene }) {
   const [cues, setCues] = useState<SpriteCue[]>([]);
   const [hoverFrac, setHoverFrac] = useState<number | null>(null);
+  const [videoPreviewActive, setVideoPreviewActive] = useState(false);
+  const hoverTimerRef = useRef<number>(0);
+
+  const directClipUrl = useMemo(() => {
+    if (scene.vttUrl) return null;
+    return (
+      scene.sources.find((src) => /\.(?:mp4|webm)(?:\?|$)/i.test(src.streamUrl ?? ""))?.streamUrl ??
+      null
+    );
+  }, [scene.vttUrl, scene.sources]);
+
+  useEffect(() => () => window.clearTimeout(hoverTimerRef.current), []);
 
   const handleEnter = () => {
-    if (!scene.vttUrl || cues.length > 0) return;
-    void loadSpriteCues(scene.vttUrl, scene.spriteUrl).then((loaded) => {
-      if (loaded.length > 0) setCues(loaded);
-    });
+    if (scene.vttUrl) {
+      if (cues.length === 0) {
+        void loadSpriteCues(scene.vttUrl, scene.spriteUrl).then((loaded) => {
+          if (loaded.length > 0) setCues(loaded);
+        });
+      }
+      return;
+    }
+    if (directClipUrl) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = window.setTimeout(() => setVideoPreviewActive(true), 450);
+    }
   };
 
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -2741,6 +2840,12 @@ function ScenePreviewPoster({ scene }: { scene: AdultScene }) {
     if (rect.width <= 0) return;
     const frac = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
     setHoverFrac(frac);
+  };
+
+  const handleLeave = () => {
+    window.clearTimeout(hoverTimerRef.current);
+    setHoverFrac(null);
+    setVideoPreviewActive(false);
   };
 
   const activeCue =
@@ -2753,9 +2858,20 @@ function ScenePreviewPoster({ scene }: { scene: AdultScene }) {
       className="relative w-full"
       onMouseEnter={handleEnter}
       onMouseMove={handleMove}
-      onMouseLeave={() => setHoverFrac(null)}
+      onMouseLeave={handleLeave}
     >
       <Poster src={scene.poster} seed={scene.key} ratio="landscape" />
+      {videoPreviewActive && directClipUrl && (
+        <video
+          src={directClipUrl}
+          muted
+          playsInline
+          loop
+          autoPlay
+          preload="none"
+          className="pointer-events-none absolute inset-0 h-full w-full bg-black object-cover"
+        />
+      )}
       {activeCue && (
         <>
           <SpriteFrame
@@ -5554,6 +5670,285 @@ function AdultAddonsTab({
           })()}
         </div>
       )}
+    </div>
+  );
+}
+
+function AdultReelsFeed({
+  scenes,
+  favoriteSceneKeys,
+  likedSceneKeys,
+  dislikedSceneKeys,
+  onOpenScene,
+  onSelectPerformer,
+  onSelectStudio,
+  onToggleFavorite,
+  onReact,
+}: {
+  scenes: readonly AdultScene[];
+  favoriteSceneKeys: readonly string[];
+  likedSceneKeys: readonly string[];
+  dislikedSceneKeys: readonly string[];
+  onOpenScene: (key: string) => void;
+  onSelectPerformer: (id: string) => void;
+  onSelectStudio: (id: string) => void;
+  onToggleFavorite: (key: string) => void;
+  onReact: (scene: AdultScene, reaction: "up" | "down") => void;
+}) {
+  const t = useT();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [muted, setMuted] = useState(true);
+  const [spriteFrameIdx, setSpriteFrameIdx] = useState(0);
+  const [activeCues, setActiveCues] = useState<SpriteCue[]>([]);
+
+  const reelScenes = useMemo(() => {
+    const disliked = new Set(dislikedSceneKeys);
+    return [...scenes]
+      .filter((s) => !disliked.has(s.key) && (s.backdrop || s.poster || s.vttUrl))
+      .sort((a, b) => {
+        const aDirect = a.sources.some((src) => /\.(?:mp4|webm)(?:\?|$)/i.test(src.streamUrl ?? "")) ? 2 : a.vttUrl ? 1 : 0;
+        const bDirect = b.sources.some((src) => /\.(?:mp4|webm)(?:\?|$)/i.test(src.streamUrl ?? "")) ? 2 : b.vttUrl ? 1 : 0;
+        return bDirect - aDirect || (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0);
+      })
+      .slice(0, 40);
+  }, [scenes, dislikedSceneKeys]);
+
+  const currentScene = reelScenes[activeIdx] ?? null;
+
+  useEffect(() => {
+    setActiveCues([]);
+    setSpriteFrameIdx(0);
+    if (!currentScene?.vttUrl) return;
+    let cancelled = false;
+    void loadSpriteCues(currentScene.vttUrl, currentScene.spriteUrl).then((cues) => {
+      if (!cancelled && cues.length > 0) setActiveCues(cues);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentScene?.key, currentScene?.vttUrl, currentScene?.spriteUrl]);
+
+  useEffect(() => {
+    if (activeCues.length < 2) return;
+    const id = window.setInterval(() => {
+      setSpriteFrameIdx((i) => (i + 1) % activeCues.length);
+    }, 650);
+    return () => window.clearInterval(id);
+  }, [activeCues.length]);
+
+  const jumpTo = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(reelScenes.length - 1, nextIdx));
+    setActiveIdx(clamped);
+    const el = containerRef.current;
+    if (el) {
+      el.scrollTo({ top: clamped * el.clientHeight, behavior: "smooth" });
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "ArrowDown" || e.key === "j") {
+        e.preventDefault();
+        jumpTo(activeIdx + 1);
+      } else if (e.key === "ArrowUp" || e.key === "k") {
+        e.preventDefault();
+        jumpTo(activeIdx - 1);
+      } else if (e.key.toLowerCase() === "m") {
+        setMuted((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeIdx, reelScenes.length]);
+
+  if (reelScenes.length === 0) {
+    return (
+      <EmptyStateCard
+        icon={<Flame size={28} />}
+        title={t("No reels available yet")}
+        description={t("Connect adult add-ons or Stash to stream short scene previews here.")}
+      />
+    );
+  }
+
+  return (
+    <div className="relative mx-auto w-full max-w-[460px]">
+      <div
+        ref={containerRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.clientHeight <= 0) return;
+          const idx = Math.round(el.scrollTop / el.clientHeight);
+          if (idx !== activeIdx && idx >= 0 && idx < reelScenes.length) {
+            setActiveIdx(idx);
+          }
+        }}
+        className="h-[calc(100vh-14.5rem)] min-h-[540px] snap-y snap-mandatory overflow-y-auto rounded-3xl border border-edge-soft bg-black shadow-2xl"
+      >
+        {reelScenes.map((sc, idx) => {
+          const isActive = idx === activeIdx;
+          const directVideo = sc.sources.find((src) => /\.(?:mp4|webm)(?:\?|$)/i.test(src.streamUrl ?? ""))?.streamUrl;
+          const bg = sc.backdrop ?? sc.poster;
+          const isFav = favoriteSceneKeys.includes(sc.key);
+          const isLiked = likedSceneKeys.includes(sc.key);
+          const isDisliked = dislikedSceneKeys.includes(sc.key);
+          const activeCue = isActive && activeCues.length > 0 ? activeCues[spriteFrameIdx % activeCues.length] : null;
+          return (
+            <div
+              key={sc.key}
+              className="relative flex h-full w-full snap-start snap-always flex-col justify-end overflow-hidden bg-black"
+            >
+              {isActive && directVideo ? (
+                <video
+                  src={directVideo}
+                  poster={bg}
+                  muted={muted}
+                  playsInline
+                  loop
+                  autoPlay
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : activeCue ? (
+                <SpriteFrame cue={activeCue} className="absolute inset-0 h-full w-full object-cover" />
+              ) : bg ? (
+                <img
+                  src={bg}
+                  alt=""
+                  loading="lazy"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700"
+                />
+              ) : null}
+
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/25" />
+
+              <div className="relative z-10 flex items-end justify-between gap-4 p-5">
+                <div className="min-w-0 flex-1 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {sc.studio !== "Independent" && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectStudio(sc.studioId)}
+                        className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md hover:bg-white/25"
+                      >
+                        {sc.studio}
+                      </button>
+                    )}
+                    {sc.year && (
+                      <span className="rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur-sm">
+                        {sc.year}
+                      </span>
+                    )}
+                    {sc.runtime && (
+                      <span className="rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur-sm">
+                        {sc.runtime}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="line-clamp-2 text-[17px] font-bold leading-snug text-white">
+                    {sc.title}
+                  </h3>
+                  {sc.performers.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {sc.performers.slice(0, 3).map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => onSelectPerformer(slugId(p))}
+                          className="rounded-full border border-white/20 bg-black/40 px-2.5 py-0.5 text-[11.5px] font-medium text-white/90 backdrop-blur-sm hover:border-white/40"
+                        >
+                          {p}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenScene(sc.key)}
+                    className="mt-1 inline-flex w-fit items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-black transition-opacity hover:opacity-90"
+                  >
+                    <Play size={13} fill="currentColor" />
+                    <span>{t("Open Scene")}</span>
+                  </button>
+                </div>
+
+                <div className="flex shrink-0 flex-col items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(sc.key)}
+                    aria-label={isFav ? t("Saved") : t("Save")}
+                    className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
+                      isFav
+                        ? "border-emerald-400/50 bg-emerald-500/85 text-white"
+                        : "border-white/20 bg-black/50 text-white hover:bg-black/75"
+                    }`}
+                  >
+                    <Bookmark size={16} fill={isFav ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReact(sc, "up")}
+                    aria-label={t("Like")}
+                    className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
+                      isLiked
+                        ? "border-accent bg-accent/80 text-white"
+                        : "border-white/20 bg-black/50 text-white hover:bg-black/75"
+                    }`}
+                  >
+                    <ThumbsUp size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReact(sc, "down")}
+                    aria-label={t("Dislike")}
+                    className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
+                      isDisliked
+                        ? "border-danger bg-danger/80 text-white"
+                        : "border-white/20 bg-black/50 text-white hover:bg-black/75"
+                    }`}
+                  >
+                    <ThumbsDown size={15} />
+                  </button>
+                  {directVideo && (
+                    <button
+                      type="button"
+                      onClick={() => setMuted((v) => !v)}
+                      className="rounded-full border border-white/20 bg-black/50 px-2.5 py-1 text-[10.5px] font-semibold text-white backdrop-blur-md hover:bg-black/75"
+                    >
+                      {muted ? t("Muted") : t("Sound")}
+                    </button>
+                  )}
+                  <span className="font-mono text-[11px] text-white/70">
+                    {idx + 1}/{reelScenes.length}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex items-center justify-center gap-2 text-[12px] text-ink-muted">
+        <button
+          type="button"
+          onClick={() => jumpTo(activeIdx - 1)}
+          disabled={activeIdx <= 0}
+          className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 font-medium text-ink disabled:opacity-40"
+        >
+          {t("Previous")}
+        </button>
+        <span className="px-2 font-mono text-[11.5px]">
+          {activeIdx + 1} / {reelScenes.length}
+        </span>
+        <button
+          type="button"
+          onClick={() => jumpTo(activeIdx + 1)}
+          disabled={activeIdx >= reelScenes.length - 1}
+          className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 font-medium text-ink disabled:opacity-40"
+        >
+          {t("Next")}
+        </button>
+      </div>
     </div>
   );
 }

@@ -1010,9 +1010,19 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   };
 }
 
+export type AdultSearchAffinity = {
+  likedPerformers?: readonly string[];
+  likedStudios?: readonly string[];
+  likedTags?: readonly string[];
+  dislikedSceneKeys?: readonly string[];
+  watchedSceneKeys?: readonly string[];
+  sceneRatings?: Record<string, number>;
+};
+
 export function searchAdultGraph(
   graph: AdultGraph,
   query: string,
+  affinity?: AdultSearchAffinity,
 ): {
   performers: AdultPerformer[];
   studios: AdultStudio[];
@@ -1028,19 +1038,68 @@ export function searchAdultGraph(
       scenes: graph.scenes,
     };
   }
-  return {
-    performers: graph.performers.filter((p) => p.name.toLowerCase().includes(q)),
-    studios: graph.studios.filter((s) => s.name.toLowerCase().includes(q)),
-    tags: graph.tags.filter((t) => t.name.toLowerCase().includes(q)),
-    scenes: graph.scenes.filter(
-      (sc) =>
-        sc.title.toLowerCase().includes(q) ||
-        (sc.code ?? "").toLowerCase().includes(q) ||
-        sc.studio.toLowerCase().includes(q) ||
-        sc.performers.some((p) => p.toLowerCase().includes(q)) ||
-        sc.tags.some((t) => t.toLowerCase().includes(q)),
-    ),
-  };
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const likedPerfs = new Set((affinity?.likedPerformers ?? []).map((x) => x.toLowerCase()));
+  const likedStuds = new Set((affinity?.likedStudios ?? []).map((x) => x.toLowerCase()));
+  const likedTags = new Set((affinity?.likedTags ?? []).map((x) => x.toLowerCase()));
+  const disliked = new Set(affinity?.dislikedSceneKeys ?? []);
+  const watched = new Set(affinity?.watchedSceneKeys ?? []);
+  const ratings = affinity?.sceneRatings ?? {};
+
+  const matchesAllTokens = (haystack: string) => tokens.every((tok) => haystack.includes(tok));
+
+  const performers = graph.performers
+    .filter((p) => matchesAllTokens(p.name.toLowerCase()))
+    .sort((a, b) => {
+      const al = a.name.toLowerCase();
+      const bl = b.name.toLowerCase();
+      const scoreA = (al === q ? 10 : al.startsWith(q) ? 5 : 0) + (likedPerfs.has(al) ? 4 : 0);
+      const scoreB = (bl === q ? 10 : bl.startsWith(q) ? 5 : 0) + (likedPerfs.has(bl) ? 4 : 0);
+      return scoreB - scoreA || b.sceneCount - a.sceneCount;
+    });
+
+  const studios = graph.studios
+    .filter((s) => matchesAllTokens(s.name.toLowerCase()))
+    .sort((a, b) => {
+      const al = a.name.toLowerCase();
+      const bl = b.name.toLowerCase();
+      const scoreA = (al === q ? 10 : al.startsWith(q) ? 5 : 0) + (likedStuds.has(al) ? 4 : 0);
+      const scoreB = (bl === q ? 10 : bl.startsWith(q) ? 5 : 0) + (likedStuds.has(bl) ? 4 : 0);
+      return scoreB - scoreA || b.sceneCount - a.sceneCount;
+    });
+
+  const tags = graph.tags.filter((t) => matchesAllTokens(t.name.toLowerCase()));
+
+  const scenes = graph.scenes
+    .map((sc) => {
+      const titleLower = sc.title.toLowerCase();
+      const codeLower = (sc.code ?? "").toLowerCase();
+      const studioLower = sc.studio.toLowerCase();
+      const perfText = sc.performers.join(" ").toLowerCase();
+      const tagText = sc.tags.join(" ").toLowerCase();
+      const combined = `${titleLower} ${codeLower} ${studioLower} ${perfText} ${tagText}`;
+      if (!matchesAllTokens(combined)) return null;
+      let score = 0;
+      if (titleLower === q || codeLower === q) score += 12;
+      else if (titleLower.startsWith(q) || codeLower.startsWith(q)) score += 6;
+      else if (titleLower.includes(q)) score += 3;
+      if (studioLower === q) score += 4;
+      if (sc.performers.some((p) => p.toLowerCase() === q)) score += 5;
+      if (likedStuds.has(studioLower)) score += 2;
+      for (const p of sc.performers) if (likedPerfs.has(p.toLowerCase())) score += 3;
+      for (const tg of sc.tags) if (likedTags.has(tg.toLowerCase())) score += 1;
+      const rating = ratings[sc.key] ?? sc.rating100 ?? 0;
+      if (rating > 0) score += rating / 25;
+      if (disliked.has(sc.key)) score -= 6;
+      if (!watched.has(sc.key)) score += 0.5;
+      score += Math.min(2, sc.sources.length * 0.4);
+      return { sc, score };
+    })
+    .filter((x): x is { sc: AdultScene; score: number } => x !== null)
+    .sort((a, b) => b.score - a.score || (b.sc.releaseTimestamp ?? 0) - (a.sc.releaseTimestamp ?? 0))
+    .map((x) => x.sc);
+
+  return { performers, studios, tags, scenes };
 }
 
 function resolveLocalAsset(src: string | undefined | null): string | undefined {
