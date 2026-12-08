@@ -72,3 +72,48 @@ export async function sendHandoffToDevice(
     return { ok: false, message: `Could not reach ${device.name}. Keep playing on this device.` };
   }
 }
+
+export function buildHandoffShareUrl(
+  payload: HandoffPayload,
+  baseOrigin = typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "",
+): string {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = "";
+  for (const b of jsonBytes) binary += String.fromCharCode(b);
+  const encoded = btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  const sep = baseOrigin.includes("?") ? "&" : "?";
+  return `${baseOrigin}${sep}handoff=${encoded}`;
+}
+
+export function parseHandoffShareUrl(urlOrSearch: string): HandoffPayload | null {
+  try {
+    const qIdx = urlOrSearch.indexOf("?");
+    const search = qIdx >= 0 ? urlOrSearch.slice(qIdx) : urlOrSearch;
+    const token = new URLSearchParams(search).get("handoff");
+    if (!token) return null;
+    const b64 = token.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json) as Partial<HandoffPayload>;
+    if (!parsed || typeof parsed.streamUrl !== "string" || typeof parsed.title !== "string") {
+      return null;
+    }
+    return {
+      title: parsed.title,
+      streamUrl: parsed.streamUrl,
+      positionMs: typeof parsed.positionMs === "number" ? parsed.positionMs : 0,
+      durationMs: typeof parsed.durationMs === "number" ? parsed.durationMs : undefined,
+      metaId: typeof parsed.metaId === "string" ? parsed.metaId : undefined,
+      season: typeof parsed.season === "number" ? parsed.season : undefined,
+      episode: typeof parsed.episode === "number" ? parsed.episode : undefined,
+      timestamp: typeof parsed.timestamp === "number" ? parsed.timestamp : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}

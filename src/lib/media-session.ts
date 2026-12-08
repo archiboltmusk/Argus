@@ -77,7 +77,36 @@ export function updateMediaControls(
   positionSec?: number | null,
   volume?: number | null,
 ): void {
-  if (!isTauri()) return;
+  if (!isTauri()) {
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+      const ms = navigator.mediaSession;
+      ms.playbackState = playing ? "playing" : "paused";
+      if (typeof MediaMetadata !== "undefined") {
+        ms.metadata = new MediaMetadata({
+          title: title || "Argus",
+          artist: subtitle || "",
+          artwork: artUrl ? [{ src: artUrl }] : [],
+        });
+      }
+      if (
+        typeof ms.setPositionState === "function" &&
+        typeof durationSec === "number" &&
+        Number.isFinite(durationSec) &&
+        durationSec > 0
+      ) {
+        const safePos =
+          typeof positionSec === "number" && Number.isFinite(positionSec)
+            ? Math.max(0, Math.min(durationSec, positionSec))
+            : 0;
+        try {
+          ms.setPositionState({ duration: durationSec, playbackRate: 1, position: safePos });
+        } catch {
+          /* ignore out-of-range */
+        }
+      }
+    }
+    return;
+  }
   requestedSession = [playing, title, subtitle, artUrl, durationSec, positionSec, volume];
   if (isWindowsDesktop() && !windowFocused && !playing) {
     withdrawSession();
@@ -146,7 +175,13 @@ export function notifyMediaSeeked(positionSec: number): void {
 }
 
 export function clearMediaControls(): void {
-  if (!isTauri()) return;
+  if (!isTauri()) {
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = "none";
+      navigator.mediaSession.metadata = null;
+    }
+    return;
+  }
   requestedSession = null;
   withdrawSession();
 }
