@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       native: ${{ steps.diff.outputs.native }}
+      core: ${{ steps.diff.outputs.core }}
       bundle: ${{ steps.diff.outputs.bundle }}
     steps:
       - uses: actions/checkout@v6
@@ -59,6 +60,7 @@ jobs:
 
           if [ "$IS_RELEASE" = "true" ]; then
             echo "native=true" >> "$GITHUB_OUTPUT"
+            echo "core=true" >> "$GITHUB_OUTPUT"
             echo "bundle=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -78,6 +80,7 @@ jobs:
 
           if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             echo "native=true" >> "$GITHUB_OUTPUT"
+            echo "core=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -93,8 +96,18 @@ jobs:
             echo "native=true" >> "$GITHUB_OUTPUT"
           fi
 
+          if git diff --quiet "$BASE_SHA" "${{ github.sha }}" -- \
+            argus-core \
+            .github/workflows/ci.yml; then
+            echo "core=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "core=true" >> "$GITHUB_OUTPUT"
+          fi
+
   core:
     name: Core (fmt, clippy, tests)
+    needs: [changes]
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -109,7 +122,7 @@ jobs:
         with:
           workspaces: argus-core
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets
+      - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
   ui:
@@ -118,6 +131,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
@@ -125,6 +140,55 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check changed files (fmt & lint)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            BASE_SHA="$(git merge-base "$BASE_SHA" "$GITHUB_SHA" 2>/dev/null || echo "${GITHUB_SHA}^1")"
+          elif [[ -z "${BASE_SHA:-}" || "$BASE_SHA" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            BASE_SHA="$(git rev-parse "${GITHUB_SHA}^1" 2>/dev/null || git rev-list --max-parents=0 "$GITHUB_SHA")"
+          fi
+
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "Base commit unavailable; skipping changed-file checks."
+            exit 0
+          fi
+
+          mapfile -d "" changed_files < <(
+            git diff --name-only --diff-filter=ACMR -z "$BASE_SHA" "$GITHUB_SHA"
+          )
+
+          format_files=()
+          code_files=()
+          for file in "${changed_files[@]}"; do
+            case "$file" in
+              .coderabbit.yaml | src-tauri/vendor/* | src/lib/generated/* | public/* | src/assets/* | android-extension-compat/spec/* | *.json | *.jsonc) ;;
+              *.cjs | *.css | *.html | *.js | *.jsx | *.md | *.mdx | *.mjs | *.scss | *.toml | *.ts | *.tsx | *.yaml | *.yml)
+                format_files+=("$file")
+                ;;
+            esac
+            case "$file" in
+              *.cjs | *.js | *.jsx | *.mjs | *.ts | *.tsx)
+                code_files+=("$file")
+                ;;
+            esac
+          done
+
+          if (( ${#format_files[@]} )); then
+            pnpm exec vp fmt --check "${format_files[@]}"
+          else
+            echo "No changed files require formatting checks."
+          fi
+
+          if (( ${#code_files[@]} )); then
+            pnpm exec vp check --no-fmt "${code_files[@]}"
+          else
+            echo "No changed JavaScript or TypeScript files require lint checks."
+          fi
       - name: Check UI translations
         run: node scripts/auto-heal-i18n.mjs --check
       - name: Check settings, search, IPC & feature inventory
