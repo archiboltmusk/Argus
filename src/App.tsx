@@ -202,11 +202,12 @@ import { ThemeBackdrop } from "@/components/theme-backdrop";
 const TopRankModal = lazy(() =>
   import("@/components/top-rank-modal").then((m) => ({ default: m.TopRankModal })),
 );
-import { AuthProvider, readActiveStremioAuthKey, useAuth } from "@/lib/auth";
+import { AppProviders } from "@/app/app-providers";
+import { readActiveStremioAuthKey, useAuth } from "@/lib/auth";
 import { listMangaProgress } from "@/lib/manga-progress";
 import { useSafeMode } from "@/lib/self-heal";
 import { SafeModeBanner } from "@/components/safe-mode-banner";
-import { ProfilesProvider, useProfiles } from "@/lib/profiles";
+import { useProfiles } from "@/lib/profiles";
 import { syncProfileStats } from "@/lib/social/stats-sync";
 import { useFeaturedListsSync } from "@/lib/social/use-featured-sync";
 import { useRatingsSync } from "@/lib/social/use-ratings-sync";
@@ -257,17 +258,12 @@ const ProfilePickerModal = lazy(() =>
   })),
 );
 import { WatchlistSync } from "@/lib/watchlist-sync";
-import { ContextMenuProvider } from "@/lib/context-menu";
 const PageContextNavigationDialogs = lazy(() =>
   import("@/chrome/context-page-navigation").then((m) => ({
     default: m.PageContextNavigationDialogs,
   })),
 );
-import { TopRankModalProvider } from "@/lib/top-rank-modal";
-import { OnboardingProvider } from "@/lib/onboarding";
-import { RankingsProvider } from "@/lib/rankings";
-import { SettingsProvider } from "@/lib/settings";
-import { SearchProvider, useSearchActions, useSearchOpen } from "@/lib/search-context";
+import { useSearchActions, useSearchOpen } from "@/lib/search-context";
 const SearchOverlay = lazy(() =>
   import("@/components/search/search-overlay").then((m) => ({ default: m.SearchOverlay })),
 );
@@ -275,14 +271,7 @@ import { SearchHotkey } from "@/components/search/search-hotkey";
 const LinkOutInterstitial = lazy(() =>
   import("@/components/link-out-interstitial").then((m) => ({ default: m.LinkOutInterstitial })),
 );
-import { TogetherProvider, useTogether } from "@/lib/together/provider";
-import { ListenTogetherProvider } from "@/lib/listen-together/provider";
-import { DvrProvider } from "@/lib/dvr/provider";
-import { FavoritesProvider } from "@/lib/iptv/favorites";
-import { MediaFavoritesProvider } from "@/lib/media-favorites";
-import { CharacterFavoritesProvider } from "@/lib/character-favorites";
-import { MangaFavoritesProvider } from "@/lib/manga-favorites";
-import { LocalWatchlistProvider } from "@/lib/local-watchlist";
+import { useTogether } from "@/lib/together/provider";
 import { useSettings } from "@/lib/settings";
 import {
   flushPendingTorrentRemovals,
@@ -295,7 +284,7 @@ import {
   findHotkeyMatch,
   shouldHandleGlobalKeyboardEvent,
 } from "@/lib/hotkeys";
-import { ViewProvider, useView, type Frame, type MetaFilter, type View } from "@/lib/view";
+import { useView, type Frame, type MetaFilter, type View } from "@/lib/view";
 import { requestOpenProfile, requestEditProfile } from "@/lib/social/open-profile";
 import { openNotificationCenter } from "@/lib/social/notification-open";
 import { anchorFromElement, openAccountMenu } from "@/lib/social/account-menu-open";
@@ -325,13 +314,7 @@ const MusicSurprisePrompt = lazy(() =>
     default: m.MusicSurprisePrompt,
   })),
 );
-import { ParentalProvider } from "@/lib/parental";
-import { TraktProvider } from "@/lib/trakt/provider";
-import { AnilistProvider } from "@/lib/anilist/provider";
-import { MalProvider } from "@/lib/mal/provider";
-import { SimklProvider } from "@/lib/simkl/provider";
-import { PublicMetaDbProvider } from "@/lib/publicmetadb/provider";
-import { LetterboxdProvider } from "@/lib/stremboxd/provider";
+
 import {
   useKeyboardNavigation,
   tvFocus,
@@ -347,7 +330,7 @@ import { releaseBigPictureFullscreen } from "@/views/big-picture/use-bp-fullscre
 import { getNavFocusTarget } from "@/lib/keyboard-navigation/geometry";
 import { SFX } from "@/lib/sfx";
 import { startMusicTaskbarButtons, syncMusicTaskbarArtwork } from "@/lib/music/taskbar-buttons";
-import { getMusicState, resetMusicForProfile, toggleMusicPlayback } from "@/lib/music/player";
+
 import { writePlayerPrefs } from "@/lib/player-prefs";
 import { useCourseShareSync } from "@/lib/local-library/course-share";
 import { startMediaSessionWindowTracking } from "@/lib/media-session";
@@ -475,6 +458,10 @@ function useViewPreloader(tmdbKey: string) {
   keyRef.current = tmdbKey;
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const conn = (
+      navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+    ).connection;
+    if (conn?.saveData || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g") return;
     let cancelled = false;
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
@@ -491,28 +478,7 @@ function useViewPreloader(tmdbKey: string) {
       importPlayer,
       importSettings,
       importDiscover,
-      importAddons,
-      importPerson,
-      importPeople,
-      importFilter,
-      importCalendar,
       importMovies,
-      importShows,
-      importLive,
-      importAnime,
-      importQueue,
-      importAward,
-      importAnimeAward,
-      importService,
-      importOnboarding,
-      importCatalogs,
-      importPlugins,
-      importLibrary,
-      importCommunityCollections,
-      importDownloads,
-      importGrid,
-      importWrapped,
-      importKids,
       async () => {
         if (keyRef.current) {
           const m = await import("@/lib/feed/pool");
@@ -618,183 +584,132 @@ function useIdleEvict(active: boolean, pin = false): boolean {
 export function App({ onReady }: { onReady?: () => void }) {
   const safeMode = useSafeMode();
   return (
-    <SettingsProvider syncTorrentEnginePolicy>
-      <ProfilesProvider>
-        <ParentalProvider>
-          <TraktProvider>
-            <AnilistProvider>
-              <MalProvider>
-                <SimklProvider>
-                  <PublicMetaDbProvider>
-                    <LetterboxdProvider>
-                      <RankingsProvider>
-                        <AuthProvider>
-                          <OnboardingProvider>
-                            <TogetherProvider>
-                              <ViewProvider>
-                                <ListenTogetherProvider>
-                                  <SearchProvider>
-                                    <DvrProvider>
-                                      <FavoritesProvider>
-                                        <MediaFavoritesProvider>
-                                          <CharacterFavoritesProvider>
-                                            <MangaFavoritesProvider>
-                                              <LocalWatchlistProvider>
-                                                <ContextMenuProvider>
-                                                  <TopRankModalProvider>
-                                                    <ArgusErrorBoundary>
-                                                      <ProfileIdentitySync />
-                                                      <ArgusAvatarSync />
-                                                      <ArgusNameSync />
-                                                      <SettingsProfileBridge />
-                                                      <TrackerProfileBridge />
-                                                      <Suspense fallback={null}>
-                                                        <AnilistAvatarSync />
-                                                        <MalAvatarSync />
-                                                      </Suspense>
-                                                      <MiddleClickScroll />
-                                                      <ThemeBackdrop />
-                                                      <Profiled id="startup.watchlist-sync">
-                                                        <WatchlistSync />
-                                                      </Profiled>
-                                                      {isRemoteRoute() ||
-                                                      detectExtendedPlatform() ===
-                                                        "android-phone" ||
-                                                      (typeof window !== "undefined" &&
-                                                        new URLSearchParams(
-                                                          window.location.search,
-                                                        ).get("mobile") === "1") ? (
-                                                        <>
-                                                          <Suspense fallback={null}>
-                                                            <MobileShell />
-                                                          </Suspense>
-                                                          <RevealOnMount onReady={onReady} />
-                                                        </>
-                                                      ) : (
-                                                        <Profiled id="shell">
-                                                          <Shell onReady={onReady} />
-                                                          {(!isMobilePlatform() ||
-                                                            isIOS() ||
-                                                            isIPadOS()) && (
-                                                            <Suspense fallback={null}>
-                                                              <OnboardingModal />
-                                                            </Suspense>
-                                                          )}
-                                                        </Profiled>
-                                                      )}
-                                                      <Suspense fallback={null}>
-                                                        <TogetherInviteToast />
-                                                        <TogetherFloater />
-                                                        <TogetherHostLeavingPrompt />
-                                                        <TogetherSummonToast />
-                                                        <TogetherParticipantLeftToast />
-                                                        <AnilistSyncToast />
-                                                        <MalSyncToast />
-                                                        <MangaSyncToast tracker="anilist" />
-                                                        <MangaSyncToast tracker="mal" />
-                                                        <ListToastHost />
-                                                        <DiagnosticsConsentHost />
-                                                        <TogetherLeaveForLiveModal />
-                                                      </Suspense>
-                                                      <AfterFirstPaint>
-                                                        <UnifiedCloudSyncRunner />
-                                                        <TogetherLocationPublisher />
-                                                        <IdleAwayRunner />
-                                                        <SessionRefreshRunner />
-                                                        <Suspense fallback={null}>
-                                                          <RemoteHostMount />
-                                                          <RemoteOpenBridge />
-                                                        </Suspense>
-                                                      </AfterFirstPaint>
-                                                      <AfterFirstPaint delayMs={1500}>
-                                                        <StatsSyncRunner />
-                                                        <FeaturedListsSyncRunner />
-                                                        <RatingsSyncRunner />
-                                                        <ActivitySyncRunner />
-                                                      </AfterFirstPaint>
-                                                      <AfterFirstPaint>
-                                                        {!safeMode && <MediaServerSyncRunner />}
-                                                        {!safeMode && <AutoDownloadRunner />}
-                                                        <SafeModeBanner />
-                                                        <Suspense fallback={null}>
-                                                          <RemindersRunner />
-                                                          <GameDownloadNotificationsRunner />
-                                                          <GameSourceAlertsRunner />
-                                                          <MangaTrackingRunner />
-                                                        </Suspense>
-                                                      </AfterFirstPaint>
-                                                      <Suspense fallback={null}>
-                                                        <PlayOnModal />
-                                                        <GamepadRunner />
-                                                        <ControllerConnectedToast />
-                                                      </Suspense>
-                                                      <AfterFirstPaint>
-                                                        <DiscordPresence />
-                                                        <WatchPresenceRunner />
-                                                      </AfterFirstPaint>
-                                                      <Profiled id="startup.context-menu">
-                                                        <Suspense fallback={null}>
-                                                          <ContextMenu />
-                                                        </Suspense>
-                                                      </Profiled>
-                                                      <Suspense fallback={null}>
-                                                        <PageContextNavigationDialogs />
-                                                        <AnnouncementGlobal />
-                                                      </Suspense>
-                                                      <IncognitoPill />
-                                                      <Suspense fallback={null}>
-                                                        <WatchLocalModal />
-                                                        <LocalEpisodesModal />
-                                                        <LocalVersionsModal />
-                                                        <HoverPreview />
-                                                      </Suspense>
-                                                      <CustomHoverCssMount />
-                                                      <Suspense fallback={null}>
-                                                        <TopRankModal />
-                                                        <ProfilePickerModal />
-                                                        <CurfewGuard />
-                                                      </Suspense>
-                                                      <Profiled id="search.overlay">
-                                                        <Suspense fallback={null}>
-                                                          <SearchOverlay />
-                                                        </Suspense>
-                                                      </Profiled>
-                                                      <SearchHotkey />
-                                                      <Suspense fallback={null}>
-                                                        <LinkOutInterstitial />
-                                                        <EmbedViewportRoot />
-                                                        <InstallerViewportRoot />
-                                                        <UpdateRoot />
-                                                        <VoyageRoot />
-                                                        <ScreensaverRoot />
-                                                      </Suspense>
-                                                    </ArgusErrorBoundary>
-                                                    <ErrorView />
-                                                    <DevErrorTrigger />
-                                                  </TopRankModalProvider>
-                                                </ContextMenuProvider>
-                                              </LocalWatchlistProvider>
-                                            </MangaFavoritesProvider>
-                                          </CharacterFavoritesProvider>
-                                        </MediaFavoritesProvider>
-                                      </FavoritesProvider>
-                                    </DvrProvider>
-                                  </SearchProvider>
-                                </ListenTogetherProvider>
-                              </ViewProvider>
-                            </TogetherProvider>
-                          </OnboardingProvider>
-                        </AuthProvider>
-                      </RankingsProvider>
-                    </LetterboxdProvider>
-                  </PublicMetaDbProvider>
-                </SimklProvider>
-              </MalProvider>
-            </AnilistProvider>
-          </TraktProvider>
-        </ParentalProvider>
-      </ProfilesProvider>
-    </SettingsProvider>
+    <AppProviders>
+      <ArgusErrorBoundary>
+        <ProfileIdentitySync />
+        <ArgusAvatarSync />
+        <ArgusNameSync />
+        <SettingsProfileBridge />
+        <TrackerProfileBridge />
+        <Suspense fallback={null}>
+          <AnilistAvatarSync />
+          <MalAvatarSync />
+        </Suspense>
+        <MiddleClickScroll />
+        <ThemeBackdrop />
+        <Profiled id="startup.watchlist-sync">
+          <WatchlistSync />
+        </Profiled>
+        {isRemoteRoute() ||
+        detectExtendedPlatform() === "android-phone" ||
+        (typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("mobile") === "1") ? (
+          <>
+            <Suspense fallback={null}>
+              <MobileShell />
+            </Suspense>
+            <RevealOnMount onReady={onReady} />
+          </>
+        ) : (
+          <Profiled id="shell">
+            <Shell onReady={onReady} />
+            {(!isMobilePlatform() || isIOS() || isIPadOS()) && (
+              <Suspense fallback={null}>
+                <OnboardingModal />
+              </Suspense>
+            )}
+          </Profiled>
+        )}
+        <Suspense fallback={null}>
+          <TogetherInviteToast />
+          <TogetherFloater />
+          <TogetherHostLeavingPrompt />
+          <TogetherSummonToast />
+          <TogetherParticipantLeftToast />
+          <AnilistSyncToast />
+          <MalSyncToast />
+          <MangaSyncToast tracker="anilist" />
+          <MangaSyncToast tracker="mal" />
+          <ListToastHost />
+          <DiagnosticsConsentHost />
+          <TogetherLeaveForLiveModal />
+        </Suspense>
+        <AfterFirstPaint>
+          <UnifiedCloudSyncRunner />
+          <TogetherLocationPublisher />
+          <IdleAwayRunner />
+          <SessionRefreshRunner />
+          <Suspense fallback={null}>
+            <RemoteHostMount />
+            <RemoteOpenBridge />
+          </Suspense>
+        </AfterFirstPaint>
+        <AfterFirstPaint delayMs={1500}>
+          <StatsSyncRunner />
+          <FeaturedListsSyncRunner />
+          <RatingsSyncRunner />
+          <ActivitySyncRunner />
+        </AfterFirstPaint>
+        <AfterFirstPaint>
+          {!safeMode && <MediaServerSyncRunner />}
+          {!safeMode && <AutoDownloadRunner />}
+          <SafeModeBanner />
+          <Suspense fallback={null}>
+            <RemindersRunner />
+            <GameDownloadNotificationsRunner />
+            <GameSourceAlertsRunner />
+            <MangaTrackingRunner />
+          </Suspense>
+        </AfterFirstPaint>
+        <Suspense fallback={null}>
+          <PlayOnModal />
+          <GamepadRunner />
+          <ControllerConnectedToast />
+        </Suspense>
+        <AfterFirstPaint>
+          <DiscordPresence />
+          <WatchPresenceRunner />
+        </AfterFirstPaint>
+        <Profiled id="startup.context-menu">
+          <Suspense fallback={null}>
+            <ContextMenu />
+          </Suspense>
+        </Profiled>
+        <Suspense fallback={null}>
+          <PageContextNavigationDialogs />
+          <AnnouncementGlobal />
+        </Suspense>
+        <IncognitoPill />
+        <Suspense fallback={null}>
+          <WatchLocalModal />
+          <LocalEpisodesModal />
+          <LocalVersionsModal />
+          <HoverPreview />
+        </Suspense>
+        <CustomHoverCssMount />
+        <Suspense fallback={null}>
+          <TopRankModal />
+          <ProfilePickerModal />
+          <CurfewGuard />
+        </Suspense>
+        <Profiled id="search.overlay">
+          <Suspense fallback={null}>
+            <SearchOverlay />
+          </Suspense>
+        </Profiled>
+        <SearchHotkey />
+        <Suspense fallback={null}>
+          <LinkOutInterstitial />
+          <EmbedViewportRoot />
+          <InstallerViewportRoot />
+          <UpdateRoot />
+          <VoyageRoot />
+          <ScreensaverRoot />
+        </Suspense>
+      </ArgusErrorBoundary>
+      <ErrorView />
+      <DevErrorTrigger />
+    </AppProviders>
   );
 }
 
@@ -1658,10 +1573,12 @@ function Shell({ onReady }: { onReady?: () => void }) {
           )
         )
           return;
-        if (getMusicState().current !== null) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!e.repeat) toggleMusicPlayback();
+        if (!e.repeat) {
+          void import("@/lib/music/player").then(({ getMusicState, toggleMusicPlayback }) => {
+            if (getMusicState().current !== null) {
+              toggleMusicPlayback();
+            }
+          });
         }
       }
     };
@@ -2123,7 +2040,11 @@ function Shell({ onReady }: { onReady?: () => void }) {
     if (isAndroid()) return;
     return syncMusicTaskbarArtwork();
   }, [settings.musicArtworkAppIcon]);
-  useEffect(() => resetMusicForProfile(), [activeProfileForMusic]);
+  useEffect(() => {
+    void import("@/lib/music/player").then(({ resetMusicForProfile }) => {
+      resetMusicForProfile();
+    });
+  }, [activeProfileForMusic]);
 
   const overlayPinned = useOverlayPinned();
   const homeAlive = useIdleEvict(homeTop);

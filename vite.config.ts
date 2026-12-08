@@ -211,6 +211,7 @@ export default defineConfig(({ mode }) => {
         ? {
             build: {
               outDir: "dist-web",
+              modulePreload: false,
               rollupOptions: {
                 input: { main: "index.html" } as Record<string, string>,
                 output: { manualChunks },
@@ -330,7 +331,10 @@ export default defineConfig(({ mode }) => {
       ),
     },
     resolve: {
-      alias: { "@": "/src" },
+      alias: {
+        ...(web ? { "@tauri-apps/api/core": "/src/lib/tauri-core-web-shim.ts" } : {}),
+        "@": "/src",
+      },
     },
     assetsInclude: ["**/*.onnx", "**/*.tflite"],
     optimizeDeps: {
