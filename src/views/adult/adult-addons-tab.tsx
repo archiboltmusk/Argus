@@ -8,6 +8,64 @@ import { addonSiteUrl, listAddons, type SAAddon } from "@/lib/providers/stremio-
 import { useT } from "@/lib/i18n";
 import { openUrl } from "@/lib/window";
 
+type SelfHostedPreset = {
+  id: string;
+  label: string;
+  title: string;
+  description: string;
+  defaultUrl: string;
+  repoUrl: string;
+  matchTokens: string[];
+};
+
+const SELF_HOSTED_PRESETS: readonly SelfHostedPreset[] = [
+  {
+    id: "onlyporn",
+    label: "OnlyPorn V2",
+    title: "OnlyPorn V2 (Self-Hosted)",
+    description: "Self-hosted tube & 4K scraper add-on. Paste your local (localhost:7000) or Render/Railway manifest URL.",
+    defaultUrl: "http://localhost:7000/manifest.json",
+    repoUrl: "https://github.com/AEGIS-ASMO/onlyporn-V2-public",
+    matchTokens: ["onlyporn"],
+  },
+  {
+    id: "hanime",
+    label: "Hanime.tv",
+    title: "Hanime.tv (Self-Hosted)",
+    description: "Self-hosted Hanime.tv add-on with /configure credential check, studio filters & Uncensored catalog.",
+    defaultUrl: "http://localhost:61327/manifest.json",
+    repoUrl: "https://github.com/anime-src/hanime-stremio",
+    matchTokens: ["hanime"],
+  },
+  {
+    id: "hentaistream",
+    label: "HentaiStream",
+    title: "HentaiStream (Self-Hosted)",
+    description: "Self-hosted Node.js or Cloudflare Workers adult anime add-on with 101+ genre, studio & year filters.",
+    defaultUrl: "http://localhost:7000/manifest.json",
+    repoUrl: "https://github.com/Zen0-99/hentaistream-addon",
+    matchTokens: ["hentaistream"],
+  },
+  {
+    id: "pimpbunny",
+    label: "Pimp Bunny",
+    title: "Pimp Bunny / PornAPI",
+    description: "Curated PornAPI video indexer with direct CDN streams (hosted Workers URL or local localhost:7000).",
+    defaultUrl: "https://xprn.notorrent2.workers.dev/manifest.json",
+    repoUrl: "https://github.com/forzayt/Hamster_Monkey_Stremio_Addon",
+    matchTokens: ["pimpbunny", "hamster"],
+  },
+  {
+    id: "stashdb-debrid",
+    label: "StashDB + Debrid",
+    title: "StashDB + Debrid (Self-Hosted)",
+    description: "Self-hosted Docker/Node.js add-on pairing StashDB metadata with Prowlarr and Real-Debrid/Torbox.",
+    defaultUrl: "http://localhost:7070/manifest.json",
+    repoUrl: "https://github.com/milindpatel63/Stremio-StashDB-Debrid",
+    matchTokens: ["stashdb"],
+  },
+];
+
 export function AdultAddonsTab({
   query,
   installedAddons,
@@ -25,10 +83,11 @@ export function AdultAddonsTab({
   const [actionError, setActionError] = useState<string | null>(null);
   const [customUrl, setCustomUrl] = useState("");
   const [installingUrl, setInstallingUrl] = useState(false);
-  const [onlypornUrl, setOnlypornUrl] = useState("http://localhost:7000/manifest.json");
-  const [onlypornTesting, setOnlypornTesting] = useState(false);
-  const [onlypornInstalling, setOnlypornInstalling] = useState(false);
-  const [onlypornStatus, setOnlypornStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [presetId, setPresetId] = useState<string>(SELF_HOSTED_PRESETS[0].id);
+  const [presetUrl, setPresetUrl] = useState<string>(SELF_HOSTED_PRESETS[0].defaultUrl);
+  const [presetTesting, setPresetTesting] = useState(false);
+  const [presetInstalling, setPresetInstalling] = useState(false);
+  const [presetStatus, setPresetStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [expandedSeries, setExpandedSeries] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -157,21 +216,26 @@ export function AdultAddonsTab({
     }
   };
 
-  const onlypornInstalled = useMemo(
+  const activePreset = useMemo(
+    () => SELF_HOSTED_PRESETS.find((p) => p.id === presetId) ?? SELF_HOSTED_PRESETS[0],
+    [presetId],
+  );
+
+  const presetInstalled = useMemo(
     () =>
       installedAddons.find((r) => {
         const id = r.manifest?.id?.toLowerCase() ?? "";
         const name = r.manifest?.name?.toLowerCase() ?? "";
-        return id.includes("onlyporn") || name.includes("onlyporn");
+        return activePreset.matchTokens.some((tok) => id.includes(tok) || name.includes(tok));
       }),
-    [installedAddons],
+    [installedAddons, activePreset],
   );
 
-  const handleTestOnlyporn = async () => {
-    const raw = onlypornUrl.trim();
-    if (!raw || onlypornTesting) return;
-    setOnlypornTesting(true);
-    setOnlypornStatus(null);
+  const handleTestPreset = async () => {
+    const raw = presetUrl.trim();
+    if (!raw || presetTesting) return;
+    setPresetTesting(true);
+    setPresetStatus(null);
     try {
       const normalized = raw.replace(/^stremio:\/\//i, "https://");
       const controller = new AbortController();
@@ -185,7 +249,7 @@ export function AdultAddonsTab({
       if (!manifest?.id || !manifest?.name) {
         throw new Error(t("Invalid Stremio manifest"));
       }
-      setOnlypornStatus({
+      setPresetStatus({
         ok: true,
         text: t("Connected: {name} v{version} ({n} catalogs)", {
           name: manifest.name,
@@ -194,21 +258,21 @@ export function AdultAddonsTab({
         }),
       });
     } catch (err) {
-      setOnlypornStatus({
+      setPresetStatus({
         ok: false,
         text: err instanceof Error ? err.message : t("Connection failed"),
       });
     } finally {
-      setOnlypornTesting(false);
+      setPresetTesting(false);
     }
   };
 
-  const handleInstallOnlyporn = async () => {
-    const raw = onlypornUrl.trim();
-    if (!raw || onlypornInstalling) return;
-    setOnlypornInstalling(true);
+  const handleInstallPreset = async () => {
+    const raw = presetUrl.trim();
+    if (!raw || presetInstalling) return;
+    setPresetInstalling(true);
     setActionError(null);
-    setOnlypornStatus(null);
+    setPresetStatus(null);
     try {
       const res = await installFromUrl(raw);
       window.dispatchEvent(
@@ -216,15 +280,15 @@ export function AdultAddonsTab({
           detail: { id: res.addon.manifest.id, installed: true },
         }),
       );
-      setOnlypornStatus({ ok: true, text: t("Installed {name}", { name: res.addon.manifest.name }) });
+      setPresetStatus({ ok: true, text: t("Installed {name}", { name: res.addon.manifest.name }) });
       onChanged();
     } catch (err) {
-      setOnlypornStatus({
+      setPresetStatus({
         ok: false,
         text: err instanceof Error ? err.message : t("Install failed."),
       });
     } finally {
-      setOnlypornInstalling(false);
+      setPresetInstalling(false);
     }
   };
 
@@ -239,13 +303,45 @@ export function AdultAddonsTab({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 rounded-2xl border border-edge-soft bg-elevated/60 p-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="me-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-subtle">
+            {t("GitHub Presets")}
+          </span>
+          {SELF_HOSTED_PRESETS.map((p) => {
+            const selected = p.id === activePreset.id;
+            const isInst = installedAddons.some((r) => {
+              const id = r.manifest?.id?.toLowerCase() ?? "";
+              const name = r.manifest?.name?.toLowerCase() ?? "";
+              return p.matchTokens.some((tok) => id.includes(tok) || name.includes(tok));
+            });
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setPresetId(p.id);
+                  setPresetUrl(p.defaultUrl);
+                  setPresetStatus(null);
+                }}
+                className={`inline-flex h-7 items-center gap-1 rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                  selected
+                    ? "bg-ink text-canvas"
+                    : "border border-edge-soft bg-surface text-ink-muted hover:border-edge hover:text-ink"
+                }`}
+              >
+                <span>{p.label}</span>
+                {isInst && <Check size={11} className={selected ? "" : "text-accent"} />}
+              </button>
+            );
+          })}
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-2">
               <h3 className="text-[14.5px] font-semibold text-ink">
-                {t("OnlyPorn V2 (Self-Hosted)")}
+                {t(activePreset.title)}
               </h3>
-              {onlypornInstalled && (
+              {presetInstalled && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
                   <Check size={11} />
                   {t("Installed")}
@@ -253,12 +349,12 @@ export function AdultAddonsTab({
               )}
             </div>
             <p className="text-[12.5px] text-ink-muted">
-              {t("Self-hosted tube & 4K scraper add-on. Paste your local (localhost:7000) or Render/Railway manifest URL.")}
+              {t(activePreset.description)}
             </p>
           </div>
           <button
             type="button"
-            onClick={() => openUrl("https://github.com/AEGIS-ASMO/onlyporn-V2-public")}
+            onClick={() => openUrl(activePreset.repoUrl)}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink"
           >
             <ExternalLink size={12} />
@@ -268,34 +364,34 @@ export function AdultAddonsTab({
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="text"
-            value={onlypornUrl}
-            onChange={(e) => setOnlypornUrl(e.target.value)}
-            placeholder="http://localhost:7000/manifest.json"
+            value={presetUrl}
+            onChange={(e) => setPresetUrl(e.target.value)}
+            placeholder={activePreset.defaultUrl}
             className="h-9 min-w-[240px] flex-1 rounded-full border border-edge-soft bg-surface px-4 text-[13px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
             spellCheck={false}
           />
           <button
             type="button"
-            disabled={!onlypornUrl.trim() || onlypornTesting}
-            onClick={() => void handleTestOnlyporn()}
+            disabled={!presetUrl.trim() || presetTesting}
+            onClick={() => void handleTestPreset()}
             className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-4 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised disabled:opacity-40"
           >
-            {onlypornTesting && <Loader2 size={12} className="animate-spin" />}
+            {presetTesting && <Loader2 size={12} className="animate-spin" />}
             <span>{t("Test")}</span>
           </button>
           <button
             type="button"
-            disabled={!onlypornUrl.trim() || onlypornInstalling}
-            onClick={() => void handleInstallOnlyporn()}
+            disabled={!presetUrl.trim() || presetInstalling}
+            onClick={() => void handleInstallPreset()}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
           >
-            {onlypornInstalling ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
-            <span>{onlypornInstalled ? t("Reinstall") : t("Install")}</span>
+            {presetInstalling ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
+            <span>{presetInstalled ? t("Reinstall") : t("Install")}</span>
           </button>
         </div>
-        {onlypornStatus && (
-          <p className={`text-[12px] font-medium ${onlypornStatus.ok ? "text-emerald-400" : "text-danger"}`}>
-            {onlypornStatus.text}
+        {presetStatus && (
+          <p className={`text-[12px] font-medium ${presetStatus.ok ? "text-emerald-400" : "text-danger"}`}>
+            {presetStatus.text}
           </p>
         )}
       </div>
