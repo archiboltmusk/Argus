@@ -10,7 +10,6 @@ import {
   Compass,
   ExternalLink,
   Flame,
-  Hash,
   Heart,
   Home,
   LayoutGrid,
@@ -103,6 +102,15 @@ import {
 } from "@/lib/adult/graph";
 import { clearAdultSnapshotIdb, readAdultSnapshotIdb, writeAdultSnapshotIdb } from "@/lib/adult/idb-store";
 import { AdultCatalogsTab } from "./adult/adult-catalogs";
+import {
+  ADULT_AWARD_CEREMONIES,
+  ADULT_PORN_CATEGORIES,
+  ADULT_YEAR_BUCKETS,
+  AdultDiscoverCurated,
+  sceneMatchesAward,
+  sceneMatchesCategory,
+  sceneMatchesYearBucket,
+} from "./adult/adult-discover";
 import { loadSpriteCues, type SpriteCue } from "@/lib/adult/stash-sprites";
 import {
   getActiveStashConfig,
@@ -255,7 +263,7 @@ export function AdultView({ active }: { active: boolean }) {
     cachedAdultUiState = { tab, focusStack };
   }, [tab, focusStack]);
   const focus: FocusEntity = focusStack.length > 0 ? focusStack[focusStack.length - 1] : null;
-  const [catalogLimit, setCatalogLimit] = useState(6);
+  const catalogLimit = 6;
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [profileTick, setProfileTick] = useState(0);
@@ -409,6 +417,9 @@ export function AdultView({ active }: { active: boolean }) {
   const [studioQuickFilter, setStudioQuickFilter] = useState<string | null>(null);
   const [tagQuickFilter, setTagQuickFilter] = useState<string | null>(null);
   const [catalogQuickFilter, setCatalogQuickFilter] = useState<string | null>(null);
+  const [categoryQuickFilter, setCategoryQuickFilter] = useState<string | null>(null);
+  const [yearQuickFilter, setYearQuickFilter] = useState<string | null>(null);
+  const [awardQuickFilter, setAwardQuickFilter] = useState<string | null>(null);
 
   useEffect(() => {
     if (!catalogQuickFilter || !active || settings.hideContent.adult) return;
@@ -802,7 +813,7 @@ export function AdultView({ active }: { active: boolean }) {
       enrichBatchesRef.current = { sig: cacheSignature, count: 0 };
     }
     if (!active || loading || !hasApis || inputs.length === 0) return;
-    if (enrichBatchesRef.current.count >= 5) return;
+    if (enrichBatchesRef.current.count >= 2) return;
     const needsWork = inputs.some((it) => {
       const m = it.meta as { cast?: string[] };
       return it.metadataSource !== "tpdb" && it.metadataSource !== "stashdb" && (!m.cast || m.cast.length === 0);
@@ -941,6 +952,15 @@ export function AdultView({ active }: { active: boolean }) {
     if (tagQuickFilter) {
       base = base.filter((sc) => sc.tags.some((tg) => tg.toLowerCase() === tagQuickFilter.toLowerCase()));
     }
+    if (categoryQuickFilter) {
+      base = base.filter((sc) => sceneMatchesCategory(sc, categoryQuickFilter));
+    }
+    if (yearQuickFilter) {
+      base = base.filter((sc) => sceneMatchesYearBucket(sc, yearQuickFilter));
+    }
+    if (awardQuickFilter) {
+      base = base.filter((sc) => sceneMatchesAward(sc, awardQuickFilter, performerProfiles));
+    }
     if (minRatingFilter > 0) {
       base = base.filter((sc) => (prefs.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0) >= minRatingFilter);
     }
@@ -986,6 +1006,10 @@ export function AdultView({ active }: { active: boolean }) {
     inputCatalogMap,
     studioQuickFilter,
     tagQuickFilter,
+    categoryQuickFilter,
+    yearQuickFilter,
+    awardQuickFilter,
+    performerProfiles,
     minRatingFilter,
     minOCountFilter,
     unwatchedOnly,
@@ -1987,6 +2011,46 @@ export function AdultView({ active }: { active: boolean }) {
               return (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex flex-wrap items-center gap-2">
+                  <select
+                    value={categoryQuickFilter ?? ""}
+                    onChange={(e) => setCategoryQuickFilter(e.target.value || null)}
+                    aria-label={t("Filter by category")}
+                    className="h-9 rounded-full border border-edge-soft bg-elevated/70 px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                  >
+                    <option value="">{t("All categories")}</option>
+                    {ADULT_PORN_CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={yearQuickFilter ?? ""}
+                    onChange={(e) => setYearQuickFilter(e.target.value || null)}
+                    aria-label={t("Filter by year")}
+                    className="h-9 rounded-full border border-edge-soft bg-elevated/70 px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                  >
+                    <option value="">{t("All years")}</option>
+                    {ADULT_YEAR_BUCKETS.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={awardQuickFilter ?? ""}
+                    onChange={(e) => setAwardQuickFilter(e.target.value || null)}
+                    aria-label={t("Filter by award")}
+                    className="h-9 rounded-full border border-edge-soft bg-elevated/70 px-3.5 text-[12.5px] font-medium text-ink outline-none focus-visible:border-edge"
+                  >
+                    <option value="">{t("All awards")}</option>
+                    <option value="any">{t("Any Award Winner")}</option>
+                    {ADULT_AWARD_CEREMONIES.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
                   {graph.studios.length > 1 && (
                     <select
                       value={studioQuickFilter ?? ""}
@@ -2095,18 +2159,22 @@ export function AdultView({ active }: { active: boolean }) {
                       </button>
                     </div>
                   )}
-                  {(catalogQuickFilter || studioQuickFilter || tagQuickFilter || savedOnly || minRatingFilter > 0 || minOCountFilter > 0 || unwatchedOnly || qualityFilter) && (
+                  {(catalogQuickFilter || studioQuickFilter || tagQuickFilter || categoryQuickFilter || yearQuickFilter || awardQuickFilter || savedOnly || minRatingFilter > 0 || minOCountFilter > 0 || unwatchedOnly || qualityFilter) && (
                     <button
                       type="button"
                       onClick={() => {
                         setCatalogQuickFilter(null);
                         setStudioQuickFilter(null);
                         setTagQuickFilter(null);
+                        setCategoryQuickFilter(null);
+                        setYearQuickFilter(null);
+                        setAwardQuickFilter(null);
                         setSavedOnly(false);
                         setMinRatingFilter(0);
                         setMinOCountFilter(0);
                         setUnwatchedOnly(false);
                         setQualityFilter("");
+                        setDiscoverSort("newest");
                       }}
                       className="h-9 rounded-full px-3 text-[12px] font-semibold text-accent hover:underline"
                     >
@@ -2320,76 +2388,7 @@ export function AdultView({ active }: { active: boolean }) {
               </section>
             )}
 
-            {/* Browse by Tag Tiles (GenreTiles parity) */}
-            {tab === "discover" && filtered.tags.length > 0 && !query.trim() && (
-              <section className="flex flex-col gap-3">
-                <SectionHeader
-                  title={t("Browse by Tag")}
-                  onViewAll={() => setTab("tags")}
-                  viewAllLabel={t("View all")}
-                />
-                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-                  {filtered.tags.slice(0, 6).map((tg) => (
-                    <button
-                      key={tg.name}
-                      type="button"
-                      onClick={() => setFocus({ kind: "tag", name: tg.name })}
-                      className="group relative flex h-24 flex-col justify-between overflow-hidden rounded-2xl border border-edge-soft/80 bg-gradient-to-br from-elevated/90 via-surface to-canvas p-4 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:shadow-lg"
-                    >
-                      <div
-                        aria-hidden
-                        className="pointer-events-none absolute -end-4 -bottom-4 h-16 w-16 rounded-full bg-accent/10 blur-xl transition-opacity group-hover:bg-accent/20"
-                      />
-                      <Hash size={14} className="text-accent/80" />
-                      <div className="relative z-10 min-w-0">
-                        <div className="truncate text-[14px] font-semibold text-ink transition-colors group-hover:text-accent">
-                          #{tg.name}
-                        </div>
-                        <div className="truncate text-[11.5px] text-ink-muted">
-                          {formatCount(tg.count, "{n} scene", "{n} scenes", t)}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
 
-            {/* Multi-part Collections */}
-            {tab === "discover" && collections.length > 0 && !query.trim() && (
-              <section className="flex flex-col gap-3">
-                <SectionHeader title={t("Collections")} />
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                  {collections.slice(0, 4).map((col) => {
-                    const cover = col.scenes[0]?.backdrop ?? col.scenes[0]?.poster;
-                    return (
-                      <button
-                        key={col.id}
-                        type="button"
-                        onClick={() => setQuery(col.title)}
-                        className="group relative flex h-28 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-elevated p-4 text-start transition-colors hover:border-edge"
-                      >
-                        {cover && (
-                          <img
-                            src={cover}
-                            alt=""
-                            loading="lazy"
-                            className="absolute inset-0 h-full w-full object-cover opacity-45 transition-opacity group-hover:opacity-60"
-                          />
-                        )}
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
-                        <div className="relative z-10 flex flex-col gap-1">
-                          <span className="w-fit rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
-                            {t("{n} parts", { n: col.scenes.length })}
-                          </span>
-                          <div className="truncate text-[15px] font-semibold text-white">{col.title}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
 
             {tab === "home" && !query.trim() && !savedOnly && filtered.scenes.length > 0 && (() => {
               const collectionsState = readAdultCollections();
@@ -2653,74 +2652,115 @@ export function AdultView({ active }: { active: boolean }) {
               );
             })()}
 
-            {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (!query.trim() || searchScope === "all" || searchScope === "scenes") && (
-            <section className="flex flex-col gap-4">
-              <SectionHeader
-                title={savedOnly ? t("Saved Scenes") : t("Scenes")}
-                count={discoverScenes.length}
-                action={
-                  favorites.scenes.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setSavedOnly((v) => !v)}
-                      className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
-                        savedOnly
-                          ? "bg-ink text-canvas"
-                          : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
-                      }`}
-                    >
-                      <Heart size={12} className={savedOnly ? "fill-current" : "text-accent"} />
-                      <span>{t("Saved")} ({favorites.scenes.length})</span>
-                    </button>
-                  ) : undefined
-                }
-              />
-              {discoverScenes.length === 0 ? (
-                <EmptyStateCard
-                  icon={<Search size={26} />}
-                  title={t("No scenes matched")}
-                  description={t("Try adjusting your search query or clearing active studio, tag, and saved filters.")}
-                  action={
-                    (query.trim() || catalogQuickFilter || studioQuickFilter || tagQuickFilter || savedOnly) ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuery("");
-                          setCatalogQuickFilter(null);
-                          setStudioQuickFilter(null);
-                          setTagQuickFilter(null);
-                          setSavedOnly(false);
-                        }}
-                        className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
-                      >
-                        {t("Reset filters")}
-                      </button>
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <SceneGrid
-                  scenes={discoverScenes}
-                  favoriteSceneKeys={favorites.scenes}
-                  gridKey="discover"
-                  onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
-                  onQuickPlay={quickPlayScene}
-                  onSelect={openSceneFocus}
-                />
-              )}
-              {hasMoreCatalogs && (
-                <div className="flex justify-center pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCatalogLimit((n) => n + 4)}
-                    className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                  >
-                    {t("Load more catalogs")}
-                  </button>
-                </div>
-              )}
-            </section>
-            )}
+            {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (!query.trim() || searchScope === "all" || searchScope === "scenes") && (() => {
+              const hasDiscoverFilter =
+                Boolean(query.trim()) ||
+                Boolean(categoryQuickFilter) ||
+                Boolean(yearQuickFilter) ||
+                Boolean(awardQuickFilter) ||
+                Boolean(catalogQuickFilter) ||
+                Boolean(studioQuickFilter) ||
+                Boolean(tagQuickFilter) ||
+                savedOnly ||
+                minRatingFilter > 0 ||
+                minOCountFilter > 0 ||
+                unwatchedOnly ||
+                Boolean(qualityFilter) ||
+                discoverSort !== "newest";
+
+              if (tab === "discover" && !hasDiscoverFilter) {
+                return (
+                  <AdultDiscoverCurated
+                    graph={graph}
+                    scenes={filtered.scenes}
+                    performerProfiles={performerProfiles}
+                    favorites={favorites}
+                    prefs={prefs}
+                    collections={collections}
+                    onSelectScene={openSceneFocus}
+                    onQuickPlay={quickPlayScene}
+                    onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+                    onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+                    onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+                    onApplyCategory={(catId) => setCategoryQuickFilter(catId)}
+                    onApplyYear={(yrId) => setYearQuickFilter(yrId)}
+                    onApplyAward={(awId) => setAwardQuickFilter(awId)}
+                    onApplyQuality={(q) => setQualityFilter(q)}
+                    onApplyQuery={(q) => setQuery(q)}
+                    onViewAllPerformers={() => setTab("performers")}
+                    onViewAllStudios={() => setTab("studios")}
+                    onViewAllTags={() => setTab("tags")}
+                  />
+                );
+              }
+
+              return (
+                <section className="flex flex-col gap-4">
+                  <SectionHeader
+                    title={savedOnly ? t("Saved Scenes") : t("Scenes")}
+                    count={discoverScenes.length}
+                    action={
+                      favorites.scenes.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setSavedOnly((v) => !v)}
+                          className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${
+                            savedOnly
+                              ? "bg-ink text-canvas"
+                              : "border border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:text-ink"
+                          }`}
+                        >
+                          <Heart size={12} className={savedOnly ? "fill-current" : "text-accent"} />
+                          <span>{t("Saved")} ({favorites.scenes.length})</span>
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                  {discoverScenes.length === 0 ? (
+                    <EmptyStateCard
+                      icon={<Search size={26} />}
+                      title={t("No scenes matched")}
+                      description={t("Try adjusting your search query or clearing active category, year, award, studio, and tag filters.")}
+                      action={
+                        hasDiscoverFilter ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuery("");
+                              setCatalogQuickFilter(null);
+                              setStudioQuickFilter(null);
+                              setTagQuickFilter(null);
+                              setCategoryQuickFilter(null);
+                              setYearQuickFilter(null);
+                              setAwardQuickFilter(null);
+                              setSavedOnly(false);
+                              setMinRatingFilter(0);
+                              setMinOCountFilter(0);
+                              setUnwatchedOnly(false);
+                              setQualityFilter("");
+                              setDiscoverSort("newest");
+                            }}
+                            className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
+                          >
+                            {t("Reset filters")}
+                          </button>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <SceneGrid
+                      scenes={discoverScenes}
+                      favoriteSceneKeys={favorites.scenes}
+                      gridKey="discover"
+                      infiniteScroll={false}
+                      onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+                      onQuickPlay={quickPlayScene}
+                      onSelect={openSceneFocus}
+                    />
+                  )}
+                </section>
+              );
+            })()}
           </div>
         )}
       </div>
@@ -3160,6 +3200,7 @@ function SceneGrid({
   scenes,
   favoriteSceneKeys,
   gridKey,
+  infiniteScroll = true,
   onToggleFavorite,
   onQuickPlay,
   onSelect,
@@ -3167,6 +3208,7 @@ function SceneGrid({
   scenes: readonly AdultScene[];
   favoriteSceneKeys?: readonly string[];
   gridKey?: string;
+  infiniteScroll?: boolean;
   onToggleFavorite?: (key: string) => void;
   onQuickPlay?: (scene: AdultScene) => void;
   onSelect: (key: string) => void;
@@ -3276,7 +3318,7 @@ function SceneGrid({
       </div>
       {scenes.length > limit && (
         <>
-          <LoadMoreSentinel onVisible={() => setLimit((n) => n + 36)} />
+          {infiniteScroll && <LoadMoreSentinel onVisible={() => setLimit((n) => n + 36)} />}
           <div className="flex justify-center pt-1">
             <button
               type="button"
