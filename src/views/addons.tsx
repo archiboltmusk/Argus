@@ -538,6 +538,7 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                   ["series", t("Series")],
                   ["tv", t("Live TV")],
                   ["anime", t("Anime")],
+                  ["tracking", t("Tracking")],
                   ["other", t("Other")],
                 ] as const).map(([id, label]) => {
                   const active = typeFilter === id;

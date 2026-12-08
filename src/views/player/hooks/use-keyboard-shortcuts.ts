@@ -140,6 +140,13 @@ export function useKeyboardShortcuts(params: {
     engaged: boolean;
     baseRate: number;
   }>({ key: null, timer: null, engaged: false, baseRate: 1 });
+  const seekHoldRef = useRef<{
+    key: string | null;
+    pendingDelta: number;
+    repeats: number;
+    timer: number | null;
+  }>({ key: null, pendingDelta: 0, repeats: 0, timer: null });
+  const statsHoldRef = useRef<{ key: string | null; at: number } | null>(null);
   const [holdSpeedActive, setHoldSpeedActive] = useState(false);
   const mediaRef = useRef({
     status: snap.status,
@@ -303,24 +310,48 @@ export function useKeyboardShortcuts(params: {
         return;
       }
 
+      const queueDebouncedSeek = (baseDelta: number) => {
+        if (!e.repeat) {
+          if (seekHoldRef.current.timer != null) {
+            window.clearTimeout(seekHoldRef.current.timer);
+            seekHoldRef.current.timer = null;
+          }
+          seekHoldRef.current = { key: e.key, pendingDelta: 0, repeats: 0, timer: null };
+          seekStep(baseDelta);
+          return;
+        }
+        const s = seekHoldRef.current;
+        s.key = e.key;
+        s.repeats += 1;
+        const accel = s.repeats >= 8 ? 2 : s.repeats >= 4 ? 1.5 : 1;
+        s.pendingDelta += baseDelta * accel;
+        if (s.timer == null) {
+          s.timer = window.setTimeout(() => {
+            const delta = s.pendingDelta;
+            s.pendingDelta = 0;
+            s.timer = null;
+            if (delta !== 0) seekStep(delta);
+          }, 70);
+        }
+      };
       if (match("playerSeekBack10")) {
         e.preventDefault();
-        seekStep(-seekBackStepSec);
+        queueDebouncedSeek(-seekBackStepSec);
         return;
       }
       if (match("playerSeekForward10")) {
         e.preventDefault();
-        seekStep(seekForwardStepSec);
+        queueDebouncedSeek(seekForwardStepSec);
         return;
       }
       if (match("playerSeekBackShort")) {
         e.preventDefault();
-        seekStep(-seekBackStepShortSec);
+        queueDebouncedSeek(-seekBackStepShortSec);
         return;
       }
       if (match("playerSeekForwardShort")) {
         e.preventDefault();
-        seekStep(seekForwardStepShortSec);
+        queueDebouncedSeek(seekForwardStepShortSec);
         return;
       }
       if (match("playerSeekBack30")) {
@@ -513,6 +544,8 @@ export function useKeyboardShortcuts(params: {
       }
       if (match("playerStats")) {
         e.preventDefault();
+        if (e.repeat) return;
+        statsHoldRef.current = { key: e.key, at: Date.now() };
         setShowStats((v) => !v);
         return;
       }
@@ -671,7 +704,27 @@ export function useKeyboardShortcuts(params: {
       }
       return "held" as const;
     };
+    const flushPendingSeek = () => {
+      const s = seekHoldRef.current;
+      if (s.timer != null) {
+        window.clearTimeout(s.timer);
+        s.timer = null;
+      }
+      const delta = s.pendingDelta;
+      s.pendingDelta = 0;
+      s.repeats = 0;
+      s.key = null;
+      if (delta !== 0) seekStep(delta);
+    };
     const onKeyUp = (e: KeyboardEvent) => {
+      if (seekHoldRef.current.key != null && e.key === seekHoldRef.current.key) {
+        flushPendingSeek();
+      }
+      if (statsHoldRef.current && e.key === statsHoldRef.current.key) {
+        const heldMs = Date.now() - statsHoldRef.current.at;
+        statsHoldRef.current = null;
+        if (heldMs > 300) setShowStats(() => false);
+      }
       const h = holdRef.current;
       if (isPlayerInteractionLocked()) {
         if (e.cancelable) e.preventDefault();
@@ -682,6 +735,8 @@ export function useKeyboardShortcuts(params: {
       if (releaseHold() === "tap") playPauseToggle();
     };
     const onBlur = () => {
+      flushPendingSeek();
+      statsHoldRef.current = null;
       if (holdRef.current.key != null) releaseHold();
     };
     window.addEventListener("keydown", onKey);

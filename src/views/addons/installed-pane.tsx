@@ -386,7 +386,7 @@ function InstalledRow({
                   key={res}
                   className="rounded bg-canvas/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted ring-1 ring-edge-soft/50"
                 >
-                  {res === "stream" ? t("Streams") : res === "subtitles" ? t("Subtitles") : res === "catalog" ? t("Catalogs") : res === "meta" ? t("Metadata") : res}
+                  {res === "stream" ? t("Streams") : res === "subtitles" ? t("Subtitles") : res === "catalog" ? t("Catalogs") : res === "meta" ? t("Metadata") : res === "tracking" ? t("Tracking") : res}
                 </span>
               ))}
             </div>

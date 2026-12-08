@@ -24,6 +24,8 @@ export function categoryLabel(key: string): string | undefined {
       return t("Live TV");
     case "tools":
       return t("Tools");
+    case "tracking":
+      return t("Tracking");
     case "adult":
       return t("Adult");
     default:

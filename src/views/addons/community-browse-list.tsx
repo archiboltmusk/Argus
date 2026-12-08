@@ -13,16 +13,21 @@ import { useT } from "@/lib/i18n";
 import { resourceLabels } from "./addons-utils";
 
 export type BrowseMode = "top" | "new" | "rising";
-export type AddonTypeFilter = "all" | "movie" | "series" | "tv" | "anime" | "other";
+export type AddonTypeFilter = "all" | "movie" | "series" | "tv" | "anime" | "tracking" | "other";
 export type AddonSourceFilter = "all" | "community" | "official";
 
 function matchesTypeFilter(a: SAAddon, typeFilter: AddonTypeFilter): boolean {
   if (typeFilter === "all") return true;
+  if (typeFilter === "tracking") {
+    const resources = resourceLabels(a.manifest?.resources).map((x) => x.toLowerCase());
+    const types = (a.manifest?.types ?? []).map((x) => x.toLowerCase());
+    return resources.includes("tracking") || types.includes("tracking");
+  }
   const types = (a.manifest?.types ?? []).map((x) => x.toLowerCase());
   if (types.length === 0) return typeFilter === "other";
   if (typeFilter === "tv") return types.includes("tv") || types.includes("channel");
   if (typeFilter === "other") {
-    return types.some((x) => !["movie", "series", "tv", "channel", "anime"].includes(x));
+    return types.some((x) => !["movie", "series", "tv", "channel", "anime", "tracking"].includes(x));
   }
   return types.includes(typeFilter);
 }
@@ -516,7 +521,7 @@ function CommunityRow({
               key={res}
               className="rounded bg-canvas/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted ring-1 ring-edge-soft/50"
             >
-              {res === "stream" ? t("Streams") : res === "subtitles" ? t("Subtitles") : res === "catalog" ? t("Catalogs") : res === "meta" ? t("Metadata") : res}
+              {res === "stream" ? t("Streams") : res === "subtitles" ? t("Subtitles") : res === "catalog" ? t("Catalogs") : res === "meta" ? t("Metadata") : res === "tracking" ? t("Tracking") : res}
             </span>
           ))}
         </div>
