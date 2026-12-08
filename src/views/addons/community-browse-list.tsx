@@ -1,7 +1,8 @@
-import { ChevronRight, Loader2, Lock, Plus, Sparkles, Star, TrendingUp } from "lucide-react";
+import { Check, ChevronRight, Copy, Loader2, Lock, Plus, Sparkles, Star, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AddonLogo, resolveAddonLogo } from "@/components/addon-logo";
 import { installAddon, isAddonSubscribed, manifestToConfigureUrl } from "@/lib/addon-store";
+import { fetchOfficialAddons } from "@/lib/addons-store/community";
 import { isCommercialAddon } from "@/lib/addons/commercial-detector";
 import { rememberPendingAddon } from "@/lib/addons-store/pending-detail";
 import { openInstallerViewport } from "@/components/installer-viewport";
@@ -9,14 +10,30 @@ import { listAddons, risingEntryFor, useRising, type SAAddon } from "@/lib/provi
 import { useTopMovers } from "@/lib/providers/stremio-addons-velocity";
 import { openUrl } from "@/lib/window";
 import { useT } from "@/lib/i18n";
+import { resourceLabels } from "./addons-utils";
 
 export type BrowseMode = "top" | "new" | "rising";
+export type AddonTypeFilter = "all" | "movie" | "series" | "tv" | "anime" | "other";
+export type AddonSourceFilter = "all" | "community" | "official";
+
+function matchesTypeFilter(a: SAAddon, typeFilter: AddonTypeFilter): boolean {
+  if (typeFilter === "all") return true;
+  const types = (a.manifest?.types ?? []).map((x) => x.toLowerCase());
+  if (types.length === 0) return typeFilter === "other";
+  if (typeFilter === "tv") return types.includes("tv") || types.includes("channel");
+  if (typeFilter === "other") {
+    return types.some((x) => !["movie", "series", "tv", "channel", "anime"].includes(x));
+  }
+  return types.includes(typeFilter);
+}
 
 const NEW_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 export function CommunityBrowseList({
   mode,
   category,
+  typeFilter = "all",
+  sourceFilter = "all",
   search,
   allowAdult,
   installedIds,
@@ -25,19 +42,134 @@ export function CommunityBrowseList({
 }: {
   mode: BrowseMode;
   category?: string | null;
+  typeFilter?: AddonTypeFilter;
+  sourceFilter?: AddonSourceFilter;
   search?: string | null;
   allowAdult?: boolean;
   installedIds: Set<string>;
   onOpen: (manifestId: string) => void;
   onChange?: () => void;
 }) {
-  if (mode === "rising") return <RisingList category={category ?? null} search={search ?? null} allowAdult={!!allowAdult} installedIds={installedIds} onOpen={onOpen} onChange={onChange} />;
-  return <ApiSortedList mode={mode} category={category ?? null} search={search ?? null} allowAdult={!!allowAdult} installedIds={installedIds} onOpen={onOpen} onChange={onChange} />;
+  if (sourceFilter === "official") {
+    return (
+      <OfficialAddonList
+        typeFilter={typeFilter}
+        search={search ?? null}
+        installedIds={installedIds}
+        onOpen={onOpen}
+        onChange={onChange}
+      />
+    );
+  }
+  if (mode === "rising") {
+    return (
+      <RisingList
+        category={category ?? null}
+        typeFilter={typeFilter}
+        search={search ?? null}
+        allowAdult={!!allowAdult}
+        installedIds={installedIds}
+        onOpen={onOpen}
+        onChange={onChange}
+      />
+    );
+  }
+  return (
+    <ApiSortedList
+      mode={mode}
+      category={category ?? null}
+      typeFilter={typeFilter}
+      search={search ?? null}
+      allowAdult={!!allowAdult}
+      installedIds={installedIds}
+      onOpen={onOpen}
+      onChange={onChange}
+    />
+  );
+}
+
+function OfficialAddonList({
+  typeFilter,
+  search,
+  installedIds,
+  onOpen,
+  onChange,
+}: {
+  typeFilter: AddonTypeFilter;
+  search: string | null;
+  installedIds: Set<string>;
+  onOpen: (manifestId: string) => void;
+  onChange?: () => void;
+}) {
+  const t = useT();
+  const [items, setItems] = useState<SAAddon[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    void fetchOfficialAddons()
+      .then((list) => {
+        if (cancelled) return;
+        const mapped: SAAddon[] = list.map((a) => ({
+          uuid: a.manifest.id || a.transportUrl,
+          url: a.transportUrl,
+          manifestUrl: a.transportUrl,
+          manifest: a.manifest,
+          slug: a.manifest.id,
+          stars: 0,
+          categories: [],
+          configureUrl: null,
+          createdAt: "",
+          updatedAt: "",
+        }));
+        setItems(mapped);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const q = search?.trim().toLowerCase() ?? "";
+  const visible = items.filter((a) => {
+    if (!matchesTypeFilter(a, typeFilter)) return false;
+    if (!q) return true;
+    const name = (a.manifest?.name ?? "").toLowerCase();
+    const desc = (a.manifest?.description ?? "").toLowerCase();
+    return name.includes(q) || desc.includes(q) || a.slug.toLowerCase().includes(q);
+  });
+
+  if (loading) return <SkeletonRows />;
+  if (visible.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-edge bg-canvas/30 px-6 py-12 text-center">
+        <p className="font-display text-[17px] font-medium text-ink">{t("No official addons matched.")}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {visible.map((a) => (
+        <CommunityRow
+          key={a.uuid}
+          addon={a}
+          installed={isInstalled(a, installedIds)}
+          showRising={false}
+          onOpen={onOpen}
+          onChange={onChange}
+        />
+      ))}
+    </div>
+  );
 }
 
 function ApiSortedList({
   mode,
   category,
+  typeFilter,
   search,
   allowAdult,
   installedIds,
@@ -46,6 +178,7 @@ function ApiSortedList({
 }: {
   mode: "top" | "new";
   category: string | null;
+  typeFilter: AddonTypeFilter;
   search: string | null;
   allowAdult: boolean;
   installedIds: Set<string>;
@@ -113,9 +246,10 @@ function ApiSortedList({
     return () => io.disconnect();
   }, [loadMore, exhausted, items.length]);
 
+  const visibleItems = items.filter((a) => matchesTypeFilter(a, typeFilter));
   return (
     <div className="flex flex-col gap-2">
-      {items.map((a) => {
+      {visibleItems.map((a) => {
         const r = risingEntryFor(rising, a);
         return (
           <CommunityRow
@@ -151,6 +285,7 @@ function ApiSortedList({
 
 function RisingList({
   category,
+  typeFilter,
   search,
   allowAdult,
   installedIds,
@@ -158,6 +293,7 @@ function RisingList({
   onChange,
 }: {
   category: string | null;
+  typeFilter: AddonTypeFilter;
   search: string | null;
   allowAdult: boolean;
   installedIds: Set<string>;
@@ -174,6 +310,7 @@ function RisingList({
       if (bh?.adult) return false;
     }
     if (category && !a.categories.some((c) => c.slug === category)) return false;
+    if (!matchesTypeFilter(a, typeFilter)) return false;
     if (q) {
       const m = a.manifest as { name?: string; description?: string } | undefined;
       const name = (m?.name ?? "").toLowerCase();
@@ -283,16 +420,25 @@ function CommunityRow({
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const m = addon.manifest;
   const name = m?.name ?? addon.slug;
   const description = m?.description ?? "";
   const logo = resolveAddonLogo(m?.logo, addon.manifestUrl);
+  const resources = resourceLabels(m?.resources);
 
   const open = () => {
     if (m?.id) {
       rememberPendingAddon(m.id, addon.manifestUrl, addon.manifest);
       onOpen(m.id);
     } else openUrl(addon.url);
+  };
+  const copyManifest = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!addon.manifestUrl) return;
+    void navigator.clipboard?.writeText(addon.manifestUrl).catch(() => {});
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
   };
   const install = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -365,10 +511,29 @@ function CommunityRow({
               {t("New")}
             </span>
           )}
+          {resources.slice(0, 3).map((res) => (
+            <span
+              key={res}
+              className="rounded bg-canvas/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted ring-1 ring-edge-soft/50"
+            >
+              {res === "stream" ? t("Streams") : res === "subtitles" ? t("Subtitles") : res === "catalog" ? t("Catalogs") : res === "meta" ? t("Metadata") : res}
+            </span>
+          ))}
         </div>
         <p className="line-clamp-3 text-[13.5px] leading-relaxed text-ink-muted">{description}</p>
       </div>
       <div className="relative flex shrink-0 items-center gap-2">
+        {addon.manifestUrl && (
+          <button
+            type="button"
+            onClick={copyManifest}
+            title={copied ? t("Copied manifest URL") : t("Copy manifest URL")}
+            aria-label={t("Copy manifest URL")}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-edge-soft bg-surface text-ink-subtle transition-colors hover:border-edge hover:text-ink"
+          >
+            {copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+          </button>
+        )}
         {!installed && m?.id && (
           <button
             type="button"

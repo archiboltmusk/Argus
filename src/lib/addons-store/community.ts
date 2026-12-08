@@ -51,6 +51,24 @@ export async function fetchCommunityAddons(): Promise<Addon[]> {
   return out;
 }
 
+export async function fetchOfficialAddons(): Promise<Addon[]> {
+  const out: Addon[] = [];
+  const seen = new Set<string>();
+  const lists = await Promise.all([
+    fetchAddonCatalog("https://v3-cinemeta.strem.io/addon_catalog/all/official.json"),
+    fetchFlatCollection(STREMIO_FLAT_DIRECTORY),
+  ]);
+  for (const list of lists) {
+    for (const a of list) {
+      const id = a.manifest?.id;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(a);
+    }
+  }
+  return out;
+}
+
 export async function fetchManifest(transportUrl: string): Promise<Addon["manifest"] | null> {
   try {
     const res = await fetch(transportUrl, { headers: { Accept: "application/json" } });

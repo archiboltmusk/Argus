@@ -1,8 +1,10 @@
-import { CommunityBrowseList, type BrowseMode } from "./community-browse-list";
+import { CommunityBrowseList, type AddonSourceFilter, type AddonTypeFilter, type BrowseMode } from "./community-browse-list";
 
 export function BrowsePane({
   mode,
   category,
+  typeFilter = "all",
+  sourceFilter = "all",
   search,
   allowAdult,
   installedIds,
@@ -11,6 +13,8 @@ export function BrowsePane({
 }: {
   mode: BrowseMode;
   category: string | null;
+  typeFilter?: AddonTypeFilter;
+  sourceFilter?: AddonSourceFilter;
   search?: string | null;
   allowAdult?: boolean;
   installedIds: Set<string>;
@@ -21,6 +25,8 @@ export function BrowsePane({
     <CommunityBrowseList
       mode={mode}
       category={category}
+      typeFilter={typeFilter}
+      sourceFilter={sourceFilter}
       search={search}
       allowAdult={allowAdult}
       installedIds={installedIds}

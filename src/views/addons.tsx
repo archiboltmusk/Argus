@@ -39,6 +39,7 @@ import { AddonInstallModal } from "./addons/install-modal";
 import { OrganizeAddonsPage } from "./addons/organize/page";
 import { consumeAddonsTab, type Tab, type ToastInfo } from "./addons/addons-types";
 import { BrowsePane } from "./addons/browse-pane";
+import type { AddonSourceFilter, AddonTypeFilter } from "./addons/community-browse-list";
 import { DiscoverPane } from "./addons/discover-pane";
 import { ScrollToTop } from "./addons/scroll-to-top";
 import { InstalledPane } from "./addons/installed-pane";
@@ -86,6 +87,8 @@ export function AddonsView({ active = true }: { active?: boolean }) {
     void ensureCommunityIndex().catch(() => undefined);
   }, []);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [typeFilter, setTypeFilter] = useState<AddonTypeFilter>("all");
+  const [sourceFilter, setSourceFilter] = useState<AddonSourceFilter>("all");
   const [browseMode, setBrowseMode] = useState<BrowseModeId>("top");
   const saCategories = useCategories();
   const [filtersOpen, setFiltersOpen] = useState(true);
@@ -506,6 +509,54 @@ export function AddonsView({ active = true }: { active?: boolean }) {
                   );
                 })}
               </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 pb-1">
+                {([
+                  ["all", t("All Sources")],
+                  ["community", t("Community")],
+                  ["official", t("Official")],
+                ] as const).map(([id, label]) => {
+                  const active = sourceFilter === id;
+                  return (
+                    <button
+                      key={`src:${id}`}
+                      type="button"
+                      onClick={() => setSourceFilter(id)}
+                      className={`flex h-8 items-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                        active
+                          ? "bg-accent text-accent-contrast"
+                          : "bg-elevated/40 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated/70 hover:text-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+                <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-edge-soft" />
+                {([
+                  ["all", t("All Types")],
+                  ["movie", t("Movies")],
+                  ["series", t("Series")],
+                  ["tv", t("Live TV")],
+                  ["anime", t("Anime")],
+                  ["other", t("Other")],
+                ] as const).map(([id, label]) => {
+                  const active = typeFilter === id;
+                  return (
+                    <button
+                      key={`type:${id}`}
+                      type="button"
+                      onClick={() => setTypeFilter(id)}
+                      className={`flex h-8 items-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                        active
+                          ? "bg-ink text-canvas"
+                          : "bg-elevated/40 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated/70 hover:text-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -530,6 +581,8 @@ export function AddonsView({ active = true }: { active?: boolean }) {
           <BrowsePane
             mode={browseMode}
             category={trimmedQuery ? null : categoryFilter}
+            typeFilter={typeFilter}
+            sourceFilter={sourceFilter}
             search={trimmedQuery || null}
             allowAdult={settings.showAdultAddons}
             installedIds={installedIds}
