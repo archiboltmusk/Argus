@@ -574,7 +574,8 @@ function extractTags(meta: Meta): string[] {
  * deduplicating identical scenes across multiple adult add-ons and metadata providers.
  */
 const PLACEHOLDER_BANNER_RE = /(?:roxxy\s*hub\s*(?:has\s*)?moved|has\s+moved\s+to|new\s+domain|hub\.roxxy)/i;
-const NON_ADULT_LEAK_TITLE_RE = /(?:\(hindi\s+dubbed\)|\bseason\s+\d+\b|\bepisode\s+\d+\b)/i;
+const NON_ADULT_LEAK_TITLE_RE = /(?:\((?:hindi|english|tamil|telugu|dual|multi)\s+dubbed\)|\b(?:hindi|english)\s+dubbed\b|\bseason\s+\d+\b|\bepisode\s+\d+\b|\bs\d{1,2}e\d{1,2}\b|\b(?:chainsaw\s+man|demon\s+slayer|kimetsu\s+no\s+yaiba|blue\s+lock|doraemon|jujutsu\s+kaisen|one\s+piece|attack\s+on\s+titan|my\s+hero\s+academia|solo\s+leveling|naruto\s+shippuden)\b)/i;
+const NON_ADULT_GENRE_RE = /\b(?:kids|family|children|talk-show|news|reality|shonen|shounen)\b/i;
 const EXPLICIT_ADULT_TAG_RE = /\b(hentai|ecchi|nsfw|porn|xxx|erotica|jav|uncensored|censored|18\+|adult|bdsm|milf|pov|creampie|blowjob|anal)\b/i;
 
 export function isPlaceholderOrNonAdultInput(input: AdultSceneInput): boolean {
@@ -588,6 +589,7 @@ export function isPlaceholderOrNonAdultInput(input: AdultSceneInput): boolean {
   const cat = input.catalogName ?? "";
   if (EXPLICIT_ADULT_TAG_RE.test(`${genres} ${cat} ${title}`)) return false;
   if (NON_ADULT_LEAK_TITLE_RE.test(title)) return true;
+  if (NON_ADULT_GENRE_RE.test(genres)) return true;
   return false;
 }
 
@@ -2619,6 +2621,8 @@ export async function fetchAdultPerformerProfile(
  * Background-indexes performer profiles (portraits, bios, details) in bounded
  * concurrent batches so Cast, Co-stars, and Discover rails show real portraits without clicks.
  */
+const prefetchedSessionKeys = new Set<string>();
+
 export async function prefetchAdultPerformerProfiles(
   names: readonly string[],
   opts: { tpdbApiKey?: string; adultMetadataApis?: readonly AdultApiConfig[]; tmdbKey?: string },
@@ -2629,7 +2633,7 @@ export async function prefetchAdultPerformerProfiles(
   const providerSig = computeAdultProviderSig(opts);
   const perfCache = loadPersistentAdultCache().performers;
   const seen = new Set<string>();
-  const queue: string[] = [];
+  const queue: Array<{ name: string; pid: string; hadAvatar: boolean }> = [];
 
   for (const raw of names) {
     const clean = normalizePerformerName(raw);
@@ -2637,23 +2641,46 @@ export async function prefetchAdultPerformerProfiles(
     const pid = slugId(clean);
     if (seen.has(pid)) continue;
     seen.add(pid);
+    const sessionKey = `${pid}:${providerSig}`;
+    if (prefetchedSessionKeys.has(sessionKey)) continue;
     const existing = perfCache[pid];
-    if ((existing?.profileFetched || existing?.avatar) && existing.providerSig === providerSig) continue;
-    queue.push(clean);
+    if (
+      existing &&
+      (existing.prefetchedSig === providerSig ||
+        ((existing.profileFetched || existing.avatar) && existing.providerSig === providerSig))
+    ) {
+      prefetchedSessionKeys.add(sessionKey);
+      continue;
+    }
+    queue.push({ name: clean, pid, hadAvatar: Boolean(existing?.avatar) });
   }
 
   if (queue.length === 0) return;
   let cursor = 0;
+  let updatedCount = 0;
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     while (cursor < queue.length && !signal?.aborted) {
-      const name = queue[cursor++];
-      if (!name) break;
-      await fetchAdultPerformerProfile(name, { ...opts, includeFullAwards: false, silent: true }).catch(() => null);
+      const job = queue[cursor++];
+      if (!job) break;
+      const res = await fetchAdultPerformerProfile(job.name, {
+        ...opts,
+        includeFullAwards: false,
+        silent: true,
+      }).catch(() => null);
+      if (signal?.aborted) break;
+      prefetchedSessionKeys.add(`${job.pid}:${providerSig}`);
+      const stored = perfCache[job.pid];
+      if (stored) {
+        stored.prefetchedSig = providerSig;
+      }
+      if (res?.avatar && !job.hadAvatar) {
+        updatedCount += 1;
+      }
     }
   });
   await Promise.all(workers);
   savePersistentAdultCache();
-  if (!signal?.aborted && typeof window !== "undefined") {
+  if (!signal?.aborted && updatedCount > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("argus:adult-profile-updated"));
   }
 }

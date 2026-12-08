@@ -36,6 +36,7 @@ export type CachedPerformerProfile = {
   awards?: string[];
   awardDetails?: AdultAwardEntry[];
   providerSig?: string;
+  prefetchedSig?: string;
   profileFetched?: boolean;
   ts: number;
 };

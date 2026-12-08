@@ -230,7 +230,8 @@ export function AdultView({ active }: { active: boolean }) {
   const enrichBatchesRef = useRef<{ sig: string; count: number }>({ sig: "", count: 0 });
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
-  const [focus, setFocusState] = useState<FocusEntity>(null);
+  const [focusStack, setFocusStack] = useState<Exclude<FocusEntity, null>[]>([]);
+  const focus: FocusEntity = focusStack.length > 0 ? focusStack[focusStack.length - 1] : null;
   const [catalogLimit, setCatalogLimit] = useState(2);
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -254,7 +255,19 @@ export function AdultView({ active }: { active: boolean }) {
   const [discoverSort, setDiscoverSort] = useState<"newest" | "rating" | "ocount" | "sources" | "az">("newest");
   const [showAllTags, setShowAllTags] = useState(false);
   const [entitySort, setEntitySort] = useState<"scenes" | "az">("scenes");
-  const [entityLimit, setEntityLimit] = useState(48);
+  const [entityLimits, setEntityLimits] = useState<Record<string, number>>({
+    performers: 48,
+    studios: 48,
+    tags: 48,
+  });
+  const entityLimit = entityLimits[tab] ?? 48;
+  const setEntityLimit = (updater: number | ((prev: number) => number)) => {
+    setEntityLimits((prev) => {
+      const cur = prev[tab] ?? 48;
+      const next = typeof updater === "function" ? updater(cur) : updater;
+      return next === cur ? prev : { ...prev, [tab]: next };
+    });
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pageRows = usePageRows("adult");
 
@@ -264,7 +277,7 @@ export function AdultView({ active }: { active: boolean }) {
     if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
     cachedAdultSnapshot = null;
     void clearAdultSnapshotIdb();
-    setFocusState(null);
+    setFocusStack([]);
     setView("home");
   };
 
@@ -320,7 +333,7 @@ export function AdultView({ active }: { active: boolean }) {
     if (!focus) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
-        setFocusState(null);
+        setFocusStack((prev) => prev.slice(0, -1));
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -424,7 +437,7 @@ export function AdultView({ active }: { active: boolean }) {
     (scrollRef as { current: HTMLElement | null }).current = el;
     setScrollEl(el);
   };
-  useScrollMemory("adult", scrollRef, active && !focus);
+  useScrollMemory(`adult:${tab}`, scrollRef, active && !focus, true);
 
   useEffect(() => {
     if (settings.hideContent.adult) return;
@@ -459,17 +472,31 @@ export function AdultView({ active }: { active: boolean }) {
   };
 
   const setFocus = (next: FocusEntity) => {
-    setFocusState((prev) => {
-      if (next && !prev && typeof window !== "undefined") {
+    if (!next) {
+      setFocusStack((prev) => prev.slice(0, -1));
+      return;
+    }
+    setFocusStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (
+        top &&
+        top.kind === next.kind &&
+        (("id" in top && "id" in next && top.id === next.id) ||
+          ("key" in top && "key" in next && top.key === next.key) ||
+          ("name" in top && "name" in next && top.name === next.name))
+      ) {
+        return prev;
+      }
+      if (typeof window !== "undefined") {
         window.history.pushState({ argusAdultFocus: true }, "");
       }
-      return next;
+      return [...prev, next];
     });
   };
 
   useEffect(() => {
     const onPopState = () => {
-      setFocusState(null);
+      setFocusStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -496,10 +523,6 @@ export function AdultView({ active }: { active: boolean }) {
       window.removeEventListener("argus:adult-profile-updated", onProfileUpdated);
     };
   }, []);
-
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
-  }, [focus, tab]);
   const hasApis = useMemo(
     () =>
       Boolean(settings.tpdbApiKey?.trim()) ||
@@ -712,7 +735,8 @@ export function AdultView({ active }: { active: boolean }) {
     };
   }, [active, loading, hasApis, inputs, cacheSignature, hasMoreCatalogs, settings.tpdbApiKey, settings.adultMetadataApis]);
 
-  const graph = useMemo(() => buildAdultGraph(inputs), [inputs, profileTick]);
+  const graph = useMemo(() => buildAdultGraph(inputs), [inputs]);
+  const performerProfiles = useMemo(() => loadPersistentAdultCache().performers, [profileTick]);
   const filtered = useMemo(() => searchAdultGraph(graph, query), [graph, query]);
   const topPerformerNames = useMemo(
     () => graph.performers.slice(0, 36).map((p) => p.name),
@@ -887,7 +911,10 @@ export function AdultView({ active }: { active: boolean }) {
           setInputs((prev) => {
             const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
             const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
-            return added.length > 0 ? [...prev, ...added] : prev;
+            if (added.length === 0) return prev;
+            const next = [...prev, ...added];
+            if (cachedAdultSnapshot) cachedAdultSnapshot = { ...cachedAdultSnapshot, inputs: next };
+            return next;
           });
         }}
       />
@@ -955,7 +982,10 @@ export function AdultView({ active }: { active: boolean }) {
           setInputs((prev) => {
             const seen = new Set(prev.map((x) => `${x.addonId}:${x.meta.id}`));
             const added = extra.filter((x) => !seen.has(`${x.addonId}:${x.meta.id}`));
-            return added.length > 0 ? [...prev, ...added] : prev;
+            if (added.length === 0) return prev;
+            const next = [...prev, ...added];
+            if (cachedAdultSnapshot) cachedAdultSnapshot = { ...cachedAdultSnapshot, inputs: next };
+            return next;
           });
         }}
       />
@@ -987,61 +1017,134 @@ export function AdultView({ active }: { active: boolean }) {
         }}
       />
 
-      <div className="relative flex w-full flex-col gap-10 px-5 sm:px-8 lg:px-12 pb-28 pt-24 lg:pt-28">
-        <PageHeader
-          title={t("Adult Hub")}
-          subtitle={t("Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.")}
-          actions={
-            <>
-              <InlineSearchInput
-                value={query}
-                onChange={(val) => {
-                  setQuery(val);
-                  setFocus(null);
-                }}
-                placeholder={t("Search performers, studios, scenes, or tags...")}
-                ariaLabel={t("Search performers, studios, scenes, or tags...")}
-                loading={searchingAllSources}
-              />
+      {showHero && (
+        <AdultHero
+          scenes={heroScenes}
+          favoriteSceneKeys={favorites.scenes}
+          likedSceneKeys={prefs.likedSceneKeys}
+          dislikedSceneKeys={prefs.dislikedSceneKeys}
+          onOpenScene={openSceneFocus}
+          onSelectPerformer={(name) => setFocus({ kind: "performer", id: slugId(name) })}
+          onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+          onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+          onReact={(sc, reaction) =>
+            setPrefs(
+              toggleAdultSceneReaction(sc.key, reaction, {
+                performers: sc.performers,
+                studio: sc.studio,
+                tags: sc.tags,
+              }),
+            )
+          }
+        />
+      )}
+
+      <div className={`relative flex w-full flex-col gap-8 px-5 sm:px-8 lg:px-12 pb-28 ${showHero ? "pt-6" : "pt-24 lg:pt-28"}`}>
+        {showHero ? (
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <InlineSearchInput
+              value={query}
+              onChange={(val) => {
+                setQuery(val);
+                setFocusStack([]);
+              }}
+              placeholder={t("Search performers, studios, scenes, or tags...")}
+              ariaLabel={t("Search performers, studios, scenes, or tags...")}
+              loading={searchingAllSources}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                cachedAdultSnapshot = null;
+                setRefreshTick((n) => n + 1);
+              }}
+              aria-label={t("Refresh")}
+              title={t("Refresh")}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-edge-soft bg-elevated text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettings("adult")}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+            >
+              <Settings size={14} />
+              <span>{t("Adult APIs")}</span>
+            </button>
+            {!settings.hideContent.adult && (
               <button
                 type="button"
                 onClick={() => {
-                  cachedAdultSnapshot = null;
-                  setRefreshTick((n) => n + 1);
+                  const next = { ...settings.hideContent, adult: true };
+                  update({ hideContent: next });
+                  if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
+                  setFocusStack([]);
                 }}
-                aria-label={t("Refresh")}
-                title={t("Refresh")}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-edge-soft bg-elevated text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
-              >
-                <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-              </button>
-              <button
-                type="button"
-                onClick={() => openSettings("adult")}
+                title={t("Lock Adult Hub")}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
               >
-                <Settings size={14} />
-                <span>{t("Adult APIs")}</span>
+                <Lock size={14} />
+                <span>{t("Lock Hub")}</span>
               </button>
-              {!settings.hideContent.adult && (
+            )}
+          </div>
+        ) : (
+          <PageHeader
+            title={t("Adult Hub")}
+            subtitle={t("Connected IMDb-style index linking scenes, performers, studios, and tags across your add-ons.")}
+            actions={
+              <>
+                <InlineSearchInput
+                  value={query}
+                  onChange={(val) => {
+                    setQuery(val);
+                    setFocusStack([]);
+                  }}
+                  placeholder={t("Search performers, studios, scenes, or tags...")}
+                  ariaLabel={t("Search performers, studios, scenes, or tags...")}
+                  loading={searchingAllSources}
+                />
                 <button
                   type="button"
                   onClick={() => {
-                    const next = { ...settings.hideContent, adult: true };
-                    update({ hideContent: next });
-                    if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
-                    setFocusState(null);
+                    cachedAdultSnapshot = null;
+                    setRefreshTick((n) => n + 1);
                   }}
-                  title={t("Lock Adult Hub")}
+                  aria-label={t("Refresh")}
+                  title={t("Refresh")}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-edge-soft bg-elevated text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+                >
+                  <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSettings("adult")}
                   className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
                 >
-                  <Lock size={14} />
-                  <span>{t("Lock Hub")}</span>
+                  <Settings size={14} />
+                  <span>{t("Adult APIs")}</span>
                 </button>
-              )}
-            </>
-          }
-        />
+                {!settings.hideContent.adult && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...settings.hideContent, adult: true };
+                      update({ hideContent: next });
+                      if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
+                      setFocusStack([]);
+                    }}
+                    title={t("Lock Adult Hub")}
+                    className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+                  >
+                    <Lock size={14} />
+                    <span>{t("Lock Hub")}</span>
+                  </button>
+                )}
+              </>
+            }
+          />
+        )}
 
         {focus && (
           <button
@@ -1072,7 +1175,6 @@ export function AdultView({ active }: { active: boolean }) {
                 type="button"
                 onClick={() => {
                   setTab(id);
-                  setEntityLimit(48);
                 }}
                 className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors ${
                   tab === id
@@ -1156,13 +1258,12 @@ export function AdultView({ active }: { active: boolean }) {
             <h2 className="font-display text-[26px] font-medium tracking-tight text-ink">
               #{focusedTag.name} ({focusedTag.count})
             </h2>
-            <SceneGrid scenes={focusedTag.scenes} onSelect={(key) => setFocus({ kind: "scene", key })} />
+            <SceneGrid scenes={focusedTag.scenes} gridKey={`tag:${focusedTag.name}`} onSelect={(key) => setFocus({ kind: "scene", key })} />
           </section>
         ) : tab === "performers" ? (
           (() => {
-            const persistentCache = loadPersistentAdultCache();
             const getPerfProfile = (p: AdultPerformer) =>
-              persistentCache.performers[p.name.toLowerCase()] ?? persistentCache.performers[p.id];
+              performerProfiles[p.name.toLowerCase()] ?? performerProfiles[p.id];
             const hairSet = new Set<string>();
             const countrySet = new Set<string>();
             for (const p of filtered.performers) {
@@ -1195,11 +1296,9 @@ export function AdultView({ active }: { active: boolean }) {
             const sortedPerformers =
               entitySort === "az"
                 ? [...narrowedPerformers].sort((a, b) => a.name.localeCompare(b.name))
-                : [...narrowedPerformers].sort((a, b) => {
-                    const hasA = Boolean(getPerfProfile(a)?.avatar ?? a.avatar) ? 1 : 0;
-                    const hasB = Boolean(getPerfProfile(b)?.avatar ?? b.avatar) ? 1 : 0;
-                    return hasB - hasA || b.sceneCount - a.sceneCount;
-                  });
+                : [...narrowedPerformers].sort(
+                    (a, b) => b.sceneCount - a.sceneCount || a.name.localeCompare(b.name),
+                  );
             const visiblePerformers = sortedPerformers.slice(0, entityLimit);
             const hasPerfFilters =
               performerFilter !== "all" || Boolean(performerHairFilter) || Boolean(performerCountryFilter);
@@ -1311,15 +1410,31 @@ export function AdultView({ active }: { active: boolean }) {
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                   {visiblePerformers.map((p) => {
                     const prof = getPerfProfile(p);
+                    const fallbackThumb = p.scenes
+                      .map((sc) => sc.poster ?? sc.backdrop)
+                      .find((u): u is string => Boolean(u));
+                    const isSavedPerf = savedPerfSet.has(p.id);
+                    const isFollowedPerf = followedPerfSet.has(p.id);
                     return (
                       <button
                         key={p.id}
                         type="button"
                         onClick={() => setFocus({ kind: "performer", id: p.id })}
+                        style={{ contentVisibility: "auto", containIntrinsicSize: "180px 290px" }}
                         className="group flex flex-col gap-2 text-start"
                       >
-                        <div className="w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
-                          <Poster src={prof?.avatar ?? p.avatar} seed={p.id} ratio="portrait" />
+                        <div
+                          className="relative w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge group-hover:shadow-lg"
+                          style={{ borderRadius: settings.posterRadius }}
+                        >
+                          <div className="transition-transform duration-300 group-hover:scale-[1.03]">
+                            <Poster src={prof?.avatar ?? p.avatar ?? fallbackThumb} seed={p.id} ratio="portrait" />
+                          </div>
+                          {(isSavedPerf || isFollowedPerf) && (
+                            <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
+                              <Check size={12} strokeWidth={3} />
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-col gap-0.5 px-0.5">
                           <div className="truncate text-[14px] font-semibold text-ink transition-colors group-hover:text-accent">
@@ -1417,27 +1532,47 @@ export function AdultView({ active }: { active: boolean }) {
                 <>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {visibleStudios.map((s) => {
-              const thumb = s.scenes.map((sc) => sc.poster ?? sc.backdrop).find((u): u is string => Boolean(u));
+              const thumbs = [...new Set(s.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)))].slice(0, 4);
+              const isFollowedStudio = followedStudioSet.has(s.id);
               return (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => setFocus({ kind: "studio", id: s.id })}
-                  className="group relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-5 text-start transition-colors hover:border-edge"
+                  style={{ borderRadius: settings.posterRadius, contentVisibility: "auto", containIntrinsicSize: "300px 144px" }}
+                  className="group relative flex h-36 flex-col justify-end overflow-hidden border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-5 text-start transition-all hover:border-edge hover:shadow-lg"
                 >
-                  {thumb ? (
+                  {thumbs.length >= 2 ? (
+                    <div className="pointer-events-none absolute inset-0 -z-0 grid grid-cols-2 grid-rows-2 gap-px opacity-45 transition-opacity duration-300 group-hover:opacity-65">
+                      {Array.from({ length: 4 }, (_, idx) => {
+                        const src = thumbs[idx % thumbs.length];
+                        return (
+                          <img
+                            key={`${s.id}:${idx}`}
+                            src={src}
+                            alt=""
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                            className="h-full w-full object-cover"
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : thumbs[0] ? (
                     <img
-                      src={thumb}
+                      src={thumbs[0]}
                       alt=""
                       loading="lazy"
                       onLoad={(e) => {
-                        e.currentTarget.style.opacity = "0.35";
+                        e.currentTarget.style.opacity = "0.45";
                       }}
                       onError={(e) => {
                         e.currentTarget.style.display = "none";
                       }}
                       style={{ opacity: 0 }}
-                      className="absolute inset-0 -z-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-50"
+                      className="absolute inset-0 -z-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-65"
                     />
                   ) : (
                     <span
@@ -1445,6 +1580,11 @@ export function AdultView({ active }: { active: boolean }) {
                       className="pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[36px] font-bold tracking-widest text-ink-subtle/20 select-none"
                     >
                       {s.name.slice(0, 2).toUpperCase()}
+                    </span>
+                  )}
+                  {isFollowedStudio && (
+                    <span className="absolute top-3 end-3 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
+                      <Check size={12} strokeWidth={3} />
                     </span>
                   )}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/20" />
@@ -1524,27 +1664,6 @@ export function AdultView({ active }: { active: boolean }) {
           })()
         ) : (
           <div className="flex flex-col gap-10">
-            {showHero && (
-              <AdultHero
-                scenes={heroScenes}
-                favoriteSceneKeys={favorites.scenes}
-                likedSceneKeys={prefs.likedSceneKeys}
-                dislikedSceneKeys={prefs.dislikedSceneKeys}
-                onOpenScene={openSceneFocus}
-                onSelectPerformer={(name) => setFocus({ kind: "performer", id: slugId(name) })}
-                onSelectStudio={(id) => setFocus({ kind: "studio", id })}
-                onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
-                onReact={(sc, reaction) =>
-                  setPrefs(
-                    toggleAdultSceneReaction(sc.key, reaction, {
-                      performers: sc.performers,
-                      studio: sc.studio,
-                      tags: sc.tags,
-                    }),
-                  )
-                }
-              />
-            )}
 
             {/* Unified Search Results View */}
             {query.trim().length > 0 && (
@@ -2205,6 +2324,22 @@ export function AdultView({ active }: { active: boolean }) {
                 ranked?: boolean;
                 onViewAll?: () => void;
               };
+              const smartPlaylistRails: HomeRailDef[] = collectionsState.smartPlaylists
+                .map((pl) => ({
+                  key: `pl:${pl.id}`,
+                  title: pl.name,
+                  scenes: evaluateSmartPlaylist(pl, graph, prefs, history).slice(0, 18),
+                  onViewAll: () => {
+                    setQuery(pl.query ?? "");
+                    setStudioQuickFilter(pl.studioId ?? null);
+                    setTagQuickFilter(pl.tag ?? null);
+                    setMinRatingFilter(pl.minRating ?? 0);
+                    setMinOCountFilter(pl.minOCount ?? 0);
+                    setUnwatchedOnly(Boolean(pl.unwatchedOnly));
+                    setTab("discover");
+                  },
+                }))
+                .filter((r) => r.scenes.length > 0);
               const rawHomeRails: HomeRailDef[] = [
                 ...(continueWatching.length > 0
                   ? [{ key: "continue-watching", title: t("Continue Watching"), scenes: continueWatching, showResumeBar: true }]
@@ -2218,6 +2353,7 @@ export function AdultView({ active }: { active: boolean }) {
                 ...(followedFeed.length > 0
                   ? [{ key: "followed", title: t("New from followed"), scenes: followedFeed, onViewAll: () => setTab("discover") }]
                   : []),
+                ...smartPlaylistRails,
                 ...(mostWatched.length > 0
                   ? [{ key: "most-watched", title: t("Most watched"), scenes: mostWatched }]
                   : []),
@@ -2227,9 +2363,58 @@ export function AdultView({ active }: { active: boolean }) {
               const allKeys = rawHomeRails.map((r) => r.key);
               const orderKeys = orderedRowKeys(allKeys, pageRows.custom);
               const shownRails = applyPageRows(rawHomeRails, pageRows.custom, pageRows.editMode);
+              const topHomeStudios = filtered.studios
+                .filter((s) => s.name !== "Independent")
+                .slice(0, 10);
 
               return (
                 <div className="flex flex-col gap-10">
+                  {topHomeStudios.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <SectionHeader
+                        title={t("Top studios")}
+                        onViewAll={() => setTab("studios")}
+                        viewAllLabel={t("See all")}
+                      />
+                      <div className="flex gap-3 overflow-x-auto pb-1">
+                        {topHomeStudios.map((s) => {
+                          const thumb = s.scenes
+                            .map((sc) => sc.poster ?? sc.backdrop)
+                            .find((u): u is string => Boolean(u));
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setFocus({ kind: "studio", id: s.id })}
+                              className="group relative flex h-16 min-w-[164px] shrink-0 items-center gap-3 overflow-hidden rounded-2xl border border-edge-soft bg-elevated/80 px-3.5 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:bg-raised"
+                            >
+                              {thumb && (
+                                <img
+                                  src={thumb}
+                                  alt=""
+                                  loading="lazy"
+                                  className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
+                                />
+                              )}
+                              {!thumb && (
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface font-display text-[13px] font-bold tracking-wider text-ink-muted ring-1 ring-edge-soft">
+                                  {s.name.slice(0, 2).toUpperCase()}
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <div className="truncate text-[13.5px] font-semibold text-ink group-hover:text-accent">
+                                  {s.name}
+                                </div>
+                                <div className="truncate text-[11.5px] text-ink-muted">
+                                  {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
                   <div className="flex justify-end">
                     <CatalogCustomizeBar
                       editMode={pageRows.editMode}
@@ -2266,6 +2451,7 @@ export function AdultView({ active }: { active: boolean }) {
                             showResumeBar={rail.showResumeBar}
                             ranked={rail.ranked}
                             onViewAll={rail.onViewAll}
+                            onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
                             onSelect={openSceneFocus}
                           />
                         )}
@@ -2325,6 +2511,8 @@ export function AdultView({ active }: { active: boolean }) {
                 <SceneGrid
                   scenes={discoverScenes}
                   favoriteSceneKeys={favorites.scenes}
+                  gridKey="discover"
+                  onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
                   onSelect={openSceneFocus}
                 />
               )}
@@ -2393,7 +2581,7 @@ function AdultHero({
     <section
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="argus-bleed-stremio relative isolate -mx-5 sm:-mx-8 lg:-mx-12 min-h-[58vh] overflow-hidden bg-canvas"
+      className="argus-bleed-stremio relative isolate min-h-[60vh] overflow-hidden bg-canvas pt-16"
     >
       {backdrop ? (
         <img
@@ -2600,6 +2788,7 @@ function SceneRail({
   showResumeBar,
   ranked,
   onViewAll,
+  onToggleFavorite,
   onSelect,
 }: {
   title?: string;
@@ -2609,6 +2798,7 @@ function SceneRail({
   showResumeBar?: boolean;
   ranked?: boolean;
   onViewAll?: () => void;
+  onToggleFavorite?: (key: string) => void;
   onSelect: (key: string) => void;
 }) {
   const { settings } = useSettings();
@@ -2657,11 +2847,33 @@ function SceneRail({
                     <span>{formatSpriteTime(sc.resumeTimeSec ?? 0)}</span>
                   </span>
                 )}
-                {isSaved && (
+                {!showResumeBar && sc.runtime && (
+                  <span className="absolute bottom-2.5 start-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                    {sc.runtime}
+                  </span>
+                )}
+                {onToggleFavorite ? (
+                  <span
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={isSaved ? "Remove from saved" : "Save scene"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleFavorite(sc.key);
+                    }}
+                    className={`absolute top-2 end-2 flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
+                      isSaved
+                        ? "bg-emerald-500 text-white"
+                        : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
+                    }`}
+                  >
+                    {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
+                  </span>
+                ) : isSaved ? (
                   <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
                     <Check size={12} strokeWidth={3} />
                   </span>
-                )}
+                ) : null}
                 <span className="absolute bottom-2.5 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
                   S {sc.sources.length}
                 </span>
@@ -2688,17 +2900,30 @@ function SceneRail({
   );
 }
 
+const sceneGridLimits = new Map<string, number>();
+
 function SceneGrid({
   scenes,
   favoriteSceneKeys,
+  gridKey,
+  onToggleFavorite,
   onSelect,
 }: {
   scenes: readonly AdultScene[];
   favoriteSceneKeys?: readonly string[];
+  gridKey?: string;
+  onToggleFavorite?: (key: string) => void;
   onSelect: (key: string) => void;
 }) {
   const { settings } = useSettings();
-  const [limit, setLimit] = useState(36);
+  const [limit, setLimitState] = useState(() => (gridKey ? sceneGridLimits.get(gridKey) ?? 36 : 36));
+  const setLimit = (updater: (prev: number) => number) => {
+    setLimitState((prev) => {
+      const next = updater(prev);
+      if (gridKey) sceneGridLimits.set(gridKey, next);
+      return next;
+    });
+  };
   const currentYear = new Date().getFullYear();
   const favSet = favoriteSceneKeys ? new Set(favoriteSceneKeys) : null;
   const visible = scenes.slice(0, limit);
@@ -2713,6 +2938,7 @@ function SceneGrid({
             key={sc.key}
             type="button"
             onClick={() => onSelect(sc.key)}
+            style={{ contentVisibility: "auto", containIntrinsicSize: "240px 210px" }}
             className="group flex flex-col gap-2 text-start"
           >
             <div
@@ -2725,9 +2951,31 @@ function SceneGrid({
                   NEW
                 </span>
               )}
-              {isSaved && (
+              {onToggleFavorite ? (
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  aria-label={isSaved ? "Remove from saved" : "Save scene"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleFavorite(sc.key);
+                  }}
+                  className={`absolute top-2 end-2 flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
+                    isSaved
+                      ? "bg-emerald-500 text-white"
+                      : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
+                  }`}
+                >
+                  {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
+                </span>
+              ) : isSaved ? (
                 <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
                   <Check size={12} strokeWidth={3} />
+                </span>
+              ) : null}
+              {sc.runtime && (
+                <span className="absolute bottom-2 start-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                  {sc.runtime}
                 </span>
               )}
               <span className="absolute bottom-2 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
@@ -3071,6 +3319,7 @@ function SceneDetailView({
       .finally(() => setSearchingSources(false));
   };
   const scrollRef = useRef<HTMLElement>(null);
+  useScrollMemory(`adult:scene:${scene.key}`, scrollRef, true, true);
   const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [copiedStreamId, setCopiedStreamId] = useState<string | null>(null);
@@ -3924,7 +4173,12 @@ function PerformerDetailView({
   const t = useT();
   const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
-  const [profile, setProfile] = useState<CachedPerformerProfile | null>(null);
+  useScrollMemory(`adult:performer:${performer.id}`, scrollRef, true, true);
+  const readCachedPerfProfile = () => {
+    const cache = loadPersistentAdultCache().performers;
+    return cache[performer.name.toLowerCase()] ?? cache[performer.id] ?? null;
+  };
+  const [profile, setProfile] = useState<CachedPerformerProfile | null>(readCachedPerfProfile);
   const [bioExpanded, setBioExpanded] = useState(false);
   const [showAllAwards, setShowAllAwards] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "title" | "sources">("newest");
@@ -3967,7 +4221,7 @@ function PerformerDetailView({
 
   useEffect(() => {
     let cancelled = false;
-    setProfile(null);
+    setProfile(readCachedPerfProfile());
     setBioExpanded(false);
     setStudioFilter(null);
     setPerfPage(1);
@@ -4449,7 +4703,7 @@ function PerformerDetailView({
               />
             </div>
           </div>
-          <SceneGrid scenes={filmography} onSelect={onSelectScene} />
+          <SceneGrid scenes={filmography} gridKey={`performer:${performer.id}`} onSelect={onSelectScene} />
           {hasMorePerf && hasPerfApis && (
             <div className="flex justify-center pt-2">
               <button
@@ -4552,6 +4806,7 @@ function StudioDetailView({
   const t = useT();
   const { settings } = useSettings();
   const scrollRef = useRef<HTMLElement>(null);
+  useScrollMemory(`adult:studio:${studio.id}`, scrollRef, true, true);
 
   useEffect(() => {
     if (!onMergeInputs || studio.name === "Independent") return;
@@ -4789,7 +5044,7 @@ function StudioDetailView({
               />
             </div>
           </div>
-          <SceneGrid scenes={filteredScenes} onSelect={onSelectScene} />
+          <SceneGrid scenes={filteredScenes} gridKey={`studio:${studio.id}`} onSelect={onSelectScene} />
         </section>
       </div>
       <BackToTop scrollRef={scrollRef} />
