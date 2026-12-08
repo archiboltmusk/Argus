@@ -249,7 +249,11 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     const castingModule = { exports: {} };
     new Function("require", "module", "exports", "window", castingOutput)(
       (name: string) => {
-        if (name === "./invoke") return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
+        if (name === "./invoke")
+          return {
+            isTauriMusicEnv: () => true,
+            musicInvoke: mocks["@tauri-apps/api/core"]?.invoke,
+          };
         assert.ok(name in mocks, name);
         return mocks[name];
       },
@@ -271,7 +275,8 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     output,
   )(
     (name: string) => {
-      if (name === "./invoke") return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
+      if (name === "./invoke")
+        return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
       if (name === "./web-player") return { subscribeWebPlaybackEvents: () => () => {} };
       assert.ok(name in mocks, name);
       return mocks[name];

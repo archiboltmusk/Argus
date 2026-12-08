@@ -156,8 +156,7 @@ function MusicSourcePickerRoot({ children, active }: { children: ReactNode; acti
         <div
           role="status"
           style={{
-            bottom:
-              "calc(6rem + var(--argus-music-dock, 0px) + var(--argus-viewport-bottom, 0px))",
+            bottom: "calc(6rem + var(--argus-music-dock, 0px) + var(--argus-viewport-bottom, 0px))",
           }}
           className="fixed bottom-24 end-6 z-[90] flex max-w-[calc(100vw-3rem)] items-center gap-3 rounded-lg bg-elevated p-4 text-ink"
         >

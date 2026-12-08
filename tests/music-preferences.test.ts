@@ -32,9 +32,10 @@ function load<T>(
   });
   const module = { exports: {} };
   const require = (name: string) => {
-    if (name === "./invoke") return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
-      if (name === "./web-player") return { subscribeWebPlaybackEvents: () => () => {} };
-      assert.ok(Object.hasOwn(mocks, name), `Unexpected dependency: ${name}`);
+    if (name === "./invoke")
+      return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
+    if (name === "./web-player") return { subscribeWebPlaybackEvents: () => () => {} };
+    assert.ok(Object.hasOwn(mocks, name), `Unexpected dependency: ${name}`);
     return mocks[name];
   };
   new Function("require", "module", "exports", ...Object.keys(globals), outputText)(

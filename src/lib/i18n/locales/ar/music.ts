@@ -114,8 +114,7 @@ const music: Record<string, string> = {
   "music.broadcast.title": "البث إلى الدردشة الصوتية",
   "music.cable.mac.installNeeded":
     "يمكن لـ Argus تثبيت ميكروفونه الافتراضي. سيطلب منك macOS كلمة مرور المسؤول، ثم يُعاد تشغيل Core Audio.",
-  "music.cable.mac.installMissing":
-    "هذه النسخة من Argus لا تتضمّن برنامج تشغيل الميكروفون الافتراضي.",
+  "music.cable.mac.installMissing": "هذه النسخة من Argus لا تتضمّن برنامج تشغيل الميكروفون الافتراضي.",
   "music.cable.mac.installCancelled": "تم إلغاء التثبيت.",
   "music.cable.mac.installFailed": "تعذّر تثبيت الميكروفون الافتراضي.",
   "music.cable.mac.restartNeeded":

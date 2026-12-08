@@ -514,8 +514,7 @@ const music: Record<string, string> = {
     "Argus rät nicht bei einer Reihe, die es nicht mit echten Daten belegen kann.",
   "music.connect.title": "{name} verbinden",
   "music.connect.connected": "Verbunden als {account}",
-  "music.connect.browserHandoff":
-    "Bestätige Argus im Browser und schließe die Verbindung hier ab.",
+  "music.connect.browserHandoff": "Bestätige Argus im Browser und schließe die Verbindung hier ab.",
   "music.connect.scanningFolder": "Ordner wird gelesen. Bei einer großen Bibliothek dauert das.",
   "music.connect.scanned": "{count} Dateien gescannt",
   "music.connect.connecting": "Verbinden",

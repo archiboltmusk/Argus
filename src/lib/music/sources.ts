@@ -372,7 +372,11 @@ export async function searchAcrossMusicSources(
     ids.map(async (id) => {
       try {
         const results = await withTimeout(
-          musicInvoke<MusicSearchResults>("music_search_typed", { query, limit: pool, connector: id }),
+          musicInvoke<MusicSearchResults>("music_search_typed", {
+            query,
+            limit: pool,
+            connector: id,
+          }),
           SEARCH_LANE_TIMEOUT_MS,
         );
         return { id, results, error: null as string | null };

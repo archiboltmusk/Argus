@@ -118,7 +118,9 @@ export async function correctVideoTitles(tracks: MusicTrack[]): Promise<MusicTra
   ].slice(0, 24);
   if (missing.length > 0) {
     try {
-      const found = await musicInvoke<Record<string, unknown>>("music_video_titles", { ids: missing });
+      const found = await musicInvoke<Record<string, unknown>>("music_video_titles", {
+        ids: missing,
+      });
       for (const [id, title] of Object.entries(found ?? {})) {
         if (typeof title === "string" && title.trim()) canonicalTitles.set(id, title.trim());
       }

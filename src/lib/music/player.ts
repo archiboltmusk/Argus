@@ -2270,7 +2270,9 @@ export async function playMusicOnSpeaker(device: CastDeviceInfo): Promise<void> 
     if (!getMusicSpeakerState().active) {
       if (video) videoController?.setPaused(previousPhase !== "playing");
       else
-        await musicInvoke("music_engine_pause", { paused: previousPhase !== "playing" }).catch(() => {});
+        await musicInvoke("music_engine_pause", { paused: previousPhase !== "playing" }).catch(
+          () => {},
+        );
       publish({ phase: previousPhase });
     }
     throw error;

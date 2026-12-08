@@ -53,10 +53,12 @@ export async function createMusicPlaylist(name: string): Promise<MusicPlaylist> 
 }
 
 export function renameMusicPlaylist(playlistId: string, name: string): Promise<MusicPlaylist> {
-  return musicInvoke<MusicPlaylist>("music_rename_playlist", { playlistId, name }).then((playlist) => {
-    window.dispatchEvent(new Event("harbor:music-library-changed"));
-    return playlist;
-  });
+  return musicInvoke<MusicPlaylist>("music_rename_playlist", { playlistId, name }).then(
+    (playlist) => {
+      window.dispatchEvent(new Event("harbor:music-library-changed"));
+      return playlist;
+    },
+  );
 }
 
 export function deleteMusicPlaylist(playlistId: string): Promise<void> {

@@ -51,8 +51,7 @@ function loadPlayer() {
           return undefined;
         },
       };
-    if (name === "./web-player")
-      return { subscribeWebPlaybackEvents: () => () => {} };
+    if (name === "./web-player") return { subscribeWebPlaybackEvents: () => () => {} };
     if (name === "@tauri-apps/api/core")
       return {
         invoke: async (command: string, args: any) => {

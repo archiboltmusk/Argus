@@ -264,8 +264,7 @@ const music: Record<string, string> = {
   "music.cable.installNeeded": "Argus needs your permission to install the virtual mic",
   "music.cable.installMissing": "This Argus build does not ship a virtual mic",
   "music.cable.restartNeeded": "The audio system has to restart before the virtual mic appears",
-  "music.cable.updateAvailable":
-    "This Argus ships a newer virtual mic. Create it again to update.",
+  "music.cable.updateAvailable": "This Argus ships a newer virtual mic. Create it again to update.",
   "dj.crossfade": "Crossfader",
   "dj.b.broadcasting": "Carrying the broadcast",
   "dj.b.eject": "Eject",
@@ -789,8 +788,7 @@ const music: Record<string, string> = {
   "music.recovery.network":
     "Check your connection, then retry. You can also choose another source below.",
   "music.recovery.open": "Open {source}",
-  "music.recovery.spotifySetup":
-    "Pair your Spotify Premium account with Argus to enable playback.",
+  "music.recovery.spotifySetup": "Pair your Spotify Premium account with Argus to enable playback.",
   "music.recovery.setupAction": "Set up",
   "music.recovery.search": "Sources could not be checked. Check your connection and try again.",
   "music.recovery.retrySource": "Couldn’t load · Retry this source",

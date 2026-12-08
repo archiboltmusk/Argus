@@ -152,7 +152,10 @@ function computeAlbumsFromTracks(tracks: MusicTrack[]): MusicAlbum[] {
 }
 
 function computeArtistsFromTracks(tracks: MusicTrack[]): MusicArtist[] {
-  const map = new Map<string, { id: number; name: string; tracks: Set<string>; albums: Set<string> }>();
+  const map = new Map<
+    string,
+    { id: number; name: string; tracks: Set<string>; albums: Set<string> }
+  >();
   let nextId = 1;
   for (const t of tracks) {
     const key = t.artist.toLowerCase();
@@ -220,7 +223,9 @@ export async function webMusicInvoke<T>(
           const lookup = await fetchCachedJson<ITunesSearchResponse>(
             `${ITUNES_BASE}/lookup?id=${numericId}`,
           ).catch(() => null);
-          const found = lookup?.results.map(itunesToTrack).find((t): t is MusicTrack => !!t?.playbackUrl);
+          const found = lookup?.results
+            .map(itunesToTrack)
+            .find((t): t is MusicTrack => !!t?.playbackUrl);
           if (found) {
             candidates.push({
               connectorId: "catalog",
@@ -337,7 +342,8 @@ export async function webMusicInvoke<T>(
     case "music_artist_catalog": {
       const artist = args.artist as MusicArtistRef | undefined;
       const kind = (args.kind as MusicCatalogKind) ?? "tracks";
-      if (!artist) return { items: [], nextCursor: null, scope: "top" } satisfies MusicCatalogPage as T;
+      if (!artist)
+        return { items: [], nextCursor: null, scope: "top" } satisfies MusicCatalogPage as T;
       const numericId = extractNumericId(artist.id, "itunes:artist");
       if (kind === "albums") {
         const res = numericId
@@ -350,7 +356,12 @@ export async function webMusicInvoke<T>(
           .map(itunesToAlbum)
           .filter((a): a is MusicAlbumRef => a !== null)
           .map((a) => ({ kind: "album", ...a }));
-        return { items, nextCursor: null, total: items.length, scope: "catalog" } satisfies MusicCatalogPage as T;
+        return {
+          items,
+          nextCursor: null,
+          total: items.length,
+          scope: "catalog",
+        } satisfies MusicCatalogPage as T;
       }
       const tracks = await webMusicInvoke<MusicTrack[]>("music_artist_top", { artist });
       return {
@@ -446,7 +457,9 @@ export async function webMusicInvoke<T>(
       const name = String(args.name ?? "").trim();
       const all = getPlaylists();
       const updated = all.map((p) =>
-        p.id === playlistId ? { ...p, name: name || p.name, updatedAt: new Date().toISOString() } : p,
+        p.id === playlistId
+          ? { ...p, name: name || p.name, updatedAt: new Date().toISOString() }
+          : p,
       );
       savePlaylists(updated);
       const found = updated.find((p) => p.id === playlistId);
@@ -506,7 +519,11 @@ export async function webMusicInvoke<T>(
       const all = getPlaylists();
       const updated = all.map((p) =>
         p.id === playlistId
-          ? { ...p, tracks: p.tracks.filter((t) => t.id !== trackId), updatedAt: new Date().toISOString() }
+          ? {
+              ...p,
+              tracks: p.tracks.filter((t) => t.id !== trackId),
+              updatedAt: new Date().toISOString(),
+            }
           : p,
       );
       savePlaylists(updated);
@@ -546,7 +563,9 @@ export async function webMusicInvoke<T>(
     }
 
     case "music_audio_devices":
-      return [{ name: "auto", description: "Browser Default Audio" }] satisfies MusicAudioDevice[] as T;
+      return [
+        { name: "auto", description: "Browser Default Audio" },
+      ] satisfies MusicAudioDevice[] as T;
 
     case "music_play_track": {
       const track = args.track as MusicTrack;

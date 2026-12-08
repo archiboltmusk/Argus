@@ -2,7 +2,13 @@ import type { MusicAudioSettingsValue } from "./audio-settings";
 import type { MusicTrack } from "./types";
 
 export type WebPlaybackEvent =
-  | { event: "property-change"; name: string; data: unknown; trackId?: string; connectorId?: string | null }
+  | {
+      event: "property-change";
+      name: string;
+      data: unknown;
+      trackId?: string;
+      connectorId?: string | null;
+    }
   | { event: "end-file"; reason?: string; trackId?: string; connectorId?: string | null }
   | { event: "file-loaded"; trackId?: string; connectorId?: string | null }
   | { event: "player-failure"; reason?: string; trackId?: string; connectorId?: string | null };

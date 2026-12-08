@@ -90,7 +90,8 @@ function fixture() {
   const m = { exports: {} };
   new Function("require", "module", "exports", code)(
     (id: string) => {
-      if (id === "./invoke") return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
+      if (id === "./invoke")
+        return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
       if (id === "./web-player") return { subscribeWebPlaybackEvents: () => () => {} };
       assert.ok(id in mocks, id);
       return mocks[id];

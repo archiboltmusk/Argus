@@ -151,8 +151,7 @@ const music: Record<string, string> = {
   "music.cable.driverNeeded": "O Argus ainda não cria um microfone virtual neste sistema",
   "music.cable.pipewireFailed": "O PipeWire não iniciou o loopback",
   "music.cable.createFailed": "Não foi possível criar o microfone virtual",
-  "music.cable.installNeeded":
-    "O Argus precisa da sua permissão para instalar o microfone virtual",
+  "music.cable.installNeeded": "O Argus precisa da sua permissão para instalar o microfone virtual",
   "music.cable.installMissing": "Esta versão do Argus não traz microfone virtual",
   "music.cable.restartNeeded":
     "O sistema de áudio precisa reiniciar para o microfone virtual aparecer",

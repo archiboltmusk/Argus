@@ -11,8 +11,7 @@ const musicSpotifyLibrary: Record<string, string> = {
     "Zapisz kopię tej listy w Argus. Utwory nadal będą odtwarzane ze swojego źródła muzyki.",
   "music.spotifyLibrary.importing": "Odczytywanie utworów: {count}…",
   "music.spotifyLibrary.imported": "Zaimportowano {count} utworów do {name}.",
-  "music.spotifyLibrary.skipped":
-    "Pominięto {count} pozycji, których Argus nie może zaimportować.",
+  "music.spotifyLibrary.skipped": "Pominięto {count} pozycji, których Argus nie może zaimportować.",
   "music.spotifyLibrary.loaded": "{count} z {total}",
   "music.spotifyLibrary.empty": "Ta kolekcja Spotify jest jeszcze pusta.",
   "music.spotifyLibrary.noImportable":

@@ -19,9 +19,7 @@ function formatDuration(seconds: number): string {
 
 export function highResItunesArt(url?: string): string {
   if (!url) return "";
-  return url
-    .replace(/\/\d+x\d+bb\./, "/600x600bb.")
-    .replace(/\/\d+x\d+-\d+\./, "/600x600-85.");
+  return url.replace(/\/\d+x\d+bb\./, "/600x600bb.").replace(/\/\d+x\d+-\d+\./, "/600x600-85.");
 }
 
 export async function fetchCachedJson<T>(url: string, timeoutMs = 9000): Promise<T> {
@@ -211,7 +209,8 @@ export async function fetchAppleRssTopSongs(limit = 20): Promise<MusicTrack[]> {
       const imgs = entry["im:image"] ?? [];
       const artwork = highResItunesArt(imgs[imgs.length - 1]?.label);
       const links = Array.isArray(entry.link) ? entry.link : entry.link ? [entry.link] : [];
-      const audioLink = links.find((l) => l.attributes?.type?.startsWith("audio/"))?.attributes?.href;
+      const audioLink = links.find((l) => l.attributes?.type?.startsWith("audio/"))?.attributes
+        ?.href;
       tracks.push({
         id: `itunes:track:${id}`,
         sourceId: id,

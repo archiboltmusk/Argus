@@ -365,8 +365,7 @@ const music: Record<string, string> = {
   "music.explore.scene": "सीन से",
   "music.artist.inPlaylists": "{name} वाली प्लेलिस्ट",
   "music.audio.preferredSource": "पसंदीदा स्रोत",
-  "music.audio.preferredSourceHint":
-    "Argus पहले यहाँ से चलाता है, फिर किसी भी चलने वाले स्रोत पर जाता है.",
+  "music.audio.preferredSourceHint": "Argus पहले यहाँ से चलाता है, फिर किसी भी चलने वाले स्रोत पर जाता है.",
   "music.spotify.connect": "Spotify Premium",
   "music.spotify.connectDetail": "मूल, विज्ञापन-मुक्त प्लेबैक के लिए एक बार कनेक्ट करें।",
   "music.spotify.connectAction": "कनेक्ट करें",

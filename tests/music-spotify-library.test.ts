@@ -44,7 +44,8 @@ function fixture(respond: (command: string, args: any) => unknown = () => undefi
   const module = { exports: {} };
   new Function("require", "module", "exports", "window", outputText)(
     (name: string) => {
-      if (name === "@tauri-apps/api/core" || name === "./invoke") return { invoke, musicInvoke: invoke, isTauriMusicEnv: () => true };
+      if (name === "@tauri-apps/api/core" || name === "./invoke")
+        return { invoke, musicInvoke: invoke, isTauriMusicEnv: () => true };
       assert.equal(name, "./library");
       return {
         createMusicPlaylist: (name: string) => invoke("create", { name }),

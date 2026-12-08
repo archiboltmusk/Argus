@@ -8,10 +8,7 @@ export function isTauriMusicEnv(): boolean {
   );
 }
 
-export async function musicInvoke<T>(
-  command: string,
-  args?: Record<string, unknown>,
-): Promise<T> {
+export async function musicInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (isTauriMusicEnv()) {
     return invoke<T>(command, args);
   }

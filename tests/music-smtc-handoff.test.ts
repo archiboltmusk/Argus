@@ -42,7 +42,8 @@ test("a loaded paused music session returns after video releases SMTC ownership"
   const controls = evaluate(
     readFileSync(new URL("../src/lib/music/taskbar-buttons.ts", import.meta.url), "utf8"),
     (name) => {
-      if (name === "@tauri-apps/api/core" || name === "./invoke") return { invoke: async () => {}, musicInvoke: async () => {}, isTauriMusicEnv: () => true };
+      if (name === "@tauri-apps/api/core" || name === "./invoke")
+        return { invoke: async () => {}, musicInvoke: async () => {}, isTauriMusicEnv: () => true };
       if (name === "@tauri-apps/api/event") return { listen: async () => () => {} };
       if (name === "./liked") return { isMusicLiked: () => false };
       if (name === "./window-title") return { setMusicWindowTitle: () => {} };

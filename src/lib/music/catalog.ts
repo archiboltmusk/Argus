@@ -56,7 +56,11 @@ export function artistCatalog(
   kind: MusicCatalogKind,
   cursor?: string | null,
 ): Promise<MusicCatalogPage> {
-  return musicInvoke<MusicCatalogPage>("music_artist_catalog", { artist, kind, cursor: cursor ?? null });
+  return musicInvoke<MusicCatalogPage>("music_artist_catalog", {
+    artist,
+    kind,
+    cursor: cursor ?? null,
+  });
 }
 
 export function catalogPlaylistTracks(
