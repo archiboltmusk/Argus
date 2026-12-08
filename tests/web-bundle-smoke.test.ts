@@ -54,5 +54,15 @@ describe("web bundle & shell architecture invariants", () => {
       .filter((f) => f.endsWith(".js"))
       .some((f) => readFileSync(join(assetsDir, f), "utf8").includes("DesktopRequiredError"));
     assert.ok(hasShim, "Expected DesktopRequiredError web shim to be bundled in dist-web/assets");
+
+    const htmlPath = join(ROOT, "dist-web/index.html");
+    if (existsSync(htmlPath)) {
+      const html = readFileSync(htmlPath, "utf8");
+      const preloadCount = (html.match(/rel="modulepreload"/g) ?? []).length;
+      assert.ok(
+        preloadCount <= 8,
+        `Expected <= 8 modulepreload links in dist-web/index.html, got ${preloadCount}`,
+      );
+    }
   });
 });

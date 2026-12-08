@@ -23,6 +23,7 @@ import { readEmbedRect } from "@/lib/player/embed-rect";
 import { svpApply, svpEnsureRunning, svpStatus } from "@/lib/svp";
 import { isSvpActiveForMedia } from "@/lib/player/svp-policy";
 import { getAudioOnlyMpvArgs } from "@/lib/player/audio-only-mode";
+import { getDevicePlaybackProfile } from "@/lib/player/device-profiles";
 import { pickBridge } from "../player-utils";
 
 function snapChangedIgnoringClock(a: PlayerSnapshot, b: PlayerSnapshot): boolean {
@@ -178,10 +179,17 @@ export function usePlayerBridge(params: {
             ? ["cache-secs=300", "demuxer-readahead-secs=300"]
             : []),
       ].join("\n");
+      const displayKey =
+        settings.playerSeparateDisplay.mode === "explicit"
+          ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+          : null;
+      const deviceProfile = getDevicePlaybackProfile(displayKey, settings.audioDevice);
+      const effectiveHdrToSdr = deviceProfile?.hdrToSdr ?? settings.playerHdrToSdr;
+      const effectiveMacEdr = deviceProfile?.playerMacEdr ?? settings.playerMacEdr;
       const { bridge: choose, engine: chosen } = await pickBridge(want, src.notWebReady === true, {
         anime4k: anime4kOn,
-        hdrToSdr: settings.playerHdrToSdr,
-        rtxHdr: settings.playerRtxHdr && !settings.playerHdrToSdr && !svpOn,
+        hdrToSdr: effectiveHdrToSdr,
+        rtxHdr: settings.playerRtxHdr && !effectiveHdrToSdr && !svpOn,
         rtxVsr: settings.playerRtxVsr && !svpOn,
         embed: embedActive,
         d3d11Flip: settings.playerD3d11Flip,
@@ -192,8 +200,7 @@ export function usePlayerBridge(params: {
           src,
           (settings.playerAnime4kOverride as Anime4kChoice) || "auto",
         ),
-        macEdr:
-          isMacDesktop() && embedActive && settings.playerMacEdr && !settings.playerHdrToSdr,
+        macEdr: isMacDesktop() && embedActive && effectiveMacEdr && !effectiveHdrToSdr,
         fullDownload: settings.torrentFullDownload,
         separateDisplay:
           settings.playerSeparateDisplay.mode === "explicit"
@@ -257,11 +264,24 @@ export function usePlayerBridge(params: {
 
   useEffect(() => {
     if (!bridgeReady || engine !== "mpv") return;
+    const displayKey =
+      settings.playerSeparateDisplay.mode === "explicit"
+        ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+        : null;
+    const deviceProfile = getDevicePlaybackProfile(displayKey, settings.audioDevice);
     bridgeRef.current?.setHdrToSdr?.(
-      settings.playerHdrToSdr,
+      deviceProfile?.hdrToSdr ?? settings.playerHdrToSdr,
       settings.playerDisplayPanel === "oled",
     );
-  }, [bridgeReady, engine, settings.playerHdrToSdr, settings.playerDisplayPanel, bridgeRef]);
+  }, [
+    bridgeReady,
+    engine,
+    settings.playerHdrToSdr,
+    settings.playerDisplayPanel,
+    settings.playerSeparateDisplay,
+    settings.audioDevice,
+    bridgeRef,
+  ]);
 
   // Listen for synthesized or parsed chapters (e.g. from YouTube description or subtitles)
   useEffect(() => {

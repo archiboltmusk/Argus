@@ -191,12 +191,13 @@ jobs:
           fi
       - name: Check UI translations
         run: node scripts/auto-heal-i18n.mjs --check
-      - name: Check settings, search, IPC & feature inventory
+      - name: Check settings, search, IPC, web shim & feature inventory
         run: |
           pnpm run check:settings
           pnpm run check:search
           pnpm run check:inventory
           pnpm run check:ipc
+          pnpm run check:web-shim
       - name: TypeScript typecheck (tsc)
         run: pnpm run typecheck
       - name: Unit and integration tests (pnpm test)

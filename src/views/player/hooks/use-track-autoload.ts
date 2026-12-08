@@ -10,6 +10,7 @@ import { publishSubtitleContext } from "@/components/player/subtitle-menu/subtit
 import { readPlayerPrefs, writePlayerPrefs, type PerShowPrefs } from "@/lib/player-prefs";
 import { loadLangAudioDelay, saveLangAudioDelay } from "@/lib/player/audio-night-mode";
 import { resolveBluetoothAudioDelaySec } from "@/lib/player/bluetooth-latency-profiler";
+import { getDevicePlaybackProfile } from "@/lib/player/device-profiles";
 import { getVintagePresetMpvArgs } from "@/lib/player/vintage-cinema-shaders";
 import { IndicDubbingEngine } from "@/lib/player/indic-dubbing-overlay";
 import { resolveBestChapters } from "@/lib/player/synthetic-chapters";
@@ -233,7 +234,14 @@ export function useTrackAutoload(params: {
       durationSec: snap.durationSec > 0 ? snap.durationSec : snapRef.current.durationSec,
     });
     return () => publishSubtitleContext(null);
-  }, [resolutionSettled, resolvedImdbId, resolvedImdbVerified, src, snap.durationSec, asrAudioStreamIndex]);
+  }, [
+    resolutionSettled,
+    resolvedImdbId,
+    resolvedImdbVerified,
+    src,
+    snap.durationSec,
+    asrAudioStreamIndex,
+  ]);
 
   const autoSubLoadKeyRef = useRef<string | null>(null);
   const autoSubStagesRef = useRef(new Set<string>());
@@ -318,7 +326,8 @@ export function useTrackAutoload(params: {
         mediaUrl: src.url ?? null,
         headers: (src.streamRef as any)?.behaviorHints?.proxyHeaders?.request ?? null,
         durationSec: snapRef.current.durationSec,
-        audioStreamIndex: snapRef.current.audioTracks.find((track) => track.selected)?.ffmpegStreamIndex,
+        audioStreamIndex: snapRef.current.audioTracks.find((track) => track.selected)
+          ?.ffmpegStreamIndex,
         searchSeason,
         searchEpisode,
       });
@@ -825,8 +834,13 @@ export function useTrackAutoload(params: {
       document.documentElement.dataset.nextEpisodePrebuffer = "ready";
     }
     if (engine !== "mpv") return;
+    const displayKey =
+      settings.playerSeparateDisplay.mode === "explicit"
+        ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+        : null;
+    const deviceProfile = getDevicePlaybackProfile(displayKey, settings.audioDevice);
     bridgeRef.current?.setAudioNormalize(settings.audioNormalize);
-    bridgeRef.current?.setAudioProfile?.(settings.audioProfile);
+    bridgeRef.current?.setAudioProfile?.(deviceProfile?.audioProfile ?? settings.audioProfile);
     bridgeRef.current?.setAudioEqualizer?.(
       settings.audioEqualizerBands,
       settings.audioEqualizerEnabled,
@@ -891,8 +905,14 @@ export function useTrackAutoload(params: {
     if (autoTrackKeyRef.current === key) return;
     if (snap.audioTracks.length === 0 && snap.subtitleTracks.length === 0) return;
     autoTrackKeyRef.current = key;
+    const trackDeviceProfile = getDevicePlaybackProfile(
+      settings.playerSeparateDisplay.mode === "explicit"
+        ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+        : null,
+      settings.audioDevice,
+    );
     bridgeRef.current?.setAudioNormalize(settings.audioNormalize);
-    bridgeRef.current?.setAudioProfile?.(settings.audioProfile);
+    bridgeRef.current?.setAudioProfile?.(trackDeviceProfile?.audioProfile ?? settings.audioProfile);
     bridgeRef.current?.setAudioEqualizer?.(
       settings.audioEqualizerBands,
       settings.audioEqualizerEnabled,
@@ -1022,11 +1042,18 @@ export function useTrackAutoload(params: {
   }, [src.url, src.meta.id]);
 
   // mpv keeps audio-delay across files, so every load sets it explicitly: the
-  // remembered value for this title plus the output-latency offset.
+  // remembered value for this title plus the output-latency offset (or per-device override).
+  const activeDisplayKey =
+    settings.playerSeparateDisplay.mode === "explicit"
+      ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+      : null;
+  const activeDeviceProfile = getDevicePlaybackProfile(activeDisplayKey, settings.audioDevice);
+  const effectiveLatencyMs =
+    activeDeviceProfile?.audioOutputLatencyMs ?? settings.audioOutputLatencyMs;
   const btDelaySec = settings.bluetoothLatencyProfiler
     ? resolveBluetoothAudioDelaySec(settings.bluetoothHeadphoneModel || settings.audioDevice)
     : 0;
-  const audioOffsetSec = settings.audioOutputLatencyMs / 1000 + btDelaySec;
+  const audioOffsetSec = effectiveLatencyMs / 1000 + btDelaySec;
   const appliedAudioDelayRef = useRef<number | null>(null);
 
   useEffect(() => {

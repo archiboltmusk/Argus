@@ -153,12 +153,7 @@ function RailAccount() {
         aria-label={t("Change your picture")}
         className="hset-rail-me-avatar"
       >
-        <ProfileAvatar
-          profile={activeProfile}
-          user={user}
-          fallbackAvatar={argusAvatar}
-          size="lg"
-        />
+        <ProfileAvatar profile={activeProfile} user={user} fallbackAvatar={argusAvatar} size="lg" />
         <span
           aria-hidden
           className="hset-rail-me-swap"
@@ -221,6 +216,24 @@ function SectionRow({
   );
 }
 
+const ESSENTIAL_BANDS = new Set([
+  "SETUP",
+  "WATCHING",
+  "LANGUAGE",
+  "CONTENT",
+  "LOOK & FEEL",
+  "UPDATES",
+]);
+const SIDEBAR_MODE_KEY = "argus.settings.sidebarMode";
+
+function readSidebarMode(): "essentials" | "all" {
+  try {
+    return localStorage.getItem(SIDEBAR_MODE_KEY) === "all" ? "all" : "essentials";
+  } catch {
+    return "essentials";
+  }
+}
+
 export function SettingsSidebar({
   active,
   activeTab,
@@ -244,6 +257,13 @@ export function SettingsSidebar({
   const { matches, optionMatches } = useNavSearch(trimmed);
   const searching = trimmed.length > 0;
   const activeBand = bands().find((band) => band.sections.includes(active))?.section ?? "SETUP";
+  const [sidebarMode, setSidebarMode] = useState<"essentials" | "all">(readSidebarMode);
+  const updateSidebarMode = (next: "essentials" | "all") => {
+    setSidebarMode(next);
+    try {
+      localStorage.setItem(SIDEBAR_MODE_KEY, next);
+    } catch {}
+  };
   const [openBands, setOpenBands] = useState(() => new Set([activeBand]));
   useEffect(() => {
     setOpenBands((current) =>
@@ -324,6 +344,11 @@ export function SettingsSidebar({
     );
   }
 
+  const visibleBands = bands().filter(
+    (band) =>
+      sidebarMode === "all" || ESSENTIAL_BANDS.has(band.section) || band.section === activeBand,
+  );
+
   return (
     <nav
       id="hset-page-navigation"
@@ -333,8 +358,35 @@ export function SettingsSidebar({
       aria-label={t("Settings")}
     >
       <RailAccount />
+      <div className="px-3 pb-2">
+        <div
+          role="tablist"
+          aria-label={t("Settings view")}
+          className="grid grid-cols-2 gap-1 rounded-xl bg-white/[0.05] p-1 ring-1 ring-white/[0.07]"
+        >
+          {(["essentials", "all"] as const).map((mode) => {
+            const selected = sidebarMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => updateSidebarMode(mode)}
+                className={`rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                  selected
+                    ? "bg-white/[0.12] text-ink shadow-xs"
+                    : "text-ink-subtle hover:text-ink-muted"
+                }`}
+              >
+                {mode === "essentials" ? t("Essentials") : t("All")}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div className="hset-rail-nav" key="browse">
-        {bands().map((band) => {
+        {visibleBands.map((band) => {
           const flat = flatPage(band);
           if (flat) {
             const on = flat === active;
@@ -388,40 +440,43 @@ export function SettingsSidebar({
                 {band.sections
                   .filter((id) => !(activeKid && id === "adult"))
                   .map((id) => {
-                  const tabs =
-                    (!native && (id === "mpv" || id === "shaders" || id === "plugins")) ||
-                    (id === "relay" && !settings.togetherRelayUrl)
-                      ? []
-                      : tabsFor(id).filter((tab) => {
-                          if (id === "account") {
-                            return tab.id !== (settings.accountProvider === "nuvio" ? "stremio" : "nuvio");
-                          }
-                          return native || id !== "theme" || tab.id !== "window";
-                        });
-                  return (
-                    <div key={id} className="hset-rail-page-group">
-                      {tabs.length > 0 ? (
-                        tabs.map((tab) => (
+                    const tabs =
+                      (!native && (id === "mpv" || id === "shaders" || id === "plugins")) ||
+                      (id === "relay" && !settings.togetherRelayUrl)
+                        ? []
+                        : tabsFor(id).filter((tab) => {
+                            if (id === "account") {
+                              return (
+                                tab.id !==
+                                (settings.accountProvider === "nuvio" ? "stremio" : "nuvio")
+                              );
+                            }
+                            return native || id !== "theme" || tab.id !== "window";
+                          });
+                    return (
+                      <div key={id} className="hset-rail-page-group">
+                        {tabs.length > 0 ? (
+                          tabs.map((tab) => (
+                            <SectionRow
+                              key={tab.id}
+                              id={id}
+                              tab={tab}
+                              label={t(PAGE_LABELS[id + "." + tab.id] ?? tab.label)}
+                              on={id === active && (activeTab ?? tabs[0].id) === tab.id}
+                              onPick={onSelect}
+                            />
+                          ))
+                        ) : (
                           <SectionRow
-                            key={tab.id}
                             id={id}
-                            tab={tab}
-                            label={t(PAGE_LABELS[id + "." + tab.id] ?? tab.label)}
-                            on={id === active && (activeTab ?? tabs[0].id) === tab.id}
+                            label={t(meta[id].label)}
+                            on={id === active}
                             onPick={onSelect}
                           />
-                        ))
-                      ) : (
-                        <SectionRow
-                          id={id}
-                          label={t(meta[id].label)}
-                          on={id === active}
-                          onPick={onSelect}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           );

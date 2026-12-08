@@ -40,7 +40,7 @@ export const DEFAULT: Settings = {
   pmKey: "",
   dlKey: "",
   debridBackupKeys: {},
-  debridFailover: false,
+  debridFailover: true,
   streamSpeedTest: false,
   dtddEnabled: false,
   dtddKey: "",

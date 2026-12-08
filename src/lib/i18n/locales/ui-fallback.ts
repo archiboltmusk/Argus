@@ -1,5 +1,8 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "Settings view": "Settings view",
+  "Focused navigation: Home, Discover, Library, Settings": "Focused navigation: Home, Discover, Library, Settings",
+  "Theater & Music: Home, Movies, Shows, Anime, Music, Discover, Library, Settings": "Theater & Music: Home, Movies, Shows, Anime, Music, Discover, Library, Settings",
   "music.spotifySetup.intro": "music.spotifySetup.intro",
   "Spotify browsing authorization could not be confirmed. Try again.": "Spotify browsing authorization could not be confirmed. Try again.",
   "Spotify browsing authorized. Playback uses device pairing separately.": "Spotify browsing authorized. Playback uses device pairing separately.",

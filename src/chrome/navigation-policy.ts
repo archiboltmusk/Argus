@@ -127,3 +127,28 @@ export function focusedNavigation(): NavigationCustomization {
     renamed: {},
   };
 }
+
+/** Clean Apple TV-grade Theater & Music preset: media essentials without workstation clutter. */
+export function theaterNavigation(): NavigationCustomization {
+  return {
+    order: ["home", "movies", "shows", "anime", "music", "discover", "library", "settings"],
+    hidden: [
+      "catalogs",
+      "plugins",
+      "games",
+      "manga",
+      "ebook",
+      "live",
+      "sports",
+      "vod",
+      "education",
+      "lifemaxxing",
+      "argus-lab",
+      "calendar",
+      "collections",
+      "downloads",
+      "addons",
+    ],
+    renamed: {},
+  };
+}

@@ -1,4 +1,4 @@
-import { focusedNavigation } from "@/chrome/navigation-policy";
+import { focusedNavigation, theaterNavigation } from "@/chrome/navigation-policy";
 import { RotateCcw } from "../../icons";
 import { useState } from "react";
 import {
@@ -18,7 +18,11 @@ import { NavRow } from "./nav-editor/nav-row";
 
 const ICON_ONLY: ReadonlySet<ThemeLayout> = new Set(["minui"]);
 
-export function NavEditor({ layout, value: cfg, onChange }: {
+export function NavEditor({
+  layout,
+  value: cfg,
+  onChange,
+}: {
   layout: ThemeLayout;
   value: NavCustomization;
   onChange: (value: NavCustomization) => void;
@@ -50,10 +54,26 @@ export function NavEditor({ layout, value: cfg, onChange }: {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <button type="button" className="h-11 rounded-md bg-canvas px-3 text-start text-sm" onClick={() => onChange(focusedNavigation())}>
-        Focused navigation: Home, Discover, Library, Settings
-      </button>
-      <p className="text-sm text-ink-subtle">Other sections remain installed. Show them below or use Reset to restore full navigation. Existing hotkeys and parental rules still apply.</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="h-11 flex-1 rounded-md bg-canvas px-3 text-start text-sm"
+          onClick={() => onChange(focusedNavigation())}
+        >
+          {t("Focused navigation: Home, Discover, Library, Settings")}
+        </button>
+        <button
+          type="button"
+          className="h-11 flex-1 rounded-md bg-canvas px-3 text-start text-sm"
+          onClick={() => onChange(theaterNavigation())}
+        >
+          {t("Theater & Music: Home, Movies, Shows, Anime, Music, Discover, Library, Settings")}
+        </button>
+      </div>
+      <p className="text-sm text-ink-subtle">
+        Other sections remain installed. Show them below or use Reset to restore full navigation.
+        Existing hotkeys and parental rules still apply.
+      </p>
       {!renamable && (
         <p className="max-w-[66ch] text-[15.5px] leading-[22px] text-ink-subtle">
           {t(
