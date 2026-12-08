@@ -1,5 +1,6 @@
 import { cancelPickerSearch } from "@/lib/player/background-picker-search";
 import { useHandoffReceipt } from "./player/hooks/use-handoff-receipt";
+import { buildHandoffShareUrl } from "@/lib/lan-handoff";
 import { PlaybackHelp } from "@/components/player/playback-help";
 import { useSourceMemory } from "./player/hooks/use-source-memory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2178,6 +2179,33 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
             }`}
           >
             {videoTransform.rotate !== 0 ? `${videoTransform.rotate}°` : "Rotate"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const url = buildHandoffShareUrl({
+                title: src.title ?? src.meta.name,
+                streamUrl: liveUrl,
+                positionMs: Math.max(0, Math.round(getPlaybackPosition() * 1000)),
+                durationMs: snap.durationSec > 0 ? Math.round(snap.durationSec * 1000) : undefined,
+                metaId: src.meta.id,
+                season: src.episode?.season,
+                episode: src.episode?.episode,
+                timestamp: Date.now(),
+              });
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(url).then(
+                  () => showSyncToast("ok", t("Handoff link copied")),
+                  () => showSyncToast("error", t("Couldn't copy handoff link")),
+                );
+              } else {
+                showSyncToast("error", t("Clipboard unavailable"));
+              }
+            }}
+            title={t("Copy handoff link to resume on another device")}
+            className="rounded-full px-2.5 py-1 transition-colors hover:bg-white/15"
+          >
+            {t("Handoff")}
           </button>
         </div>
       )}

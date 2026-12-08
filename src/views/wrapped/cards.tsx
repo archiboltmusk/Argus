@@ -1,7 +1,9 @@
 import { BarChart3, CalendarClock, Cat, Film, Flame, Sparkles, Tv } from "lucide-react";
 import type { ReactNode } from "react";
 import { Poster } from "@/components/poster";
+import { loadAdultFavorites, loadAdultPrefs } from "@/lib/adult/cache";
 import { useT } from "@/lib/i18n";
+import { buildUnifiedTasteProfile, type TasteSignal } from "@/lib/taste-graph";
 import type { TopTitle, WrappedStats } from "@/lib/wrapped/types";
 
 function Card({ children, tint }: { children: ReactNode; tint?: boolean }) {
@@ -241,6 +243,134 @@ export function HeatmapCard({ stats }: { stats: WrappedStats }) {
           </div>
         ))}
       </div>
+    </Card>
+  );
+}
+
+export function TasteGraphCard({
+  stats,
+  includeAdult,
+}: {
+  stats: WrappedStats;
+  includeAdult: boolean;
+}) {
+  const t = useT();
+  const signals: TasteSignal[] = [];
+
+  const genreNames = stats.topGenres.map((g) => g.genre);
+  const creatorNames = stats.topActors.map((a) => a.name);
+  for (const tt of stats.topTitles) {
+    signals.push({
+      mediaKind: tt.type,
+      genres: genreNames.slice(0, 4),
+      creators: creatorNames.slice(0, 3),
+    });
+  }
+  if (signals.length === 0) {
+    if (stats.split.movies > 0) {
+      signals.push({ mediaKind: "movie", genres: genreNames, creators: creatorNames });
+    }
+    if (stats.split.series > 0) {
+      signals.push({ mediaKind: "series", genres: genreNames, creators: creatorNames });
+    }
+    if (stats.split.anime > 0) {
+      signals.push({ mediaKind: "anime", genres: genreNames, creators: creatorNames });
+    }
+  }
+
+  if (includeAdult) {
+    const prefs = loadAdultPrefs();
+    const favs = loadAdultFavorites();
+    const ratingValues = Object.values(prefs.sceneRatings ?? {}).filter((v) => v > 0);
+    const avgAdultRating =
+      ratingValues.length > 0
+        ? Math.round(ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length)
+        : undefined;
+    const adultCount = Math.max(
+      prefs.likedSceneKeys.length + favs.scenes.length,
+      prefs.likedTags.length > 0 || prefs.likedStudios.length > 0 || prefs.likedPerformers.length > 0
+        ? 1
+        : 0,
+    );
+    if (adultCount > 0) {
+      signals.push({
+        mediaKind: "adult",
+        genres: prefs.likedTags,
+        studios: prefs.likedStudios,
+        creators: prefs.likedPerformers,
+        rating100: avgAdultRating,
+      });
+    }
+  }
+
+  const profile = buildUnifiedTasteProfile(signals);
+  if (
+    profile.totalSignals === 0 &&
+    profile.topGenres.length === 0 &&
+    profile.topStudios.length === 0 &&
+    profile.topCreators.length === 0
+  ) {
+    return null;
+  }
+
+  const kindEntries = (
+    Object.entries(profile.byMediaKind) as Array<[TasteSignal["mediaKind"], number]>
+  ).filter(([, count]) => count > 0);
+
+  return (
+    <Card tint>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label>{t("Unified Taste Graph")}</Label>
+        {profile.averageRating100 != null && (
+          <span className="mb-3 rounded-full bg-canvas/70 px-2.5 py-0.5 text-[11px] font-semibold text-accent ring-1 ring-edge-soft">
+            {t("Avg rating {n}/100", { n: profile.averageRating100 })}
+          </span>
+        )}
+      </div>
+      {kindEntries.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {kindEntries.map(([kind, count]) => (
+            <span
+              key={kind}
+              className="rounded-full bg-canvas/70 px-3 py-1 text-[12px] font-medium capitalize text-ink ring-1 ring-edge-soft"
+            >
+              {kind} · {count}
+            </span>
+          ))}
+        </div>
+      )}
+      {profile.topGenres.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {profile.topGenres.slice(0, 8).map((g) => (
+            <span
+              key={g.name}
+              className="rounded-lg bg-accent/15 px-2.5 py-1 text-[12px] font-medium text-ink"
+            >
+              {g.name}
+            </span>
+          ))}
+        </div>
+      )}
+      {(profile.topStudios.length > 0 || profile.topCreators.length > 0) && (
+        <div className="flex flex-wrap gap-1.5">
+          {profile.topStudios.slice(0, 5).map((s) => (
+            <span
+              key={`studio-${s.name}`}
+              className="rounded-lg bg-canvas/60 px-2.5 py-1 text-[11.5px] text-ink-muted ring-1 ring-edge-soft/70"
+            >
+              {s.name}
+            </span>
+          ))}
+          {profile.topCreators.slice(0, 5).map((c) => (
+            <span
+              key={`creator-${c.name}`}
+              className="rounded-lg bg-canvas/60 px-2.5 py-1 text-[11.5px] text-ink-muted ring-1 ring-edge-soft/70"
+            >
+              {c.name}
+            </span>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

@@ -212,6 +212,7 @@ import { resetMusicForProfile } from "@/lib/music/player";
 import { writePlayerPrefs } from "@/lib/player-prefs";
 import { useCourseShareSync } from "@/lib/local-library/course-share";
 import { startMediaSessionWindowTracking } from "@/lib/media-session";
+import { parseHandoffShareUrl } from "@/lib/lan-handoff";
 
 const importAnime = () => import("@/views/anime");
 const importAdult = () => import("@/views/adult");
@@ -1682,6 +1683,31 @@ function Shell({ onReady }: { onReady?: () => void }) {
       dispose?.();
     };
   }, [setView, openMeta, openPlayer, openList, openPerson, openManga, openEBook, setSearchOpen, setSearchQuery]);
+
+  const handoffCheckedRef = useRef(false);
+  useEffect(() => {
+    if (handoffCheckedRef.current || typeof window === "undefined") return;
+    handoffCheckedRef.current = true;
+    const payload = parseHandoffShareUrl(window.location.search);
+    if (!payload) return;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("handoff");
+    window.history.replaceState(null, "", cleanUrl.toString());
+    openPlayer({
+      meta: {
+        id: payload.metaId ?? payload.streamUrl,
+        type: payload.season != null ? "series" : "movie",
+        name: payload.title,
+      },
+      url: payload.streamUrl,
+      title: payload.title,
+      episode:
+        payload.season != null && payload.episode != null
+          ? { season: payload.season, episode: payload.episode }
+          : undefined,
+      startPositionMs: payload.positionMs > 0 ? payload.positionMs : undefined,
+    });
+  }, [openPlayer]);
 
   useEffect(() => {
     if (topKind === "anime" && settings.hideContent.anime) setView("home");

@@ -13,6 +13,7 @@ import { prewarmP2pStream } from "@/lib/streams/p2p-prewarm";
 import { recordHostFailure, recordHostThroughput } from "@/lib/streams/host-health";
 import { markStreamDead, SOFT_STALL_TTL_MS } from "@/lib/dead-streams";
 import { evaluateStallStatus, findNextFallbackStream } from "@/lib/player/stall-fallback";
+import { selectAdaptiveFallbackStream } from "@/lib/streams/adaptive-fallback";
 
 export type StallOffer = {
   nextStream: ScoredStream | null;
@@ -74,13 +75,19 @@ export function useStallFallback(params: {
       const cacheEntry = peekPickerCache(src.meta, src.episode);
       const candidates = cacheEntry?.result?.picker?.all ?? [];
       const currentHash = src.streamRef?.infoHash;
-      const standby = findNextFallbackStream(
-        candidates,
-        src.url,
-        currentHash,
-        debrids,
-        src.streamRef?.fileIdx,
-      );
+      const standby =
+        findNextFallbackStream(
+          candidates,
+          src.url,
+          currentHash,
+          debrids,
+          src.streamRef?.fileIdx,
+        ) ??
+        selectAdaptiveFallbackStream(
+          candidates.map((c) => ({ ...c, quality: c.resolution, sizeBytes: c.size })),
+          src.url,
+          /2160p|4k|uhd/i.test(src.streamRef?.title ?? src.streamRef?.name ?? src.url) ? 1080 : 720,
+        );
       if (standby) {
         if (standby.url) {
           // Pre-warm connection for direct HTTPS / HTTP streams
@@ -186,13 +193,19 @@ export function useStallFallback(params: {
         const cacheEntry = peekPickerCache(src.meta, src.episode);
         const candidates = cacheEntry?.result?.picker?.all ?? [];
         const currentHash = src.streamRef?.infoHash;
-        const nextStream = findNextFallbackStream(
-          candidates,
-          src.url,
-          currentHash,
-          debrids,
-          src.streamRef?.fileIdx,
-        );
+        const nextStream =
+          findNextFallbackStream(
+            candidates,
+            src.url,
+            currentHash,
+            debrids,
+            src.streamRef?.fileIdx,
+          ) ??
+          selectAdaptiveFallbackStream(
+            candidates.map((c) => ({ ...c, quality: c.resolution, sizeBytes: c.size })),
+            src.url,
+            /2160p|4k|uhd/i.test(src.streamRef?.title ?? src.streamRef?.name ?? src.url) ? 1080 : 720,
+          );
 
         // Circuit Breaker Check: Check how many auto-swaps occurred in the last 60 seconds
         const oneMinuteAgo = now - 60_000;

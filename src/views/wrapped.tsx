@@ -15,6 +15,7 @@ import {
   HeroCard,
   HighlightsCard,
   SplitCard,
+  TasteGraphCard,
   TopTitlesCard,
   WrappedEmpty,
 } from "./wrapped/cards";
@@ -100,6 +101,7 @@ export function WrappedView({ active }: { active: boolean }) {
             <TopTitlesCard stats={stats} onOpen={openTitle} />
             <ActorsCard stats={stats} />
             <GenresCard stats={stats} />
+            <TasteGraphCard stats={stats} includeAdult={!settings.hideContent.adult} />
             <HeatmapCard stats={stats} />
           </>
         )}
