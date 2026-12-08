@@ -154,6 +154,7 @@ Argus adapts to what you are doing without forcing an 18-tab clutter:
 - **Title Disambiguation Engine**: Filters out mismatched shows or movies returned by third-party plugins.
 - **Direct Torznab Scrapers**: One-click local indexer integration for Prowlarr (`localhost:9696`) and Jackett (`localhost:9117`).
 - **Parallel Speed & Availability Probing**: Probes candidate links in the background before playback to ensure measured start times.
+- **Adaptive Lower-Bitrate Stall Fallback**: Automatically downshifts to the best playable `1080p`/`720p` mirror when a high-bitrate or `4K` stream stalls mid-playback.
 
 ### 🎬 Player & Audio Experience (libmpv Core)
 - **Smart Resume 5s Micro-Rewind**: Rewinds 5 seconds upon resume to restore conversation context without manual scrubbing.
@@ -163,16 +164,21 @@ Argus adapts to what you are doing without forcing an 18-tab clutter:
 - **Neural Dialogue Isolation**: Real-time vocal extraction and dialogue auto-ducking sidechain so whispered lines are crisp and loud effects don't overpower.
 - **Native HDR10 & Dolby Vision**: Passthrough and tone-mapping powered by libmpv natively outside the webview.
 - **AniSkip / IntroDB Integration**: Seamlessly skip anime openings, endings, and recap segments.
+- **Progressive Debounced Seeking & Hold-to-Peek `D` Stats**: Accelerating arrow-key scrub steps and tap-to-toggle / hold-to-peek playback telemetry.
+- **Cross-Device Handoff (`?handoff=`) & Web MediaSession**: Copy a resumable playback handoff URL at the exact timestamp from the player pill, with OS/hardware media-key integration.
+- **64-bit OpenSubtitles Hash (`oshash`)**: Pure-TypeScript OpenSubtitles file-hash calculation for exact frame-accurate subtitle matching.
 
 ### 🌐 Universal Sources & Debrid Cloud
 - **Debrid Providers**: Real-Debrid, AllDebrid, Premiumize, TorBox, and Debrid-Link with parallel cache verification.
-- **Stremio Addon Ecosystem**: Full support for `stremio://` and HTTPS addon manifests with non-blocking async queries (6 s per-addon deadline).
+- **Stremio Addon Ecosystem**: Full support for `stremio://` and HTTPS addon manifests with **All Sources / Community / Official** & **Content Type** filters (including `tracking` add-ons), resource capability badges, 1-click **Copy Manifest URL**, and non-blocking async queries (6 s per-addon deadline).
 - **Local Media & Media Servers**: Plex, Jellyfin, and local folder scanning with instant metadata matching.
 - **IPTV & Live TV**: M3U, Xtream codes, and XMLTV EPG grid with DVR capabilities.
 
 ### 🔄 Sync, Profiles & Privacy
 - **Multi-Tracker Scrobbling**: Trakt, Simkl, MyAnimeList, and AniList two-way history sync.
 - **Multi-Profile Support**: Up to 8 isolated profiles with dedicated PIN protection, kids mode, and separate preferences.
+- **Unified Cross-Media Taste Graph**: Stats & Wrapped view aggregates genre, studio, creator, and rating signals across movies, series, anime, and opt-in Adult Hub preferences.
+- **Opt-In Adult Hub (Hideable)**: Modular metadata graph with StashDB/TPDB enrichment, self-hosted GitHub add-on presets (15 s cold-start support), debrid-aware inline streams, and smart playlists.
 - **Zero Telemetry**: No tracking, analytics, or background call-homes. Debrid API keys and credentials are saved securely in local storage / OS Keychain.
 
 ---
