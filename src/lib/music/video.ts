@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import {
   musicVideoMaxHeight,
   musicVideoQuality,
@@ -125,7 +125,7 @@ function boundedResolve(
 ): Promise<MusicVideoStream> {
   const work = (async () => {
     const resolved = videoTargetResolver ? await videoTargetResolver(track) : null;
-    return invoke<MusicVideoStream>("music_video_stream", {
+    return musicInvoke<MusicVideoStream>("music_video_stream", {
       track: resolved ?? track,
       maxHeight: musicVideoMaxHeight(quality),
     });

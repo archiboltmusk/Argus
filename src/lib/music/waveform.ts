@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import {
   COLUMNS_PER_SECOND,
   createPeaks,
@@ -69,7 +69,7 @@ function remember(view: TrackWaveform): void {
 
 async function readWindow(start: number, seconds: number): Promise<Float32Array | null> {
   try {
-    const bytes = await invoke<ArrayBuffer>("music_scratch_window", {
+    const bytes = await musicInvoke<ArrayBuffer>("music_scratch_window", {
       start,
       seconds,
       rate: ANALYSIS_RATE,

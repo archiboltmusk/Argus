@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 
 export type CableStatus = {
   supported: boolean;
@@ -48,18 +48,18 @@ export const IDLE_CABLE: CableStatus = {
 
 export async function cableStatus(): Promise<CableStatus> {
   try {
-    return await invoke<CableStatus>("music_cable_status");
+    return await musicInvoke<CableStatus>("music_cable_status");
   } catch {
     return IDLE_CABLE;
   }
 }
 
 export function cableCreate(rate?: number): Promise<CableStatus> {
-  return invoke("music_cable_create", { rate: rate ?? null });
+  return musicInvoke("music_cable_create", { rate: rate ?? null });
 }
 
 export function cableDestroy(): Promise<CableStatus> {
-  return invoke("music_cable_destroy");
+  return musicInvoke("music_cable_destroy");
 }
 
 export function cableHertz(rate: number | null): string {

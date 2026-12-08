@@ -22,6 +22,14 @@ function evaluate(file: string, resolve: (name: string) => unknown): any {
 function loadVideo(invoke: (command: string, args: any) => Promise<any>) {
   const calls: string[] = [];
   const api = evaluate("video.ts", (name: string) => {
+    if (name === "./invoke")
+      return {
+        isTauriMusicEnv: () => true,
+        musicInvoke: (command: string, args: any) => {
+          calls.push(command);
+          return invoke(command, args);
+        },
+      };
     if (name === "@tauri-apps/api/core")
       return {
         invoke: (command: string, args: any) => {

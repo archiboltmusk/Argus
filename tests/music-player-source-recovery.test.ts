@@ -133,6 +133,13 @@ function fixture(
       if (failImmediately && args.track.connectorId === "spotify")
         throw new Error("Spotify unavailable");
     },
+    musicInvoke: async (command: string, args: { track: MusicTrack }) => {
+      if (command !== "music_play_track") return;
+      attempts.push(args.track);
+      if (youtubeFailure && args.track.connectorId === "youtube") throw new Error(youtubeFailure);
+      if (failImmediately && args.track.connectorId === "spotify")
+        throw new Error("Spotify unavailable");
+    },
     stopCastOwner: async () => {},
     ensureNativeEvents: async () => {},
     updateMediaSession: () => {},

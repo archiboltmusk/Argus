@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import type { SpotifyStatus } from "./types";
 
 // Keep in sync with REDIRECT_PORT and redirect_uri in src-tauri/src/music/spotify/auth.rs.
@@ -20,16 +20,16 @@ export type SpotifyDevicePoll =
 
 /** Starts Spotify's device pairing; the prompt carries the code the user enters at spotify.com/pair. */
 export function startSpotifyDevicePairing(): Promise<SpotifyDevicePrompt> {
-  return invoke("music_spotify_device_start");
+  return musicInvoke("music_spotify_device_start");
 }
 
 /** One pairing poll. Poll no faster than the returned interval until the state flips. */
 export function pollSpotifyDevicePairing(): Promise<SpotifyDevicePoll> {
-  return invoke("music_spotify_device_poll");
+  return musicInvoke("music_spotify_device_poll");
 }
 
 export function cancelSpotifyDevicePairing(): Promise<void> {
-  return invoke("music_spotify_device_cancel");
+  return musicInvoke("music_spotify_device_cancel");
 }
 
 /**
@@ -38,7 +38,7 @@ export function cancelSpotifyDevicePairing(): Promise<void> {
  * session, which this never touches.
  */
 export function connectSpotifyBrowsing(clientId?: string): Promise<SpotifyStatus> {
-  return invoke<SpotifyStatus>("music_spotify_browse_connect", {
+  return musicInvoke<SpotifyStatus>("music_spotify_browse_connect", {
     clientId: clientId?.trim() || null,
   });
 }

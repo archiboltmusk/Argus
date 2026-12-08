@@ -17,13 +17,13 @@ function load(handle: (name: string, args: any) => unknown = async () => null) {
   const module = { exports: {} };
   new Function("require", "module", "exports", outputText)(
     (name: string) => {
-      if (name === "@tauri-apps/api/core")
-        return {
-          invoke: async (command: string, args: any) => {
-            calls.push({ name: command, args });
-            return handle(command, args);
-          },
+      if (name === "@tauri-apps/api/core" || name === "./invoke") {
+        const invoke = async (command: string, args: any) => {
+          calls.push({ name: command, args });
+          return handle(command, args);
         };
+        return { invoke, musicInvoke: invoke, isTauriMusicEnv: () => true };
+      }
       if (name === "@tauri-apps/api/event")
         return {
           listen: async (_: string, callback: typeof listener) => {

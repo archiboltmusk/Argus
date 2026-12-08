@@ -9,13 +9,13 @@ function load() {
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const calls: { command: string; args: unknown }[] = [];
+  const invoke = async (command: string, args: unknown) => {
+    calls.push({ command, args });
+    return null;
+  };
   const mocks: Record<string, unknown> = {
-    "@tauri-apps/api/core": {
-      invoke: async (command: string, args: unknown) => {
-        calls.push({ command, args });
-        return null;
-      },
-    },
+    "@tauri-apps/api/core": { invoke },
+    "./invoke": { isTauriMusicEnv: () => true, musicInvoke: invoke },
   };
   const module = { exports: {} };
   new Function("require", "module", "exports", code)(

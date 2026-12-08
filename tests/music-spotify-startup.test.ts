@@ -83,6 +83,9 @@ function watchdogHarness() {
     invoke: async (command: string, args: unknown) => {
       diagnosticCommands.push({ command, args });
     },
+    musicInvoke: async (command: string, args: unknown) => {
+      diagnosticCommands.push({ command, args });
+    },
     console: { warn() {} },
   };
   const callbacks = new Function(

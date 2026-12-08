@@ -31,7 +31,11 @@ const track = (id, title) => ({
 const api = (invoke) =>
   load("video-pages", {
     "@tauri-apps/api/core": { invoke },
-    "./video-discovery": load("video-discovery", { "@tauri-apps/api/core": { invoke } }),
+    "./invoke": { isTauriMusicEnv: () => true, musicInvoke: invoke },
+    "./video-discovery": load("video-discovery", {
+      "@tauri-apps/api/core": { invoke },
+      "./invoke": { isTauriMusicEnv: () => true, musicInvoke: invoke },
+    }),
   });
 test("video pages retain more than twelve exact videos and follow cursors without repeating requests", async () => {
   const calls = [];

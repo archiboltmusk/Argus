@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 
 export type SpotifyDevice = {
   id: string;
@@ -10,15 +10,15 @@ export type SpotifyDevice = {
 };
 
 export function spotifyDevices(): Promise<SpotifyDevice[]> {
-  return invoke<SpotifyDevice[]>("music_spotify_devices");
+  return musicInvoke<SpotifyDevice[]>("music_spotify_devices");
 }
 
 export function spotifyPlaybackTarget(): Promise<string | null> {
-  return invoke<string | null>("music_spotify_device");
+  return musicInvoke<string | null>("music_spotify_device");
 }
 
 export function setSpotifyPlaybackTarget(device: string | null): Promise<void> {
-  return invoke("music_spotify_set_device", { device });
+  return musicInvoke("music_spotify_set_device", { device });
 }
 
 /** Spotify refuses playback on a device it has marked restricted, so it cannot be a target. */

@@ -32,6 +32,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommended": "Rekomendasi berikutnya",
   "music.autoplay.recommendedHint": "Diputar otomatis setelah antrean ini berakhir.",
   "music.autoplay.preparing": "Mencari lagu serupa...",
-  "music.autoplay.unavailable": "Belum ada rekomendasi. Harbor akan mencoba lagi.",
+  "music.autoplay.unavailable": "Belum ada rekomendasi. Argus akan mencoba lagi.",
 };
 export default musicQueue;

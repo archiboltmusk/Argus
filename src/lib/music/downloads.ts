@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { musicPlaybackSourceAllowed, musicSourceAllowed } from "./source-consent";
 import { appDataDir, audioDir, join } from "@tauri-apps/api/path";
 import { exists, mkdir, remove } from "@tauri-apps/plugin-fs";
@@ -176,7 +176,7 @@ export async function downloadMusic(track: MusicTrack, withFilters = false): Pro
     try {
       let source = track;
       if (track.connectorId === "catalog") {
-        const candidates = await invoke<MusicSourceCandidate[]>("music_source_candidates", {
+        const candidates = await musicInvoke<MusicSourceCandidate[]>("music_source_candidates", {
           track,
         });
         const preferred = readMusicPreference("harbor.music.preferred-source.v1");
@@ -191,7 +191,7 @@ export async function downloadMusic(track: MusicTrack, withFilters = false): Pro
         if (!candidate) throw new Error("music.download.unsupported");
         source = candidate.track;
       }
-      const stream = await invoke<{
+      const stream = await musicInvoke<{
         url: string;
         mimeType?: string;
         httpHeaders?: Record<string, string>;
@@ -230,7 +230,7 @@ export async function downloadMusic(track: MusicTrack, withFilters = false): Pro
       await handle.promise;
       if (withFilters && !canceled.has(id)) {
         try {
-          await invoke<boolean>("music_export_filtered", { path });
+          await musicInvoke<boolean>("music_export_filtered", { path });
         } catch (error) {
           entry.error = error instanceof Error ? error.message : "music.download.filterFailed";
         }

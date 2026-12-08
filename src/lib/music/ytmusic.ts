@@ -1,16 +1,16 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 
 /** Opens Google's own YouTube Music in a Harbor webview, reusing the window if it exists. */
 export function openYouTubeMusic(): Promise<void> {
-  return invoke("ytmusic_open");
+  return musicInvoke("ytmusic_open");
 }
 
 export function closeYouTubeMusic(): Promise<void> {
-  return invoke("ytmusic_close");
+  return musicInvoke("ytmusic_close");
 }
 
 export function isYouTubeMusicOpen(): Promise<boolean> {
-  return invoke<boolean>("ytmusic_is_open");
+  return musicInvoke<boolean>("ytmusic_is_open");
 }
 
 export type YouTubeMusicRect = {
@@ -28,15 +28,15 @@ export type YouTubeMusicRect = {
  * openYouTubeMusic and its separate window.
  */
 export function embedYouTubeMusic(geom: YouTubeMusicRect): Promise<void> {
-  return invoke("ytmusic_embed", { geom });
+  return musicInvoke("ytmusic_embed", { geom });
 }
 
 export function setYouTubeMusicRect(geom: YouTubeMusicRect): Promise<void> {
-  return invoke("ytmusic_set_geometry", { geom });
+  return musicInvoke("ytmusic_set_geometry", { geom });
 }
 
 export function unembedYouTubeMusic(): Promise<void> {
-  return invoke("ytmusic_unembed");
+  return musicInvoke("ytmusic_unembed");
 }
 
 /**
@@ -44,5 +44,5 @@ export function unembedYouTubeMusic(): Promise<void> {
  * ignores. The Music view must therefore hide this explicitly when it stops being the top view.
  */
 export function setYouTubeMusicVisible(visible: boolean): Promise<void> {
-  return invoke("ytmusic_set_visible", { visible });
+  return musicInvoke("ytmusic_set_visible", { visible });
 }

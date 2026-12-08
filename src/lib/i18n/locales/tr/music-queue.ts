@@ -34,6 +34,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommended": "Sıradaki öneriler",
   "music.autoplay.recommendedHint": "Bu kuyruk sona erdiğinde otomatik olarak çalınır.",
   "music.autoplay.preparing": "Benzer şarkılar aranıyor...",
-  "music.autoplay.unavailable": "Henüz öneri yok. Harbor yeniden deneyecek.",
+  "music.autoplay.unavailable": "Henüz öneri yok. Argus yeniden deneyecek.",
 };
 export default musicQueue;

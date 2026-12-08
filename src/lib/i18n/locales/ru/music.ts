@@ -116,17 +116,17 @@ const music: Record<string, string> = {
     "Отправляйте то, что играет, на виртуальный микрофон, чтобы друзья в звонке это слышали. У вас звук остаётся в колонках.",
   "music.broadcast.title": "Транслировать в голосовой чат",
   "music.cable.mac.installNeeded":
-    "Harbor может установить собственный виртуальный микрофон. macOS запросит пароль администратора, затем Core Audio перезапустится.",
-  "music.cable.mac.installMissing": "В этой сборке Harbor нет драйвера виртуального микрофона.",
+    "Argus может установить собственный виртуальный микрофон. macOS запросит пароль администратора, затем Core Audio перезапустится.",
+  "music.cable.mac.installMissing": "В этой сборке Argus нет драйвера виртуального микрофона.",
   "music.cable.mac.installCancelled": "Установка отменена.",
   "music.cable.mac.installFailed": "Не удалось установить виртуальный микрофон.",
   "music.cable.mac.restartNeeded":
     "Виртуальный микрофон установлен, но Core Audio его ещё не увидел. Перезагрузите Mac, чтобы завершить.",
   "music.cable.mac.updateAvailable":
-    "В этой версии Harbor есть более новый виртуальный микрофон. Установите его, чтобы кабель продолжал работать.",
-  "music.cable.title": "Виртуальный микрофон Harbor",
+    "В этой версии Argus есть более новый виртуальный микрофон. Установите его, чтобы кабель продолжал работать.",
+  "music.cable.title": "Виртуальный микрофон Argus",
   "music.cable.blurb":
-    "Harbor сам создаёт виртуальный микрофон. Ничего не нужно скачивать и устанавливать.",
+    "Argus сам создаёт виртуальный микрофон. Ничего не нужно скачивать и устанавливать.",
   "music.cable.create": "Создать виртуальный микрофон",
   "music.cable.remove": "Удалить виртуальный микрофон",
   "music.cable.spec": "{rate}, {depth}",
@@ -146,16 +146,16 @@ const music: Record<string, string> = {
   "music.cable.depth.int32": "32 бита",
   "music.cable.depth.int24": "24 бита",
   "music.cable.depth.int16": "16 бит",
-  "music.cable.unknownSpec": "Harbor не может прочитать согласованный формат",
+  "music.cable.unknownSpec": "Argus не может прочитать согласованный формат",
   "music.cable.noServer": "Ни один звуковой сервер не запущен",
-  "music.cable.driverNeeded": "Harbor пока не умеет создавать виртуальный микрофон в этой системе",
+  "music.cable.driverNeeded": "Argus пока не умеет создавать виртуальный микрофон в этой системе",
   "music.cable.pipewireFailed": "PipeWire не запустил петлю",
   "music.cable.createFailed": "Не удалось создать виртуальный микрофон",
   "music.cable.installNeeded": "Для установки виртуального микрофона нужно ваше разрешение",
-  "music.cable.installMissing": "В этой сборке Harbor нет виртуального микрофона",
+  "music.cable.installMissing": "В этой сборке Argus нет виртуального микрофона",
   "music.cable.restartNeeded": "Чтобы микрофон появился, звуковую систему нужно перезапустить",
   "music.cable.updateAvailable":
-    "В этом Harbor есть более новый виртуальный микрофон. Пересоздайте его для обновления.",
+    "В этом Argus есть более новый виртуальный микрофон. Пересоздайте его для обновления.",
   "dj.crossfade": "Кроссфейдер",
   "dj.b.broadcasting": "Ведёт трансляцию",
   "dj.b.eject": "Извлечь",
@@ -274,7 +274,7 @@ const music: Record<string, string> = {
   "music.library.localEmpty": "Добавьте папку с музыкой, чтобы просматривать свою коллекцию здесь.",
   "music.library.noMatches": "В локальной коллекции ничего не найдено.",
   "music.legal.summary":
-    "Harbor — независимый музыкальный клиент. Используйте только файлы и сервисы, к которым у вас есть право доступа. Записи каталога не предоставляют прав на прослушивание или распространение.",
+    "Argus — независимый музыкальный клиент. Используйте только файлы и сервисы, к которым у вас есть право доступа. Записи каталога не предоставляют прав на прослушивание или распространение.",
   "music.legal.title": "Источники музыки, конфиденциальность и условия",
   "music.legal.services":
     "Сторонние сервисы устанавливают собственные требования к аккаунтам, подпискам и регионам. Названия, изображения и логотипы обозначают их владельцев и не подразумевают одобрения. Подключение сервиса не обходит его ограничения.",
@@ -285,7 +285,7 @@ const music: Record<string, string> = {
   "music.home.discover": "Откройте музыку, к которой захочется вернуться",
   "music.home.title": "Ваша музыка. И целый мир открытий.",
   "music.home.body":
-    "Добавьте свою коллекцию, найдите новых любимых исполнителей и слушайте музыку в любом разделе Harbor.",
+    "Добавьте свою коллекцию, найдите новых любимых исполнителей и слушайте музыку в любом разделе Argus.",
   "music.home.exploreRelease": "Открыть релиз",
   "music.home.addFolder": "Добавить папку с музыкой",
   "music.home.yourFiles": "Ваши файлы на первом месте",
@@ -353,13 +353,13 @@ const music: Record<string, string> = {
   "music.source.none": "Подходящий источник сейчас недоступен.",
   "music.consent.title": "Прежде чем включить YouTube, SoundCloud или Spotify",
   "music.consent.hosting":
-    "Harbor не размещает музыку. Это открытый код, написанный участниками со всего мира, который открывает общедоступные страницы выбранных вами сервисов. Ни Harbor, ни его участники ничего не хранят, не загружают и не раздают.",
+    "Argus не размещает музыку. Это открытый код, написанный участниками со всего мира, который открывает общедоступные страницы выбранных вами сервисов. Ни Argus, ни его участники ничего не хранят, не загружают и не раздают.",
   "music.consent.terms":
-    "YouTube, SoundCloud и Spotify — независимые сервисы со своими условиями использования. Включая один из них здесь, вы соглашаетесь соблюдать его условия и прекратить использование, если перестанете их принимать. Harbor не связан с этими сервисами и не одобрен ими.",
+    "YouTube, SoundCloud и Spotify — независимые сервисы со своими условиями использования. Включая один из них здесь, вы соглашаетесь соблюдать его условия и прекратить использование, если перестанете их принимать. Argus не связан с этими сервисами и не одобрен ими.",
   "music.consent.responsibility":
-    "Вы отвечаете за то, как используете эти источники, и за соблюдение законов своей страны. Участники Harbor не несут ответственности за то, что вы воспроизводите, скачиваете или передаёте.",
+    "Вы отвечаете за то, как используете эти источники, и за соблюдение законов своей страны. Участники Argus не несут ответственности за то, что вы воспроизводите, скачиваете или передаёте.",
   "music.consent.rights":
-    "Уважайте тех, кто создал эту музыку. Не используйте Harbor для распространения, продажи или публикации произведений, правами на которые вы не владеете. Если вы правообладатель, обратитесь к сервису, размещающему контент.",
+    "Уважайте тех, кто создал эту музыку. Не используйте Argus для распространения, продажи или публикации произведений, правами на которые вы не владеете. Если вы правообладатель, обратитесь к сервису, размещающему контент.",
   "music.consent.readTerms": "Читать условия {service}",
   "music.consent.enable": "Включите нужные вам источники",
   "music.consent.scroll": "Дочитайте до конца, чтобы продолжить",
@@ -371,7 +371,7 @@ const music: Record<string, string> = {
   "music.artist.inPlaylists": "Плейлисты с {name}",
   "music.audio.preferredSource": "Предпочитаемый источник",
   "music.audio.preferredSourceHint":
-    "Harbor сначала играет отсюда, затем переходит к любому рабочему источнику.",
+    "Argus сначала играет отсюда, затем переходит к любому рабочему источнику.",
   "music.spotify.connect": "Spotify Premium",
   "music.spotify.connectDetail": "Подключите один раз для встроенного воспроизведения без рекламы.",
   "music.spotify.connectAction": "Подключить",
@@ -419,7 +419,7 @@ const music: Record<string, string> = {
   "music.lastfm.finish": "Завершить подключение",
   "music.lastfm.authorize": "Авторизовать Last.fm",
   "music.lastfm.browserPrompt":
-    "Разрешите доступ Harbor в браузере, затем завершите подключение здесь.",
+    "Разрешите доступ Argus в браузере, затем завершите подключение здесь.",
   "music.rail.spotlight": "Треки в центре внимания",
   "music.rail.spotlightSubtitle": "Лучшие композиции из всех ваших источников",
   "music.rail.artists": "Часто звучащие исполнители",
@@ -448,7 +448,7 @@ const music: Record<string, string> = {
   "music.spotifySetup.createBody":
     "Создайте приложение в панели разработчика с помощью аккаунта Spotify Premium.",
   "music.spotifySetup.dashboard": "Открыть панель Spotify",
-  "music.spotifySetup.redirectTitle": "Добавьте URI перенаправления Harbor",
+  "music.spotifySetup.redirectTitle": "Добавьте URI перенаправления Argus",
   "music.spotifySetup.redirectBody":
     "В настройках приложения добавьте этот URI перенаправления в точности и сохраните изменения.",
   "music.spotifySetup.redirectLabel": "URI перенаправления",
@@ -503,16 +503,16 @@ const music: Record<string, string> = {
   "music.playlist.new": "Новый плейлист",
   "music.row.charts": "Чарты",
   "music.connect.shelfTitle": "Подключите {name}, чтобы заполнить эту полку",
-  "music.connect.shelfBody": "Harbor не угадывает ряд, который нечем подкрепить реальными данными.",
+  "music.connect.shelfBody": "Argus не угадывает ряд, который нечем подкрепить реальными данными.",
   "music.connect.title": "Подключить {name}",
   "music.connect.connected": "Подключено как {account}",
   "music.connect.browserHandoff":
-    "Подтвердите Harbor в браузере, затем завершите подключение здесь.",
+    "Подтвердите Argus в браузере, затем завершите подключение здесь.",
   "music.connect.scanningFolder": "Читаем папку. Большая библиотека займёт время.",
   "music.connect.scanned": "Просканировано файлов: {count}",
   "music.connect.connecting": "Подключение",
   "music.connect.chooseFolder": "Выбрать папку",
-  "music.connections.subtitle": "Всё, откуда Harbor может играть музыку",
+  "music.connections.subtitle": "Всё, откуда Argus может играть музыку",
   "music.connections.capability.search": "Поиск",
   "music.connections.empty": "В этой сборке нет источников музыки.",
   "music.row.stationBadge": "Радио",
@@ -521,7 +521,7 @@ const music: Record<string, string> = {
   "music.transport.repeatAll": "Повтор всего",
   "music.transport.repeat": "Повтор",
   "music.footer.connections": "Подключения",
-  "music.footer.harbor": "Harbor",
+  "music.footer.harbor": "Argus",
   "music.footer.setup": "Настройка",
   "music.hero.resumeAt": "{artist} в {source}, пауза на {time}",
   "music.hero.pausedAt": "Пауза на {time}",
@@ -540,7 +540,7 @@ const music: Record<string, string> = {
     "Подключите Last.fm, и эта полка соберётся из тегов, которые вы действительно скробблите.",
   "music.connect.serverName": "медиасервер или папку",
   "music.connect.serverBody":
-    "Укажите Harbor папку, Plex, Jellyfin, Navidrome или Subsonic, и эта полка заполнится альбомами, которые у вас уже есть.",
+    "Укажите Argus папку, Plex, Jellyfin, Navidrome или Subsonic, и эта полка заполнится альбомами, которые у вас уже есть.",
   "music.row.recents": "Продолжите с того же места",
   "music.row.fresh": "Новое у исполнителей, которых вы слушаете",
   "music.row.freshSubtitle": "Новые релизы исполнителей из вашей истории прослушивания",

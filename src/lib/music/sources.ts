@@ -1,6 +1,6 @@
 import { compatibleVocalVersion } from "./source-version";
 import { filterMusicSourceCandidates } from "./source-consent";
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { withTimeout } from "@/lib/progressive-rows";
 import { loadArtistFreshTracks } from "./artist-releases";
 import { readMusicPreference, writeMusicPreference } from "./preferences";
@@ -24,7 +24,7 @@ export async function searchMusic(
   limit = 24,
   connector?: string,
 ): Promise<MusicTrack[]> {
-  return invoke<MusicTrack[]>("music_search", { query, limit, connector });
+  return musicInvoke<MusicTrack[]>("music_search", { query, limit, connector });
 }
 
 export function favoriteArtists(tracks: MusicTrack[]): string[] {
@@ -105,14 +105,14 @@ function interleave(lanes: MusicTrack[][], limit: number): MusicTrack[] {
 }
 
 export function getMusicHealth(): Promise<MusicConnectorHealth[]> {
-  return invoke<MusicConnectorHealth[]>("music_health");
+  return musicInvoke<MusicConnectorHealth[]>("music_health");
 }
 
 export function getMusicSourceCandidates(
   track: MusicTrack,
   connector?: string,
 ): Promise<MusicSourceCandidate[]> {
-  return invoke<MusicSourceCandidate[]>("music_source_candidates", { track, connector }).then(
+  return musicInvoke<MusicSourceCandidate[]>("music_source_candidates", { track, connector }).then(
     (candidates) =>
       filterMusicSourceCandidates(
         candidates.filter((candidate) => compatibleVocalVersion(track, candidate.track)),
@@ -121,15 +121,15 @@ export function getMusicSourceCandidates(
 }
 
 export function getSpotifyStatus(): Promise<SpotifyStatus> {
-  return invoke<SpotifyStatus>("music_spotify_status");
+  return musicInvoke<SpotifyStatus>("music_spotify_status");
 }
 
 export function connectSpotify(): Promise<SpotifyStatus> {
-  return invoke<SpotifyStatus>("music_spotify_connect");
+  return musicInvoke<SpotifyStatus>("music_spotify_connect");
 }
 
 export function disconnectSpotify(): Promise<void> {
-  return invoke("music_spotify_disconnect");
+  return musicInvoke("music_spotify_disconnect");
 }
 
 function normalize(value: string): string {
@@ -356,7 +356,7 @@ export async function searchAcrossMusicSources(
   if (ids.length === 0) {
     // Health is unreadable, so fall back to the Rust fan-out under one deadline for all of it.
     const results = await withTimeout(
-      invoke<MusicSearchResults>("music_search_typed", {
+      musicInvoke<MusicSearchResults>("music_search_typed", {
         query,
         limit: pool,
         connector: undefined,
@@ -372,7 +372,7 @@ export async function searchAcrossMusicSources(
     ids.map(async (id) => {
       try {
         const results = await withTimeout(
-          invoke<MusicSearchResults>("music_search_typed", { query, limit: pool, connector: id }),
+          musicInvoke<MusicSearchResults>("music_search_typed", { query, limit: pool, connector: id }),
           SEARCH_LANE_TIMEOUT_MS,
         );
         return { id, results, error: null as string | null };

@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "@/lib/music/invoke";
 import { copyText } from "@/lib/clipboard-text";
 import { Check, ExternalLink, Music2, Unplug, X } from "@/components/icons/music-icons";
 import { ModalShell, useModalExit } from "@/components/modal-shell";
@@ -261,7 +261,7 @@ export function MusicSourcePicker({
     setDiagnostics({ status: "copying" });
     let report: string | undefined;
     try {
-      report = await invoke<string>("music_playback_diagnostics", {
+      report = await musicInvoke<string>("music_playback_diagnostics", {
         failure: request.failure ?? "",
         connector: failedTrack.connectorId ?? null,
       });

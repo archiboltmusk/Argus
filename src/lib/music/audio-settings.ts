@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { useEffect, useSyncExternalStore } from "react";
 import { clampNumber, normalizePeq, type PeqFilter } from "./parametric-eq";
 import { broadcastWindowState, subscribeWindowState } from "./window-sync";
@@ -150,7 +150,7 @@ export const getMusicAudioSettingsSnapshot = () => snapshot;
 
 export function initializeMusicAudioSettings(force = false): Promise<void> {
   if (initialization && !force) return initialization;
-  initialization = invoke<MusicAudioSettingsValue>("music_audio_settings_get").then(
+  initialization = musicInvoke<MusicAudioSettingsValue>("music_audio_settings_get").then(
     (settings) => publish({ settings: normalizeMusicAudio(settings), ready: true, error: false }),
     () => {
       publish({ ready: true, error: true });
@@ -187,7 +187,7 @@ export async function saveMusicAudioSettings(
   publish({ saving: true, error: false });
   try {
     const saved = normalizeMusicAudio(
-      await invoke<MusicAudioSettingsValue>("music_audio_settings_set", {
+      await musicInvoke<MusicAudioSettingsValue>("music_audio_settings_set", {
         settings: normalizeMusicAudio(settings),
       }),
     );
@@ -200,4 +200,4 @@ export async function saveMusicAudioSettings(
   }
 }
 
-export const loadMusicAudioDevices = () => invoke<MusicAudioDevice[]>("music_audio_devices");
+export const loadMusicAudioDevices = () => musicInvoke<MusicAudioDevice[]>("music_audio_devices");

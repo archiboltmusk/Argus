@@ -40,6 +40,19 @@ function loadPlayer() {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const resolve = (name: string): any => {
+    if (name === "./invoke")
+      return {
+        isTauriMusicEnv: () => true,
+        musicInvoke: async (command: string, args: any) => {
+          calls.push({ command, args });
+          if (command === "music_db_init")
+            return { likedIds: [], likedTracks: [], recents: [one], queue: [one, two] };
+          if (command === "music_source_candidates") return [];
+          return undefined;
+        },
+      };
+    if (name === "./web-player")
+      return { subscribeWebPlaybackEvents: () => () => {} };
     if (name === "@tauri-apps/api/core")
       return {
         invoke: async (command: string, args: any) => {

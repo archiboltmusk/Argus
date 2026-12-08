@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 
 export const LASTFM_API_KEY = "harbor.lastfm.v1.apiKey";
 export const LASTFM_API_SECRET = "harbor.lastfm.v1.apiSecret";
@@ -21,7 +21,7 @@ export type LastFmStatus = {
 };
 
 export function startLastFmAuth(apiKey: string, apiSecret: string): Promise<LastFmAuthStart> {
-  return invoke<LastFmAuthStart>("music_lastfm_auth", { apiKey, apiSecret });
+  return musicInvoke<LastFmAuthStart>("music_lastfm_auth", { apiKey, apiSecret });
 }
 
 export function completeLastFmAuth(
@@ -29,7 +29,7 @@ export function completeLastFmAuth(
   apiSecret: string,
   token: string,
 ): Promise<LastFmSession> {
-  return invoke<LastFmSession>("music_lastfm_complete_auth", {
+  return musicInvoke<LastFmSession>("music_lastfm_complete_auth", {
     apiKey,
     apiSecret,
     token,
@@ -37,5 +37,5 @@ export function completeLastFmAuth(
 }
 
 export function getLastFmStatus(): Promise<LastFmStatus> {
-  return invoke<LastFmStatus>("music_lastfm_status");
+  return musicInvoke<LastFmStatus>("music_lastfm_status");
 }

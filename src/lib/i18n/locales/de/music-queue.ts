@@ -37,6 +37,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommendedHint":
     "Wird nach dem Ende dieser Warteschlange automatisch abgespielt.",
   "music.autoplay.preparing": "Ähnliche Songs werden gesucht...",
-  "music.autoplay.unavailable": "Noch keine Empfehlungen verfügbar. Harbor versucht es erneut.",
+  "music.autoplay.unavailable": "Noch keine Empfehlungen verfügbar. Argus versucht es erneut.",
 };
 export default musicQueue;

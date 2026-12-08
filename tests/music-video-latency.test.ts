@@ -18,13 +18,13 @@ function load(handle: (name: string, args: any) => unknown = async () => null) {
   const module = { exports: {} };
   new Function("require", "module", "exports", compile("video.ts"))(
     (name: string) => {
-      if (name === "@tauri-apps/api/core")
-        return {
-          invoke: async (command: string, args: any) => {
-            calls.push({ name: command, args });
-            return handle(command, args);
-          },
+      if (name === "@tauri-apps/api/core" || name === "./invoke") {
+        const invoke = async (command: string, args: any) => {
+          calls.push({ name: command, args });
+          return handle(command, args);
         };
+        return { invoke, musicInvoke: invoke, isTauriMusicEnv: () => true };
+      }
       if (name === "@tauri-apps/api/event")
         return {
           listen: async (_: string, callback: typeof listener) => {
@@ -59,13 +59,12 @@ function loadDiscovery(handle: (name: string, args: any) => unknown) {
   const module = { exports: {} };
   new Function("require", "module", "exports", compile("video-discovery.ts"))(
     (name: string) => {
-      assert.equal(name, "@tauri-apps/api/core");
-      return {
-        invoke: async (command: string, args: any) => {
-          if (command === "music_search_videos") queries.push(args.query);
-          return handle(command, args);
-        },
+      assert.ok(name === "@tauri-apps/api/core" || name === "./invoke", name);
+      const invoke = async (command: string, args: any) => {
+        if (command === "music_search_videos") queries.push(args.query);
+        return handle(command, args);
       };
+      return { invoke, musicInvoke: invoke, isTauriMusicEnv: () => true };
     },
     module,
     module.exports,

@@ -114,18 +114,18 @@ const music: Record<string, string> = {
     "再生中の音を仮想マイクへ送り、通話中の友達にも聞こえるようにします。自分のスピーカーでもそのまま聞けます。",
   "music.broadcast.title": "ボイスチャットに配信",
   "music.cable.mac.installNeeded":
-    "Harbor は独自の仮想マイクをインストールできます。macOS が管理者パスワードを求め、その後 Core Audio が再起動します。",
+    "Argus は独自の仮想マイクをインストールできます。macOS が管理者パスワードを求め、その後 Core Audio が再起動します。",
   "music.cable.mac.installMissing":
-    "このビルドの Harbor には仮想マイクのドライバが含まれていません。",
+    "このビルドの Argus には仮想マイクのドライバが含まれていません。",
   "music.cable.mac.installCancelled": "インストールをキャンセルしました。",
   "music.cable.mac.installFailed": "仮想マイクをインストールできませんでした。",
   "music.cable.mac.restartNeeded":
     "仮想マイクはインストール済みですが、Core Audio がまだ認識していません。Mac を再起動して完了してください。",
   "music.cable.mac.updateAvailable":
-    "このバージョンの Harbor には新しい仮想マイクが含まれています。ケーブルを使い続けるにはインストールしてください。",
-  "music.cable.title": "Harbor 仮想マイク",
+    "このバージョンの Argus には新しい仮想マイクが含まれています。ケーブルを使い続けるにはインストールしてください。",
+  "music.cable.title": "Argus 仮想マイク",
   "music.cable.blurb":
-    "Harbor が仮想マイクを自分で用意します。ダウンロードもインストールも不要です。",
+    "Argus が仮想マイクを自分で用意します。ダウンロードもインストールも不要です。",
   "music.cable.create": "仮想マイクを作成",
   "music.cable.remove": "仮想マイクを削除",
   "music.cable.spec": "{rate}、{depth}",
@@ -145,16 +145,16 @@ const music: Record<string, string> = {
   "music.cable.depth.int32": "32bit",
   "music.cable.depth.int24": "24bit",
   "music.cable.depth.int16": "16bit",
-  "music.cable.unknownSpec": "Harbor はネゴシエートされた形式を読み取れません",
+  "music.cable.unknownSpec": "Argus はネゴシエートされた形式を読み取れません",
   "music.cable.noServer": "オーディオサーバーが動いていません",
-  "music.cable.driverNeeded": "Harbor はこのシステムではまだ仮想マイクを作れません",
+  "music.cable.driverNeeded": "Argus はこのシステムではまだ仮想マイクを作れません",
   "music.cable.pipewireFailed": "PipeWire がループバックを起動しませんでした",
   "music.cable.createFailed": "仮想マイクを作成できませんでした",
   "music.cable.installNeeded": "仮想マイクのインストールには許可が必要です",
-  "music.cable.installMissing": "このビルドの Harbor には仮想マイクが含まれていません",
+  "music.cable.installMissing": "このビルドの Argus には仮想マイクが含まれていません",
   "music.cable.restartNeeded": "仮想マイクが現れるにはオーディオシステムの再起動が必要です",
   "music.cable.updateAvailable":
-    "この Harbor には新しい仮想マイクが入っています。作り直すと更新されます。",
+    "この Argus には新しい仮想マイクが入っています。作り直すと更新されます。",
   "dj.crossfade": "クロスフェーダー",
   "dj.b.broadcasting": "配信を送出中",
   "dj.b.eject": "取り出す",
@@ -272,7 +272,7 @@ const music: Record<string, string> = {
   "music.library.localEmpty": "音楽フォルダーを追加すると、ここでコレクションを閲覧できます。",
   "music.library.noMatches": "ローカルコレクションに一致する項目がありません。",
   "music.legal.summary":
-    "Harborは独立した音楽クライアントです。アクセスが許可されたファイルやサービスを使用してください。カタログへの掲載は、視聴や再配布の権利を付与するものではありません。",
+    "Argusは独立した音楽クライアントです。アクセスが許可されたファイルやサービスを使用してください。カタログへの掲載は、視聴や再配布の権利を付与するものではありません。",
   "music.legal.title": "音楽ソース、プライバシー、利用規約",
   "music.legal.services":
     "外部サービスは、アカウント、サブスクリプション、地域に関する独自の要件を定めています。名称、画像、ロゴは所有者を示すもので、推奨を意味しません。サービスへの接続によって制限を回避することはできません。",
@@ -283,7 +283,7 @@ const music: Record<string, string> = {
   "music.home.discover": "手元に残したくなる音楽を発見",
   "music.home.title": "あなたの音楽。その先に広がる世界。",
   "music.home.body":
-    "コレクションを追加して、新しいお気に入りを見つけ、Harborのどこでも音楽を楽しめます。",
+    "コレクションを追加して、新しいお気に入りを見つけ、Argusのどこでも音楽を楽しめます。",
   "music.home.exploreRelease": "リリースを見る",
   "music.home.addFolder": "音楽フォルダーを追加",
   "music.home.yourFiles": "あなたのファイルを主役に",
@@ -351,13 +351,13 @@ const music: Record<string, string> = {
   "music.source.none": "現在、一致するソースはありません。",
   "music.consent.title": "YouTube、SoundCloud、Spotify を有効にする前に",
   "music.consent.hosting":
-    "Harbor は音楽を保有していません。世界中の貢献者が書いたオープンソースのコードであり、有効にしたサービスの公開ページを開くだけです。Harbor も開発者も、コンテンツを保存・アップロード・配信することはありません。",
+    "Argus は音楽を保有していません。世界中の貢献者が書いたオープンソースのコードであり、有効にしたサービスの公開ページを開くだけです。Argus も開発者も、コンテンツを保存・アップロード・配信することはありません。",
   "music.consent.terms":
-    "YouTube、SoundCloud、Spotify はそれぞれ独自の利用規約を持つ独立したサービスです。ここで有効にすることは、その規約に従い、受け入れられなくなった場合は利用をやめることに同意する意味になります。Harbor はいずれのサービスとも提携・承認・関連はありません。",
+    "YouTube、SoundCloud、Spotify はそれぞれ独自の利用規約を持つ独立したサービスです。ここで有効にすることは、その規約に従い、受け入れられなくなった場合は利用をやめることに同意する意味になります。Argus はいずれのサービスとも提携・承認・関連はありません。",
   "music.consent.responsibility":
-    "これらのソースの使い方と、居住地の法律の遵守については、利用者本人が責任を負います。再生・ダウンロード・共有する内容について、Harbor の貢献者は一切の責任を負いません。",
+    "これらのソースの使い方と、居住地の法律の遵守については、利用者本人が責任を負います。再生・ダウンロード・共有する内容について、Argus の貢献者は一切の責任を負いません。",
   "music.consent.rights":
-    "この音楽を作った人々を尊重してください。権利を持たない作品の再配布・販売・公開に Harbor を使用しないでください。権利者の方は、コンテンツを提供しているサービスへお問い合わせください。",
+    "この音楽を作った人々を尊重してください。権利を持たない作品の再配布・販売・公開に Argus を使用しないでください。権利者の方は、コンテンツを提供しているサービスへお問い合わせください。",
   "music.consent.readTerms": "{service} の規約を読む",
   "music.consent.enable": "使用するソースを有効にしてください",
   "music.consent.scroll": "続けるには最後まで読んでください",
@@ -369,7 +369,7 @@ const music: Record<string, string> = {
   "music.artist.inPlaylists": "{name} を含むプレイリスト",
   "music.audio.preferredSource": "優先するソース",
   "music.audio.preferredSourceHint":
-    "Harbor はまずここから再生し、失敗したら使えるソースに切り替えます。",
+    "Argus はまずここから再生し、失敗したら使えるソースに切り替えます。",
   "music.spotify.connect": "Spotify Premium",
   "music.spotify.connectDetail": "一度接続すれば、広告なしでネイティブ再生できます。",
   "music.spotify.connectAction": "接続",
@@ -416,7 +416,7 @@ const music: Record<string, string> = {
   "music.lastfm.secret": "共有シークレット",
   "music.lastfm.finish": "接続を完了",
   "music.lastfm.authorize": "Last.fmを認証",
-  "music.lastfm.browserPrompt": "ブラウザでHarborを承認してから、ここで接続を完了してください。",
+  "music.lastfm.browserPrompt": "ブラウザでArgusを承認してから、ここで接続を完了してください。",
   "music.rail.spotlight": "注目の曲",
   "music.rail.spotlightSubtitle": "すべてのソースから選んだ注目の曲",
   "music.rail.artists": "よく聴くアーティスト",
@@ -445,7 +445,7 @@ const music: Record<string, string> = {
   "music.spotifySetup.createBody":
     "Spotify Premiumアカウントで開発者ダッシュボードからアプリを作成します。",
   "music.spotifySetup.dashboard": "Spotifyダッシュボードを開く",
-  "music.spotifySetup.redirectTitle": "HarborのリダイレクトURIを追加",
+  "music.spotifySetup.redirectTitle": "ArgusのリダイレクトURIを追加",
   "music.spotifySetup.redirectBody":
     "アプリの設定に、このリダイレクトURIを正確に入力して保存します。",
   "music.spotifySetup.redirectLabel": "リダイレクトURI",
@@ -499,16 +499,16 @@ const music: Record<string, string> = {
   "music.playlist.new": "新しいプレイリスト",
   "music.row.charts": "チャート",
   "music.connect.shelfTitle": "{name} を接続してこの棚を埋める",
-  "music.connect.shelfBody": "Harbor は実データで裏づけできない行を推測しません。",
+  "music.connect.shelfBody": "Argus は実データで裏づけできない行を推測しません。",
   "music.connect.title": "{name} を接続",
   "music.connect.connected": "{account} として接続中",
-  "music.connect.browserHandoff": "ブラウザーで Harbor を承認し、ここで接続を完了してください。",
+  "music.connect.browserHandoff": "ブラウザーで Argus を承認し、ここで接続を完了してください。",
   "music.connect.scanningFolder":
     "フォルダーを読み込み中です。大きなライブラリーは時間がかかります。",
   "music.connect.scanned": "{count} 件のファイルをスキャンしました",
   "music.connect.connecting": "接続中",
   "music.connect.chooseFolder": "フォルダーを選択",
-  "music.connections.subtitle": "Harbor が音楽を再生できるすべての接続先",
+  "music.connections.subtitle": "Argus が音楽を再生できるすべての接続先",
   "music.connections.capability.search": "検索",
   "music.connections.empty": "このビルドでは音楽ソースが見つかりません。",
   "music.row.stationBadge": "ラジオ",
@@ -517,7 +517,7 @@ const music: Record<string, string> = {
   "music.transport.repeatAll": "全曲リピート",
   "music.transport.repeat": "リピート",
   "music.footer.connections": "接続",
-  "music.footer.harbor": "Harbor",
+  "music.footer.harbor": "Argus",
   "music.footer.setup": "セットアップ",
   "music.hero.resumeAt": "{source} の {artist}、{time} で一時停止",
   "music.hero.pausedAt": "{time} で一時停止",
@@ -536,7 +536,7 @@ const music: Record<string, string> = {
     "Last.fm を接続すると、この棚は実際に scrobble したタグから作られます。",
   "music.connect.serverName": "メディアサーバーまたはフォルダー",
   "music.connect.serverBody":
-    "Harbor をフォルダーや Plex、Jellyfin、Navidrome、Subsonic に向ければ、この棚はすでに持っているアルバムで埋まります。",
+    "Argus をフォルダーや Plex、Jellyfin、Navidrome、Subsonic に向ければ、この棚はすでに持っているアルバムで埋まります。",
   "music.row.recents": "続きから再生",
   "music.row.fresh": "よく聴くアーティストの新着",
   "music.row.freshSubtitle": "再生履歴のアーティストによる最近のリリース",

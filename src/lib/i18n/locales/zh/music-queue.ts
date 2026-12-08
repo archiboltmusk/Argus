@@ -31,6 +31,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommended": "接下来推荐",
   "music.autoplay.recommendedHint": "当前队列结束后自动播放。",
   "music.autoplay.preparing": "正在查找相似歌曲...",
-  "music.autoplay.unavailable": "暂无推荐歌曲。Harbor 将重试。",
+  "music.autoplay.unavailable": "暂无推荐歌曲。Argus 将重试。",
 };
 export default musicQueue;

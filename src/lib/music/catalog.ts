@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { withTimeout } from "@/lib/progressive-rows";
 import { readCatalogPlaylistTracks } from "./catalog-playlist";
 import {
@@ -26,28 +26,28 @@ export type { MusicSourceRanked, RankedMusicSearchResults } from "./sources";
 export { sourceConnectorIdsOf, sourceCountOf, sourceRankOf } from "./sources";
 
 export function loadHomeRows(refresh = false): Promise<MusicCatalogRow[]> {
-  return invoke<MusicCatalogRow[]>("music_home_rows", { refresh });
+  return musicInvoke<MusicCatalogRow[]>("music_home_rows", { refresh });
 }
 
 export function browseConnector(connector: string): Promise<MusicCatalogRow[]> {
-  return invoke<MusicCatalogRow[]>("music_browse_connector", { connector });
+  return musicInvoke<MusicCatalogRow[]>("music_browse_connector", { connector });
 }
 
 /** Grouped rows for a source's own library surface (for example YouTube Music's saved items). */
 export function loadConnectorLibrary(connector: string): Promise<MusicCatalogRow[]> {
-  return invoke<MusicCatalogRow[]>("music_library_rows", { connector });
+  return musicInvoke<MusicCatalogRow[]>("music_library_rows", { connector });
 }
 
 export function albumTracks(album: MusicAlbumRef): Promise<MusicTrack[]> {
-  return invoke<MusicTrack[]>("music_album_tracks", { album });
+  return musicInvoke<MusicTrack[]>("music_album_tracks", { album });
 }
 
 export function artistTop(artist: MusicArtistRef): Promise<MusicTrack[]> {
-  return invoke<MusicTrack[]>("music_artist_top", { artist });
+  return musicInvoke<MusicTrack[]>("music_artist_top", { artist });
 }
 
 export function artistRows(artist: MusicArtistRef): Promise<MusicCatalogRow[]> {
-  return invoke<MusicCatalogRow[]>("music_artist_rows", { artist });
+  return musicInvoke<MusicCatalogRow[]>("music_artist_rows", { artist });
 }
 
 /** Cursor belongs to this exact provider artist and collection; pass it through unchanged. */
@@ -56,7 +56,7 @@ export function artistCatalog(
   kind: MusicCatalogKind,
   cursor?: string | null,
 ): Promise<MusicCatalogPage> {
-  return invoke<MusicCatalogPage>("music_artist_catalog", { artist, kind, cursor: cursor ?? null });
+  return musicInvoke<MusicCatalogPage>("music_artist_catalog", { artist, kind, cursor: cursor ?? null });
 }
 
 export function catalogPlaylistTracks(
@@ -74,14 +74,14 @@ export function catalogPlaylistPage(
   playlist: MusicPlaylistRef,
   cursor?: string | null,
 ): Promise<MusicCatalogPage> {
-  return invoke<MusicCatalogPage>("music_catalog_playlist_page", {
+  return musicInvoke<MusicCatalogPage>("music_catalog_playlist_page", {
     playlist,
     cursor: cursor ?? null,
   });
 }
 
 export function stationTracks(station: MusicStationRef): Promise<MusicTrack[]> {
-  return invoke<MusicTrack[]>("music_station_tracks", { station });
+  return musicInvoke<MusicTrack[]>("music_station_tracks", { station });
 }
 
 const SINGLE_SOURCE_TIMEOUT_MS = 12_000;
@@ -100,7 +100,7 @@ export async function searchTyped(
   if (!trimmed) return { tracks: [], albums: [], artists: [], playlists: [] };
   if (!connector) return searchAcrossMusicSources(trimmed, limit);
   const results = await withTimeout(
-    invoke<MusicSearchResults>("music_search_typed", {
+    musicInvoke<MusicSearchResults>("music_search_typed", {
       query: trimmed,
       limit: lanePool(limit),
       connector,
@@ -111,25 +111,25 @@ export async function searchTyped(
 }
 
 export function loadConnections(): Promise<MusicConnection[]> {
-  return invoke<MusicConnection[]>("music_connections");
+  return musicInvoke<MusicConnection[]>("music_connections");
 }
 
 export async function connectSource(
   id: string,
   fields: Record<string, string> = {},
 ): Promise<MusicConnection> {
-  const connection = await invoke<MusicConnection>("music_connect", { id, fields });
+  const connection = await musicInvoke<MusicConnection>("music_connect", { id, fields });
   invalidateMusicHealth();
   return connection;
 }
 
 export async function disconnectSource(id: string): Promise<void> {
-  await invoke("music_disconnect", { id });
+  await musicInvoke("music_disconnect", { id });
   invalidateMusicHealth();
 }
 
 export function scanLocalFolder(folder: string): Promise<number> {
-  return invoke<number>("music_local_scan", { folder });
+  return musicInvoke<number>("music_local_scan", { folder });
 }
 
 export type LocalMusicPage = { items: MusicCatalogItem[]; nextOffset: number | null };
@@ -139,5 +139,5 @@ export function localCollection(
   offset = 0,
   artistKey?: string,
 ): Promise<LocalMusicPage> {
-  return invoke("music_local_collection", { kind, query, offset, limit: 48, artistKey });
+  return musicInvoke("music_local_collection", { kind, query, offset, limit: 48, artistKey });
 }

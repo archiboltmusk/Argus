@@ -33,6 +33,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommended": "Рекомендации далее",
   "music.autoplay.recommendedHint": "Воспроизводятся автоматически после завершения очереди.",
   "music.autoplay.preparing": "Поиск похожих песен...",
-  "music.autoplay.unavailable": "Рекомендации пока недоступны. Harbor повторит попытку.",
+  "music.autoplay.unavailable": "Рекомендации пока недоступны. Argus повторит попытку.",
 };
 export default musicQueue;

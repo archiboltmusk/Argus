@@ -34,6 +34,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommended": "Đề xuất tiếp theo",
   "music.autoplay.recommendedHint": "Tự động phát khi hàng đợi này kết thúc.",
   "music.autoplay.preparing": "Đang tìm bài hát tương tự...",
-  "music.autoplay.unavailable": "Chưa có đề xuất. Harbor sẽ thử lại.",
+  "music.autoplay.unavailable": "Chưa có đề xuất. Argus sẽ thử lại.",
 };
 export default musicQueue;

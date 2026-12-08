@@ -70,7 +70,10 @@ function radio(candidates: any[], related: any[]) {
   };
   const module = { exports: {} };
   new Function("require", "module", "exports", code)(
-    (id: string) => mocks[id],
+    (id: string) =>
+      id === "./invoke"
+        ? { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke }
+        : mocks[id],
     module,
     module.exports,
   );

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { DeckAdoptRequest } from "./deck-primary";
@@ -147,7 +147,7 @@ export async function scratchDeck(
 ): Promise<number | null> {
   if (!IS_TAURI) return null;
   try {
-    return await invoke<number>("music_deck_scratch", { position, rate, holding });
+    return await musicInvoke<number>("music_deck_scratch", { position, rate, holding });
   } catch {
     return null;
   }

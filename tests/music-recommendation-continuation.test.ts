@@ -252,6 +252,7 @@ function playerEndFixture(generated: boolean) {
       played.push(track);
     },
     invoke: async () => {},
+    musicInvoke: async () => {},
     publish: (patch: Partial<typeof state>) => Object.assign(state, patch),
     pauseMusicSpeaker: async () => {},
   };
@@ -461,6 +462,7 @@ test("actual player individual edits preserve generated ownership and Clear Queu
     setMusicPriorityNext: () => {},
     publish: (patch: Partial<typeof state>) => Object.assign(state, patch),
     invoke: async () => {},
+    musicInvoke: async () => {},
   };
   new Function(...Object.keys(scope), "exports", code)(...Object.values(scope), exports);
   const refill = controller.request()!;

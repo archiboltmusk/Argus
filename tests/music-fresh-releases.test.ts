@@ -51,6 +51,12 @@ function fresh(loadArtistFreshTracks: (artist: string) => Promise<unknown[]>) {
         throw Error("Must not replace releases with ordinary search");
       },
     },
+    "./invoke": {
+      isTauriMusicEnv: () => true,
+      musicInvoke: () => {
+        throw Error("Must not replace releases with ordinary search");
+      },
+    },
     "@/lib/progressive-rows": { withTimeout },
     "./artist-releases": { loadArtistFreshTracks },
     "./preferences": {},

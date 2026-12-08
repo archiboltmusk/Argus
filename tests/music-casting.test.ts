@@ -46,19 +46,18 @@ function fixture(
   new Function("require", "module", "exports", "window", outputText)(
     (name: string) => {
       if (name === "@/lib/cast-ownership") return ownership;
-      assert.equal(name, "@tauri-apps/api/core");
-      return {
-        invoke: async (command: string, args: any) => {
-          calls.push({ command, args });
-          const response = respond(command, args);
-          if (response !== undefined) return response;
-          if (command === "music_resolve_stream") return stream;
-          if (command === "cast_discover") return [speaker];
-          if (command === "cast_status")
-            return { connected: true, position_sec: 27, player_state: "PLAYING" };
-          return null;
-        },
+      assert.ok(name === "@tauri-apps/api/core" || name === "./invoke", name);
+      const call = async (command: string, args: any) => {
+        calls.push({ command, args });
+        const response = respond(command, args);
+        if (response !== undefined) return response;
+        if (command === "music_resolve_stream") return stream;
+        if (command === "cast_discover") return [speaker];
+        if (command === "cast_status")
+          return { connected: true, position_sec: 27, player_state: "PLAYING" };
+        return null;
       };
+      return { invoke: call, musicInvoke: call, isTauriMusicEnv: () => desktop };
     },
     module,
     module.exports,

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { useEffect, useSyncExternalStore } from "react";
 import type { MusicTrack } from "./types";
 
@@ -74,7 +74,7 @@ export function musicMeterFraction(db: number, active = true): number {
 }
 
 type NativeInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
-export function createMusicMeterMonitor(call: NativeInvoke = invoke) {
+export function createMusicMeterMonitor(call: NativeInvoke = musicInvoke) {
   let state = OFF;
   let users = 0;
   let generation = 0;

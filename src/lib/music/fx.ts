@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 
 export type MusicFxKind = "off" | "echo" | "delay" | "spiral" | "wide";
 
@@ -40,16 +40,16 @@ export function beatMs(bpm: number, beats: number): number {
 }
 
 export function setMusicFx(fx: MusicFx): Promise<MusicFx> {
-  return invoke<MusicFx>("music_fx_set", { fx });
+  return musicInvoke<MusicFx>("music_fx_set", { fx });
 }
 
 export function clearMusicFx(): Promise<MusicFx> {
-  return invoke<MusicFx>("music_fx_clear");
+  return musicInvoke<MusicFx>("music_fx_clear");
 }
 
 export async function getMusicFx(): Promise<MusicFx> {
   try {
-    return await invoke<MusicFx>("music_fx_get");
+    return await musicInvoke<MusicFx>("music_fx_get");
   } catch {
     return FX_OFF;
   }

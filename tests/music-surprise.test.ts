@@ -55,6 +55,8 @@ function load<T>(name: string, mocks: Record<string, unknown>): T {
   const module = { exports: {} };
   new Function("require", "module", "exports", code)(
     (id: string) => {
+      if (id === "./invoke") return { isTauriMusicEnv: () => true, musicInvoke: mocks["@tauri-apps/api/core"]?.invoke };
+      if (id === "./web-player") return { subscribeWebPlaybackEvents: () => () => {} };
       assert.ok(id in mocks, `Unmocked ${id}`);
       return mocks[id];
     },
@@ -719,6 +721,7 @@ function playerEntries() {
     filterBlockedTracks: (tracks: MusicTrack[]) => tracks,
     publish: (patch: unknown) => Object.assign(state, patch),
     invoke: async () => {},
+    musicInvoke: async () => {},
     insertIntoQueue,
     markManuallyQueued,
     queueInsertIndex,

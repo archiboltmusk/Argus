@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { isMusicLiked } from "./liked";
 import { setMusicWindowTitle } from "./window-title";
@@ -118,7 +118,7 @@ function push(): void {
   const key = `${playing ? 1 : 0}|${liked ? 1 : 0}|${silent ? 1 : 0}`;
   if (key === lastPushed) return;
   lastPushed = key;
-  invoke("media_controls_music_state", { playing, liked, muted: silent }).catch(() => {});
+  musicInvoke("media_controls_music_state", { playing, liked, muted: silent }).catch(() => {});
 }
 
 function appIconFollowsArtwork(): boolean {
@@ -145,7 +145,7 @@ function pushArtwork(artwork: string | null): void {
   const key = `${url ?? ""}|${appIcon ? 1 : 0}`;
   if (key === lastArt) return;
   lastArt = key;
-  invoke("media_controls_music_art", { artUrl: url, appIcon }).catch(() => {});
+  musicInvoke("media_controls_music_art", { artUrl: url, appIcon }).catch(() => {});
   // Disabling album-art icons must restore Harbor's configured window icon,
   // even when a song is still playing and its artwork URL remains available.
   if (!url || !appIcon) void restoreAppIcon();

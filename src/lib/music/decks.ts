@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import type { MusicTrack } from "./types";
 
 export type MusicDeckState = {
@@ -86,28 +86,28 @@ export const IDLE_BROADCAST: BroadcastStatus = {
 };
 
 export function deckPlay(deck: number, track: MusicTrack, volume?: number): Promise<void> {
-  return invoke("music_deck_play", { deck, track, volume });
+  return musicInvoke("music_deck_play", { deck, track, volume });
 }
 
 export function deckVolume(deck: number, volume: number): Promise<void> {
-  return invoke("music_deck_volume", { deck, volume });
+  return musicInvoke("music_deck_volume", { deck, volume });
 }
 
 export function deckPause(deck: number, paused: boolean): Promise<void> {
-  return invoke("music_deck_pause", { deck, paused });
+  return musicInvoke("music_deck_pause", { deck, paused });
 }
 
 export function deckSeek(deck: number, position: number): Promise<void> {
-  return invoke("music_deck_seek", { deck, position });
+  return musicInvoke("music_deck_seek", { deck, position });
 }
 
 export function deckStop(deck: number): Promise<void> {
-  return invoke("music_deck_stop", { deck });
+  return musicInvoke("music_deck_stop", { deck });
 }
 
 export async function deckSnapshot(): Promise<MusicDeckSnapshot> {
   try {
-    const snapshot = await invoke<MusicDeckSnapshot>("music_deck_states");
+    const snapshot = await musicInvoke<MusicDeckSnapshot>("music_deck_states");
     const decks = snapshot.decks;
     return {
       decks: Array.isArray(decks) && decks.length === 2 ? decks : [IDLE_STATE, IDLE_STATE],
@@ -124,7 +124,7 @@ export async function deckStates(): Promise<MusicDeckState[]> {
 
 export async function engineSnapshot(): Promise<MusicEngineState> {
   try {
-    const snapshot = await invoke<MusicEngineState>("music_engine_state");
+    const snapshot = await musicInvoke<MusicEngineState>("music_engine_state");
     const position = snapshot?.positionSeconds;
     const duration = snapshot?.durationSeconds;
     return {
@@ -143,16 +143,16 @@ export async function engineSnapshot(): Promise<MusicEngineState> {
 }
 
 export function setPrimaryDeck(deck: number): Promise<boolean> {
-  return invoke("music_deck_primary", { deck });
+  return musicInvoke("music_deck_primary", { deck });
 }
 
 export function setCrossfade(position: number): Promise<void> {
-  return invoke("music_deck_crossfade", { position });
+  return musicInvoke("music_deck_crossfade", { position });
 }
 
 export async function getCrossfade(): Promise<number> {
   try {
-    return await invoke<number>("music_deck_crossfade_get");
+    return await musicInvoke<number>("music_deck_crossfade_get");
   } catch {
     return -1;
   }
@@ -160,23 +160,23 @@ export async function getCrossfade(): Promise<number> {
 
 export async function broadcastTargets(): Promise<BroadcastTargets> {
   try {
-    return await invoke<BroadcastTargets>("music_broadcast_targets");
+    return await musicInvoke<BroadcastTargets>("music_broadcast_targets");
   } catch {
     return { devices: [], installProduct: "", installUrl: "" };
   }
 }
 
 export function broadcastStart(device: string | null): Promise<BroadcastStatus> {
-  return invoke("music_broadcast_start", { device });
+  return musicInvoke("music_broadcast_start", { device });
 }
 
 export function broadcastStop(): Promise<BroadcastStatus> {
-  return invoke("music_broadcast_stop");
+  return musicInvoke("music_broadcast_stop");
 }
 
 export async function broadcastStatus(): Promise<BroadcastStatus> {
   try {
-    return await invoke<BroadcastStatus>("music_broadcast_status");
+    return await musicInvoke<BroadcastStatus>("music_broadcast_status");
   } catch {
     return IDLE_BROADCAST;
   }

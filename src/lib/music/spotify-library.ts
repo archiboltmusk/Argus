@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { addTracksToMusicPlaylist, createMusicPlaylist, deleteMusicPlaylist } from "./library";
 import type { MusicPlaylist, MusicPlaylistRef, MusicTrack } from "./types";
 
@@ -22,11 +22,11 @@ export function loadSpotifyLibraryPage(
   offset = 0,
   playlistId?: string,
 ): Promise<SpotifyLibraryPage> {
-  return invoke("music_spotify_library_page", { kind, offset, playlistId });
+  return musicInvoke("music_spotify_library_page", { kind, offset, playlistId });
 }
 
 export function createSpotifyPlaylist(name: string): Promise<SpotifyLibraryPlaylist> {
-  return invoke("music_spotify_create_playlist", { name: name.trim() });
+  return musicInvoke("music_spotify_create_playlist", { name: name.trim() });
 }
 
 export function spotifyTrackUri(track: MusicTrack): string | null {
@@ -43,7 +43,7 @@ export async function addTrackToSpotifyPlaylist(
 ): Promise<void> {
   const trackUri = spotifyTrackUri(track);
   if (!trackUri) throw new Error("Only Spotify tracks can be added to a Spotify playlist");
-  await invoke("music_spotify_add_to_playlist", { playlistId, trackUri });
+  await musicInvoke("music_spotify_add_to_playlist", { playlistId, trackUri });
   window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
@@ -53,12 +53,12 @@ export async function removeTrackFromSpotifyPlaylist(
 ): Promise<void> {
   const trackUri = spotifyTrackUri(track);
   if (!trackUri) throw new Error("Only Spotify tracks can be removed from a Spotify playlist");
-  await invoke("music_spotify_remove_from_playlist", { playlistId, trackUri });
+  await musicInvoke("music_spotify_remove_from_playlist", { playlistId, trackUri });
   window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
 export async function renameSpotifyPlaylist(playlistId: string, name: string): Promise<void> {
-  await invoke("music_spotify_rename_playlist", { playlistId, name: name.trim() });
+  await musicInvoke("music_spotify_rename_playlist", { playlistId, name: name.trim() });
   window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
@@ -66,7 +66,7 @@ export async function setSpotifyPlaylistCover(
   playlistId: string,
   imageBase64: string,
 ): Promise<void> {
-  await invoke("music_spotify_set_playlist_cover", { playlistId, imageBase64 });
+  await musicInvoke("music_spotify_set_playlist_cover", { playlistId, imageBase64 });
   window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 

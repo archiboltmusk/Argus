@@ -76,7 +76,8 @@ import {
   resetMusicOrder,
   setMusicPriorityNext,
 } from "./transport";
-import { invoke } from "@tauri-apps/api/core";
+import { isTauriMusicEnv, musicInvoke } from "./invoke";
+import { subscribeWebPlaybackEvents } from "./web-player";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import {
@@ -196,7 +197,7 @@ function sourcesFor(
     );
   });
   const promise = Promise.race([
-    invoke<MusicSourceCandidate[]>("music_source_candidates", { track, connector }),
+    musicInvoke<MusicSourceCandidate[]>("music_source_candidates", { track, connector }),
     timeout,
   ])
     .then((value) =>
@@ -300,7 +301,7 @@ function warmNextTrack(): void {
       !musicPlaybackSourceAllowed(playable)
     )
       return false;
-    return invoke<boolean>("music_prewarm_track", { track: playable });
+    return musicInvoke<boolean>("music_prewarm_track", { track: playable });
   });
 }
 
@@ -314,7 +315,7 @@ function warmBeforeEnd(): void {
   if (state.current.connectorId === "spotify") {
     const next = nextWarmTarget();
     if (next?.connectorId === "spotify" && musicPlaybackSourceAllowed(next))
-      void invoke("music_spotify_preload", { track: next }).catch(() => {});
+      void musicInvoke("music_spotify_preload", { track: next }).catch(() => {});
   }
 }
 
@@ -553,7 +554,7 @@ export function initializeMusic(): Promise<void> {
   void hydrateMusicSourceConsent().catch(() => {});
   void loadPinnedSources();
   initialization = Promise.all([
-    invoke<NativeMusicBootstrap>("music_db_init", {
+    musicInvoke<NativeMusicBootstrap>("music_db_init", {
       migration,
       profile: activeProfileIsPrimary() ? null : activeProfile,
     }),
@@ -736,7 +737,7 @@ function armSpotifyStartupWatchdog(request: number, track: MusicTrack): void {
     )
       return;
     console.warn("[music/playback] accepted play request did not reach file-loaded");
-    void invoke("music_playback_startup_timeout", {
+    void musicInvoke("music_playback_startup_timeout", {
       connector: track.connectorId ?? null,
     }).catch(() => {});
     if (recoverPlayback) recoverPlayback(SPOTIFY_STARTUP_TIMEOUT_MESSAGE);
@@ -869,6 +870,15 @@ function handlePlaybackEvent(payload: MpvEvent): void {
 
 function ensureNativeEvents(): Promise<void> {
   if (nativeEventsReady) return nativeEventsReady;
+  if (!isTauriMusicEnv()) {
+    nativeEventsReady = Promise.resolve().then(() => {
+      subscribeWebPlaybackEvents((payload) => {
+        if (!ownsMusicVideo() && !speakerTransfer && !getMusicSpeakerState().active)
+          handlePlaybackEvent(payload);
+      });
+    });
+    return nativeEventsReady;
+  }
   nativeEventsReady = (async () => {
     const unlistenMusic = await listen<MpvEvent>("music://event", ({ payload }) => {
       if (!ownsMusicVideo() && !speakerTransfer && !getMusicSpeakerState().active)
@@ -992,7 +1002,7 @@ export async function activateMusicVideo(trackId: string) {
     videoTarget = { token, trackId };
     if (ownsMusicVideo()) publish({ phase: "resolving", currentTime: audio.currentTime });
   }
-  await invoke("music_engine_pause", { paused: true }).catch(() => {});
+  await musicInvoke("music_engine_pause", { paused: true }).catch(() => {});
   return {
     volume,
     position: audio.currentTime,
@@ -1023,9 +1033,9 @@ export async function activateMusicVideo(trackId: string) {
       );
       publish({ phase: "resolving" });
       try {
-        await invoke("music_engine_seek", { position: nextTime });
+        await musicInvoke("music_engine_seek", { position: nextTime });
         if (!current()) return;
-        await invoke("music_engine_pause", { paused: phase !== "playing" });
+        await musicInvoke("music_engine_pause", { paused: phase !== "playing" });
         if (current()) publish({ ...audio, currentTime: nextTime, phase });
       } catch (error) {
         if (current())
@@ -1503,7 +1513,7 @@ export async function playMusic(
     await ensureNativeEvents();
     if (!ownsRequest()) return;
     queue = state.queue;
-    void invoke("music_set_queue", { tracks: queue }).catch(() => {});
+    void musicInvoke("music_set_queue", { tracks: queue }).catch(() => {});
     updateMediaSession(track);
     const recents = [track, ...state.recents.filter((item) => !sameMusicTrack(item, track))].slice(
       0,
@@ -1517,7 +1527,7 @@ export async function playMusic(
         )
       : state.likedTracks;
     void import("./hidden-recents").then(({ unhideMusicRecent }) => unhideMusicRecent(track.id));
-    void invoke("music_add_recent", { track }).catch(() => {});
+    void musicInvoke("music_add_recent", { track }).catch(() => {});
     if (!ownsRequest()) return;
     publish({ recents, likedTracks });
     const speaker = getMusicSpeakerState();
@@ -1578,12 +1588,12 @@ export async function playMusic(
       try {
         if (target && !returningToComputer) await loadMusicOnSpeaker(track, target);
         else {
-          await invoke("music_play_track", { track, volume: state.volume });
+          await musicInvoke("music_play_track", { track, volume: state.volume });
           // The music-video host owns the audible track once its surface takes over.
           // Pause the native engine once the video owns the picture. A queued song in video
           // mode keeps playing until its video actually starts, so a failed lookup is audible.
           if (track.mediaKind === "video" && !track.videoSearch)
-            await invoke("music_engine_pause", { paused: true }).catch(() => {});
+            await musicInvoke("music_engine_pause", { paused: true }).catch(() => {});
         }
         break;
       } catch (error) {
@@ -1656,10 +1666,10 @@ export async function playMusic(
           error: null,
           phase: "resolving",
         });
-        await invoke("music_set_queue", { tracks: queue });
+        await musicInvoke("music_set_queue", { tracks: queue });
         if (!ownsRequest()) return;
         updateMediaSession(track);
-        await invoke("music_add_recent", { track });
+        await musicInvoke("music_add_recent", { track });
         if (!ownsRequest()) return;
         publish({
           recents: [
@@ -1914,7 +1924,7 @@ export function toggleMusicPlayback(): void {
     );
     return;
   }
-  void invoke("music_engine_pause", { paused: state.phase === "playing" }).catch(() => {});
+  void musicInvoke("music_engine_pause", { paused: state.phase === "playing" }).catch(() => {});
 }
 
 /** Pause running music without ever starting it; used when a movie or series takes the screen. */
@@ -1941,7 +1951,7 @@ export function setMusicQueue(
     ? tracks.findIndex((item) => queueTrackKey(item) === queueTrackKey(current))
     : -1;
   publish({ queue: tracks, queueIndex });
-  void invoke("music_set_queue", { tracks }).catch((error) =>
+  void musicInvoke("music_set_queue", { tracks }).catch((error) =>
     publish({ error: error instanceof Error ? error.message : String(error) }),
   );
 }
@@ -1953,7 +1963,7 @@ export function editMusicQueue(input: MusicTrack[]): void {
 
 export function loopMusic(start: number | null, end: number | null): void {
   if (getMusicSpeakerState().active || ownsMusicVideo()) return;
-  void invoke("music_deck_loop", { start, end }).catch(() => {});
+  void musicInvoke("music_deck_loop", { start, end }).catch(() => {});
 }
 
 export function seekMusic(position: number): void {
@@ -1969,7 +1979,7 @@ export function seekMusic(position: number): void {
     videoController?.seek(Math.max(0, position));
     return;
   }
-  void invoke("music_engine_seek", { position: Math.max(0, position) }).catch(() => {});
+  void musicInvoke("music_engine_seek", { position: Math.max(0, position) }).catch(() => {});
 }
 
 /** Queues after what is playing, ahead of the rest of the collection, without disturbing playback. */
@@ -2025,8 +2035,8 @@ export function setMusicVolume(volume: number): void {
   writeMusicPreference(VOLUME_KEY, String(next));
   publish({ volume: next });
   if (ownsMusicVideo()) videoController?.setVolume(next);
-  void invoke("music_engine_set_volume", { volume: next }).catch(() => {});
-  void invoke("music_deck_volume", { deck: 1, volume: next }).catch(() => {});
+  void musicInvoke("music_engine_set_volume", { volume: next }).catch(() => {});
+  void musicInvoke("music_deck_volume", { deck: 1, volume: next }).catch(() => {});
 }
 
 let followingListenHost = false;
@@ -2115,7 +2125,7 @@ export function nextMusic(auto = false): void {
     if (!auto) {
       if (getMusicSpeakerState().active) void pauseMusicSpeaker().catch(() => {});
       else if (ownsMusicVideo()) videoController?.setPaused(true);
-      else void invoke("music_engine_pause", { paused: true }).catch(() => {});
+      else void musicInvoke("music_engine_pause", { paused: true }).catch(() => {});
     }
     publish({ phase: "paused", currentTime: auto ? state.duration : state.currentTime });
   }
@@ -2154,7 +2164,7 @@ export function toggleMusicLiked(track = state.current): void {
   else unpinSourceFor(track);
   publish({ likedIds, likedTracks });
   void initializeMusic()
-    .then(() => invoke("music_set_liked", { track, liked }))
+    .then(() => musicInvoke("music_set_liked", { track, liked }))
     .catch((error) => publish({ error: error instanceof Error ? error.message : String(error) }));
 }
 
@@ -2180,10 +2190,10 @@ export async function closeMusicPlayer(): Promise<void> {
       videoTarget = null;
     }
     if (request !== playRequest) return;
-    await invoke("music_engine_stop", { unpause: false });
-    void invoke("music_deck_primary", { deck: 0 }).catch(() => {});
+    await musicInvoke("music_engine_stop", { unpause: false });
+    void musicInvoke("music_deck_primary", { deck: 0 }).catch(() => {});
     if (request !== playRequest) return;
-    await invoke("music_set_queue", { tracks: [] });
+    await musicInvoke("music_set_queue", { tracks: [] });
     if (request !== playRequest) return;
     enginePrimed = false;
     audioReady = null;
@@ -2248,7 +2258,7 @@ export async function playMusicOnSpeaker(device: CastDeviceInfo): Promise<void> 
   try {
     if (!getMusicSpeakerState().active) {
       if (video) videoController?.setPaused(true);
-      else await invoke("music_engine_pause", { paused: true });
+      else await musicInvoke("music_engine_pause", { paused: true });
     }
     if (request !== playRequest) return;
     await loadMusicOnSpeaker(track, device, state.currentTime);
@@ -2260,7 +2270,7 @@ export async function playMusicOnSpeaker(device: CastDeviceInfo): Promise<void> 
     if (!getMusicSpeakerState().active) {
       if (video) videoController?.setPaused(previousPhase !== "playing");
       else
-        await invoke("music_engine_pause", { paused: previousPhase !== "playing" }).catch(() => {});
+        await musicInvoke("music_engine_pause", { paused: previousPhase !== "playing" }).catch(() => {});
       publish({ phase: previousPhase });
     }
     throw error;

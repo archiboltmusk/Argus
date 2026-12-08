@@ -14,8 +14,8 @@ function load(invoke: (...args: any[]) => Promise<unknown>) {
   const module = { exports: {} };
   new Function("require", "module", "exports", outputText)(
     (name: string) => {
-      assert.equal(name, "@tauri-apps/api/core");
-      return { invoke };
+      assert.ok(name === "@tauri-apps/api/core" || name === "./invoke", name);
+      return { invoke, musicInvoke: invoke, isTauriMusicEnv: () => true };
     },
     module,
     module.exports,

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import {
   correctVideoTitles,
   musicVideoIdentity,
@@ -37,7 +37,7 @@ export function searchMusicVideoPage(
     key = JSON.stringify([clean, regular, cursor, subject]);
   const hit = cache.get(key);
   if (!refresh && hit && hit.until > Date.now()) return hit.request;
-  const request = invoke<MusicVideoPage>("music_search_video_page", {
+  const request = musicInvoke<MusicVideoPage>("music_search_video_page", {
     query: clean,
     regular,
     cursor,

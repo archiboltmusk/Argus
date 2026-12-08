@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { readMusicPreference, writeMusicPreference } from "./preferences";
 import { broadcastWindowState, subscribeWindowState } from "./window-sync";
@@ -141,7 +141,7 @@ async function artworkBytes(src: string): Promise<Blob | null> {
   }
   if (!("__TAURI_INTERNALS__" in window) || !/^https?:\/\//i.test(src)) return null;
   try {
-    const response = await invoke<{ ok: boolean; body: string; contentType?: string }>(
+    const response = await musicInvoke<{ ok: boolean; body: string; contentType?: string }>(
       "argus_fetch",
       {
         args: {

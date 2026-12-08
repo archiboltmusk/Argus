@@ -5,7 +5,7 @@ const musicLegal: Record<string, string> = {
     "Per musica a cui hai accesso legale. I file salvati sono per il tuo uso personale.",
   "music.legal.personalTitle": "Salvare e remixare musica",
   "music.legal.personal":
-    "Harbor può salvare un brano per l'ascolto offline, salvare una versione modellata dai controlli di velocità, intonazione e riverbero e mixare brani sulla consolle DJ. Questi strumenti sono pensati per musica che possiedi già o a cui hai comunque accesso legale, e i file che producono sono per il tuo uso personale. Condividerli, pubblicarli o ridistribuirli in altro modo può violare i diritti dei titolari, e la responsabilità resta tua. Harbor non ospita musica e non concede alcun diritto su nessuna registrazione.",
+    "Argus può salvare un brano per l'ascolto offline, salvare una versione modellata dai controlli di velocità, intonazione e riverbero e mixare brani sulla consolle DJ. Questi strumenti sono pensati per musica che possiedi già o a cui hai comunque accesso legale, e i file che producono sono per il tuo uso personale. Condividerli, pubblicarli o ridistribuirli in altro modo può violare i diritti dei titolari, e la responsabilità resta tua. Argus non ospita musica e non concede alcun diritto su nessuna registrazione.",
   "music.legal.readFull": "Leggi la dichiarazione completa",
 };
 export default musicLegal;

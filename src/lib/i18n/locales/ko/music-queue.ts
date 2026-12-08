@@ -33,6 +33,6 @@ const musicQueue: Record<string, string> = {
   "music.autoplay.recommended": "다음 추천 곡",
   "music.autoplay.recommendedHint": "이 대기열이 끝나면 자동으로 재생됩니다.",
   "music.autoplay.preparing": "비슷한 곡을 찾는 중...",
-  "music.autoplay.unavailable": "아직 추천 곡이 없습니다. Harbor가 다시 시도합니다.",
+  "music.autoplay.unavailable": "아직 추천 곡이 없습니다. Argus가 다시 시도합니다.",
 };
 export default musicQueue;

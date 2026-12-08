@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import type { MusicTrack } from "./types";
 
 const TTL = 10 * 60_000;
@@ -118,7 +118,7 @@ export async function correctVideoTitles(tracks: MusicTrack[]): Promise<MusicTra
   ].slice(0, 24);
   if (missing.length > 0) {
     try {
-      const found = await invoke<Record<string, unknown>>("music_video_titles", { ids: missing });
+      const found = await musicInvoke<Record<string, unknown>>("music_video_titles", { ids: missing });
       for (const [id, title] of Object.entries(found ?? {})) {
         if (typeof title === "string" && title.trim()) canonicalTitles.set(id, title.trim());
       }
@@ -221,7 +221,7 @@ export function searchMusicVideos(
   }
   const request = pending.get(key);
   if (request) return request.then((tracks) => tracks.slice(0, take));
-  const next: Promise<MusicTrack[]> = invoke<unknown>("music_search_videos", {
+  const next: Promise<MusicTrack[]> = musicInvoke<unknown>("music_search_videos", {
     query: clean,
     limit: VIDEO_SEARCH_LIMIT,
     interviews,

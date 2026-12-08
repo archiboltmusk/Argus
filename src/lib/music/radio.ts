@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import { safeFetch } from "@/lib/safe-fetch";
 import { getSecret, loadSecrets } from "@/lib/secret-store";
 import { stationTracks } from "./catalog";
@@ -183,7 +183,7 @@ async function youtubeLane(seed: Seed): Promise<[MusicTrack, number][]> {
   let id = youtubeId(seed);
   if (!id) {
     const candidates = await bounded(
-      invoke<MusicSourceCandidate[]>("music_source_candidates", { track: seed }),
+      musicInvoke<MusicSourceCandidate[]>("music_source_candidates", { track: seed }),
     );
     id =
       candidates

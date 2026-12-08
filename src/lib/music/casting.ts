@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { musicInvoke } from "./invoke";
 import type { CastLoadArgs } from "@/lib/generated/cast-ipc";
 import type { CastDeviceInfo, CastStatus } from "@/lib/cast";
 import type { MusicTrack } from "./types";
@@ -117,7 +117,7 @@ export function musicSpeakerCompatibility(device: CastDeviceInfo): string | null
 export async function discoverMusicSpeakers(): Promise<CastDeviceInfo[]> {
   requireDesktop();
   try {
-    const devices = await invoke<CastDeviceInfo[]>("cast_discover");
+    const devices = await musicInvoke<CastDeviceInfo[]>("cast_discover");
     if (!Array.isArray(devices)) throw new Error("Invalid device response");
     const unique = new Map<string, CastDeviceInfo>();
     for (const device of devices) {
@@ -192,7 +192,7 @@ export async function loadMusicOnSpeaker(
     try {
       session = await claimed;
       current(token);
-      const stream = await invoke<{
+      const stream = await musicInvoke<{
         url: string;
         mimeType: string;
         httpHeaders?: Record<string, string>;
@@ -239,7 +239,7 @@ export async function loadMusicOnSpeaker(
         subStyle: null,
         audioOnly: device.kind === "dlna",
       };
-      await withCastSession(session, () => invoke("cast_load", { args }));
+      await withCastSession(session, () => musicInvoke("cast_load", { args }));
       current(token);
       if (!ownsCastSession(session)) throw new MusicSpeakerError("music.cast.cancelled");
       update({
@@ -283,7 +283,7 @@ export async function refreshMusicSpeakerStatus(): Promise<MusicSpeakerState> {
   const session = lease;
   if (!ownsCastSession(session)) return state;
   try {
-    const status = await invoke<CastStatus | null>("cast_status");
+    const status = await musicInvoke<CastStatus | null>("cast_status");
     if (token !== revision || !ownsCastSession(session)) return state;
     const phase = musicSpeakerPhase(status);
     const positionSec =
@@ -325,7 +325,7 @@ async function control(
     try {
       current(token);
       if (!session) throw new MusicSpeakerError("music.cast.disconnected");
-      await withCastSession(session, () => invoke(command, args));
+      await withCastSession(session, () => musicInvoke(command, args));
       current(token);
       update({ error: null, errorKey: null });
     } catch (error) {
@@ -348,7 +348,7 @@ export async function stopMusicSpeaker(): Promise<void> {
       current(token);
       const session = acquiring ? await acquiring : lease;
       if (session && ownsCastSession(session)) {
-        await withCastSession(session, () => invoke("cast_stop"));
+        await withCastSession(session, () => musicInvoke("cast_stop"));
         releaseCastSession(session);
         if (lease === session) lease = null;
       }

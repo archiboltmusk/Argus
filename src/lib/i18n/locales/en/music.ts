@@ -24,7 +24,7 @@ const music: Record<string, string> = {
   "music.linked.import": "Import from link",
   "music.linked.linkLabel": "YouTube Music playlist link or ID",
   "music.linked.importHelp":
-    "Link a public or unlisted YouTube playlist or a generated Mix watch link. Harbor saves a local copy for manual sync. Mixes save only the current queue, not an endless radio playlist. Signing in is not supported.",
+    "Link a public or unlisted YouTube playlist or a generated Mix watch link. Argus saves a local copy for manual sync. Mixes save only the current queue, not an endless radio playlist. Signing in is not supported.",
   "music.linked.loading": "Loading tracks from YouTube Music…",
   "music.linked.mixHelp":
     "This generated Mix saves the current queue as a snapshot. Sync refreshes that snapshot; the lineup may change and does not include endless radio continuations. Local edits are overwritten. Unlink to keep them permanently.",
@@ -74,7 +74,7 @@ const music: Record<string, string> = {
   "music.library.localEmpty": "Add a music folder to browse your collection here.",
   "music.library.noMatches": "No matches in your local collection.",
   "music.legal.summary":
-    "Harbor is an independent music client. Use files and services you have permission to access. Catalog listings do not grant listening or redistribution rights.",
+    "Argus is an independent music client. Use files and services you have permission to access. Catalog listings do not grant listening or redistribution rights.",
   "music.legal.title": "Music sources, privacy and terms",
   "music.legal.services":
     "Third-party services set their own account, subscription and regional requirements. Names, artwork and logos identify their owners; they do not imply endorsement. Connecting a service does not bypass its restrictions.",
@@ -86,7 +86,7 @@ const music: Record<string, string> = {
   "music.home.discover": "Discover something worth keeping",
   "music.home.title": "Your music. A world beyond it.",
   "music.home.body":
-    "Bring your collection, find your next favorite, and keep listening wherever you go in Harbor.",
+    "Bring your collection, find your next favorite, and keep listening wherever you go in Argus.",
   "music.home.exploreRelease": "Explore release",
   "music.home.addFolder": "Add music folder",
   "music.home.yourFiles": "Your files, front and center",
@@ -128,7 +128,7 @@ const music: Record<string, string> = {
   "music.nowPlaying": "Now playing",
   "music.ytm.title": "Open YouTube Music",
   "music.ytm.loading": "Loading YouTube Music",
-  "music.ytm.body": "The full YouTube Music app in Harbor, with your playlists, radio and videos.",
+  "music.ytm.body": "The full YouTube Music app in Argus, with your playlists, radio and videos.",
   "music.playlist.save": "Save",
   "music.playlist.new": "New playlist",
   "music.playlist.none": "No playlists yet.",
@@ -226,18 +226,18 @@ const music: Record<string, string> = {
     "Send what you are playing to a virtual microphone so friends on a call hear it. You keep hearing it on your speakers.",
   "music.broadcast.title": "Broadcast to voice chat",
   "music.cable.mac.installNeeded":
-    "Harbor can install its own virtual microphone. macOS will ask for your administrator password, then Core Audio restarts.",
+    "Argus can install its own virtual microphone. macOS will ask for your administrator password, then Core Audio restarts.",
   "music.cable.mac.installMissing":
-    "This build of Harbor does not include the virtual microphone driver.",
+    "This build of Argus does not include the virtual microphone driver.",
   "music.cable.mac.installCancelled": "Installation was cancelled.",
   "music.cable.mac.installFailed": "The virtual microphone could not be installed.",
   "music.cable.mac.restartNeeded":
     "The virtual microphone is installed, but Core Audio has not picked it up yet. Restart your Mac to finish.",
   "music.cable.mac.updateAvailable":
-    "A newer virtual microphone ships with this version of Harbor. Install it to keep the cable working.",
-  "music.cable.title": "Harbor virtual mic",
+    "A newer virtual microphone ships with this version of Argus. Install it to keep the cable working.",
+  "music.cable.title": "Argus virtual mic",
   "music.cable.blurb":
-    "Harbor sets the virtual microphone up itself. Nothing to download, nothing to install.",
+    "Argus sets the virtual microphone up itself. Nothing to download, nothing to install.",
   "music.cable.create": "Create virtual mic",
   "music.cable.remove": "Remove virtual mic",
   "music.cable.spec": "{rate}, {depth}",
@@ -256,16 +256,16 @@ const music: Record<string, string> = {
   "music.cable.depth.int32": "32-bit",
   "music.cable.depth.int24": "24-bit",
   "music.cable.depth.int16": "16-bit",
-  "music.cable.unknownSpec": "Harbor cannot read the negotiated format",
+  "music.cable.unknownSpec": "Argus cannot read the negotiated format",
   "music.cable.noServer": "No audio server is running",
-  "music.cable.driverNeeded": "Harbor cannot set up a virtual mic on this system yet",
+  "music.cable.driverNeeded": "Argus cannot set up a virtual mic on this system yet",
   "music.cable.pipewireFailed": "PipeWire would not start the loopback",
   "music.cable.createFailed": "The virtual mic could not be created",
-  "music.cable.installNeeded": "Harbor needs your permission to install the virtual mic",
-  "music.cable.installMissing": "This Harbor build does not ship a virtual mic",
+  "music.cable.installNeeded": "Argus needs your permission to install the virtual mic",
+  "music.cable.installMissing": "This Argus build does not ship a virtual mic",
   "music.cable.restartNeeded": "The audio system has to restart before the virtual mic appears",
   "music.cable.updateAvailable":
-    "This Harbor ships a newer virtual mic. Create it again to update.",
+    "This Argus ships a newer virtual mic. Create it again to update.",
   "dj.crossfade": "Crossfader",
   "dj.b.broadcasting": "Carrying the broadcast",
   "dj.b.eject": "Eject",
@@ -374,13 +374,13 @@ const music: Record<string, string> = {
   "music.source.none": "No matching source is available right now.",
   "music.consent.title": "Before you turn on YouTube, SoundCloud or Spotify",
   "music.consent.hosting":
-    "Harbor hosts no music. It is open source code, written by contributors around the world, that opens publicly available pages on the services you choose to turn on. Nothing is stored, uploaded or served by Harbor or by the people who work on it.",
+    "Argus hosts no music. It is open source code, written by contributors around the world, that opens publicly available pages on the services you choose to turn on. Nothing is stored, uploaded or served by Argus or by the people who work on it.",
   "music.consent.terms":
-    "YouTube, SoundCloud and Spotify are independent services with their own terms of service. Turning one on here means you agree to follow that service's terms, and to stop using it if you no longer accept them. Harbor is not affiliated with, endorsed by or connected to any of these services.",
+    "YouTube, SoundCloud and Spotify are independent services with their own terms of service. Turning one on here means you agree to follow that service's terms, and to stop using it if you no longer accept them. Argus is not affiliated with, endorsed by or connected to any of these services.",
   "music.consent.responsibility":
-    "You are responsible for how you use these sources and for following the law where you live. Harbor's contributors accept no responsibility or liability for what you choose to play, download or share.",
+    "You are responsible for how you use these sources and for following the law where you live. Argus's contributors accept no responsibility or liability for what you choose to play, download or share.",
   "music.consent.rights":
-    "Respect the people who made this music. Do not use Harbor to redistribute, sell or publish work you do not hold the rights to. If you are a rights holder with a concern, raise it with the service hosting the content.",
+    "Respect the people who made this music. Do not use Argus to redistribute, sell or publish work you do not hold the rights to. If you are a rights holder with a concern, raise it with the service hosting the content.",
   "music.consent.readTerms": "Read the {service} terms",
   "music.consent.enable": "Turn on the sources you want to use",
   "music.consent.scroll": "Read to the end to continue",
@@ -392,7 +392,7 @@ const music: Record<string, string> = {
   "music.artist.inPlaylists": "Playlists including {name}",
   "music.audio.preferredSource": "Preferred source",
   "music.audio.preferredSourceHint":
-    "Harbor plays from this first, then falls back to any source that works.",
+    "Argus plays from this first, then falls back to any source that works.",
   "music.audio.videoQuality": "Default video quality",
   "music.audio.videoQualityHint":
     "Used for music videos. A quality you pick while watching lasts until the next song.",
@@ -406,7 +406,7 @@ const music: Record<string, string> = {
   "music.spotify.playbackReady": "Playback ready",
   "music.spotify.playbackUnavailable": "Local playback unavailable",
   "music.spotify.playbackUnavailableHint":
-    "Your account is linked, but Harbor's local player is not ready. Pair Spotify again in Music connections.",
+    "Your account is linked, but Argus's local player is not ready. Pair Spotify again in Music connections.",
   "music.playlist.alreadyAdded": "Already in playlist",
   "music.playlist.add": "Add to selected playlist",
   "music.playlist.duplicateWarning": "{title} is already in {name}. Add another copy?",
@@ -448,14 +448,14 @@ const music: Record<string, string> = {
   "music.lastfm.disconnect": "Disconnect",
   "music.lastfm.viewProfile": "View profile",
   "music.lastfm.keyHelp":
-    "Last.fm asks every app to identify itself. Create a free API account, then paste the key and shared secret it shows you. Harbor keeps both on this device.",
+    "Last.fm asks every app to identify itself. Create a free API account, then paste the key and shared secret it shows you. Argus keeps both on this device.",
   "music.lastfm.getKey": "Get an API key",
   "music.lastfm.createAccount": "Create a Last.fm account",
   "music.lastfm.apiKey": "API key",
   "music.lastfm.secret": "Shared secret",
   "music.lastfm.finish": "Finish connection",
   "music.lastfm.authorize": "Authorize Last.fm",
-  "music.lastfm.browserPrompt": "Approve Harbor in the browser, then finish the connection here.",
+  "music.lastfm.browserPrompt": "Approve Argus in the browser, then finish the connection here.",
   "music.rail.spotlight": "Spotlight tracks",
   "music.rail.spotlightSubtitle": "Standout plays from across your sources",
   "music.rail.artists": "Artists in rotation",
@@ -469,9 +469,9 @@ const music: Record<string, string> = {
   "music.hero.resumeCta": "Resume",
   "music.hero.resumeAt": "{artist} on {source}, paused at {time}",
   "music.hero.connectKicker": "Nothing playing yet",
-  "music.hero.connectTitle": "Connect a source and Harbor fills up.",
+  "music.hero.connectTitle": "Connect a source and Argus fills up.",
   "music.hero.connectBody":
-    "Point Harbor at a streaming account, a media server, or a folder of files. Everything below is built from what you actually connect.",
+    "Point Argus at a streaming account, a media server, or a folder of files. Everything below is built from what you actually connect.",
   "music.hero.connectCta": "Set up sources",
   "music.row.recents": "Pick up where you left off",
   "music.row.recentsSubtitle": "From your listening history",
@@ -544,14 +544,14 @@ const music: Record<string, string> = {
   "music.row.playlistsSubtitle": "{count} playlists",
   "music.row.scrobble": "Because you scrobble {tag}",
   "music.row.server": "On your server",
-  "music.row.serverSubtitle": "Albums Harbor plays from files you already own",
+  "music.row.serverSubtitle": "Albums Argus plays from files you already own",
   "music.row.viewAll": "View all",
   "music.row.newPlaylist": "New playlist",
   "music.row.stationBadge": "Radio",
   "music.row.emptyRow": "Nothing here yet.",
   "music.connect.title": "Connect {name}",
   "music.connect.shelfTitle": "Connect {name} to fill this shelf",
-  "music.connect.shelfBody": "Harbor will not guess at a row it cannot back with real data.",
+  "music.connect.shelfBody": "Argus will not guess at a row it cannot back with real data.",
   "music.connect.action": "Connect",
   "music.connect.connecting": "Connecting",
   "music.connect.disconnect": "Disconnect",
@@ -561,7 +561,7 @@ const music: Record<string, string> = {
   "music.connect.scanning": "Scanning {count} files",
   "music.connect.scanned": "Scanned {count} files",
   "music.connections.title": "Connections",
-  "music.connections.subtitle": "Everything Harbor can play music from",
+  "music.connections.subtitle": "Everything Argus can play music from",
   "music.connections.streaming": "Streaming",
   "music.connections.server": "Media servers",
   "music.connections.local": "On this machine",
@@ -578,7 +578,7 @@ const music: Record<string, string> = {
   "music.connections.capability.library": "Library",
   "music.connections.capability.scrobble": "Scrobble",
   "music.youtubeAccount.intro":
-    "Harbor browses YouTube Music anonymously. Sign in inside the YouTube Music window to use your own home, mixes and a signed-in stream.",
+    "Argus browses YouTube Music anonymously. Sign in inside the YouTube Music window to use your own home, mixes and a signed-in stream.",
   "music.youtubeAccount.signedIn": "Signed in as {account}.",
   "music.youtubeAccount.open": "Open YouTube Music",
   "music.youtubeAccount.use": "Use this session",
@@ -587,20 +587,20 @@ const music: Record<string, string> = {
   "music.youtubeAccount.hint":
     "Sign in inside the YouTube Music window, then choose Use this session.",
   "music.youtubeAccount.sessionNote":
-    "Harbor borrows the session from that window and keeps it in memory; no password is stored.",
+    "Argus borrows the session from that window and keeps it in memory; no password is stored.",
   "music.ytLibrary.title": "YouTube Music library",
   "music.ytLibrary.notSignedIn":
     "Sign in to YouTube Music to see your playlists, liked songs and artists here.",
   "music.ytLibrary.empty": "Your YouTube Music library is empty.",
   "music.footer.setup": "Setup",
-  "music.footer.harbor": "Harbor",
+  "music.footer.harbor": "Argus",
   "music.footer.connections": "Connections",
   "music.footer.community": "Community",
   "music.footer.sources": "Supported sources",
   "music.footer.shortcuts": "Keyboard shortcuts",
   "music.footer.troubleshooting": "Troubleshooting",
   "music.footer.releaseNotes": "Release notes",
-  "music.footer.about": "About Harbor",
+  "music.footer.about": "About Argus",
   "music.footer.discord": "Discord",
   "music.footer.sourceCount": "{connected} of {total} connected",
   "music.card.playCount": "{count} plays",
@@ -646,14 +646,14 @@ const music: Record<string, string> = {
   "music.connect.scrobbleBody":
     "Connect Last.fm and this shelf is built from the tags you actually scrobble.",
   "music.connect.serverBody":
-    "Point Harbor at a folder, Plex, Jellyfin, Navidrome or Subsonic and this shelf fills with albums you already own.",
+    "Point Argus at a folder, Plex, Jellyfin, Navidrome or Subsonic and this shelf fills with albums you already own.",
   "music.connect.artistsBody":
     "Connect a streaming account, a media server, or a folder of files and the artists you play show up here.",
   "music.connect.stationsBody": "Radio and mixes are built by a connected playback source.",
   "music.connect.catalogBody":
     "The catalog source is what supplies new releases and charts. Connect it and this shelf fills.",
   "music.row.scrobbleWaiting": "Last.fm is connected. It has not sent a tag shelf yet.",
-  "music.connect.browserHandoff": "Approve Harbor in the browser, then finish the connection here.",
+  "music.connect.browserHandoff": "Approve Argus in the browser, then finish the connection here.",
   "music.connect.scanningFolder": "Reading the folder. A large library takes a while.",
   "music.connections.empty": "This build reports no music sources.",
   "music.error.dismiss": "Dismiss this message",
@@ -675,7 +675,7 @@ const music: Record<string, string> = {
   "music.hero.startKicker": "Nothing playing yet",
   "music.hero.startTitle": "Your sources are connected. Press play.",
   "music.hero.startBody":
-    "Everything below is real music from what you connected. Play something and Harbor starts building rows out of what you actually listen to.",
+    "Everything below is real music from what you connected. Play something and Argus starts building rows out of what you actually listen to.",
   "music.hero.startCta": "Manage sources",
   "music.source.another": "Try another source",
   "music.error.playback": "This source couldn’t play the song. Try another source.",
@@ -712,8 +712,8 @@ const music: Record<string, string> = {
   "music.newRelease.listen": "Listen to {title}",
   "music.spotifyDevices.title": "Play on",
   "music.spotifyDevices.body":
-    "Harbor plays Spotify through its own output. Pick another device to hear it there instead.",
-  "music.spotifyDevices.harbor": "Harbor",
+    "Argus plays Spotify through its own output. Pick another device to hear it there instead.",
+  "music.spotifyDevices.harbor": "Argus",
   "music.spotifyDevices.refresh": "Refresh",
   "music.spotifyDevices.empty":
     "No other Spotify devices are awake. Open Spotify on a phone, speaker or desktop and refresh.",
@@ -721,7 +721,7 @@ const music: Record<string, string> = {
   "music.spotifySetup.createBody":
     "Create a Spotify Developer app for a separate browsing quota. Premium is only required for local playback.",
   "music.spotifySetup.dashboard": "Open Spotify dashboard",
-  "music.spotifySetup.redirectTitle": "Add Harbor’s redirect URI",
+  "music.spotifySetup.redirectTitle": "Add Argus’s redirect URI",
   "music.spotifySetup.redirectBody":
     "In your app’s settings, add this exact redirect URI and save.",
   "music.spotifySetup.redirectLabel": "Redirect URI",
@@ -742,9 +742,9 @@ const music: Record<string, string> = {
     "Check the Client ID and redirect URI in your Spotify app settings, then try again.",
   "music.spotifySetup.pairTitle": "Pair your Spotify account",
   "music.spotifySetup.pairBody":
-    "Play Spotify directly in Harbor with Premium. Enter the pairing code at spotify.com/pair and approve it. No Developer app or Client ID is required.",
+    "Play Spotify directly in Argus with Premium. Enter the pairing code at spotify.com/pair and approve it. No Developer app or Client ID is required.",
   "music.spotifySetup.intro":
-    "Pair Spotify to stream music in Harbor. Spotify Premium is required. A separate Developer app is recommended for browsing.",
+    "Pair Spotify to stream music in Argus. Spotify Premium is required. A separate Developer app is recommended for browsing.",
   "music.spotifySetup.browseOptional": "Optional",
   "music.spotify.browsingLabel": "Browsing",
   "music.spotify.browsingOwnApp": "Own app authorized",
@@ -790,7 +790,7 @@ const music: Record<string, string> = {
     "Check your connection, then retry. You can also choose another source below.",
   "music.recovery.open": "Open {source}",
   "music.recovery.spotifySetup":
-    "Pair your Spotify Premium account with Harbor to enable playback.",
+    "Pair your Spotify Premium account with Argus to enable playback.",
   "music.recovery.setupAction": "Set up",
   "music.recovery.search": "Sources could not be checked. Check your connection and try again.",
   "music.recovery.retrySource": "Couldn’t load · Retry this source",
