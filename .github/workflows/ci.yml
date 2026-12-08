@@ -68,12 +68,17 @@ jobs:
 
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             # Compare against the merge base so every commit in a multi-commit PR is checked.
-            BASE_SHA="$(git merge-base "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" || echo "${{ github.sha }}^1")"
+            BASE_SHA="$(git merge-base "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" 2>/dev/null || echo "${{ github.sha }}^1")"
           else
             BASE_SHA="${{ github.event.before }}"
-            if [[ -z "${BASE_SHA:-}" || "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]; then
-              BASE_SHA="$(git rev-list --max-parents=0 "${{ github.sha }}")"
+            if [[ -z "${BASE_SHA:-}" || "$BASE_SHA" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              BASE_SHA="$(git rev-parse "${{ github.sha }}^1" 2>/dev/null || git rev-list --max-parents=0 "${{ github.sha }}")"
             fi
+          fi
+
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
           if git diff --quiet "$BASE_SHA" "${{ github.sha }}" -- \
@@ -172,7 +177,9 @@ jobs:
         env:
           # Cargo checks do not package sidecars or bundled models.
           TAURI_CONFIG: '{"bundle":{"externalBin":[],"resources":[]}}'
-        run: cargo check --manifest-path src-tauri/Cargo.toml
+        run: |
+          mkdir -p dist
+          cargo check --manifest-path src-tauri/Cargo.toml
       - name: Test Tauri application
         env:
           TAURI_CONFIG: '{"bundle":{"externalBin":[],"resources":[]}}'
