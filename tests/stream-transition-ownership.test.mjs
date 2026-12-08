@@ -26,6 +26,7 @@ function run(sourceSwitching) {
     },
     "@/lib/streams/stream-header-preburst": { preburstStreamHeader: noop },
     "@/lib/streams/p2p-prewarm": { prewarmP2pStream: noop },
+    "@/lib/streams/adaptive-fallback": { selectAdaptiveFallbackStream: () => null },
   };
   const source = readFileSync(
     new URL("../src/views/player/hooks/use-stall-fallback.ts", import.meta.url),

@@ -346,12 +346,30 @@ export function useKeyboardShortcuts(params: {
       }
       if (match("playerSeekBackShort")) {
         e.preventDefault();
-        queueDebouncedSeek(-seekBackStepShortSec);
+        if (!e.repeat) {
+          if (seekHoldRef.current.timer != null) {
+            window.clearTimeout(seekHoldRef.current.timer);
+            seekHoldRef.current.timer = null;
+          }
+          seekHoldRef.current = { key: e.key, pendingDelta: 0, repeats: 0, timer: null };
+          seekStep(-seekBackStepShortSec);
+        } else {
+          queueDebouncedSeek(-seekBackStepShortSec);
+        }
         return;
       }
       if (match("playerSeekForwardShort")) {
         e.preventDefault();
-        queueDebouncedSeek(seekForwardStepShortSec);
+        if (!e.repeat) {
+          if (seekHoldRef.current.timer != null) {
+            window.clearTimeout(seekHoldRef.current.timer);
+            seekHoldRef.current.timer = null;
+          }
+          seekHoldRef.current = { key: e.key, pendingDelta: 0, repeats: 0, timer: null };
+          seekStep(seekForwardStepShortSec);
+        } else {
+          queueDebouncedSeek(seekForwardStepShortSec);
+        }
         return;
       }
       if (match("playerSeekBack30")) {
