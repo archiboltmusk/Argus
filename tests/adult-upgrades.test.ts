@@ -154,4 +154,34 @@ test("isPlaceholderOrNonAdultInput and studioForReleaseCode filter noise and map
   assert.equal(graph.scenes[0].studio, "S1");
   assert.equal(graph.scenes[0].sources.length, 2);
   assert.deepEqual(graph.performers.map((p) => p.name), ["Minami Umeda"]);
+
+  const crossGraph = buildAdultGraph([
+    {
+      addonId: "tpb",
+      addonName: "TPB 4K Porn",
+      meta: {
+        id: "tpb:1",
+        type: "movie",
+        name: "Deepthroat Diagnosis - Serena Sterling & Seth Gamble",
+        description: "Studio: Devil's Film Released: 2026-10-23 Nurse Serena Sterling...",
+      } as any,
+    },
+    {
+      addonId: "tpdb",
+      addonName: "ThePornDB",
+      metadataSource: "tpdb",
+      meta: {
+        id: "tpdb:1",
+        type: "movie",
+        name: "Deepthroat Diagnosis",
+        studio: "Devil's Film",
+        releaseInfo: "2026-10-23",
+        cast: ["Serena Sterling", "Seth Gamble"],
+      } as any,
+    },
+  ]);
+  assert.equal(crossGraph.scenes.length, 1);
+  assert.equal(crossGraph.scenes[0].studio, "Devils Film");
+  assert.equal(crossGraph.scenes[0].sources.length, 2);
+  assert.deepEqual(crossGraph.scenes[0].performers, ["Serena Sterling", "Seth Gamble"]);
 });

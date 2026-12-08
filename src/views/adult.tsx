@@ -178,6 +178,11 @@ function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
 
 let cachedAdultSnapshot: AdultSnapshot | null = readPersistedAdultSnapshot();
 
+let cachedAdultUiState: {
+  tab: HubTab;
+  focusStack: Exclude<FocusEntity, null>[];
+} = { tab: "home", focusStack: [] };
+
 type HubTab = "home" | "discover" | "reels" | "catalogs" | "performers" | "studios" | "tags" | "addons";
 type FocusEntity =
   | { kind: "scene"; key: string }
@@ -225,11 +230,14 @@ export function AdultView({ active }: { active: boolean }) {
   const [loading, setLoading] = useState(false);
   const [searchingAllSources, setSearchingAllSources] = useState(false);
   const enrichBatchesRef = useRef<{ sig: string; count: number }>({ sig: "", count: 0 });
-  const [tab, setTab] = useState<HubTab>("home");
+  const [tab, setTab] = useState<HubTab>(() => cachedAdultUiState.tab);
   const [query, setQuery] = useState("");
-  const [focusStack, setFocusStack] = useState<Exclude<FocusEntity, null>[]>([]);
+  const [focusStack, setFocusStack] = useState<Exclude<FocusEntity, null>[]>(() => cachedAdultUiState.focusStack);
+  useEffect(() => {
+    cachedAdultUiState = { tab, focusStack };
+  }, [tab, focusStack]);
   const focus: FocusEntity = focusStack.length > 0 ? focusStack[focusStack.length - 1] : null;
-  const [catalogLimit, setCatalogLimit] = useState(2);
+  const [catalogLimit, setCatalogLimit] = useState(6);
   const [hasMoreCatalogs, setHasMoreCatalogs] = useState(() => cachedAdultSnapshot?.hasMoreCatalogs ?? false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [profileTick, setProfileTick] = useState(0);
@@ -4527,12 +4535,14 @@ function PerformerDetailView({
 
   useEffect(() => {
     let cancelled = false;
-    setProfile(readCachedPerfProfile());
+    const cached = readCachedPerfProfile();
+    setProfile(cached);
     setBioExpanded(false);
     setStudioFilter(null);
     setPerfPage(0);
     setRemotePerfScenes([]);
     setHasMorePerf(false);
+    if (cached?.profileFetched) return;
     void fetchAdultPerformerProfile(performer.name, {
       tpdbApiKey: settings.tpdbApiKey,
       adultMetadataApis: settings.adultMetadataApis,
@@ -4543,7 +4553,7 @@ function PerformerDetailView({
     return () => {
       cancelled = true;
     };
-  }, [performer.id, performer.name, settings.tpdbApiKey, settings.adultMetadataApis, settings.tmdbKey]);
+  }, [performer.id, performer.name, tpdbKey, stashDbApi?.apiKey, settings.tmdbKey]);
 
   useEffect(() => {
     const coNames = performer.coStars.slice(0, 16).map((c) => c.name);
@@ -5116,6 +5126,7 @@ function StudioDetailView({
 }) {
   const t = useT();
   const { settings } = useSettings();
+  const { installedAddons } = useAddonsCatalog(true);
   const scrollRef = useRef<HTMLElement>(null);
   useScrollMemory(`adult:studio:${studio.id}`, scrollRef, true, true);
 
@@ -5136,7 +5147,36 @@ function StudioDetailView({
   useEffect(() => {
     setRemoteStudioScenes([]);
     setStudioPage(0);
-  }, [studio.id]);
+    if (studio.name === "Independent") return;
+    const controller = new AbortController();
+    const addonList = installedAddons
+      .filter((a) => isAdultAddon(a) && a.manifest)
+      .map((a) => ({
+        id: a.manifest!.id ?? a.transportUrl,
+        name: a.manifest!.name ?? "Add-on",
+        transportUrl: a.transportUrl,
+        catalogs: a.manifest!.catalogs,
+      }));
+    if (addonList.length === 0) return;
+    void searchAdultAllSources(studio.name, {
+      addons: addonList,
+      signal: controller.signal,
+      onBatch: (batch) => {
+        if (controller.signal.aborted || batch.length === 0) return;
+        const localGraph = buildAdultGraph(batch);
+        const matching = localGraph.scenes.filter(
+          (s) => s.studioId === studio.id || s.studio.toLowerCase() === studio.name.toLowerCase(),
+        );
+        if (matching.length === 0) return;
+        setRemoteStudioScenes((prev) => {
+          const seen = new Set([...studio.scenes, ...prev].map((s) => s.key));
+          const added = matching.filter((s) => !seen.has(s.key));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+      },
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [studio.id, studio.name]);
 
   const loadStudioRemote = async () => {
     if (loadingStudioRemote || !hasStudioApis) return;

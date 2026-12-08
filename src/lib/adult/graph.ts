@@ -344,10 +344,14 @@ function extractStudio(input: AdultSceneInput): string {
     network?: string;
     production?: string;
   };
+  const descStudioMatch = (m.description ?? "").match(
+    /\bStudio\s*:\s*([^\n]+?)(?=\s+(?:Released|Release\s*Date|Date|Duration|Runtime|Cast|Actors|Performers|Tags|Genres|Description)\s*:|$|\n)/i,
+  );
   const candidate =
     m.studio?.trim() ||
     m.network?.trim() ||
     m.production?.trim() ||
+    descStudioMatch?.[1]?.trim() ||
     "";
   if (!candidate) return "Independent";
   const normalized = normalizeStudioName(candidate);
@@ -659,10 +663,18 @@ export function extractStructuredPerformersFromTitle(title: string): string[] {
       out.push(clean);
     }
   };
-  const dashSplit = rest.match(/^([^-–]{3,60}?)\s*(?:-|–)\s+.+$/);
-  if (dashSplit?.[1]) {
-    for (const part of dashSplit[1].split(/\s*(?:,|&|\band\b)\s*/i)) {
+  const suffixSplit = rest.match(/^.+\s*(?:-|–|:)\s+([^-–:]{3,80})$/);
+  if (suffixSplit?.[1]) {
+    for (const part of suffixSplit[1].split(/\s*(?:,|;|\+|&|\band\b)\s*/i)) {
       addCandidate(part);
+    }
+  }
+  if (out.length === 0) {
+    const dashSplit = rest.match(/^([^-–]{3,60}?)\s*(?:-|–)\s+.+$/);
+    if (dashSplit?.[1]) {
+      for (const part of dashSplit[1].split(/\s*(?:,|&|\band\b)\s*/i)) {
+        addCandidate(part);
+      }
     }
   }
   for (const p of parsePerformersFromTitle(title)) {
@@ -754,6 +766,7 @@ export function isPlaceholderOrNonAdultInput(input: AdultSceneInput): boolean {
 export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph {
   const sceneByKey = new Map<string, AdultScene>();
   const byNormTitle = new Map<string, AdultScene[]>();
+  const byCoreTitle = new Map<string, AdultScene[]>();
   const byStashId = new Map<string, AdultScene>();
   const tokenIndex = new Map<string, AdultScene[]>();
 
@@ -874,13 +887,18 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       ? platformStudioMap[platformMatch[1].toLowerCase()]
       : undefined;
     const parsedRelease = parseAdultReleaseTitle(meta.name);
+    const rawDesc = meta.description ?? "";
+    const descDateMatch = rawDesc.match(/\b(?:Released|Release\s*Date|Date)\s*:\s*(\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{4})\b/i);
+    const descReleaseDate = descDateMatch?.[1] ? normalizeFlexDate(descDateMatch[1]) ?? descDateMatch[1] : undefined;
+    const effectiveReleaseInfo = meta.releaseInfo ?? parsedRelease.releaseDate ?? descReleaseDate;
+
     const studio = isVerified
       ? explicitStudio
       : explicitStudio !== "Independent"
         ? explicitStudio
         : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? parsedRelease.studio ?? platformStudio ?? "Independent");
     const studioId = slugId(studio);
-    const yearNum = releaseYear(meta.releaseInfo ?? parsedRelease.releaseDate);
+    const yearNum = releaseYear(effectiveReleaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
     const normTitle = normalizeTitle(meta.name);
     const dedupKey = code
@@ -889,14 +907,18 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
         ? `${studioId}:${normTitle}:${year ?? ""}`
         : `${input.addonId}:${meta.id}`;
     const explicitPerformers = extractPerformers(meta);
+    const titlePerformers =
+      parsedRelease.performers.length > 0
+        ? parsedRelease.performers
+        : extractStructuredPerformersFromTitle(meta.name);
     const performers = isVerified
       ? explicitPerformers
       : explicitPerformers.length > 0
-        ? explicitPerformers
-        : parsedRelease.performers.length > 0
-          ? parsedRelease.performers
-          : extractStructuredPerformersFromTitle(meta.name);
+        ? [...new Set([...explicitPerformers, ...titlePerformers])]
+        : titlePerformers;
     const tags = extractTags(meta);
+    const coreTokens = canonicalSceneTokens(parsedRelease.displayTitle || meta.name, studio, performers);
+    const coreTitle = coreTokens.join(" ");
 
     const stashMatch = input.stashIds
       ?.map((id) => byStashId.get(id.trim().toLowerCase()))
@@ -913,26 +935,33 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     }
 
     // Cross-database / cross-addon deduplication: match identical normalized titles
-    // when studio or year differs across metadata providers.
-    const candidates = normTitle ? (byNormTitle.get(normTitle) ?? []) : [];
+    // or core titles when studio, performers, or release date align across providers.
+    const candidates = [
+      ...(normTitle ? (byNormTitle.get(normTitle) ?? []) : []),
+      ...(coreTitle.length >= 4 ? (byCoreTitle.get(coreTitle) ?? []) : []),
+    ];
     const crossMatch = candidates.find((c) => {
-      if (c.studioId === studioId) return true;
-      if (GENERIC_STUDIO_IDS.has(c.studioId) || GENERIC_STUDIO_IDS.has(studioId)) return true;
+      if (c.studioId === studioId && !GENERIC_STUDIO_IDS.has(studioId)) return true;
+      if (effectiveReleaseInfo && c.releaseInfo && effectiveReleaseInfo === c.releaseInfo) return true;
+      const perfSet = new Set(c.performers.map((p) => p.toLowerCase()));
+      if (performers.some((p) => perfSet.has(p.toLowerCase()))) return true;
+      if (GENERIC_STUDIO_IDS.has(c.studioId) || GENERIC_STUDIO_IDS.has(studioId)) {
+        return Boolean(normTitle && normalizeTitle(c.title) === normTitle);
+      }
       if (
         c.studioId === slugId(input.addonName) ||
         slugId(c.sources[0]?.addonName ?? "") === c.studioId
       ) {
         return true;
       }
-      const perfSet = new Set(c.performers.map((p) => p.toLowerCase()));
-      return performers.some((p) => perfSet.has(p.toLowerCase()));
+      return false;
     });
     if (crossMatch) {
       mergeIntoScene(crossMatch, input, studio, studioId, year, performers, tags);
       continue;
     }
 
-    const tokens = canonicalSceneTokens(meta.name, studio, performers);
+    const tokens = coreTokens.length >= 2 ? coreTokens : canonicalSceneTokens(meta.name, studio, performers);
     if (tokens.length >= 2) {
       const overlapCounts = new Map<AdultScene, number>();
       for (const tok of tokens) {
@@ -951,7 +980,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
           candidate.studio,
           candidate.performers,
         );
-        if (tokenJaccard(tokens, candTokens) >= 0.75) {
+        if (tokenJaccard(tokens, candTokens) >= 0.72) {
           fuzzyMatch = candidate;
           break;
         }
@@ -977,7 +1006,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       backdrop: meta.background,
       description: meta.description,
       year,
-      releaseInfo,
+      releaseInfo: effectiveReleaseInfo ? releaseText(effectiveReleaseInfo) || undefined : undefined,
       releaseTimestamp,
       runtime: meta.runtime,
       studio,
@@ -1017,6 +1046,11 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       const list = byNormTitle.get(normTitle) ?? [];
       list.push(created);
       byNormTitle.set(normTitle, list);
+    }
+    if (coreTitle.length >= 4) {
+      const list = byCoreTitle.get(coreTitle) ?? [];
+      list.push(created);
+      byCoreTitle.set(coreTitle, list);
     }
     for (const tok of new Set(tokens)) {
       const bucket = tokenIndex.get(tok);
