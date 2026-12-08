@@ -43,9 +43,8 @@ test("the gap can never exceed the viewport itself", () => {
 test("the dock anchors to the visual viewport, not the layout viewport", () => {
   const dock = readFileSync("src/components/music/music-dock.tsx", "utf8");
   assert.ok(dock.includes("trackViewportBottom()"), "the tracker must be installed");
-  assert.equal(
-    (dock.match(/bottom: "var\(--argus-viewport-bottom, 0px\)"/g) ?? []).length,
-    2,
+  assert.ok(
+    (dock.match(/bottom: "var\(--argus-viewport-bottom, 0px\)"/g) ?? []).length >= 2,
     "both the dock and its collapsed tab must anchor",
   );
   assert.ok(

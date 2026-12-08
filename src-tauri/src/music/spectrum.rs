@@ -10,9 +10,9 @@ pub fn filter(meter: &str) -> String {
         graph.push_str(&format!("[b{index}]"));
     }
     for (index, frequency) in FREQUENCIES.iter().enumerate() {
-        graph.push_str(&format!(";[b{index}]bandpass=f={frequency}:t=o:w=1,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata@argus_band_{index}=print:key=lavfi.astats.Overall.RMS_level,anullsink"));
+        graph.push_str(&format!(";[b{index}]bandpass=f={frequency}:t=o:w=1,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata@harbor_band_{index}=print:key=lavfi.astats.Overall.RMS_level,anullsink"));
     }
-    format!("@argus_meter:lavfi=[{graph}]")
+    format!("@harbor_meter:lavfi=[{graph}]")
 }
 
 #[derive(Default)]
@@ -29,7 +29,7 @@ impl Spectrum {
     // Only our named metadata filters are accepted. No unrelated decoder logs
     // or media paths are retained or forwarded to the frontend.
     pub fn ingest(&mut self, text: &str) {
-        let Some(rest) = text.strip_prefix("ametadata@argus_band_") else {
+        let Some(rest) = text.strip_prefix("ametadata@harbor_band_") else {
             return;
         };
         let Some((index, value)) = rest.split_once(": ") else {
@@ -89,10 +89,10 @@ mod tests {
     use super::*;
     fn sample(spectrum: &mut Spectrum, time: f64, db: f64) {
         spectrum.ingest(&format!(
-            "ametadata@argus_band_0: frame:0 pts:0 pts_time:{time}"
+            "ametadata@harbor_band_0: frame:0 pts:0 pts_time:{time}"
         ));
         spectrum.ingest(&format!(
-            "ametadata@argus_band_0: lavfi.astats.Overall.RMS_level={db}"
+            "ametadata@harbor_band_0: lavfi.astats.Overall.RMS_level={db}"
         ));
     }
     #[test]

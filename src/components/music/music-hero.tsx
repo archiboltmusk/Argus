@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { useMemo, useState } from "react";
 import { FolderOpen, Music2, Pause, Play, Radio, Server } from "@/components/icons/music-icons";
 import { Poster } from "@/components/poster";
@@ -89,7 +88,7 @@ function ArtworkWash({ artwork }: { artwork: string }) {
   if (!artwork || broken) return null;
   return (
     <span aria-hidden="true" className="pointer-events-none absolute inset-0">
-      <MusicArtwork
+      <img
         src={artwork}
         alt=""
         onError={() => setBroken(true)}
@@ -238,7 +237,7 @@ function ConnectHero({
         ) : status === "loading" ? (
           <ul className="flex flex-col gap-2">
             {FAST_KINDS.map((kind) => (
-              <li key={kind} className="argus-shimmer h-[52px] rounded-md" />
+              <li key={kind} className="harbor-shimmer h-[52px] rounded-md" />
             ))}
           </ul>
         ) : fastest.length === 0 ? (

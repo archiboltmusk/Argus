@@ -10,9 +10,9 @@ import {
   Copy,
   Disc3,
   Heart,
-  ImageDown,
   ListMusic,
   ListPlus,
+  ListStart,
   Play,
   Plus,
   UserRound,
@@ -20,7 +20,6 @@ import {
 import { MoreLikeThisIcon } from "@/components/icons/more-like-this-icon";
 import { AnchoredMenu } from "@/components/anchored-menu";
 import { useT } from "@/lib/i18n";
-import { saveArtwork } from "@/lib/music/artwork-save";
 import {
   requestMusicExplore,
   requestMusicLibrary,
@@ -31,10 +30,12 @@ import {
   musicOriginName,
   musicTitleTarget,
 } from "@/lib/music/playback-origin";
-import { getMusicState } from "@/lib/music/player";
+import { getMusicState, playNextMusic } from "@/lib/music/player";
 import { useMusicTrackLiked } from "@/lib/music/use-track-liked";
 import { useArtistCredits } from "./use-artist-credits";
 import { useMusicNavigate } from "./music-navigate";
+import { useListenTogether } from "@/lib/listen-together/provider";
+import { listenSong } from "@/lib/listen-together/queue";
 import type { MusicTrack } from "@/lib/music/types";
 
 export type MusicTrackMenuItem = {
@@ -46,6 +47,7 @@ export type MusicTrackMenuItem = {
 
 export type MusicTrackMenuHandlers = {
   onPlay?: () => void;
+  onPlayNext?: () => void;
   onToggleLike?: () => void;
   onAddToQueue?: () => void;
   onAddToPlaylist?: () => void;
@@ -63,6 +65,7 @@ export function useMusicTrackMenuItems(
   const credits = useArtistCredits(track?.artist ?? "", track?.title ?? "");
   const {
     onPlay,
+    onPlayNext,
     onToggleLike,
     onAddToQueue,
     onAddToPlaylist,
@@ -71,11 +74,18 @@ export function useMusicTrackMenuItems(
     onMoreLikeThis,
   } = handlers;
   const liked = useMusicTrackLiked(track);
+  const listen = useListenTogether();
 
   const items: MusicTrackMenuItem[] = [];
   if (!track) return items;
   if (onPlay)
     items.push({ id: "play", label: t("music.play"), icon: <Play size={14} />, run: onPlay });
+  items.push({
+    id: "next",
+    label: t("music.queue.playNext"),
+    icon: <ListStart size={14} />,
+    run: onPlayNext ?? (() => playNextMusic(track)),
+  });
   if (onToggleLike) {
     items.push({
       id: "like",
@@ -84,23 +94,31 @@ export function useMusicTrackMenuItems(
       run: onToggleLike,
     });
   }
-  if (track.artwork) {
-    items.push({
-      id: "artwork",
-      label: t("music.artwork.save"),
-      icon: <ImageDown size={14} />,
-      run: async () => {
-        await saveArtwork(track.artwork, track.album || track.title, track.artist);
-      },
-    });
-  }
-  if (onAddToQueue) {
+  if (onAddToQueue && !listen.followingQueue) {
     items.push({
       id: "queue",
       label: t("music.card.addToQueue"),
       icon: <ListPlus size={14} />,
       run: onAddToQueue,
     });
+  }
+  if (listen.followingQueue && listen.allowGuestQueue !== undefined && listen.listeners > 1) {
+    const song = listenSong(track);
+    if (song) {
+      items.push({
+        id: "listen-suggest",
+        label: t("Suggest Song"),
+        icon: <ListMusic size={14} />,
+        run: () => listen.requestSong(song, "suggest"),
+      });
+      if (listen.allowGuestQueue)
+        items.push({
+          id: "listen-enqueue",
+          label: t("Add to host’s queue"),
+          icon: <ListPlus size={14} />,
+          run: () => listen.requestSong(song, "enqueue"),
+        });
+    }
   }
   if (onAddToPlaylist) {
     items.push({
@@ -256,7 +274,7 @@ export function MusicTrackMenu({
             anchorRef.current?.focus();
           }
         }}
-        className="argus-float animate-menu-in overflow-hidden rounded-md bg-elevated p-1 ring-1 ring-edge-soft"
+        className="harbor-float animate-menu-in overflow-hidden rounded-md bg-elevated p-1 ring-1 ring-edge-soft"
       >
         {actionFailed && (
           <p role="alert" className="p-2 text-xs text-ink-muted">
@@ -268,6 +286,7 @@ export function MusicTrackMenu({
             key={item.id}
             type="button"
             role="menuitem"
+            data-music-queue-action={item.id === "queue" || item.id === "next" ? "true" : undefined}
             onClick={() => {
               onClose();
               setActionFailed(false);

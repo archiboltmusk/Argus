@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { MusicArtistGalleryModal } from "./music-artist-gallery-modal";
 import { MusicLinkedBio } from "./music-linked-bio";
 import { useSettings } from "@/lib/settings";
@@ -121,7 +120,7 @@ export function MusicArtistStory({
             onClick={() => setGallery(true)}
             aria-label={t("music.artist.gallery", { name: profile.name })}
           >
-            <MusicArtwork src={image} alt={profile.name} loading="lazy" />
+            <img src={image} alt={profile.name} loading="lazy" />
             <span>{t("music.artist.about")}</span>
           </button>
         )}
@@ -196,7 +195,7 @@ export function MusicArtistStory({
               <button key={member.id} type="button" onClick={() => onOpen(member)}>
                 <span className="music-artist-member-art">
                   {memberArt[member.id] ? (
-                    <MusicArtwork
+                    <img
                       src={memberArt[member.id]}
                       alt=""
                       loading="lazy"
@@ -250,7 +249,7 @@ export function MusicArtistStory({
         className="music-home-text"
         onClick={() => openUrl(`https://musicbrainz.org/artist/${profile.id}`)}
       >
-        <MusicArtwork
+        <img
           src="https://icons.duckduckgo.com/ip3/musicbrainz.org.ico"
           alt=""
           width={15}

@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { useState } from "react";
 import { ListMusic } from "@/components/icons/music-icons";
 import { posterPlate } from "@/components/poster";
@@ -63,10 +62,10 @@ function MosaicTile({ src, seed, span }: { src: string; seed: string; span: bool
       style={state === "failed" ? { background: posterPlate(seed) } : undefined}
     >
       {state !== "ready" && state !== "failed" && (
-        <span aria-hidden="true" className="argus-shimmer absolute inset-0" />
+        <span aria-hidden="true" className="harbor-shimmer absolute inset-0" />
       )}
       {state !== "failed" && resolved && (
-        <MusicArtwork
+        <img
           key={resolved}
           src={resolved}
           alt=""

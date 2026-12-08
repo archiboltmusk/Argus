@@ -26,20 +26,14 @@ export type MusicData = {
   reloadFresh: () => void;
 };
 
-const HOME_TIMEOUT_MS = 12_000;
-let cachedHomeEntries: HomeEntry[] = [];
-let cachedLibrarySnapshot: MusicLibrarySnapshot | null = null;
+const HOME_TIMEOUT_MS = CATALOG_REQUEST_TIMEOUT_MS * 2;
 
 export function useMusicData(recents: MusicTrack[]): MusicData {
-  const [entries, setEntries] = useState<HomeEntry[]>(cachedHomeEntries);
-  const [homeStatus, setHomeStatus] = useState<MusicFeedStatus>(
-    cachedHomeEntries.length > 0 ? "ready" : "loading",
-  );
+  const [entries, setEntries] = useState<HomeEntry[]>([]);
+  const [homeStatus, setHomeStatus] = useState<MusicFeedStatus>("loading");
   const [homeError, setHomeError] = useState("");
-  const [library, setLibrary] = useState<MusicLibrarySnapshot | null>(cachedLibrarySnapshot);
-  const [libraryStatus, setLibraryStatus] = useState<MusicFeedStatus>(
-    cachedLibrarySnapshot ? "ready" : "loading",
-  );
+  const [library, setLibrary] = useState<MusicLibrarySnapshot | null>(null);
+  const [libraryStatus, setLibraryStatus] = useState<MusicFeedStatus>("loading");
   const [libraryError, setLibraryError] = useState("");
   const [lastfm, setLastfm] = useState<LastFmStatus | null>(null);
   const [fresh, setFresh] = useState<MusicTrack[]>([]);
@@ -51,8 +45,10 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
   useEffect(() => {
     const refresh = () => setReleaseRefresh((value) => value + 1);
     const timer = window.setInterval(refresh, 30 * 60 * 1000);
+    window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("focus", refresh);
     };
   }, []);
   const generation = useRef(0);
@@ -62,41 +58,26 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
   useEffect(() => {
     const run = ++generation.current;
     const live = () => generation.current === run;
-    if (cachedHomeEntries.length === 0) setHomeStatus("loading");
+    setHomeStatus("loading");
     setHomeError("");
-    if (!cachedLibrarySnapshot) setLibraryStatus("loading");
+    setLibraryStatus("loading");
     setLibraryError("");
 
     withTimeout(loadHomeRows(attempt > 0), HOME_TIMEOUT_MS)
       .then((rows) => {
         if (!live()) return;
-        if (rows.length > 0) {
-          const next = rows.map((row) => ({ key: row.id, row }));
-          cachedHomeEntries = next;
-          setEntries(next);
-          setHomeStatus("ready");
-          setHomeError("");
-        } else {
-          setHomeStatus("ready");
-        }
+        setEntries(rows.map((row) => ({ key: row.id, row })));
+        setHomeStatus("ready");
       })
       .catch((cause) => {
         if (!live()) return;
-        setEntries((prev) => {
-          if (prev.length > 0) {
-            setHomeStatus("ready");
-            return prev;
-          }
-          setHomeError(errorText(cause));
-          setHomeStatus("error");
-          return prev;
-        });
+        setHomeError(errorText(cause));
+        setHomeStatus("error");
       });
 
     withTimeout(loadMusicLibrary(), CATALOG_REQUEST_TIMEOUT_MS)
       .then((snapshot) => {
         if (!live()) return;
-        cachedLibrarySnapshot = snapshot;
         setLibrary(snapshot);
         setLibraryStatus("ready");
       })
@@ -134,33 +115,29 @@ export function useMusicData(recents: MusicTrack[]): MusicData {
     let live = true;
     setFreshStatus("loading");
     setFreshError("");
-    const timer = window.setTimeout(() => {
-      if (!live) return;
-      loadFreshFromArtists(recentsRef.current, 9, (tracks) => {
-        if (live) setFresh(tracks);
+    loadFreshFromArtists(recentsRef.current, 9, (tracks) => {
+      if (live) setFresh(tracks);
+    })
+      .then((tracks) => {
+        if (!live) return;
+        setFresh(tracks);
+        setFreshStatus("ready");
       })
-        .then((tracks) => {
-          if (!live) return;
-          setFresh(tracks);
-          setFreshStatus("ready");
-        })
-        .catch((cause) => {
-          if (!live) return;
-          setFreshError(errorText(cause));
-          setFreshStatus("error");
-        });
-    }, 250);
+      .catch((cause) => {
+        if (!live) return;
+        setFreshError(errorText(cause));
+        setFreshStatus("error");
+      });
     return () => {
       live = false;
-      window.clearTimeout(timer);
     };
   }, [historyKey, attempt, releaseRefresh]);
 
   const homeRows = useMemo(() => entries.map((entry) => entry.row), [entries]);
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
   useEffect(() => {
-    window.addEventListener("argus:music-library-changed", reload);
-    return () => window.removeEventListener("argus:music-library-changed", reload);
+    window.addEventListener("harbor:music-library-changed", reload);
+    return () => window.removeEventListener("harbor:music-library-changed", reload);
   }, [reload]);
 
   return {

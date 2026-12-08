@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { MusicArtistRef } from "../src/lib/music/types";
 
-const host = { location: { hostname: "argus.local" } };
+const host = { location: { hostname: "harbor.local" } };
 (globalThis as unknown as { window: typeof host }).window = host;
 
 const { DEEZER_DRAKE, DEEZER_VON } = await import("./fixtures/deezer-namesakes");

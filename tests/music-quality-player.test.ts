@@ -1,7 +1,13 @@
+import { NextTrackWarmup } from "../src/lib/music/next-track-warmup.ts";
+import { RecommendationContinuation } from "../src/lib/music/recommendation-continuation.ts";
+import { fillSingleSongQueue } from "../src/lib/music/single-song-queue.ts";
+import { youtubeRestrictionDelay } from "../src/lib/music/youtube-restriction.ts";
+import { withTimeout } from "../src/lib/progressive-rows.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { selectSourceCandidate } from "../src/lib/music/source-selection.ts";
 import { queueTrackKey } from "../src/lib/music/queue-order.ts";
 import { dedupeMusicTracks, sameMusicTrack } from "../src/lib/music/track-identity.ts";
 import type { MusicTrack } from "../src/lib/music/types.ts";
@@ -50,25 +56,89 @@ function player() {
     "./deck-sync": {
       answerDeckRequests: () => () => {},
       broadcastDeckState: () => {},
+      isDeckWindow: () => false,
       sendDeckAdopted: () => {},
       serveDeckCommands: () => () => {},
-      isDeckWindow: () => false,
     },
     "./deck-primary": {
       createDeckAdoption: () => ({ deck: () => 0, adopt: () => false }),
       nativePlaybackAdoption: () => null,
-    },
-    "./transport": {
-      musicAdvance: () => null,
-      musicPrevious: () => null,
-      musicWarmTargets: () => [],
-      resetMusicOrder: () => {},
     },
     "./liked": {
       isMusicLiked: (ids: readonly string[], t: any) => !!t && ids.includes(t.id),
       likedIdsFor: (t: any) => (t ? [t.id] : []),
       withoutLiked: (ids: readonly string[], t: any) => ids.filter((id: string) => id !== t.id),
     },
+    "./source-selection": { selectSourceCandidate },
+    "./source-version": {
+      compatibleVocalVersion: () => true,
+      shouldResolvePreferredSource: () => false,
+    },
+    "./playlist-autoplay": {
+      playlistAutoplayEnabled: () => true,
+      subscribePlaylistAutoplay: () => () => {},
+      isPlaylistOrigin: () => false,
+      playlistSeeds: (tracks) => tracks,
+      playlistAutoplayEligible: () => false,
+    },
+    "./queue-automation": {
+      hasMusicQueueAutomation: () => false,
+      cancelMusicQueueAutomation: () => false,
+      markMusicQueueAutomationStarted: () => {},
+      ownsMusicQueueAutomation: () => false,
+    },
+    "@/lib/active-profile-id": {
+      activeProfileId: () => "default",
+      activeProfileIsPrimary: () => true,
+    },
+    "./listening-affinity": {
+      hydrateListeningAffinity: async () => {},
+      observeMusicListening: () => {},
+    },
+    "./artist-blocks": {
+      filterBlockedTracks: (tracks: unknown) => tracks,
+      hydrateArtistBlockStore: async () => {},
+    },
+    "./liked-artists": { hydrateLikedArtistStore: async () => {} },
+    "./decks": { engineSnapshot: async () => null },
+    "./queue-source": { adoptRequestedIdentity: (identity: unknown) => identity },
+    "./spotify-startup": {
+      shouldReportSpotifyStartupTimeout: () => false,
+      SPOTIFY_STARTUP_TIMEOUT_MESSAGE: "Spotify playback timed out.",
+      SPOTIFY_STARTUP_TIMEOUT_MS: 35_000,
+    },
+    "./explicit-preference": {
+      explicitnessOf: () => 0,
+      rankByExplicitness: (list: unknown[]) => list,
+    },
+    "./pinned-sources": {
+      loadPinnedSources: () => {},
+      peekPinnedSource: () => null,
+      pinSourceFor: () => {},
+      unpinSourceFor: () => {},
+    },
+    "./next-track-warmup": { NextTrackWarmup },
+    "./recommendation-continuation": { RecommendationContinuation },
+    "./single-song-queue": { fillSingleSongQueue, singleSongRecommendations: async () => [] },
+    "./youtube-restriction": { youtubeRestrictionDelay },
+    "@/lib/progressive-rows": { withTimeout },
+    "./transport": {
+      getMusicTransport: () => ({ shuffle: false, repeat: "off" }),
+      musicAdvance: () => null,
+      musicPrevious: () => null,
+      musicUpcoming: () => [],
+      musicPriorityNext: () => null,
+      subscribeTransport: () => () => {},
+      resetMusicOrder: () => {},
+      setMusicPriorityNext: () => {},
+    },
+    "./recent-context": {
+      hydrateMusicContextTracks: async () => {},
+      hydrateMusicRecentContexts: async () => {},
+    },
+    "./recent-destinations": { hydrateMusicDestinations: async () => {} },
+    "./pinned-playlists": { hydratePinnedMusicPlaylists: async () => {} },
+    "@/lib/platform": { isWindowsDesktop: () => false },
     "./source-consent": {
       musicSourceAllowed: () => true,
       musicPlaybackSourceAllowed: () => true,
@@ -93,15 +163,15 @@ function player() {
       writeCheckpointToDb: () => {},
     },
     "./playback-origin": {
-      beginMusicQueue: () => {},
       getMusicPlaybackOrigin: () => null,
+      beginMusicQueue: () => {},
       restoreMusicPlaybackOrigin: () => {},
     },
     "./preferences": {
-    readMusicPreference: () => null,
-    readStoredMusicPreference: () => null,
-    writeMusicPreference: () => {},
-  },
+      readMusicPreference: () => null,
+      readStoredMusicPreference: () => null,
+      writeMusicPreference: () => {},
+    },
     "./hidden-recents": { unhideMusicRecent: () => {} },
     "./audio-settings": {
       initializeMusicAudioSettings: async () => {},
@@ -114,36 +184,8 @@ function player() {
     },
   };
   const require = (name: string) => {
-    if (Object.hasOwn(mocks, name)) return mocks[name];
-    return {
-      backingTrackVersion: () => null,
-      compatibleVocalVersion: () => true,
-      shouldResolvePreferredSource: () => false,
-      cancelMusicQueueAutomation: () => false,
-      activeProfileId: () => "default",
-      activeProfileIsPrimary: () => true,
-      hydrateListeningAffinity: async () => {},
-      observeMusicListening: () => {},
-      hydrateMusicContextTracks: async () => {},
-      hydrateMusicRecentContexts: async () => {},
-      hydrateMusicDestinations: async () => {},
-      hydratePinnedMusicPlaylists: async () => {},
-      hydrateArtistBlockStore: async () => {},
-      hydrateLikedArtistStore: async () => {},
-      nativePlaybackAdoption: () => null,
-      isDeckWindow: () => false,
-      beginMusicQueue: () => {},
-      readStoredMusicPreference: () => null,
-      filterBlockedTracks: (t: any) => t,
-      filterMusicSourceCandidates: (c: any) => c,
-      musicPlaybackSourceAllowed: () => true,
-      subscribeMusicSourceConsent: () => () => {},
-      hydrateMusicSourceConsent: async () => {},
-      peekPinnedSource: () => null,
-      loadPinnedSources: async () => {},
-      isWindowsDesktop: () => false,
-      engineSnapshot: async () => ({ live: false, paused: true, deck: 0 }),
-    };
+    assert.ok(Object.hasOwn(mocks, name), `Unexpected dependency: ${name}`);
+    return mocks[name];
   };
   new Function("require", "module", "exports", "localStorage", "navigator", outputText)(
     require,

@@ -1,6 +1,13 @@
 import type { MusicTrack } from "./types";
 export const queueTrackKey = (track: MusicTrack) =>
   `${track.collectionOrigin?.connectorId ?? track.connectorId ?? ""}:${track.collectionOrigin?.id ?? track.id}`;
+export type QueueOrderSnapshot = {
+  visited: string[];
+  history: string[];
+  forward: string[];
+  order: string[];
+  signature: string;
+};
 type Modes = { shuffle: boolean; repeat: "off" | "all" | "one" };
 
 /**
@@ -18,6 +25,29 @@ export class MusicQueueOrder {
   private forward: string[] = [];
   private order: string[] = [];
   private signature = "";
+
+  snapshot(queue: MusicTrack[], index: number, shuffle: boolean): QueueOrderSnapshot {
+    if (shuffle) this.shuffledOrder(queue, index, Math.random);
+    return {
+      visited: [...this.visited],
+      history: [...this.history],
+      forward: [...this.forward],
+      order: [...this.order],
+      signature: this.signature,
+    };
+  }
+  restore(value: QueueOrderSnapshot, queue: MusicTrack[]): void {
+    const keys = new Set(queue.map(queueTrackKey));
+    const clean = (values: unknown): string[] =>
+      Array.isArray(values)
+        ? values.filter((v): v is string => typeof v === "string" && keys.has(v))
+        : [];
+    this.visited = new Set(clean(value.visited));
+    this.history = clean(value.history);
+    this.forward = clean(value.forward);
+    this.order = clean(value.order);
+    this.signature = typeof value.signature === "string" ? value.signature : "";
+  }
 
   reset() {
     this.visited.clear();
@@ -78,7 +108,7 @@ export class MusicQueueOrder {
       const position = at + step;
       if (position >= order.length && modes.repeat !== "all") break;
       const key = order[position % order.length];
-      if (key === currentKey) continue;
+      if (key === currentKey || (modes.repeat === "off" && this.visited.has(key))) continue;
       const track = byKey.get(key);
       if (track && !out.some((item) => queueTrackKey(item) === key)) out.push(track);
     }
@@ -163,6 +193,8 @@ export class MusicQueueOrder {
       }
       return remember(track);
     }
+    // A lone track under repeat-all has no other track to deal, so it follows itself.
+    if (modes.repeat === "all" && current && queue.length === 1) return remember(current);
     return remember(null);
   }
 }

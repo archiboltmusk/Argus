@@ -1,5 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronDown, Globe2, Library, LoaderCircle, Search, X } from "@/components/icons/music-icons";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  Check,
+  ChevronDown,
+  Globe2,
+  Library,
+  LoaderCircle,
+  Search,
+  X,
+} from "@/components/icons/music-icons";
 import { AnchoredMenu } from "@/components/anchored-menu";
 import { MusicServiceLogo } from "@/components/music/music-service-logo";
 import {
@@ -9,7 +25,12 @@ import {
 import { useT } from "@/lib/i18n";
 import { MusicSearchSuggest, useMusicSuggest } from "@/components/music/music-search-suggest";
 import type { MusicCatalogItem } from "@/lib/music/types";
-import { rememberMusicSearch, rememberMusicSearchItem, useMusicSearchHistory, type MusicSearchHistoryEntry } from "@/lib/music/search-history";
+import {
+  rememberMusicSearch,
+  rememberMusicSearchItem,
+  useMusicSearchHistory,
+  type MusicSearchHistoryEntry,
+} from "@/lib/music/search-history";
 import { MusicSearchHistory } from "./music-search-history";
 
 export function MusicMast({
@@ -19,13 +40,15 @@ export function MusicMast({
   initialQuery = "",
   searching = false,
   className = "",
+  videoSearch = false,
 }: {
   onSubmit: (query: string, connector: string | null) => void;
   onClear?: () => void;
-  onPick?: (item: MusicCatalogItem) => void;
+  onPick?: (item: MusicCatalogItem, siblings: MusicCatalogItem[]) => void;
   initialQuery?: string;
   searching?: boolean;
   className?: string;
+  videoSearch?: boolean;
 }) {
   const t = useT();
   const { connections, status, error, connected, reload } = useMusicConnections();
@@ -42,10 +65,14 @@ export function MusicMast({
   const [activeIndex, setActiveIndex] = useState(-1);
   const history = useMusicSearchHistory();
 
-  const { groups: suggestGroups, loading: suggesting } = useMusicSuggest(query, scope, focused && !dismissed && !!onPick);
+  const { groups: suggestGroups, loading: suggesting } = useMusicSuggest(
+    query,
+    scope,
+    focused && !dismissed && !!onPick,
+  );
   const suggestFlat = suggestGroups.flatMap((group) => group.items);
   const showingHistory = !query.trim();
-  const suggestOpen = focused && !dismissed && !!onPick;
+  const suggestOpen = focused && !dismissed && !!onPick && !videoSearch;
   const optionCount = showingHistory ? history.length : suggestFlat.length;
 
   useEffect(() => setActiveIndex(-1), [query, scope]);
@@ -55,13 +82,23 @@ export function MusicMast({
     setDismissed(true);
     setActiveIndex(-1);
     inputRef.current?.blur();
-    onPick?.(item);
+    onPick?.(
+      item,
+      showingHistory
+        ? [item]
+        : (suggestGroups.find((group) => group.items.includes(item))?.items ?? [item]),
+    );
   };
 
   const recall = (entry: MusicSearchHistoryEntry) => {
-    if (entry.item) { choose(entry.item); return; }
+    if (entry.item) {
+      choose(entry.item);
+      return;
+    }
     if (!entry.query) return;
-    const connector = scopeOptions.some((option) => option.id === entry.scope) ? entry.scope! : null;
+    const connector = scopeOptions.some((option) => option.id === entry.scope)
+      ? entry.scope!
+      : null;
     setQuery(entry.query);
     setScope(connector);
     setDismissed(true);
@@ -96,10 +133,12 @@ export function MusicMast({
 
   const scopeOptions = useMemo(
     () =>
-      connections.filter(
-        (row) => row.status === "connected" && row.capabilities.includes("search"),
-      ),
-    [connections],
+      videoSearch
+        ? []
+        : connections.filter(
+            (row) => row.status === "connected" && row.capabilities.includes("search"),
+          ),
+    [connections, videoSearch],
   );
 
   useEffect(() => {
@@ -195,15 +234,26 @@ export function MusicMast({
             setQuery(event.currentTarget.value);
             setDismissed(false);
           }}
-          onFocus={() => { setFocused(true); setDismissed(false); }}
-          onClick={() => { setFocused(true); setDismissed(false); }}
+          onFocus={() => {
+            setFocused(true);
+            setDismissed(false);
+          }}
+          onClick={() => {
+            setFocused(true);
+            setDismissed(false);
+          }}
           onBlur={(event) => {
             const next = event.relatedTarget as HTMLElement | null;
-            if (next && !formRef.current?.contains(next) && !next.closest("[data-music-search-panel]")) setDismissed(true);
+            if (
+              next &&
+              !formRef.current?.contains(next) &&
+              !next.closest("[data-music-search-panel]")
+            )
+              setDismissed(true);
           }}
           onKeyDown={onInputKeyDown}
-          placeholder={t("music.searchPlaceholder")}
-          aria-label={t("music.searchLabel")}
+          placeholder={t(videoSearch ? "music.videos.search" : "music.searchPlaceholder")}
+          aria-label={t(videoSearch ? "music.videos.search" : "music.searchLabel")}
           aria-autocomplete="list"
           aria-expanded={suggestOpen}
           type="search"
@@ -242,20 +292,37 @@ export function MusicMast({
         onClose={() => setDismissed(true)}
         backdrop={false}
       >
-        {showingHistory ? <div data-music-search-panel className="argus-float animate-menu-in max-h-[min(560px,60vh)] overflow-y-auto overscroll-contain rounded-md bg-elevated ring-1 ring-edge-soft">
-          <MusicSearchHistory entries={history} activeIndex={activeIndex} onPick={recall} />
-        </div> : suggestFlat.length ? <MusicSearchSuggest
-          groups={suggestGroups}
-          activeIndex={activeIndex}
-          onPick={choose}
-          onHover={setActiveIndex}
-        /> : <div className="rounded-md bg-elevated p-5 text-sm text-ink-muted" role="status">{t(query.trim().length < 2 ? "music.searchPlaceholder" : suggesting ? "music.loading" : "music.searchEmpty")}</div>}
+        {showingHistory ? (
+          <div
+            data-music-search-panel
+            className="harbor-float animate-menu-in max-h-[min(560px,60vh)] overflow-y-auto overscroll-contain rounded-md bg-elevated ring-1 ring-edge-soft"
+          >
+            <MusicSearchHistory entries={history} activeIndex={activeIndex} onPick={recall} />
+          </div>
+        ) : suggestFlat.length ? (
+          <MusicSearchSuggest
+            groups={suggestGroups}
+            activeIndex={activeIndex}
+            onPick={choose}
+            onHover={setActiveIndex}
+          />
+        ) : (
+          <div className="rounded-md bg-elevated p-5 text-sm text-ink-muted" role="status">
+            {t(
+              query.trim().length < 2
+                ? "music.searchPlaceholder"
+                : suggesting
+                  ? "music.loading"
+                  : "music.searchEmpty",
+            )}
+          </div>
+        )}
       </AnchoredMenu>
 
       <AnchoredMenu anchorRef={chipRef} open={menuOpen} onClose={closeMenu} width={224}>
         <div
           ref={menuRef}
-          className="argus-float animate-menu-in overflow-hidden rounded-md bg-elevated p-1 ring-1 ring-edge-soft"
+          className="harbor-float animate-menu-in overflow-hidden rounded-md bg-elevated p-1 ring-1 ring-edge-soft"
         >
           <ScopeOption
             label={t("music.search.scopeAll")}
@@ -267,7 +334,15 @@ export function MusicMast({
             <ScopeOption
               key={row.id}
               label={row.name}
-              icon={<MusicServiceLogo source={row.id} size={16} fallback={row.kind === "catalog" ? <Library size={16} aria-hidden="true" /> : undefined} />}
+              icon={
+                <MusicServiceLogo
+                  source={row.id}
+                  size={16}
+                  fallback={
+                    row.kind === "catalog" ? <Library size={16} aria-hidden="true" /> : undefined
+                  }
+                />
+              }
               detail={row.account}
               selected={scope === row.id}
               onSelect={() => pick(row.id)}
@@ -301,7 +376,9 @@ function ScopeOption({
         selected ? "text-ink" : "text-ink-muted"
       }`}
     >
-      <span className="inline-flex size-4 shrink-0 items-center justify-center" aria-hidden="true">{icon}</span>
+      <span className="inline-flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+        {icon}
+      </span>
       <span className="min-w-0 flex-1 truncate">
         {label}
         {detail ? <span className="ms-1.5 text-ink-subtle">{detail}</span> : null}
@@ -327,7 +404,7 @@ function SourceCount({
   const t = useT();
 
   if (status === "loading") {
-    return <span aria-hidden="true" className="argus-shimmer block h-3 w-40 rounded-full" />;
+    return <span aria-hidden="true" className="harbor-shimmer block h-3 w-40 rounded-full" />;
   }
 
   if (status === "error") {

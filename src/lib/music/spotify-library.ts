@@ -5,6 +5,8 @@ import type { MusicPlaylist, MusicPlaylistRef, MusicTrack } from "./types";
 export type SpotifyLibraryKind = "liked" | "playlists" | "playlist";
 export type SpotifyLibraryPlaylist = MusicPlaylistRef & { canRead: boolean; editable: boolean };
 export type SpotifyLibraryPage = {
+  /** Display name from Spotify /me; never use its internal ID as a UI label. */
+  accountDisplayName?: string | null;
   tracks: MusicTrack[];
   trackAddedAt?: Record<string, string>;
   playlists: SpotifyLibraryPlaylist[];
@@ -42,7 +44,7 @@ export async function addTrackToSpotifyPlaylist(
   const trackUri = spotifyTrackUri(track);
   if (!trackUri) throw new Error("Only Spotify tracks can be added to a Spotify playlist");
   await invoke("music_spotify_add_to_playlist", { playlistId, trackUri });
-  window.dispatchEvent(new Event("argus:spotify-library-changed"));
+  window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
 export async function removeTrackFromSpotifyPlaylist(
@@ -52,12 +54,12 @@ export async function removeTrackFromSpotifyPlaylist(
   const trackUri = spotifyTrackUri(track);
   if (!trackUri) throw new Error("Only Spotify tracks can be removed from a Spotify playlist");
   await invoke("music_spotify_remove_from_playlist", { playlistId, trackUri });
-  window.dispatchEvent(new Event("argus:spotify-library-changed"));
+  window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
 export async function renameSpotifyPlaylist(playlistId: string, name: string): Promise<void> {
   await invoke("music_spotify_rename_playlist", { playlistId, name: name.trim() });
-  window.dispatchEvent(new Event("argus:spotify-library-changed"));
+  window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
 export async function setSpotifyPlaylistCover(
@@ -65,7 +67,7 @@ export async function setSpotifyPlaylistCover(
   imageBase64: string,
 ): Promise<void> {
   await invoke("music_spotify_set_playlist_cover", { playlistId, imageBase64 });
-  window.dispatchEvent(new Event("argus:spotify-library-changed"));
+  window.dispatchEvent(new Event("harbor:spotify-library-changed"));
 }
 
 /**
@@ -144,7 +146,7 @@ export async function importSpotifyCollection({
   }
   signal?.throwIfAborted();
   if (tracks.length === 0) throw new Error("Spotify collection has no importable tracks");
-  // Read the complete collection before creating anything in Argus. A failed
+  // Read the complete collection before creating anything in Harbor. A failed
   // page or cancellation cannot leave a misleading partial import.
   const created = await createMusicPlaylist(name);
   let playlist: MusicPlaylist;
@@ -157,7 +159,7 @@ export async function importSpotifyCollection({
     throw error;
   }
   skipped += Math.max(0, tracks.length - playlist.tracks.length);
-  window.dispatchEvent(new Event("argus:music-library-changed"));
+  window.dispatchEvent(new Event("harbor:music-library-changed"));
   return { playlist, skipped };
 }
 

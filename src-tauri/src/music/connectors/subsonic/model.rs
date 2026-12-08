@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn songs_read_every_field_argus_needs() {
+    fn songs_read_every_field_harbor_needs() {
         let parsed = body(
             r#"{"subsonic-response":{"status":"ok","searchResult3":{"song":[{"id":"mf-1","title":"Hysteria","album":"Absolution","artist":"Muse","coverArt":"mf-1_9f","duration":227,"track":6,"discNumber":1}]}}}"#,
         );

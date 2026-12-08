@@ -3,7 +3,7 @@ import { hydrateJsonStore, readJsonStore, writeLocalJson } from "./local-store";
 import { musicArtistKey } from "./liked-artists";
 import type { MusicArtistRef, MusicTrack } from "./types";
 
-const KEY = "argus.music.artist-blocks.v1";
+const KEY = "harbor.music.artist-blocks.v1";
 
 export type MusicArtistBlockMode = "play" | "show";
 

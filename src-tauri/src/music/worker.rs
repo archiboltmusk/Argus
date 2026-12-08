@@ -12,7 +12,7 @@ use std::time::Duration;
 use tauri::Manager;
 use tokio::io::AsyncWriteExt;
 
-const WORKER_FLAG: &str = "--argus-music-connector-worker";
+const WORKER_FLAG: &str = "--harbor-music-connector-worker";
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_ENTRY_BYTES: u64 = 256 * 1024;
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
@@ -103,21 +103,24 @@ pub async fn run(
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     preserve_runtime_environment(&mut command);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW for the helper subprocess
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let payload = serde_json::to_vec(&request).map_err(|error| error.to_string())?;
-    let mut stdin = child
-        .stdin
-        .take()
+    let mut stdin = crate::child_pipe::take_stdin(&mut child)
         .ok_or_else(|| "Connector worker stdin is unavailable".to_string())?;
     stdin
         .write_all(&payload)
         .await
         .map_err(|error| error.to_string())?;
     drop(stdin);
-    let output = tokio::time::timeout(Duration::from_secs(25), child.wait_with_output())
-        .await
-        .map_err(|_| "Connector worker timed out".to_string())?
-        .map_err(|error| error.to_string())?;
+    let output = tokio::time::timeout(
+        Duration::from_secs(25),
+        crate::child_pipe::wait_with_output(child),
+    )
+    .await
+    .map_err(|_| "Connector worker timed out".to_string())?
+    .map_err(|error| error.to_string())?;
     if output.stdout.len() > MAX_RESPONSE_BYTES + 64 * 1024 {
         return Err("Connector worker response is too large".to_string());
     }

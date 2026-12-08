@@ -10,7 +10,7 @@ export type MusicExploreRequest = {
   label?: string;
   contextId?: string;
 };
-export const MUSIC_EXPLORE_EVENT = "argus:music-explore";
+export const MUSIC_EXPLORE_EVENT = "harbor:music-explore";
 let pending: MusicExploreRequest | null = null;
 /** Keep requests made from the global dock until Music's lazy view has mounted. */
 export function requestMusicExplore(request: MusicExploreRequest) {
@@ -23,7 +23,7 @@ export function takeMusicExploreRequest(): MusicExploreRequest | null {
   return request;
 }
 
-export const MUSIC_SEARCH_EVENT = "argus:music-search";
+export const MUSIC_SEARCH_EVENT = "harbor:music-search";
 let pendingSearch: string | null = null;
 export function requestMusicSearch(query: string) {
   pendingSearch = query;
@@ -35,7 +35,7 @@ export function takeMusicSearchRequest(): string | null {
   return query;
 }
 
-export const MUSIC_GENRE_EVENT = "argus:music-genre";
+export const MUSIC_GENRE_EVENT = "harbor:music-genre";
 let pendingGenre: string | null = null;
 export function requestMusicGenre(name: string) {
   pendingGenre = name;
@@ -47,7 +47,7 @@ export function takeMusicGenreRequest(): string | null {
   return name;
 }
 
-export const MUSIC_LABEL_EVENT = "argus:music-label";
+export const MUSIC_LABEL_EVENT = "harbor:music-label";
 let pendingLabel: { id: string; name: string } | null = null;
 export function requestMusicLabel(id: string, name: string) {
   pendingLabel = { id, name };
@@ -59,7 +59,7 @@ export function takeMusicLabelRequest(): { id: string; name: string } | null {
   return label;
 }
 
-export const MUSIC_PLAYLIST_EVENT = "argus:music-playlist";
+export const MUSIC_PLAYLIST_EVENT = "harbor:music-playlist";
 let pendingPlaylist: { id: string; trackId?: string } | null = null;
 /** Open a playlist at a track, for the dock title when playback began in one. */
 export function requestMusicPlaylist(id: string, trackId?: string) {
@@ -73,7 +73,7 @@ export function takeMusicPlaylistRequest(): { id: string; trackId?: string } | n
   return request;
 }
 
-export const MUSIC_PLAY_EVENT = "argus:music-play";
+export const MUSIC_PLAY_EVENT = "harbor:music-play";
 let pendingPlay: { track: MusicTrack; queue: MusicTrack[] } | null = null;
 /** The quick dock lives outside the Music view, where the source picker context does not exist. */
 export function requestMusicPlay(track: MusicTrack, queue: MusicTrack[] = []) {
@@ -86,7 +86,23 @@ export function takeMusicPlayRequest(): { track: MusicTrack; queue: MusicTrack[]
   return request;
 }
 
-export const MUSIC_LIBRARY_EVENT = "argus:music-library";
+export const MUSIC_VIDEO_EVENT = "harbor:music-video";
+let pendingVideo: { track: MusicTrack; queue: MusicTrack[] } | null = null;
+/**
+ * A video row must reach the video surface, but catalog cards play through the shared playback
+ * hook, which only knows the audio source picker. This carries the request up to the Music view.
+ */
+export function requestMusicVideo(track: MusicTrack, queue: MusicTrack[] = []) {
+  pendingVideo = { track, queue };
+  window.dispatchEvent(new Event(MUSIC_VIDEO_EVENT));
+}
+export function takeMusicVideoRequest(): { track: MusicTrack; queue: MusicTrack[] } | null {
+  const request = pendingVideo;
+  pendingVideo = null;
+  return request;
+}
+
+export const MUSIC_LIBRARY_EVENT = "harbor:music-library";
 export type MusicLibraryRequest = {
   view?: string;
   playlistId?: string;
@@ -104,7 +120,7 @@ export function takeMusicLibraryRequest(): MusicLibraryRequest | null {
   return request;
 }
 
-export const MUSIC_PANEL_EVENT = "argus:music-panel";
+export const MUSIC_PANEL_EVENT = "harbor:music-panel";
 export type MusicPanelRequest = "__audio" | "__speakers";
 let pendingPanel: MusicPanelRequest | null = null;
 /** Held until the Music view mounts, so one click always lands on the panel. */

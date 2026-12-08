@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Disc3, Mic2, Music2 } from "@/components/icons/music-icons";
 import { searchTyped } from "@/lib/music/catalog";
@@ -6,7 +5,6 @@ import { artistIdentityKey, peekArtistIdentity, resolveArtist } from "@/lib/musi
 import { collapseArtistRows } from "@/lib/music/search-artists";
 import type { MusicCatalogItem } from "@/lib/music/types";
 import { useT, useUiLanguage } from "@/lib/i18n";
-import { MusicBillboardRank } from "./music-billboard-rank";
 import { MusicSearchAudience } from "./music-search-audience";
 
 const DEBOUNCE_MS = 200;
@@ -166,7 +164,7 @@ export function MusicSearchSuggest({
       data-music-search-panel
       role="listbox"
       aria-label="search suggestions"
-      className="argus-float animate-menu-in max-h-[min(560px,60vh)] overflow-y-auto overscroll-contain rounded-md bg-elevated p-1 ring-1 ring-edge-soft"
+      className="harbor-float animate-menu-in max-h-[min(560px,60vh)] overflow-y-auto overscroll-contain rounded-md bg-elevated p-1 ring-1 ring-edge-soft"
     >
       {groups.map((group) => (
         <div key={group.key}>
@@ -198,7 +196,7 @@ export function MusicSearchSuggest({
                   }`}
                 >
                   {art ? (
-                    <MusicArtwork
+                    <img
                       src={art}
                       alt=""
                       loading="lazy"
@@ -217,14 +215,6 @@ export function MusicSearchSuggest({
                     <span className="truncate text-[11px] text-ink-subtle">{sub}</span>
                   ) : null}
                 </span>
-                {item.kind === "track" && (
-                  <MusicBillboardRank
-                    title={item.title}
-                    artist={item.artist}
-                    logoSize={11}
-                    className="ms-auto inline-flex shrink-0 items-center gap-1 text-[10.5px] font-semibold text-ink-subtle"
-                  />
-                )}
               </button>
             );
           })}

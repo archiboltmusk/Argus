@@ -1,6 +1,6 @@
 import { useT } from "@/lib/i18n";
 
-/** Argus's compact media marks distinguish the viewing action from audio playback. */
+/** Harbor's compact media marks distinguish the viewing action from audio playback. */
 export function MusicMediaBadge({
   kind,
   compact = false,

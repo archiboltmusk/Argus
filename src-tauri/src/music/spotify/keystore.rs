@@ -4,11 +4,11 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-pub const SESSION_KEY: &str = "argus.spotify.v1.credentials";
-pub const DEVICE_ID_KEY: &str = "argus.spotify.v1.deviceId";
-pub const WEB_TOKEN_KEY: &str = "argus.spotify.v1.webToken";
-pub const CLIENT_ID_KEY: &str = "argus.spotify.v1.clientId";
-pub const PLAY_TARGET_KEY: &str = "argus.spotify.v1.playTarget";
+pub const SESSION_KEY: &str = "harbor.spotify.v1.credentials";
+pub const DEVICE_ID_KEY: &str = "harbor.spotify.v1.deviceId";
+pub const WEB_TOKEN_KEY: &str = "harbor.spotify.v1.webToken";
+pub const CLIENT_ID_KEY: &str = "harbor.spotify.v1.clientId";
+pub const PLAY_TARGET_KEY: &str = "harbor.spotify.v1.playTarget";
 
 const TOKEN_SKEW_SECONDS: u64 = 60;
 const LEGACY_FILE: &str = "credentials.json";
@@ -42,7 +42,7 @@ pub fn read(app: &AppHandle, key: &str) -> Option<String> {
 }
 
 pub fn write(app: &AppHandle, key: &str, value: Option<&str>) -> Result<(), String> {
-    let stored = crate::settings_store::secrets_read_sync(app)?.unwrap_or_default();
+    let stored = crate::settings_store::secrets_read(app.clone())?.unwrap_or_default();
     let mut document = serde_json::from_str::<Value>(&stored)
         .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
     if !document.is_object() {
@@ -50,7 +50,7 @@ pub fn write(app: &AppHandle, key: &str, value: Option<&str>) -> Result<(), Stri
     }
     let entries = document
         .as_object_mut()
-        .ok_or_else(|| "Argus secrets are not a JSON object".to_string())?;
+        .ok_or_else(|| "Harbor secrets are not a JSON object".to_string())?;
     match value {
         Some(value) => {
             entries.insert(key.to_string(), Value::String(value.to_string()));
@@ -60,7 +60,7 @@ pub fn write(app: &AppHandle, key: &str, value: Option<&str>) -> Result<(), Stri
         }
     }
     let encoded = serde_json::to_string(&document).map_err(|error| error.to_string())?;
-    crate::settings_store::secrets_write_sync(app, &encoded)
+    crate::settings_store::secrets_write(app.clone(), encoded)
 }
 
 pub fn load(app: &AppHandle, cache_dir: &Path) -> Option<Credentials> {

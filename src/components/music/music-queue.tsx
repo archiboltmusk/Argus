@@ -1,8 +1,11 @@
-import { MusicListeningControls } from "./music-listening-controls";
+import { MusicAutoplayPreview } from "./music-autoplay-preview";
+import { MusicQueueSessionActions } from "./music-queue-snapshots";
+import { ListenAlongUpNext } from "./listen-along-up-next";
+import { useListenTogether } from "@/lib/listen-together/provider";
 import { getMusicSourceCandidates, musicPlaybackSource } from "@/lib/music/sources";
 import { replaceQueueTrack, selectableSources } from "@/lib/music/queue-source";
 import { MusicTrackLabels } from "./music-track-labels";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
@@ -22,7 +25,8 @@ import { MusicServiceLogo } from "./music-service-logo";
 import "./music-queue.css";
 import { useT } from "@/lib/i18n";
 import {
-  playMusic,
+  editMusicQueue,
+  playQueuedMusic,
   setMusicQueue,
   toggleMusicPlayback,
   useMusicPlayer,
@@ -42,6 +46,7 @@ export {
 function QueueTrack({
   track,
   index,
+  queueIndex,
   current,
   playing,
   draggable,
@@ -53,13 +58,13 @@ function QueueTrack({
   onSource,
   canUp,
   canDown,
-  onDragStart,
-  onDrop,
-  onDragEnd,
+  onGrab,
   dragging,
+  dropTarget,
 }: {
   track: MusicTrack;
   index: number;
+  queueIndex: number;
   current?: boolean;
   playing?: boolean;
   draggable?: boolean;
@@ -71,10 +76,9 @@ function QueueTrack({
   onSource: (candidate: MusicSourceCandidate) => void;
   canUp: boolean;
   canDown: boolean;
-  onDragStart: (event: DragEvent<HTMLLIElement>) => void;
-  onDrop: (event: DragEvent<HTMLLIElement>) => void;
-  onDragEnd: () => void;
+  onGrab: (event: ReactPointerEvent<HTMLElement>) => void;
   dragging: boolean;
+  dropTarget: boolean;
 }) {
   const t = useT();
   const [actions, setActions] = useState(false);
@@ -104,23 +108,17 @@ function QueueTrack({
   return (
     <li
       className="music-queue-track"
+      data-queue-index={queueIndex}
+      data-draggable={draggable || undefined}
       data-dragging={dragging || undefined}
+      data-drop-target={dropTarget || undefined}
       aria-current={current || undefined}
-      draggable={draggable}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragOver={(event) => {
-        if (draggable) {
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-        }
-      }}
-      onDrop={onDrop}
     >
       <div className="music-queue-track-main">
         <span
           className="music-queue-order"
           title={draggable ? t("music.queue.reorder", { title: track.title }) : undefined}
+          onPointerDown={draggable ? onGrab : undefined}
         >
           {current ? (
             <Volume2 size={16} aria-hidden />
@@ -147,7 +145,9 @@ function QueueTrack({
               seed={`track:${track.connectorId ?? ""}:${track.sourceId ?? track.id}`}
               ratio="square"
               className="w-full [--poster-radius:4px]"
-            ><MusicTrackPlaybackMark track={track}/></Poster>
+            >
+              <MusicTrackPlaybackMark track={track} />
+            </Poster>
             <span className="music-queue-cover-play" aria-hidden>
               {playing ? (
                 <Pause size={18} fill="currentColor" />
@@ -279,10 +279,12 @@ export function MusicQueue({
   onClose: () => void;
   onArtist?: (track: MusicTrack) => void;
 }) {
+  const { followingQueue, guestQueue } = useListenTogether();
   const t = useT();
   const player = useMusicPlayer();
   const { shuffle } = useMusicTransport();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const closeRef = useRef(onClose);
@@ -298,7 +300,10 @@ export function MusicQueue({
       if (
         !target?.isConnected ||
         target.closest("[data-music-queue]") ||
-        target.closest("[data-music-dock]")
+        target.closest("[data-music-queue-action]") ||
+        target.closest("[data-music-dock]") ||
+        target.closest('[role="dialog"][aria-modal="true"]') ||
+        target.closest("[data-dropdown-menu]")
       )
         return;
       close();
@@ -333,7 +338,37 @@ export function MusicQueue({
     const [track] = next.splice(from, 1);
     if (!track) return;
     next.splice(to, 0, track);
-    setMusicQueue(next);
+    editMusicQueue(next);
+  };
+  const beginDrag = (event: ReactPointerEvent<HTMLElement>, from: number) => {
+    if (event.button !== 0 || from < firstUpcoming) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture?.(event.pointerId);
+    setDragIndex(from);
+    setDropIndex(from);
+    const targetAt = (clientX: number, clientY: number) => {
+      const row = document
+        .elementFromPoint(clientX, clientY)
+        ?.closest<HTMLElement>("[data-queue-index]");
+      const index = row?.dataset.queueIndex ? Number(row.dataset.queueIndex) : NaN;
+      return Number.isFinite(index) ? index : null;
+    };
+    const onMove = (event: PointerEvent) => setDropIndex(targetAt(event.clientX, event.clientY));
+    const finish = (event: PointerEvent) => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", finish);
+      handle.removeEventListener("pointercancel", finish);
+      if (event.type === "pointerup") {
+        const to = targetAt(event.clientX, event.clientY);
+        if (to !== null) move(from, to);
+      }
+      setDragIndex(null);
+      setDropIndex(null);
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("pointercancel", finish);
   };
   const playNext = (index: number) => {
     if (index === playingAt) return;
@@ -343,10 +378,10 @@ export function MusicQueue({
     const currentIndex = playingAt >= 0 ? playingAt - Number(index < playingAt) : -1;
     setMusicPriorityNext(track);
     next.splice(currentIndex + 1, 0, track);
-    setMusicQueue(next);
+    editMusicQueue(next);
   };
   const remove = (index: number) => {
-    setMusicQueue(queue.filter((_, at) => at !== index));
+    editMusicQueue(queue.filter((_, at) => at !== index));
     heading.current?.focus({ preventScroll: true });
   };
   const row = (track: MusicTrack, index: number, current = false) => (
@@ -354,14 +389,17 @@ export function MusicQueue({
       key={`${track.connectorId ?? ""}:${track.id}`}
       track={track}
       index={index >= firstUpcoming ? index - firstUpcoming : index}
+      queueIndex={index}
       current={current}
       playing={current && player.phase === "playing"}
       draggable={!current && index >= firstUpcoming}
       dragging={dragIndex === index}
+      dropTarget={dropIndex === index && dragIndex !== index}
+      onGrab={(event) => beginDrag(event, index)}
       onPlay={
         current
           ? toggleMusicPlayback
-          : () => void playMusic(track, queue.length ? queue : [track]).catch(() => {})
+          : () => void playQueuedMusic(track, queue.length ? queue : [track]).catch(() => {})
       }
       onArtist={() => {
         onClose();
@@ -370,20 +408,9 @@ export function MusicQueue({
       onMove={(direction) => move(index, index + direction)}
       onNext={() => playNext(index)}
       onRemove={() => remove(index)}
-      onSource={(candidate) => setMusicQueue(replaceQueueTrack(queue, index, candidate.track))}
+      onSource={(candidate) => editMusicQueue(replaceQueueTrack(queue, index, candidate.track))}
       canUp={index > firstUpcoming}
       canDown={index >= firstUpcoming && index < queue.length - 1}
-      onDragStart={(event) => {
-        setDragIndex(index);
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", String(index));
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        if (dragIndex !== null) move(dragIndex, index);
-        setDragIndex(null);
-      }}
-      onDragEnd={() => setDragIndex(null)}
     />
   );
 
@@ -400,7 +427,15 @@ export function MusicQueue({
           <h2 ref={heading} tabIndex={-1} id="music-queue-title">
             {t("music.transport.queue")}
           </h2>
-          <p>{t("music.queue.count", { count: upcoming.length })}</p>
+          <p>
+            {t("music.queue.count", {
+              count: followingQueue
+                ? (guestQueue?.entries.filter(
+                    (entry) => entry.entryId !== guestQueue.currentEntryId,
+                  ).length ?? 0)
+                : upcoming.length,
+            })}
+          </p>
         </div>
         <button
           type="button"
@@ -411,48 +446,55 @@ export function MusicQueue({
           <X size={20} aria-hidden />
         </button>
       </header>
+      {!followingQueue && <MusicQueueSessionActions />}
       <div className="music-queue-scroll">
-        <MusicListeningControls />
-        {player.current && (
-          <section className="music-queue-current">
-            <h3>{t("music.queue.nowPlaying")}</h3>
-            <ol>{row(player.current, playingAt, true)}</ol>
-          </section>
-        )}
-        <section className="music-queue-upcoming">
-          <div className="music-queue-section-head">
-            <h3>{t("music.row.upNext")}</h3>
-            <button
-              type="button"
-              disabled={!upcoming.length}
-              onClick={() => {
-                setMusicPriorityNext(null);
-                setMusicQueue(playingAt >= 0 ? queue.slice(0, playingAt + 1) : []);
-              }}
-            >
-              {t("music.transport.clearQueue")}
-            </button>
-          </div>
-          {shuffle && !musicPriorityNext() && (
-            <p className="music-queue-note">{t("music.queue.shuffleNote")}</p>
-          )}
-          {upcoming.length ? (
-            <>
-              <p className="music-queue-note">{t("music.queue.dragHint")}</p>
-              <ol>{upcoming.map((track, at) => row(track, firstUpcoming + at))}</ol>
-            </>
-          ) : (
-            <p className="music-queue-empty">{t("music.queue.empty")}</p>
-          )}
-        </section>
-        {history.length > 0 && (
-          <details className="music-queue-history">
-            <summary>
-              {t("music.queue.previous")}
-              <span>{history.length}</span>
-            </summary>
-            <ol>{history.map((track, index) => row(track, index))}</ol>
-          </details>
+        {followingQueue ? (
+          <ListenAlongUpNext />
+        ) : (
+          <>
+            {player.current && (
+              <section className="music-queue-current">
+                <h3>{t("music.queue.nowPlaying")}</h3>
+                <ol>{row(player.current, playingAt, true)}</ol>
+              </section>
+            )}
+            <section className="music-queue-upcoming">
+              <div className="music-queue-section-head">
+                <h3>{t("music.row.upNext")}</h3>
+                <button
+                  type="button"
+                  disabled={!upcoming.length && !player.current}
+                  onClick={() => {
+                    setMusicPriorityNext(null);
+                    setMusicQueue(playingAt >= 0 ? queue.slice(0, playingAt + 1) : []);
+                  }}
+                >
+                  {t("music.transport.clearQueue")}
+                </button>
+              </div>
+              {shuffle && !musicPriorityNext() && (
+                <p className="music-queue-note">{t("music.queue.shuffleNote")}</p>
+              )}
+              {upcoming.length ? (
+                <>
+                  <p className="music-queue-note">{t("music.queue.dragHint")}</p>
+                  <ol>{upcoming.map((track, at) => row(track, firstUpcoming + at))}</ol>
+                </>
+              ) : (
+                <p className="music-queue-empty">{t("music.queue.empty")}</p>
+              )}
+            </section>
+            <MusicAutoplayPreview />
+            {history.length > 0 && (
+              <details className="music-queue-history">
+                <summary>
+                  {t("music.queue.previous")}
+                  <span>{history.length}</span>
+                </summary>
+                <ol>{history.map((track, index) => row(track, index))}</ol>
+              </details>
+            )}
+          </>
         )}
       </div>
     </div>,

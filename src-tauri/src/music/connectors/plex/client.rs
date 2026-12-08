@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const API_VERSION: &str = "1.2.2";
-pub const AGENT: &str = "Argus/1.0";
+pub const AGENT: &str = "Harbor/1.0";
 pub const ACCOUNT_ORIGIN: &str = "https://clients.plex.tv";
 pub const COVER_SIZE: u32 = 480;
 pub const CIRCLE_SIZE: u32 = 320;
@@ -82,12 +82,12 @@ pub async fn get_json(
         .get(format!("{origin}{path}"))
         .timeout(timeout)
         .header("Accept", "application/json")
-        .header("X-Plex-Product", "Argus")
+        .header("X-Plex-Product", "Harbor")
         .header("X-Plex-Version", "1")
         .header("X-Plex-Platform", std::env::consts::OS)
         .header("X-Plex-Platform-Version", "1")
-        .header("X-Plex-Device", "Argus")
-        .header("X-Plex-Device-Name", "Argus Desktop")
+        .header("X-Plex-Device", "Harbor")
+        .header("X-Plex-Device-Name", "Harbor Desktop")
         .header("X-Plex-Model", "standalone")
         .header("X-Plex-Pms-Api-Version", API_VERSION)
         .header("X-Plex-Client-Identifier", client_id);
@@ -258,12 +258,12 @@ mod tests {
 
     #[test]
     fn transcode_urls_pin_the_client_identifier_and_bitrate() {
-        let url = transcode_stream_url("https://plex.local", "abc", "argus-cid", "77");
+        let url = transcode_stream_url("https://plex.local", "abc", "harbor-cid", "77");
         assert!(
             url.contains("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F77")
         );
         assert!(url.contains("musicBitrate=320"));
-        assert!(url.contains("X-Plex-Client-Identifier=argus-cid"));
+        assert!(url.contains("X-Plex-Client-Identifier=harbor-cid"));
         assert!(url.contains("X-Plex-Session-Identifier="));
     }
 

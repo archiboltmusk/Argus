@@ -5,8 +5,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const CLIENT_NAME: &str = "Argus";
-pub const DEVICE_NAME: &str = "Argus Music";
+const CLIENT_NAME: &str = "Harbor";
+pub const DEVICE_NAME: &str = "Harbor Music";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRY_CEILING: Duration = Duration::from_secs(4);
 
@@ -15,7 +15,7 @@ fn client() -> Result<&'static reqwest::Client, String> {
     CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
-                .user_agent(format!("Argus/{VERSION}"))
+                .user_agent(format!("Harbor/{VERSION}"))
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(REQUEST_TIMEOUT)
                 .build()
@@ -168,18 +168,18 @@ mod tests {
 
     #[test]
     fn the_authorization_header_uses_the_scheme_that_survives_twelve_zero() {
-        let header = authorization("argus-music-1", Some("tok"));
+        let header = authorization("harbor-music-1", Some("tok"));
         assert!(header.starts_with("MediaBrowser "));
-        assert!(header.contains("DeviceId=\"argus-music-1\""));
+        assert!(header.contains("DeviceId=\"harbor-music-1\""));
         assert!(header.contains("Token=\"tok\""));
         assert!(!header.contains("Emby"));
     }
 
     #[test]
     fn the_sign_in_header_omits_the_token_it_does_not_have_yet() {
-        let header = authorization("argus-music-1", None);
+        let header = authorization("harbor-music-1", None);
         assert!(!header.contains("Token="));
-        assert!(!authorization("argus-music-1", Some("")).contains("Token="));
+        assert!(!authorization("harbor-music-1", Some("")).contains("Token="));
     }
 
     #[test]

@@ -1,13 +1,13 @@
 const musicCast: Record<string, string> = {
   "music.cast.title": "Alto-falantes de rede",
-  "music.cast.body": "Mantenha o alto-falante ativo e na mesma rede do Argus.",
+  "music.cast.body": "Mantenha o alto-falante ativo e na mesma rede do Harbor.",
   "music.cast.discover": "Buscar alto-falantes",
   "music.cast.discovering": "Buscando alto-falantes…",
   "music.cast.empty":
     "Nenhum alto-falante compatível encontrado. Confira a rede e busque novamente.",
   "music.cast.compatibility":
-    "O suporte a Sonos e Marantz depende do modelo. O Argus usa DLNA ou Chromecast; AirPlay 2 não é compatível.",
-  "music.cast.airplay": "O áudio AirPlay 2 não é compatível com o Argus.",
+    "O suporte a Sonos e Marantz depende do modelo. O Harbor usa DLNA ou Chromecast; AirPlay 2 não é compatível.",
+  "music.cast.airplay": "O áudio AirPlay 2 não é compatível com o Harbor.",
   "music.cast.unsupportedDevice": "O protocolo deste dispositivo não é compatível com Música.",
   "music.cast.invalidDevice": "Os dados do dispositivo estão incompletos. Busque novamente.",
   "music.cast.noTrack": "Escolha uma música antes de enviá-la a um alto-falante.",
@@ -18,11 +18,11 @@ const musicCast: Record<string, string> = {
     "A busca por alto-falantes falhou. Confira a rede e tente novamente.",
   "music.cast.controlFailed":
     "O alto-falante não confirmou o comando. Confira o dispositivo e tente novamente.",
-  "music.cast.desktop": "Use o aplicativo de desktop do Argus para buscar alto-falantes de rede.",
+  "music.cast.desktop": "Use o aplicativo de desktop do Harbor para buscar alto-falantes de rede.",
   "music.cast.spotify":
     "O áudio protegido do Spotify não pode ser enviado dessa forma. Use o Spotify Connect no Spotify.",
   "music.cast.local":
-    "O Argus ainda não pode compartilhar arquivos locais com alto-falantes. Escolha uma fonte de áudio online.",
+    "O Harbor ainda não pode compartilhar arquivos locais com alto-falantes. Escolha uma fonte de áudio online.",
   "music.cast.unsupportedStream":
     "Esta fonte não forneceu um fluxo de áudio compatível. Escolha outra fonte.",
   "music.cast.disconnected":
@@ -31,7 +31,7 @@ const musicCast: Record<string, string> = {
   "music.cast.stop": "Parar transmissão",
   "music.cast.selected": "Selecionado",
   "music.cast.eqHelp":
-    "O equalizador e o ganho do Argus afetam apenas este computador. Ajuste o volume no alto-falante.",
+    "O equalizador e o ganho do Harbor afetam apenas este computador. Ajuste o volume no alto-falante.",
   "music.cast.loading": "Conectando ao alto-falante…",
   "music.cast.playing": "Reproduzindo no alto-falante",
   "music.cast.paused": "Pausado no alto-falante",

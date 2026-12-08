@@ -5,7 +5,7 @@ const NEAR = 2;
 const DEPTH = 32;
 const PATIENCE = 40;
 const INTERRUPTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-export const MUSIC_SCROLL_POSITION_EVENT = "argus:music-scroll-position";
+export const MUSIC_SCROLL_POSITION_EVENT = "harbor:music-scroll-position";
 
 function position(el: HTMLElement, top: number): void {
   el.scrollTo({ top, behavior: "instant" });

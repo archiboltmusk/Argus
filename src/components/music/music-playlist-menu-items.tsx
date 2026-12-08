@@ -12,8 +12,8 @@ import type { MusicTrackMenuItem } from "./music-track-menu";
 
 type Copy = (key: string, vars?: Record<string, string | number>) => string;
 
-/** Argus's own playlist: the same entries wherever the playlist appears. */
-export function argusPlaylistMenuItems({
+/** Harbor's own playlist: the same entries wherever the playlist appears. */
+export function harborPlaylistMenuItems({
   t,
   name,
   pinned,

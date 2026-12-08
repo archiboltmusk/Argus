@@ -2,7 +2,7 @@
 use super::NativeFlag;
 use libmpv2::mpv_node::MpvNode;
 use libmpv2::Mpv;
-use serde::Serialize;
+use serde::{Serialize, Deserialize};
 
 const METER_STATS: &str =
     "astats=metadata=1:reset=1:measure_perchannel=RMS_level+Peak_level:measure_overall=none";
@@ -14,7 +14,7 @@ pub(super) fn request_logs(mpv: &Mpv, enabled: bool) {
             if enabled {
                 c"v".as_ptr()
             } else {
-                c"no".as_ptr()
+                c"warn".as_ptr()
             },
         );
     }
@@ -33,7 +33,7 @@ pub(super) fn set_enabled(mpv: &Mpv, enabled: bool) -> Result<(), String> {
     let args = if enabled {
         ["af", "add", filter.as_str()]
     } else {
-        ["af", "remove", "@argus_meter"]
+        ["af", "remove", "@harbor_meter"]
     };
     crate::mpv::mpv_argv_command(mpv, &args)
         .map_err(|_| "Music signal analysis is unavailable".to_string())?;
@@ -43,7 +43,7 @@ pub(super) fn set_enabled(mpv: &Mpv, enabled: bool) -> Result<(), String> {
 
 pub(super) fn ensure_enabled(mpv: &Mpv) -> Result<bool, String> {
     let filters = mpv.get_property::<String>("af").map_err(|error| error.to_string())?;
-    if filters.contains("@argus_meter:") {
+    if filters.contains("@harbor_meter:") {
         request_logs(mpv, true);
         Ok(false)
     } else {
@@ -52,14 +52,14 @@ pub(super) fn ensure_enabled(mpv: &Mpv) -> Result<bool, String> {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MusicMeterChannel {
     pub rms_db: f64,
     pub peak_db: f64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MusicMeterSnapshot {
     pub track_id: String,
@@ -94,7 +94,7 @@ pub(super) fn snapshot(
 ) -> MusicMeterSnapshot {
     let mut rms = [None; 8];
     let mut peaks = [None; 8];
-    if let Ok(node) = mpv.get_property::<MpvNode>("af-metadata/argus_meter") {
+    if let Ok(node) = mpv.get_property::<MpvNode>("af-metadata/harbor_meter") {
         if let Some(fields) = node.map() {
             for (key, value) in fields.take(32) {
                 let Some(key) = key.strip_prefix("lavfi.astats.") else {

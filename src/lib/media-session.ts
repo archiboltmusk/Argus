@@ -59,7 +59,7 @@ export function startMediaSessionWindowTracking(): () => void {
   };
 }
 
-export function mediaKeyGate(): boolean {
+export function mediaKeyGate(_kind?: string): boolean {
   if (isPlayerInteractionLocked()) return false;
   if (isTauri() && isWindowsDesktop() && !windowFocused && !requestedSession?.[0]) return false;
   const now = Date.now();
@@ -76,6 +76,8 @@ export function updateMediaControls(
   durationSec?: number | null,
   positionSec?: number | null,
   volume?: number | null,
+  _kind?: string,
+  _album?: string | null,
 ): void {
   if (!isTauri()) {
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {

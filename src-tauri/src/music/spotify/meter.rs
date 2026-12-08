@@ -26,7 +26,7 @@ const MAX_DB: f64 = 24.0;
 /// librespot hands the output sink decoded audio well before it is audible: its rodio
 /// backend keeps up to 26 chunks queued and the output device adds its own latency,
 /// while the mpv meter re-times its spectrum to the playback clock. Measured against a
-/// system-audio capture in Argus, the newest window describes sound that reaches the
+/// system-audio capture in Harbor, the newest window describes sound that reaches the
 /// speakers ~120-150 ms later. The dock visualizer and Miku need a lead of roughly one
 /// rendering pipeline (50 ms window read back on a ~50 ms poll, plus the bar transition)
 /// for their own reaction to land on the beat, so a window waits only for the excess.

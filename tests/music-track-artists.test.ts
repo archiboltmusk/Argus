@@ -29,17 +29,17 @@ function load(profile: any, search: any, authority: any = {}) {
   };
   new Function("require", "module", "exports", output)(
     (id: string) =>
-      id.includes("artist-credit")
-        ? { featuredCreditNames }
-        : id.includes("search-artists")
-          ? { artistCreditParts }
-        : id.includes("artist-authority")
-          ? identity
-          : id.includes("recording-profile")
-            ? { loadRecordingProfile: async () => profile }
-            : id.includes("/catalog")
-              ? { searchTyped: search }
-              : {},
+      id.includes("search-artists")
+        ? { artistCreditParts }
+        : id.includes("artist-credit")
+          ? { featuredCreditNames }
+          : id.includes("artist-authority")
+            ? identity
+            : id.includes("recording-profile")
+              ? { loadRecordingProfile: async () => profile }
+              : id.includes("/catalog")
+                ? { searchTyped: search }
+                : {},
     module,
     module.exports,
   );

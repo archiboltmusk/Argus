@@ -66,7 +66,7 @@ test("loading the helper performs no account reads or mutations", () => {
   assert.deepEqual(events, []);
 });
 
-test("import reads every page before creating one Argus copy, preserving real track IDs", async () => {
+test("import reads every page before creating one Harbor copy, preserving real track IDs", async () => {
   const { library, calls, events } = fixture((command, args) =>
     command === "music_spotify_library_page"
       ? args.offset === 0
@@ -95,10 +95,10 @@ test("import reads every page before creating one Argus copy, preserving real tr
   );
   assert.deepEqual(progress, [1, 2]);
   assert.equal(result.skipped, 1);
-  assert.deepEqual(events, ["argus:music-library-changed"]);
+  assert.deepEqual(events, ["harbor:music-library-changed"]);
 });
 
-test("a later-page failure or invalid cursor leaves Argus untouched", async () => {
+test("a later-page failure or invalid cursor leaves Harbor untouched", async () => {
   for (const failure of ["page-error", "repeated", "overflow"]) {
     const { library, calls, events } = fixture((command, args) => {
       if (command !== "music_spotify_library_page") return undefined;
@@ -180,7 +180,7 @@ test("Spotify writes require explicit calls and a real Spotify track URI", async
       args: { playlistId: "spotify:playlist:0000000000000000000002", trackUri: track(1).id },
     },
   ]);
-  assert.deepEqual(events, ["argus:spotify-library-changed"]);
+  assert.deepEqual(events, ["harbor:spotify-library-changed"]);
 });
 
 test("unconfirmed Spotify writes do not retry or announce success", async () => {

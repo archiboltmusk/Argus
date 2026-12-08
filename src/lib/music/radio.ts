@@ -1,4 +1,3 @@
-import { tuneRadio } from "./listening-controls";
 import { invoke } from "@tauri-apps/api/core";
 import { safeFetch } from "@/lib/safe-fetch";
 import { getSecret, loadSecrets } from "@/lib/secret-store";
@@ -409,8 +408,15 @@ function rank(seed: Seed, candidates: Candidate[]): Candidate[] {
   return spaced;
 }
 
-async function build(seeds: Seed[], exclude: Set<string>, size: number, heard?: ReadonlySet<string>): Promise<MusicTrack[]> {
-  const candidates = (await gather(seeds, exclude)).filter(candidate => !heard?.has(musicTrackIdentity(candidate.track)));
+async function build(
+  seeds: Seed[],
+  exclude: Set<string>,
+  size: number,
+  heard?: ReadonlySet<string>,
+): Promise<MusicTrack[]> {
+  const candidates = (await gather(seeds, exclude)).filter(
+    (candidate) => !heard?.has(musicTrackIdentity(candidate.track)),
+  );
   await enrich(candidates);
   return rank(seeds[0], candidates)
     .slice(0, size)
@@ -509,7 +515,11 @@ export async function loadSimilarTracks(track: MusicTrack): Promise<MusicTrack[]
 }
 
 /** Exclude history before ranking so familiar songs cannot crowd out new recommendations. */
-export async function loadUnheardMusic(track: MusicTrack, excluded: readonly MusicTrack[], heard?: ReadonlySet<string>): Promise<MusicTrack[]> {
+export async function loadUnheardMusic(
+  track: MusicTrack,
+  excluded: readonly MusicTrack[],
+  heard?: ReadonlySet<string>,
+): Promise<MusicTrack[]> {
   const seed = await resolveSeed(track);
   return build([seed], new Set([track, ...excluded].map(trackKey)), EXTEND_SIZE, heard);
 }
@@ -519,7 +529,7 @@ export async function loadTrackRadio(track: MusicTrack): Promise<MusicTrack[]> {
   const following = await build([seed], new Set([trackKey(track)]), STATION_SIZE);
   const filled = await withSeedArtist(seed, track, following);
   if (filled.length < 5) throw new Error("music.radio.error");
-  return [{ ...track, mediaKind: "audio" }, ...tuneRadio(filled, [...getMusicState().recents, ...getMusicState().likedTracks])];
+  return [{ ...track, mediaKind: "audio" }, ...filled];
 }
 
 let armed: { seedKey: string; stop: () => void; extending: boolean } | null = null;

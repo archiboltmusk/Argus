@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export const LASTFM_API_KEY = "argus.lastfm.v1.apiKey";
-export const LASTFM_API_SECRET = "argus.lastfm.v1.apiSecret";
-export const LASTFM_SESSION_KEY = "argus.lastfm.v1.sessionKey";
-export const LASTFM_USERNAME = "argus.lastfm.v1.username";
+export const LASTFM_API_KEY = "harbor.lastfm.v1.apiKey";
+export const LASTFM_API_SECRET = "harbor.lastfm.v1.apiSecret";
+export const LASTFM_SESSION_KEY = "harbor.lastfm.v1.sessionKey";
+export const LASTFM_USERNAME = "harbor.lastfm.v1.username";
 
 export type LastFmAuthStart = {
   token: string;

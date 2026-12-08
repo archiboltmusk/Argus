@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { MusicPlaylistToolbar } from "@/components/music/music-playlist-toolbar";
 import { usePlaylistFilters } from "@/lib/music/use-playlist-filters";
 import { LibraryTrackList } from "@/components/music/music-library-parts";
@@ -37,7 +36,16 @@ import {
   type SpotifyLibraryPlaylist,
 } from "@/lib/music/spotify-library";
 import type { MusicPlaylist, MusicTrack } from "@/lib/music/types";
-import { registerMusicQueueOrigin } from "@/lib/music/playback-origin";
+import {
+  getMusicPlaybackOrigin,
+  registerMusicQueueOrigin,
+  setMusicPlaybackOrigin,
+  useMusicPlaybackOrigin,
+  type MusicPlaybackOrigin,
+} from "@/lib/music/playback-origin";
+import { getMusicState, appendMusicPlaylistPage } from "@/lib/music/player";
+import { queueTrackKey } from "@/lib/music/queue-order";
+import { readSpotifyQueuePages } from "@/lib/music/queue-continuation";
 import { openUrl } from "@/lib/window";
 import { useMusicConnections } from "./music-connections";
 import { MusicServiceLogo } from "./music-service-logo";
@@ -90,6 +98,12 @@ export function MusicSpotifyLibrary({
   onFocusedRef.current = onFocused;
   const selectedId = selected?.id;
   const player = useMusicPlayback();
+  const playbackOrigin = useMusicPlaybackOrigin();
+  const [queueFill, setQueueFill] = useState<Extract<
+    MusicPlaybackOrigin,
+    { kind: "spotify" }
+  > | null>(null);
+  const fillGeneration = useRef(0);
   const collection = usePlaylistFilters(selectedId ?? kind, page?.tracks, {
     addedAt: page?.trackAddedAt,
     recentFirst: kind === "liked" && !selected,
@@ -115,6 +129,7 @@ export function MusicSpotifyLibrary({
           append && previous
             ? {
                 ...next,
+                accountDisplayName: next.accountDisplayName ?? previous.accountDisplayName,
                 tracks: [...previous.tracks, ...next.tracks],
                 trackAddedAt: { ...previous.trackAddedAt, ...next.trackAddedAt },
                 playlists: [...previous.playlists, ...next.playlists],
@@ -178,8 +193,8 @@ export function MusicSpotifyLibrary({
 
   useEffect(() => {
     const changed = () => setRefresh((value) => value + 1);
-    window.addEventListener("argus:spotify-library-changed", changed);
-    return () => window.removeEventListener("argus:spotify-library-changed", changed);
+    window.addEventListener("harbor:spotify-library-changed", changed);
+    return () => window.removeEventListener("harbor:spotify-library-changed", changed);
   }, []);
 
   const back = useCallback(() => {
@@ -310,15 +325,53 @@ export function MusicSpotifyLibrary({
 
   const title = selected?.name ?? t("music.spotifyLibrary.title");
   const play = (track: MusicTrack, queue: MusicTrack[]) => {
-    registerMusicQueueOrigin(queue, {
+    const from: Extract<MusicPlaybackOrigin, { kind: "spotify" }> = {
       kind: "spotify",
       id: selected?.id ?? "spotify:liked",
       name: selected?.name ?? t("music.spotifyLibrary.liked"),
       collection: selected ? "playlist" : "liked",
       nextOffset: page?.nextOffset ?? null,
-    });
+    };
+    registerMusicQueueOrigin(queue, from);
+    // The page only holds the pages scrolled so far. Once this queue takes over, fill it
+    // with the rest of the playlist instead of stopping after the visible page. A filtered
+    // or re-sorted view is already loading every page for its own order, so leave it alone.
+    fillGeneration.current += 1;
+    setQueueFill(from.nextOffset === null || filteringCollection ? null : from);
     openSourcePicker(track, queue);
   };
+  useEffect(() => {
+    // beginMusicQueue applies the exact origin object registered for this queue, so
+    // identity proves this queue has taken over rather than the previous one still playing.
+    if (!queueFill || playbackOrigin !== queueFill) return;
+    const offset = queueFill.nextOffset;
+    setQueueFill(null);
+    if (offset === null) return;
+    const run = fillGeneration.current;
+    const wanted = queueFill;
+    void readSpotifyQueuePages(wanted, offset, (tracks, nextOffset) => {
+      if (fillGeneration.current !== run) return false;
+      const current = getMusicPlaybackOrigin();
+      if (
+        current?.kind !== "spotify" ||
+        current.id !== wanted.id ||
+        current.collection !== wanted.collection
+      )
+        return false;
+      const snapshot = getMusicState();
+      const held = new Set(snapshot.queue.map(queueTrackKey));
+      const fresh = tracks.filter((track) => !held.has(queueTrackKey(track)));
+      if (fresh.length) appendMusicPlaylistPage(fresh);
+      setMusicPlaybackOrigin({ ...current, nextOffset });
+      return true;
+    }).catch(() => {});
+  }, [playbackOrigin, queueFill]);
+  useEffect(
+    () => () => {
+      fillGeneration.current += 1;
+    },
+    [],
+  );
   const removeTrack = async (track: MusicTrack) => {
     if (!selected?.editable || working) return;
     const playlist = selected;
@@ -381,9 +434,7 @@ export function MusicSpotifyLibrary({
           <p className="mt-1 text-sm text-ink-muted">
             {selected
               ? selected.subtitle
-              : connected
-                ? account?.account
-                : t("music.spotifyLibrary.body")}
+              : (page?.accountDisplayName ?? t("music.spotifyLibrary.body"))}
           </p>
         </div>
         {connected && (
@@ -574,7 +625,7 @@ export function MusicSpotifyLibrary({
                   >
                     <span className="music-spotify-cover">
                       {playlist.artwork[0] ? (
-                        <MusicArtwork src={playlist.artwork[0]} alt="" loading="lazy" />
+                        <img src={playlist.artwork[0]} alt="" loading="lazy" />
                       ) : (
                         <ListMusic size={24} />
                       )}

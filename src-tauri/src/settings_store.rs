@@ -72,6 +72,47 @@ pub async fn secrets_write(app: tauri::AppHandle, content: String) -> Result<(),
         .map_err(|e| e.to_string())?
 }
 
+const USER_DATA_FILE: &str = if cfg!(debug_assertions) {
+    "user-data.dev.json"
+} else {
+    "user-data.json"
+};
+
+fn write_atomic(path: &std::path::Path, content: &str) -> Result<(), String> {
+    use std::io::Write;
+    let tmp = path.with_extension("json.tmp");
+    let mut file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    file.write_all(content.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|e| e.to_string())?;
+    drop(file);
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn user_data_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join(USER_DATA_FILE))
+}
+
+fn read_user_data_file(path: &std::path::Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn user_data_read(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    read_user_data_file(&user_data_path(&app)?)
+}
+
+#[tauri::command]
+pub fn user_data_write(app: tauri::AppHandle, content: String) -> Result<(), String> {
+    write_atomic(&user_data_path(&app)?, &content)
+}
+
 pub(crate) fn secret_value(app: &tauri::AppHandle, key: &str) -> Result<Option<String>, String> {
     let Some(content) = secrets_read_sync(app)? else {
         return Ok(None);

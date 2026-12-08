@@ -1,9 +1,7 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { MusicHeroMedia } from "./music-hero-media";
 import { useHeroLayers } from "./use-hero-layers";
 import { MusicArtistLink } from "@/components/music/music-artist-link";
 import { MusicTasteIcon } from "@/components/music/music-taste-icon";
-import { MusicBillboardRank } from "@/components/music/music-billboard-rank";
 import { useMusicItemMenu } from "@/components/music/music-item-menu";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
@@ -13,7 +11,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderOpen,
-  Library,
   ListMusic,
   Pause,
   Play,
@@ -23,7 +20,6 @@ import { MusicNowPlayingMark } from "@/components/music/music-now-playing-mark";
 import { useMusicSourcePicker } from "@/components/music/music-source-picker";
 import { nowPlayingMatches } from "@/lib/music/now-playing-key";
 import { useMusicNowPlaying } from "@/lib/music/use-now-playing";
-import { MusicServiceLogo } from "@/components/music/music-service-logo";
 import { MusicHomeHeroSkeleton } from "@/components/music/music-skeletons";
 import { useT } from "@/lib/i18n";
 import type { MusicCatalogItem, MusicCatalogRow, MusicTrack } from "@/lib/music/types";
@@ -35,9 +31,7 @@ export function MusicHomeHero({
   loading,
   active = true,
   onOpen,
-  onLibrary,
   onConnect,
-  onYouTube,
   onPlaylists,
   onTastes,
 }: {
@@ -46,9 +40,7 @@ export function MusicHomeHero({
   loading: boolean;
   active?: boolean;
   onOpen: (item: MusicCatalogItem, siblings: MusicCatalogItem[]) => void;
-  onLibrary: () => void;
   onConnect: (id?: string) => void;
-  onYouTube: () => void;
   onPlaylists: () => void;
   onTastes: () => void;
 }) {
@@ -74,17 +66,17 @@ export function MusicHomeHero({
     ...charts,
     ...rows.filter((row) => row.source !== "local" && !charts.includes(row)),
   ].flatMap((row) => row.items);
-  const candidates = useMemo(() => {
-    const tracksAndAlbums = [
-      ...catalog.filter((item) => item.kind === "track"),
-      ...catalog.filter((item) => item.kind !== "track"),
-    ]
-      .filter((item) => item.kind === "track" || item.kind === "album")
-      .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
-    const withArt = tracksAndAlbums.filter((item) => !!item.artwork);
-    const withoutArt = tracksAndAlbums.filter((item) => !item.artwork);
-    return [...withArt, ...withoutArt].slice(0, 6);
-  }, [rows]);
+  const candidates = useMemo(
+    () =>
+      [
+        ...catalog.filter((item) => item.kind === "track"),
+        ...catalog.filter((item) => item.kind !== "track"),
+      ]
+        .filter((item) => item.kind === "track" || item.kind === "album")
+        .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index)
+        .slice(0, 6),
+    [rows],
+  );
   const [selectedId, setSelectedId] = useState("");
   const selected = Math.max(
     0,
@@ -170,7 +162,7 @@ export function MusicHomeHero({
         }}
       >
         {backdrops.map((layer) => (
-          <MusicArtwork key={layer.id} className="music-feature-backdrop" src={layer.src} alt="" />
+          <img key={layer.id} className="music-feature-backdrop" src={layer.src} alt="" />
         ))}
         <div className="music-home-feature-copy">
           <div key={feature?.id ?? "intro"} className="music-home-feature-swap">
@@ -256,14 +248,7 @@ export function MusicHomeHero({
           hovering={active && pageVisible && visible && (heroHover || heroFocus)}
           onMenu={feature ? itemMenu.openFor(feature, selected) : undefined}
         />
-        {feature?.kind === "track" && (
-          <MusicBillboardRank
-            title={feature.title}
-            artist={feature.artist}
-            logoSize={11}
-            className="pointer-events-none absolute bottom-3.5 end-3.5 z-[2] inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-canvas/95 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.1em] text-ink ring-1 ring-edge-soft/60"
-          />
-        )}
+
       </section>
       {candidates.length > 1 && (
         <div className="music-feature-browse">
@@ -287,7 +272,7 @@ export function MusicHomeHero({
                   aria-pressed={item.id === feature?.id}
                   onClick={() => setSelectedId(item.id)}
                 >
-                  <MusicArtwork src={item.artwork} alt="" />
+                  {item.artwork && <img src={item.artwork} alt="" />}
                   <span>
                     <strong>{item.title}</strong>
                   </span>
@@ -336,26 +321,6 @@ export function MusicHomeHero({
           {t(imported ? "music.home.manageFolders" : "music.home.addFolder")}
         </button>
       </section>
-      <nav className="music-home-services" aria-label={t("music.hero.startCta")}>
-        <button type="button" onClick={onLibrary}>
-          <Library size={17} />
-          {t("music.library")}
-        </button>
-        <button type="button" onClick={() => onConnect("spotify")}>
-          <MusicServiceLogo source="spotify" />
-          Spotify
-          <ArrowUpRight size={14} />
-        </button>
-        <button type="button" onClick={onYouTube}>
-          <MusicServiceLogo source="youtube_music" />
-          YouTube Music
-          <ArrowUpRight size={14} />
-        </button>
-        <button type="button" onClick={() => onConnect()}>
-          <Plus size={19} />
-          {t("music.hero.startCta")}
-        </button>
-      </nav>
       {itemMenu.menu}
     </div>
   );

@@ -87,7 +87,7 @@ mod tests {
             user_id: "u1".to_string(),
             user_name: "josiah".to_string(),
             token: "tok".to_string(),
-            device_id: "argus-music-1".to_string(),
+            device_id: "harbor-music-1".to_string(),
             server_name: "Basement".to_string(),
             library_id: None,
         }
@@ -137,7 +137,7 @@ mod tests {
         let query = parsed.query().expect("query");
         assert!(query.contains("ApiKey=tok"));
         assert!(query.contains("playSessionId=ps1"));
-        assert!(query.contains("deviceId=argus-music-1"));
+        assert!(query.contains("deviceId=harbor-music-1"));
         assert!(query.contains("container=flac"));
         assert!(!query.contains("api_key="));
     }

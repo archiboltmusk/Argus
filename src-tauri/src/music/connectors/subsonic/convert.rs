@@ -208,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn ids_drop_the_argus_prefix_and_reject_junk() {
+    fn ids_drop_the_harbor_prefix_and_reject_junk() {
         assert_eq!(safe_id("subsonic:mf-1").expect("id"), "mf-1");
         assert_eq!(safe_id("  al-9f3c ").expect("id"), "al-9f3c");
         assert!(safe_id("subsonic:").is_err());

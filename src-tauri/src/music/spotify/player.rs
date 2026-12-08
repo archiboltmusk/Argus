@@ -110,15 +110,22 @@ fn spawn_events(
                     if !record_position(&current, play_request_id, &track_id, position_ms) {
                         continue;
                     }
+                    let Some(id) = current_event_id(&current, play_request_id) else {
+                        continue;
+                    };
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "property-change", "name": "time-pos", "data": position_ms as f64 / 1000.0 }),
+                        json!({ "event": "property-change", "name": "time-pos", "data": position_ms as f64 / 1000.0, "trackId": id, "connectorId": "spotify" }),
                     );
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "property-change", "name": "pause", "data": false }),
+                        json!({ "event": "property-change", "name": "pause", "data": false, "trackId": id, "connectorId": "spotify" }),
                     );
-                    let _ = app.emit("music://event", json!({ "event": "file-loaded" }));
+                    crate::music::trace::log("librespot file-loaded");
+                    let _ = app.emit(
+                        "music://event",
+                        json!({ "event": "file-loaded", "trackId": id, "connectorId": "spotify" }),
+                    );
                 }
                 PlayerEvent::Paused {
                     play_request_id,
@@ -129,13 +136,16 @@ fn spawn_events(
                     if !record_position(&current, play_request_id, &track_id, position_ms) {
                         continue;
                     }
+                    let Some(id) = current_event_id(&current, play_request_id) else {
+                        continue;
+                    };
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "property-change", "name": "time-pos", "data": position_ms as f64 / 1000.0 }),
+                        json!({ "event": "property-change", "name": "time-pos", "data": position_ms as f64 / 1000.0, "trackId": id, "connectorId": "spotify" }),
                     );
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "property-change", "name": "pause", "data": true }),
+                        json!({ "event": "property-change", "name": "pause", "data": true, "trackId": id, "connectorId": "spotify" }),
                     );
                 }
                 PlayerEvent::PositionChanged {
@@ -159,9 +169,12 @@ fn spawn_events(
                     if !record_position(&current, play_request_id, &track_id, position_ms) {
                         continue;
                     }
+                    let Some(id) = current_event_id(&current, play_request_id) else {
+                        continue;
+                    };
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "property-change", "name": "time-pos", "data": position_ms as f64 / 1000.0 }),
+                        json!({ "event": "property-change", "name": "time-pos", "data": position_ms as f64 / 1000.0, "trackId": id, "connectorId": "spotify" }),
                     );
                 }
                 PlayerEvent::VolumeChanged { volume } => {
@@ -171,26 +184,37 @@ fn spawn_events(
                     );
                 }
                 PlayerEvent::EndOfTrack {
-                    play_request_id, ..
+                    play_request_id,
+                    track_id,
+                    ..
                 } => {
-                    let Some(context) = finish_context(&current, play_request_id) else {
+                    let Some(context) = finish_context(&current, play_request_id, &track_id) else {
                         continue;
                     };
+                    let id = context.track.id.clone();
                     scrobble_current(&app, context);
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "end-file", "reason": "eof" }),
+                        json!({ "event": "end-file", "reason": "eof", "trackId": id, "connectorId": "spotify" }),
                     );
                 }
                 PlayerEvent::Unavailable {
-                    play_request_id, ..
+                    play_request_id,
+                    track_id,
+                    ..
                 } => {
-                    if finish_context(&current, play_request_id).is_none() {
+                    let Some(context) = finish_context(&current, play_request_id, &track_id) else {
                         continue;
-                    }
+                    };
+                    crate::music::trace::log("librespot player-failure: track unavailable");
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "player-failure", "reason": "Spotify track is unavailable" }),
+                        json!({
+                            "event": "player-failure",
+                            "reason": "Spotify could not load audio for this track. Try a different song; check Harbor logs for audio-key or network errors.",
+                            "trackId": context.track.id,
+                            "connectorId": "spotify"
+                        }),
                     );
                 }
                 _ => {}
@@ -307,6 +331,18 @@ fn carries(context: &PlaybackContext, track_id: &SpotifyUri) -> bool {
         .is_ok_and(|uri| context.track.source_id.as_deref() == Some(uri.as_str()))
 }
 
+/// Attach Harbor's track identity to player events so a late load cannot complete a newer song.
+fn current_event_id(
+    current: &Arc<RwLock<Option<PlaybackContext>>>,
+    request_id: u64,
+) -> Option<String> {
+    current
+        .read()
+        .as_ref()
+        .filter(|context| context.request_id == Some(request_id))
+        .map(|context| context.track.id.clone())
+}
+
 fn record_position(
     current: &Arc<RwLock<Option<PlaybackContext>>>,
     request_id: u64,
@@ -356,9 +392,13 @@ pub fn snapshot(runtime: &SpotifyPlayer) -> PlaybackSnapshot {
 fn finish_context(
     current: &Arc<RwLock<Option<PlaybackContext>>>,
     request_id: u64,
+    track_id: &SpotifyUri,
 ) -> Option<PlaybackContext> {
     let mut slot = current.write();
-    if slot.as_ref()?.request_id != Some(request_id) {
+    let context = slot.as_ref()?;
+    // Preload failures carry the playing request ID but name the next URI.
+    // They are not terminal events for the song we are actually playing.
+    if context.request_id != Some(request_id) || !carries(context, track_id) {
         return None;
     }
     slot.take()
@@ -375,15 +415,18 @@ fn unix_seconds() -> u64 {
 mod tests {
     use super::*;
 
+    const TRACK: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+    const OTHER: &str = "spotify:track:0VjIjW4GlUZAMYd2vXMi3b";
+
     fn context(duration_seconds: u64) -> Arc<RwLock<Option<PlaybackContext>>> {
         Arc::new(RwLock::new(Some(PlaybackContext {
             track: MusicTrack {
                 explicit: None,
                 version: None,
                 media_kind: None,
-                id: "spotify:track:test".to_string(),
+                id: TRACK.to_string(),
                 connector_id: Some("spotify".to_string()),
-                source_id: Some("spotify:track:test".to_string()),
+                source_id: Some(TRACK.to_string()),
                 playback_url: None,
                 title: "Hysteria".to_string(),
                 artist: "Muse".to_string(),
@@ -400,14 +443,24 @@ mod tests {
     }
 
     #[test]
+    fn late_spotify_events_cannot_claim_a_different_play_request() {
+        let current = context(300);
+        assert_eq!(current_event_id(&current, 1).as_deref(), Some(TRACK));
+        assert!(current_event_id(&current, 2).is_none());
+        current.write().as_mut().unwrap().request_id = None;
+        assert!(current_event_id(&current, 1).is_none());
+    }
+
+    #[test]
     fn spotify_scrobble_tracking_ignores_seek_jumps() {
         let current = context(300);
-        let uri = SpotifyUri::from_uri("spotify:track:test").expect("uri");
+        let uri = SpotifyUri::from_uri(TRACK).expect("uri");
         record_position(&current, 1, &uri, 10_000);
         record_position(&current, 1, &uri, 120_000);
         let listened = current.read().as_ref().unwrap().listened_seconds;
         assert_eq!(listened, 0.0);
-        let context = finish_context(&current, 1).expect("matching request");
+        let context = finish_context(&current, 1, &SpotifyUri::from_uri(TRACK).unwrap())
+            .expect("matching request");
         assert!(!super::super::super::engine::should_scrobble(
             context.listened_seconds,
             context.track.duration_seconds as f64,
@@ -418,7 +471,7 @@ mod tests {
     fn a_replay_of_the_loaded_track_binds_without_a_loading_event() {
         let current = context(300);
         current.write().as_mut().unwrap().request_id = None;
-        let uri = SpotifyUri::from_uri("spotify:track:test").expect("uri");
+        let uri = SpotifyUri::from_uri(TRACK).expect("uri");
         assert!(record_position(&current, 7, &uri, 12_000));
         let slot = current.read();
         let context = slot.as_ref().unwrap();
@@ -430,9 +483,21 @@ mod tests {
     fn events_for_another_track_never_bind_the_current_context() {
         let current = context(300);
         current.write().as_mut().unwrap().request_id = None;
-        let other = SpotifyUri::from_uri("spotify:track:other").expect("uri");
+        let other = SpotifyUri::from_uri(OTHER).expect("uri");
         assert!(!record_position(&current, 7, &other, 12_000));
         assert_eq!(current.read().as_ref().unwrap().request_id, None);
+    }
+
+    #[test]
+    fn failed_next_track_preload_does_not_finish_current_track() {
+        let current = context(180);
+        let playing = SpotifyUri::from_uri(TRACK).unwrap();
+        let preload = SpotifyUri::from_uri(OTHER).unwrap();
+        assert!(record_position(&current, 1, &playing, 150_000));
+        // Librespot uses the playing request ID for a failed next-track preload.
+        assert!(finish_context(&current, 1, &preload).is_none());
+        assert!(record_position(&current, 1, &playing, 179_750));
+        assert!(finish_context(&current, 1, &playing).is_some());
     }
 
     #[test]
@@ -442,8 +507,8 @@ mod tests {
             let mut slot = current.write();
             slot.as_mut().unwrap().listened_seconds = 50.0;
         }
-        assert!(finish_context(&current, 1).is_some());
-        assert!(finish_context(&current, 1).is_none());
+        assert!(finish_context(&current, 1, &SpotifyUri::from_uri(TRACK).unwrap()).is_some());
+        assert!(finish_context(&current, 1, &SpotifyUri::from_uri(TRACK).unwrap()).is_none());
     }
 
     #[test]
@@ -453,9 +518,9 @@ mod tests {
             let mut slot = current.write();
             slot.as_mut().unwrap().request_id = Some(2);
         }
-        assert!(finish_context(&current, 1).is_none());
+        assert!(finish_context(&current, 1, &SpotifyUri::from_uri(TRACK).unwrap()).is_none());
         assert!(current.read().is_some());
-        assert!(finish_context(&current, 2).is_some());
+        assert!(finish_context(&current, 2, &SpotifyUri::from_uri(TRACK).unwrap()).is_some());
     }
 
     fn files(formats: &[AudioFileFormat]) -> AudioFiles {

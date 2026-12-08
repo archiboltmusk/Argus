@@ -1,9 +1,13 @@
 import { useRef, useState, type MouseEvent } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
+import { confirmAction } from "@/lib/confirm-action";
 import { MusicCoverCard } from "@/components/music/music-cover-card";
-import { MusicPlaylistEditDialog, type PlaylistEditTarget } from "@/components/music/music-playlist-edit-dialog";
 import {
-  argusPlaylistMenuItems,
+  MusicPlaylistEditDialog,
+  type PlaylistEditTarget,
+} from "@/components/music/music-playlist-edit-dialog";
+import {
+  harborPlaylistMenuItems,
   spotifyPlaylistMenuItems,
 } from "@/components/music/music-playlist-menu-items";
 import { MusicTrackMenu, type MusicTrackMenuItem } from "@/components/music/music-track-menu";
@@ -67,11 +71,11 @@ function PinnedToHome({ ctx, title }: { ctx: MusicBandContext; title: string }) 
     ctx.openLibrary({ view: "playlists", playlistId: entry.id });
   };
 
-  const argusPlaylist = async (id: string) =>
+  const harborPlaylist = async (id: string) =>
     (await listMusicPlaylists()).find((playlist) => playlist.id === id) ?? null;
 
   const playEntry = async (entry: MusicPinnedPlaylist) => {
-    const playlist = await argusPlaylist(entry.id);
+    const playlist = await harborPlaylist(entry.id);
     const first = playlist?.tracks[0];
     if (!playlist || !first) return;
     recordMusicPlaylistPlayback(playlist, playlist.tracks);
@@ -79,7 +83,7 @@ function PinnedToHome({ ctx, title }: { ctx: MusicBandContext; title: string }) 
   };
 
   const exportEntry = async (entry: MusicPinnedPlaylist) => {
-    const playlist = await argusPlaylist(entry.id);
+    const playlist = await harborPlaylist(entry.id);
     if (!playlist?.tracks.length) return;
     const path = await save({
       defaultPath: playlistFilename(playlist.name),
@@ -90,7 +94,15 @@ function PinnedToHome({ ctx, title }: { ctx: MusicBandContext; title: string }) 
   };
 
   const deleteEntry = async (entry: MusicPinnedPlaylist) => {
-    if (!window.confirm(t("music.playlist.deleteConfirm"))) return;
+    if (
+      !(await confirmAction({
+        title: t("music.playlist.deleteTitle"),
+        message: t("music.playlist.deleteConfirm"),
+        confirmLabel: t("common.delete"),
+        destructive: true,
+      }))
+    )
+      return;
     await deleteMusicPlaylist(entry.id);
     unpinMusicPlaylist(entry.id);
   };
@@ -106,10 +118,11 @@ function PinnedToHome({ ctx, title }: { ctx: MusicBandContext; title: string }) 
       setEditTarget({ id: found.id, name: found.name, artwork: found.artwork, spotify: true });
       return;
     }
-    const playlist = await argusPlaylist(entry.id);
+    const playlist = await harborPlaylist(entry.id);
     setEditTarget({
       id: entry.id,
       name: playlist?.name ?? entry.name,
+      source: playlist?.source,
       artwork: playlist?.tracks.map((track) => track.artwork) ?? entry.artwork,
     });
   };
@@ -123,7 +136,9 @@ function PinnedToHome({ ctx, title }: { ctx: MusicBandContext; title: string }) 
     if (entry.spotify) {
       // Editable is only known from the account's playlist list, so fetch the
       // record the same way the library does and let the menu fill in.
-      void loadSpotifyPlaylist(entry.id).then(setSpotifyInfo).catch(() => setSpotifyInfo(null));
+      void loadSpotifyPlaylist(entry.id)
+        .then(setSpotifyInfo)
+        .catch(() => setSpotifyInfo(null));
     }
   };
 
@@ -141,7 +156,7 @@ function PinnedToHome({ ctx, title }: { ctx: MusicBandContext; title: string }) 
           onOpenInSpotify: () =>
             openUrl(`https://open.spotify.com/playlist/${target.entry.id.split(":").pop()}`),
         })
-      : argusPlaylistMenuItems({
+      : harborPlaylistMenuItems({
           t,
           name: target.entry.name,
           pinned: pinnedHere,

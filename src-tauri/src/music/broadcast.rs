@@ -2,7 +2,7 @@ use super::deck::{DeckPlay, MusicDeck};
 use crate::mpv::AudioDevice;
 use crate::music::audio::MusicAudioSettings;
 use crate::music::{MusicStream, MusicTrack};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,7 +43,7 @@ pub struct BroadcastTargets {
     pub install_url: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BroadcastStatus {
     pub active: bool,
@@ -207,7 +207,7 @@ impl BroadcastController {
             return;
         };
         if let Err(error) = self.mirror(app, settings, source, None, paused).await {
-            eprintln!("[argus::music] broadcast mirror failed: {error}");
+            eprintln!("[harbor::music] broadcast mirror failed: {error}");
         }
     }
 
@@ -359,7 +359,7 @@ mod tests {
             ),
             device("wasapi/{0.0.0.4}", "Line 1 (Virtual Audio Cable)"),
             device("coreaudio/BlackHole2ch_UID", "BlackHole 2ch"),
-            device("pulse/argus_null_sink", "Null Output"),
+            device("pulse/harbor_null_sink", "Null Output"),
             device("null", "Null audio output"),
         ]);
         let kinds: Vec<&str> = found.iter().map(|entry| entry.kind.as_str()).collect();

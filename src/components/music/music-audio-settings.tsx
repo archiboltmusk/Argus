@@ -10,10 +10,14 @@ import {
 import { ArrowLeft, Disc3, Plus, RefreshCw, X } from "@/components/icons/music-icons";
 import { UiIcon } from "@/components/ui-icon";
 import { useSettings } from "@/lib/settings";
-import { useMusicAppearance } from "@/lib/music/appearance";
 import { openDjDeck } from "@/lib/music/dj-deck";
 import djDeckPreview from "@/assets/settings-preview/dj-deck.png";
 import { useT } from "@/lib/i18n";
+import {
+  MUSIC_VIDEO_QUALITIES,
+  setDefaultMusicVideoQuality,
+  useDefaultMusicVideoQuality,
+} from "@/lib/music/video-quality";
 import {
   loadMusicAudioDevices,
   MUSIC_EQ_FREQUENCIES,
@@ -39,8 +43,6 @@ import {
   ParametricEditor,
 } from "./music-listening-lab";
 import { MusicDockParts } from "./music-dock-parts";
-import { MusicMikuSettings } from "./music-miku-settings";
-import { MusicGifSettings } from "./music-gif-settings";
 import { useMusicPlayer } from "@/lib/music/player";
 import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { MusicSignalDetails } from "./music-signal-details";
@@ -98,15 +100,13 @@ export function MusicAudioSettings({
 }) {
   const t = useT();
   const heading = useRef<HTMLHeadingElement>(null);
+  const videoQuality = useDefaultMusicVideoQuality();
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
   const state = useMusicAudioSettings();
   const player = useMusicPlayer();
-  const appearance = useMusicAppearance();
-  const dockCompanion =
-    Boolean(player.current) &&
-    (appearance.mikuVisualizer || (appearance.gifVisualizer && Boolean(appearance.gifId)));
+
   const [showSignal, setShowSignal] = useState(false);
   const meter = useMusicAudioMeter(player.current, showSignal);
   const [draft, setDraft] = useState(state.settings);
@@ -186,6 +186,22 @@ export function MusicAudioSettings({
       )}
       <fieldset disabled={!state.ready || state.saving}>
         <PreferredSourceRow />
+        <section className="music-audio-section">
+          <div className="music-audio-row">
+            <label>{t("music.audio.videoQuality")}</label>
+          </div>
+          <Dropdown
+            value={videoQuality}
+            ariaLabel={t("music.audio.videoQuality")}
+            className="music-audio-output"
+            onChange={(next) => setDefaultMusicVideoQuality(next as typeof videoQuality)}
+            options={MUSIC_VIDEO_QUALITIES.map((quality) => ({
+              value: quality,
+              label: quality === "auto" ? t("Auto") : `${quality}p`,
+            }))}
+          />
+          <p>{t("music.audio.videoQualityHint")}</p>
+        </section>
         <ListeningProfiles draft={draft} update={update} />
         <section className="music-audio-section">
           <div className="music-audio-row">
@@ -404,7 +420,7 @@ export function MusicAudioSettings({
           </div>
           <input
             id="music-balance"
-            className="argus-slider"
+            className="harbor-slider"
             type="range"
             min={-1}
             max={1}
@@ -459,7 +475,7 @@ export function MusicAudioSettings({
         </section>
         <ListeningControls draft={draft} update={update} />
         <MusicDockParts />
-        <footer data-dirty={dirty || undefined} data-companion={dockCompanion || undefined}>
+        <footer data-dirty={dirty || undefined}>
           <button
             type="button"
             className="music-audio-apply"
@@ -478,18 +494,51 @@ export function MusicAudioSettings({
           </span>
         </footer>
       </fieldset>
-      <MusicMikuSettings />
-      <MusicGifSettings />
     </section>
   );
 }
 
 const SPEED_PRESETS = [
-  { id: "normal", icon: "speed-normal", label: "music.speed.normal", speed: 1, reverb: 0, pitch: 0 },
-  { id: "nightcore", icon: "speed-nightcore", label: "music.speed.nightcore", speed: 1.25, reverb: 0, pitch: 0 },
-  { id: "slowed", icon: "speed-slowed", label: "music.speed.slowed", speed: 0.85, reverb: 0, pitch: 0 },
-  { id: "reverb", icon: "speed-reverb", label: "music.speed.slowedReverb", speed: 0.8, reverb: 0.6, pitch: 0 },
-  { id: "daycore", icon: "speed-daycore", label: "music.speed.daycore", speed: 0.75, reverb: 0.3, pitch: 0 },
+  {
+    id: "normal",
+    icon: "speed-normal",
+    label: "music.speed.normal",
+    speed: 1,
+    reverb: 0,
+    pitch: 0,
+  },
+  {
+    id: "nightcore",
+    icon: "speed-nightcore",
+    label: "music.speed.nightcore",
+    speed: 1.25,
+    reverb: 0,
+    pitch: 0,
+  },
+  {
+    id: "slowed",
+    icon: "speed-slowed",
+    label: "music.speed.slowed",
+    speed: 0.85,
+    reverb: 0,
+    pitch: 0,
+  },
+  {
+    id: "reverb",
+    icon: "speed-reverb",
+    label: "music.speed.slowedReverb",
+    speed: 0.8,
+    reverb: 0.6,
+    pitch: 0,
+  },
+  {
+    id: "daycore",
+    icon: "speed-daycore",
+    label: "music.speed.daycore",
+    speed: 0.75,
+    reverb: 0.3,
+    pitch: 0,
+  },
 ] as const;
 
 function SpeedSlider({
@@ -513,7 +562,7 @@ function SpeedSlider({
     <label className="music-speed-slider">
       <span className="music-speed-slider-name">{label}</span>
       <input
-        className="argus-slider"
+        className="harbor-slider"
         type="range"
         min={min}
         max={max}

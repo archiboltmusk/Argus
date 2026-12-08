@@ -31,7 +31,6 @@ import { MusicReleaseMetadata } from "@/components/music/music-release-metadata"
 import { MusicArtistOverview, MusicWhereToBuy } from "@/components/music/music-artist-overview";
 import { MusicArtistLink } from "@/components/music/music-artist-link";
 import { useMusicNavigate } from "@/components/music/music-navigate";
-import { MusicBillboardRank } from "@/components/music/music-billboard-rank";
 import { useMusicTrackContextMenu } from "@/components/music/music-track-menu";
 import {
   MusicArtistPlaylistNote,
@@ -70,6 +69,7 @@ const DEFAULT_VIEW: MusicDetailViewState = { query: "", sort: "default", section
 export type MusicDetailState = {
   item: MusicCatalogItem;
   tracks: MusicTrack[];
+  searchQueue?: MusicTrack[];
   rows: CatalogRow[];
   loading: boolean;
   error: string;
@@ -137,7 +137,9 @@ export function MusicDetail({
     setSearchOpen(false);
     searchTrigger.current?.focus({ preventScroll: true });
   };
-  useEffect(() => { setSearchOpen(false); }, [detail.item.id, detail.item.connectorId]);
+  useEffect(() => {
+    setSearchOpen(false);
+  }, [detail.item.id, detail.item.connectorId]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [detail.item.id]);
@@ -222,16 +224,25 @@ export function MusicDetail({
   );
   const trackControls = (
     <div className="music-detail-track-controls">
-      <div className="music-detail-filter" data-expanded={searchExpanded || undefined}
+      <div
+        className="music-detail-filter"
+        data-expanded={searchExpanded || undefined}
         onBlur={(event) => {
           if (!query && !event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false);
-        }}>
-        <button ref={searchTrigger} type="button" className="music-detail-search-trigger"
-          aria-label={t("music.filter.tracks")} aria-expanded={searchExpanded} aria-controls={searchId}
+        }}
+      >
+        <button
+          ref={searchTrigger}
+          type="button"
+          className="music-detail-search-trigger"
+          aria-label={t("music.filter.tracks")}
+          aria-expanded={searchExpanded}
+          aria-controls={searchId}
           onClick={() => {
             setSearchOpen(true);
             requestAnimationFrame(() => searchInput.current?.focus({ preventScroll: true }));
-          }}>
+          }}
+        >
           <Search size={19} aria-hidden />
         </button>
         <div className="music-detail-search-field" inert={!searchExpanded}>
@@ -303,7 +314,14 @@ export function MusicDetail({
         <ChevronLeft size={18} />
         {t("music.watch.back")}
       </button>
-      <MusicStickyTitle title={title} tracks={filtered} onPlay={onPlay} revealAfter={hero} />
+      <MusicStickyTitle
+        title={title}
+        tracks={filtered}
+        playbackQueue={detail.searchQueue}
+        singleSong={item.kind === "track" && item.mediaKind !== "video"}
+        onPlay={onPlay}
+        revealAfter={hero}
+      />
       <header
         ref={hero}
         className="music-detail-hero"
@@ -386,7 +404,6 @@ export function MusicDetail({
                 </span>
               )}
               <MusicQualityBadge track={item} />
-              <MusicBillboardRank title={item.title} artist={item.artist} />
             </div>
           )}
           {item.kind === "artist" && (
@@ -403,6 +420,8 @@ export function MusicDetail({
             <div className="music-detail-hero-actions">
               <MusicCollectionControls
                 tracks={filtered}
+                playbackQueue={detail.searchQueue}
+                singleSong={item.kind === "track" && item.mediaKind !== "video"}
                 onPlay={onPlay}
                 disabled={loading}
                 loading={loading}
@@ -411,20 +430,44 @@ export function MusicDetail({
                     {item.kind === "track" && (
                       <>
                         <HoverTooltip label={t("music.card.addToQueue")} side="top" align="center">
-                          <button type="button" className="music-collection-extra"
-                            aria-label={t("music.card.addToQueue")} onClick={() => { enqueueMusic(item); queued.confirm(); }}>
-                            <MusicActionGlyph state={queued.confirmed ? "done" : "idle"} idle={<ListPlus size={26} />} size={26} identity={item.id} />
+                          <button
+                            type="button"
+                            className="music-collection-extra"
+                            aria-label={t("music.card.addToQueue")}
+                            onClick={() => {
+                              enqueueMusic(item);
+                              queued.confirm();
+                            }}
+                          >
+                            <MusicActionGlyph
+                              state={queued.confirmed ? "done" : "idle"}
+                              idle={<ListPlus size={26} />}
+                              size={26}
+                              identity={item.id}
+                            />
                           </button>
                         </HoverTooltip>
-                        <HoverTooltip label={t("music.card.addToPlaylist")} side="top" align="center">
-                          <button type="button" className="music-collection-extra"
-                            aria-label={t("music.card.addToPlaylist")} onClick={() => openPlaylistPicker(item)}>
+                        <HoverTooltip
+                          label={t("music.card.addToPlaylist")}
+                          side="top"
+                          align="center"
+                        >
+                          <button
+                            type="button"
+                            className="music-collection-extra"
+                            aria-label={t("music.card.addToPlaylist")}
+                            onClick={() => openPlaylistPicker(item)}
+                          >
                             <Plus size={26} aria-hidden />
                           </button>
                         </HoverTooltip>
                         <HoverTooltip label={t("music.ytm.title")} side="top" align="center">
-                          <button type="button" className="music-collection-extra"
-                            aria-label={t("music.ytm.title")} onClick={() => onWatch(item)}>
+                          <button
+                            type="button"
+                            className="music-collection-extra"
+                            aria-label={t("music.ytm.title")}
+                            onClick={() => onWatch(item)}
+                          >
                             <Video size={26} aria-hidden />
                           </button>
                         </HoverTooltip>
@@ -489,7 +532,9 @@ export function MusicDetail({
           {showTracks && tracks.length > 1 && trackControls}
         </div>
       )}
-      {item.kind === "playlist" && <MusicPlaylistToolbar controller={collection} loading={loading} />}
+      {item.kind === "playlist" && (
+        <MusicPlaylistToolbar controller={collection} loading={loading} />
+      )}
       {item.kind !== "playlist" && showTracks && tracks.length > 1 && (
         <div className="music-detail-toolbar">
           <h2>
@@ -519,9 +564,17 @@ export function MusicDetail({
           </button>
         </div>
       ) : item.kind === "playlist" ? (
-        <LibraryTrackList title="" subtitle="" showControls={false} tracks={filtered} view={collection.filters.view}
-          likedIds={player.likedIds} selectedPlaylist={null} onPlay={onPlay}
-          emptyCopy={t(collection.active ? "music.searchEmpty" : "music.row.emptyRow")} />
+        <LibraryTrackList
+          title=""
+          subtitle=""
+          showControls={false}
+          tracks={filtered}
+          view={collection.filters.view}
+          likedIds={player.likedIds}
+          selectedPlaylist={null}
+          onPlay={onPlay}
+          emptyCopy={t(collection.active ? "music.searchEmpty" : "music.row.emptyRow")}
+        />
       ) : !showTracks ? null : shownTracks.length ? (
         <div className="music-detail-track-list">
           {shownTracks.map((track, index) => (

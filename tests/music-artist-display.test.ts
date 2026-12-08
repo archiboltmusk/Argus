@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const host = { location: { hostname: "argus.local" } };
+const host = { location: { hostname: "harbor.local" } };
 (globalThis as unknown as { window: typeof host }).window = host;
 
 const DEEZER_KING_VON = {

@@ -7,6 +7,8 @@ export type MusicCheckpoint = {
   key?: string;
   /** Where the queue came from, so the dock title can go back there after a restart. */
   origin?: MusicCheckpointOrigin | null;
+  playlistSeeds?: MusicTrack[];
+  playlistRecommendations?: { profile: string; tracks: MusicTrack[] };
   sourceKey?: string;
   position?: number;
   /**
@@ -18,7 +20,7 @@ export type MusicCheckpoint = {
   savedAt?: number;
 };
 
-const DB_NAME = "argus-music-session";
+const DB_NAME = "harbor-music-session";
 const STORE_NAME = "checkpoint";
 const DB_VERSION = 1;
 const ROW_ID = "current";

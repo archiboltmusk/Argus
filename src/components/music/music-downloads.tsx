@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { allowFsPaths } from "@/lib/fs-scope";
 import { FolderOpen, Trash2, X, Plus, RotateCcw, Play } from "@/components/icons/music-icons";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useT } from "@/lib/i18n";
@@ -42,6 +43,7 @@ export function MusicDownloads({ query = "" }: { query?: string }) {
     try {
       const picked = await openDialog({ directory: true, multiple: false, defaultPath: folder });
       if (typeof picked === "string") {
+        await allowFsPaths([picked]);
         setMusicDownloadDir(picked);
         setFolderTick((n) => n + 1);
       }
@@ -113,7 +115,11 @@ export function MusicDownloads({ query = "" }: { query?: string }) {
             onClick={() => void run(entry.id, () => play(entry))}
             aria-label={`${t("music.play")} · ${entry.track.title}`}
           >
-            <Poster src={entry.track.artwork} seed={entry.id} ratio="square" className="size-12"><MusicTrackPlaybackMark track={{...entry.track,id:`download:${entry.id}`,connectorId:"local"}}/></Poster>
+            <Poster src={entry.track.artwork} seed={entry.id} ratio="square" className="size-12">
+              <MusicTrackPlaybackMark
+                track={{ ...entry.track, id: `download:${entry.id}`, connectorId: "local" }}
+              />
+            </Poster>
           </button>
           <div className="min-w-0 flex-1">
             <strong className="block truncate">{entry.track.title}</strong>

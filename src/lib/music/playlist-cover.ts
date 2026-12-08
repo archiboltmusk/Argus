@@ -8,7 +8,7 @@ const MAX_EDGE = 900;
 const MAX_INPUT_BYTES = 24 * 1024 * 1024;
 const QUALITY = 0.9;
 const ACCEPTED = /^image\/(png|jpeg|webp|gif|avif)$/;
-const EVENT = "argus:music-playlist-cover";
+const EVENT = "harbor:music-playlist-cover";
 const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 type CoverIndex = Record<string, { file: string; at: number }>;
@@ -74,9 +74,7 @@ async function shrink(file: File): Promise<Blob> {
   }
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  const blob = await new Promise<Blob | null>((done) =>
-    canvas.toBlob(done, "image/webp", QUALITY),
-  );
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", QUALITY));
   if (!blob) throw new Error("music.playlist.coverFailed");
   return blob;
 }

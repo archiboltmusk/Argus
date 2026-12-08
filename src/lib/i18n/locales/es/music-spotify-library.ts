@@ -5,18 +5,18 @@ const musicSpotifyLibrary: Record<string, string> = {
   "music.spotifyLibrary.connect": "Conectar Spotify",
   "music.spotifyLibrary.liked": "Canciones favoritas",
   "music.spotifyLibrary.playlists": "Listas de Spotify",
-  "music.spotifyLibrary.argus": "Listas de Argus",
+  "music.spotifyLibrary.harbor": "Listas de Harbor",
   "music.spotifyLibrary.back": "Volver a la biblioteca de Spotify",
-  "music.spotifyLibrary.import": "Importar a Argus",
+  "music.spotifyLibrary.import": "Importar a Harbor",
   "music.spotifyLibrary.importBody":
-    "Guarda una copia de esta lista en Argus. Las canciones seguirán reproduciéndose desde su fuente de música.",
+    "Guarda una copia de esta lista en Harbor. Las canciones seguirán reproduciéndose desde su fuente de música.",
   "music.spotifyLibrary.importing": "Leyendo {count} canciones…",
   "music.spotifyLibrary.imported": "Se importaron {count} canciones a {name}.",
-  "music.spotifyLibrary.skipped": "Se omitieron {count} elementos que Argus no puede importar.",
+  "music.spotifyLibrary.skipped": "Se omitieron {count} elementos que Harbor no puede importar.",
   "music.spotifyLibrary.loaded": "{count} de {total}",
   "music.spotifyLibrary.empty": "Esta colección de Spotify todavía está vacía.",
   "music.spotifyLibrary.noImportable":
-    "Esta colección no contiene canciones que Argus pueda importar.",
+    "Esta colección no contiene canciones que Harbor pueda importar.",
   "music.spotifyLibrary.error":
     "Spotify no pudo completar la solicitud. Comprueba tu conexión e inténtalo de nuevo.",
   "music.spotifyLibrary.permission":

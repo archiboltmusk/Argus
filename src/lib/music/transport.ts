@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { MusicQueueOrder } from "./queue-order";
+import { MusicQueueOrder, queueTrackKey, type QueueOrderSnapshot } from "./queue-order";
 import { readMusicPreference, writeMusicPreference } from "./preferences";
 import type { MusicTrack } from "./types";
 
 export type MusicRepeatMode = "off" | "all" | "one";
 export type MusicTransport = { shuffle: boolean; repeat: MusicRepeatMode };
 
-const SHUFFLE_KEY = "argus.music.shuffle.v1";
-const REPEAT_KEY = "argus.music.repeat.v1";
+const SHUFFLE_KEY = "harbor.music.shuffle.v1";
+const REPEAT_KEY = "harbor.music.repeat.v1";
 const REPEAT_ORDER: MusicRepeatMode[] = ["off", "all", "one"];
 
 function readTransport(): MusicTransport {
@@ -31,7 +31,7 @@ function publishTransport(patch: Partial<MusicTransport>): void {
   for (const listener of transportListeners) listener();
 }
 
-function subscribeTransport(listener: () => void): () => void {
+export function subscribeTransport(listener: () => void): () => void {
   transportListeners.add(listener);
   return () => {
     transportListeners.delete(listener);
@@ -48,8 +48,18 @@ export function cycleMusicRepeat(): void {
 }
 
 /** What will actually play next, shuffle included, so a list never shows the stored order by mistake. */
-export function musicUpcoming(queue: MusicTrack[], index: number, count: number, includeRepeats = true): MusicTrack[] {
-  return queueOrder.upcoming(queue, index, includeRepeats ? transport : { ...transport, repeat: "off" }, count);
+export function musicUpcoming(
+  queue: MusicTrack[],
+  index: number,
+  count: number,
+  includeRepeats = true,
+): MusicTrack[] {
+  return queueOrder.upcoming(
+    queue,
+    index,
+    includeRepeats ? transport : { ...transport, repeat: "off" },
+    count,
+  );
 }
 
 export const getMusicTransport = (): MusicTransport => transport;
@@ -72,11 +82,7 @@ export function setMusicPriorityNext(track: MusicTrack | null): void {
  * Owned here rather than injected into the player, so listening order cannot be lost when one
  * module is replaced without the other.
  */
-export function musicAdvance(
-  queue: MusicTrack[],
-  index: number,
-  auto: boolean,
-): MusicTrack | null {
+export function musicAdvance(queue: MusicTrack[], index: number, auto: boolean): MusicTrack | null {
   const next = queueOrder.next(queue, index, transport, auto, priorityNext);
   if (!(auto && transport.repeat === "one")) priorityNext = null;
   return next;
@@ -90,11 +96,7 @@ export function musicPrevious(queue: MusicTrack[], index: number): MusicTrack | 
  * The tracks worth resolving early. Preloading the stored neighbours warmed the wrong songs
  * whenever shuffle or Play next changed the order, so every advance paid for a cold lookup.
  */
-export function musicWarmTargets(
-  queue: MusicTrack[],
-  index: number,
-  count: number,
-): MusicTrack[] {
+export function musicWarmTargets(queue: MusicTrack[], index: number, count: number): MusicTrack[] {
   const ahead = musicUpcoming(queue, index, count);
   const out = priorityNext ? [priorityNext, ...ahead] : ahead;
   const behind = queueOrder.peekPrevious(queue, index, transport.shuffle);
@@ -105,4 +107,27 @@ export function musicWarmTargets(
 export function resetMusicOrder(): void {
   queueOrder.reset();
   priorityNext = null;
+}
+
+export type TransportSnapshot = {
+  modes: MusicTransport;
+  order: QueueOrderSnapshot;
+  priorityKey: string | null;
+};
+export function captureMusicTransport(queue: MusicTrack[], index: number): TransportSnapshot {
+  return {
+    modes: { ...transport },
+    order: queueOrder.snapshot(queue, index, transport.shuffle),
+    priorityKey: priorityNext ? queueTrackKey(priorityNext) : null,
+  };
+}
+export function restoreMusicTransport(saved: TransportSnapshot, queue: MusicTrack[]): void {
+  const repeat = REPEAT_ORDER.includes(saved.modes.repeat) ? saved.modes.repeat : "off";
+  // Restore before notifying, so an Up Next subscriber cannot deal a different order.
+  transport = { shuffle: saved.modes.shuffle === true, repeat };
+  queueOrder.restore(saved.order, queue);
+  priorityNext = queue.find((t) => queueTrackKey(t) === saved.priorityKey) ?? null;
+  writeMusicPreference(SHUFFLE_KEY, transport.shuffle ? "1" : "0");
+  writeMusicPreference(REPEAT_KEY, transport.repeat);
+  for (const listener of transportListeners) listener();
 }

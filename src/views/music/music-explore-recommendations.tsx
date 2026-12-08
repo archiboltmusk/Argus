@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MusicCatalogRow } from "@/components/music/music-catalog-row";
 import { MusicSectionHead } from "@/components/music/music-track-grid";
@@ -114,7 +113,7 @@ export function MusicExploreRecommendations({
                 setRetry(0);
               }}
             >
-              {track.artwork && <MusicArtwork src={track.artwork} alt="" loading="lazy" />}
+              {track.artwork && <img src={track.artwork} alt="" loading="lazy" />}
               <span>{track.artist}</span>
             </button>
           ))}

@@ -246,7 +246,7 @@ mod tests {
             user_id: "u1".to_string(),
             user_name: "josiah".to_string(),
             token: "tok".to_string(),
-            device_id: "argus-music-1".to_string(),
+            device_id: "harbor-music-1".to_string(),
             server_name: "Basement".to_string(),
             library_id: Some("lib1".to_string()),
         }

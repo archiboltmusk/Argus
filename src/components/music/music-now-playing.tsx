@@ -1,19 +1,20 @@
-import { invoke } from "@tauri-apps/api/core";
+import { ListenAlongUpNext } from "./listen-along-up-next";
+import { useListenTogether } from "@/lib/listen-together/provider";
 import { isMusicLiked } from "@/lib/music/liked";
 import { artistCreditParts } from "@/lib/music/search-artists";
 import { MusicArtistLink } from "./music-artist-link";
 import { HoverTooltip } from "@/components/hover-tooltip";
-import { Clock, Gauge } from "lucide-react";
-import { recordReplayPlay, type SleepTimerMode } from "@/lib/music/music-extras";
 import { MusicListeningDetails } from "./music-listening-details";
 import { useRecordingProfile } from "@/lib/music/use-recording-profile";
 import type { MusicArtistRef, MusicTrack } from "@/lib/music/types";
 import {
   type CSSProperties,
   type RefObject,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -23,7 +24,10 @@ import {
   ArrowUpRight,
   AudioLines,
   BarChart3,
+  ChevronUp,
+  Globe2,
   Heart,
+  Loader2,
   Maximize,
   Palette,
   Search,
@@ -40,6 +44,7 @@ import { MusicNowTitle } from "./music-now-title";
 import { MusicUpNextRow } from "./music-up-next-row";
 import { MusicVideoSurface } from "./music-video-surface";
 import { MusicVideoFullscreen } from "./music-video-fullscreen";
+import { MusicVideoMiniToggle } from "./music-video-mini-toggle";
 import {
   exitMusicVideoFullscreen,
   getMusicVideoFullscreen,
@@ -49,29 +54,31 @@ import {
 import { MusicNowSearch } from "./music-now-search";
 import { musicUpcoming } from "./music-queue";
 import { CastIcon } from "@/components/player/cast-icon";
-import { useT } from "@/lib/i18n";
+import { getUiLanguage, LANGUAGES, useT, type UiLanguage } from "@/lib/i18n";
+import { useSettings } from "@/lib/settings";
+import { aiIsGroq, aiKey } from "@/lib/ai-models";
+import { translateLyrics } from "@/lib/music/lyrics-translation";
+import { Dropdown } from "@/components/dropdown";
 import { pushBackHandler } from "@/lib/back-intercept";
-import {
-  useMusicPlayer,
-  seekMusic,
-  toggleMusicLiked,
-  isMusicVideoActive,
-} from "@/lib/music/player";
+import { getMusicState, seekMusic, toggleMusicLiked, isMusicVideoActive } from "@/lib/music/player";
+import { useMusicClock, useMusicPlayback } from "@/lib/music/use-music-playback";
+import { useMusicTransport } from "@/lib/music/transport";
 import { loadTrackLyrics, lyricIndexAt, type LyricLine } from "@/lib/music/lyrics";
+import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
 import {
   LYRIC_OFFSET_STEP,
   getLyricOffset,
   setLyricOffset,
   shiftedLyricTime,
 } from "@/lib/music/lyric-offset";
+import { addLyricSyncPoint, applyLyricSync } from "@/lib/music/lyric-sync";
+import { useLyricSync } from "@/lib/music/use-lyric-sync";
 import { karaokeScrollTop } from "@/lib/music/karaoke-scroll";
 import { MusicKaraoke } from "./music-karaoke";
 import { loadMusicAudioDevices, useMusicAudioSettings } from "@/lib/music/audio-settings";
-import {
-  setMusicAppearance,
-  useMusicAppearance,
-  useMusicArtworkPalette,
-} from "@/lib/music/appearance";
+import type { MusicAudioSettingsValue } from "@/lib/music/audio-settings";
+import type { SyncPoint } from "@/lib/subtitles/text-sync";
+import { setMusicAppearance, useMusicAppearance } from "@/lib/music/appearance";
 import { musicSourceName } from "@/lib/music/recovery";
 import type { MusicExploreRequest } from "@/lib/music/navigation";
 import { MusicServiceLogo } from "./music-service-logo";
@@ -83,8 +90,210 @@ import { musicTrackQuality } from "@/lib/music/quality";
 import "./music-now-playing.css";
 
 const NOW_LIKE_SPOKES = [0, 45, 90, 135, 180, 225, 270, 315];
+const LYRIC_TARGET_KEY = "harbor.lyrics.translate-to.v1";
 
-export function MusicNowPlaying({
+function savedLyricTarget(): UiLanguage {
+  try {
+    const saved = localStorage.getItem(LYRIC_TARGET_KEY);
+    if (LANGUAGES.some(({ code }) => code === saved)) return saved as UiLanguage;
+  } catch {
+    /* Storage can be unavailable; the app language is the default. */
+  }
+  return getUiLanguage();
+}
+
+// LRCLib exposes a single lyric version, so the original stays visible and the translation sits
+// underneath it; lines that already match the selected language are left alone.
+type LyricTranslation = { language: UiLanguage; lines: (string | null)[] };
+
+const lyricTranslationDiffers = (lines: (string | null)[], source: LyricLine[]): boolean =>
+  lines.some((text, index) => {
+    const original = source[index]?.text.trim();
+    return !!text && !!original && text.trim() !== original;
+  });
+
+/**
+ * The meter store publishes on every poll, so the widget that reads it owns its own subscription.
+ * Keeping it out of the panel is what stops a live reading from re-rendering the queue beside it.
+ */
+function NowPlayingLevels({ track, enabled }: { track: MusicTrack; enabled: boolean }) {
+  const meter = useMusicAudioMeter(track, enabled);
+  return (
+    <div className="music-now-levels" data-now-levels>
+      <MusicLevelMeter meter={meter} />
+    </div>
+  );
+}
+
+/** Same reason as the levels beside the artwork: only this block follows the meter. */
+function NowPlayingSignal({
+  track,
+  enabled,
+  speakerActive,
+  outputLabel,
+  transportCodec,
+  audioSettings,
+}: {
+  track: MusicTrack;
+  enabled: boolean;
+  speakerActive: boolean;
+  outputLabel?: string;
+  transportCodec?: string;
+  audioSettings?: MusicAudioSettingsValue;
+}) {
+  const meter = useMusicAudioMeter(track, enabled);
+  return (
+    <MusicSignalDetails
+      track={
+        isMusicVideoActive()
+          ? { ...track, quality: undefined, sourceId: undefined, playbackUrl: undefined }
+          : track
+      }
+      outputLabel={outputLabel}
+      transportCodec={transportCodec}
+      audioSettings={audioSettings}
+      meter={speakerActive ? undefined : meter}
+      showLevels={false}
+    />
+  );
+}
+
+/**
+ * Timed lyrics are the one part of this window that has to follow the playback clock, so the list
+ * subscribes to it directly. The panel above renders only when the track, queue or a control
+ * changes, and the line highlight costs a render of these lines alone.
+ */
+function NowPlayingLyricList({
+  lines,
+  lyricOffset,
+  translation,
+  target,
+  syncPoints,
+  liveSync,
+  syncPick,
+  onPick,
+  onSeek,
+  onAlign,
+}: {
+  lines: LyricLine[];
+  lyricOffset: number;
+  translation: (string | null)[] | null;
+  target: UiLanguage;
+  syncPoints: SyncPoint[];
+  liveSync: boolean;
+  syncPick: number | null;
+  onPick: (index: number) => void;
+  onSeek: (index: number) => void;
+  onAlign: (index: number) => void;
+}) {
+  const t = useT();
+  const clock = useMusicClock();
+  const listRef = useRef<HTMLOListElement>(null);
+  const active = lyricIndexAt(lines, shiftedLyricTime(clock, lyricOffset));
+  const plain = lines[0]?.unsynced === true;
+  const wordClock = shiftedLyricTime(clock, lyricOffset);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    if (plain) {
+      list.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    const line = active >= 0 ? list.children.item(active) : null;
+    if (!(line instanceof HTMLElement)) {
+      list.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const top = karaokeScrollTop({
+      lineTop: line.offsetTop,
+      lineHeight: line.clientHeight,
+      viewHeight: list.clientHeight,
+      maxScroll: list.scrollHeight - list.clientHeight,
+      anchor: 0.5,
+    });
+    list.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
+  }, [active, lines.length, plain]);
+  return (
+    <ol ref={listRef} className="music-now-lyrics" data-plain={plain ? "1" : undefined}>
+      {lines.map((line, index) => {
+        const translated = translation?.[index] ?? null;
+        const showTranslation = !!translated && translated.trim() !== line.text.trim();
+        const point = syncPoints.findIndex((held) => Math.abs(held.t - line.at) < 0.001);
+        return (
+          <li key={`${line.at}:${index}`} data-active={index === active ? "1" : undefined}>
+            {plain ? (
+              line.text ? (
+                <div className="music-now-lyric-plain">
+                  <span className="music-now-lyric-text" dir="auto">
+                    {line.text}
+                  </span>
+                  {showTranslation && (
+                    <span className="music-now-lyric-translation" dir="auto" lang={target}>
+                      {translated}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="music-now-lyric-rest" aria-hidden="true" />
+              )
+            ) : line.text ? (
+              <>
+                <button
+                  type="button"
+                  data-sync={liveSync ? "1" : undefined}
+                  data-picked={syncPick === index ? "1" : undefined}
+                  onClick={() => (liveSync ? onPick(index) : onSeek(index))}
+                >
+                  <span className="music-now-lyric-text" dir="auto">
+                    {index === active && line.words?.length
+                      ? line.words.map((word, i) => (
+                          <span
+                            key={i}
+                            className="music-lyric-word"
+                            data-sung={wordClock >= word.at ? "1" : "0"}
+                          >
+                            {word.text}
+                          </span>
+                        ))
+                      : line.text}
+                    {point >= 0 && (
+                      <span
+                        className="music-now-lyric-sync-badge"
+                        title={t(point === 0 ? "Aligned here" : "Drift fixed")}
+                      >
+                        {point + 1}
+                      </span>
+                    )}
+                  </span>
+                  {showTranslation && (
+                    <span className="music-now-lyric-translation" dir="auto" lang={target}>
+                      {translated}
+                    </span>
+                  )}
+                </button>
+                {liveSync && syncPick === index && (
+                  <div className="music-now-lyric-sync-actions">
+                    <button type="button" onClick={() => onAlign(index)}>
+                      {t("Align to now")}
+                    </button>
+                    <button type="button" onClick={() => onSeek(index)}>
+                      {t("Jump here")}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <span className="music-now-lyric-rest" aria-hidden="true" />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export const MusicNowPlaying = memo(function MusicNowPlaying({
   inset,
   dockRef,
   closing = false,
@@ -110,7 +319,11 @@ export function MusicNowPlaying({
   onQueue: () => void;
 }) {
   const t = useT();
-  const player = useMusicPlayer();
+  const { settings } = useSettings();
+  // The catalog state without the clock: a position tick must not redraw the whole window.
+  const { followingQueue } = useListenTogether();
+  const player = useMusicPlayback();
+  const transport = useMusicTransport();
   const appearance = useMusicAppearance();
   const audio = useMusicAudioSettings();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -138,85 +351,28 @@ export function MusicNowPlaying({
     }, 190);
     return () => window.clearTimeout(id);
   }, [searchExit]);
+  const neteaseLyrics = useNeteaseLyricsEnabled();
   const [karaoke, setKaraoke] = useState(false);
-  const [sleepTimer, setSleepTimer] = useState<SleepTimerMode>("off");
-  const [speedRate, setSpeedRate] = useState(1);
-  const lastTrackIdRef = useRef<string | null>(null);
-
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
   const [lyricsState, setLyricsState] = useState<"loading" | "ready" | "empty">("loading");
   const [hasLyrics, setHasLyrics] = useState<boolean | null>(null);
-  const lyricsRef = useRef<HTMLOListElement>(null);
+  const [lyricTarget, setLyricTarget] = useState<UiLanguage>(savedLyricTarget);
+  const [lyricTranslation, setLyricTranslation] = useState<LyricTranslation | null>(null);
+  const [lyricTranslationOn, setLyricTranslationOn] = useState(false);
+  const [lyricTranslating, setLyricTranslating] = useState(false);
+  const [lyricTranslationFailed, setLyricTranslationFailed] = useState(false);
+  const lyricTranslationRun = useRef(0);
   const [outputs, setOutputs] = useState<Array<{ name: string; description: string }>>([]);
   const current = player.current;
   const { profile: recording, display } = useRecordingProfile(current);
-  const artworkPalette = useMusicArtworkPalette(display?.artwork, appearance.artworkColors);
-
-  useEffect(() => {
-    const id = display?.id ?? null;
-    if (id && id !== lastTrackIdRef.current) {
-      if (lastTrackIdRef.current !== null && sleepTimer === "track") {
-        document.querySelectorAll("audio").forEach((el) => el.pause());
-        setSleepTimer("off");
-      }
-      lastTrackIdRef.current = id;
-      recordReplayPlay(display);
-    }
-  }, [display?.id, sleepTimer]);
-
-  useEffect(() => {
-    if (typeof sleepTimer !== "number") return;
-    const id = window.setTimeout(() => {
-      document.querySelectorAll("audio").forEach((el) => el.pause());
-      setSleepTimer("off");
-    }, sleepTimer * 60_000);
-    return () => window.clearTimeout(id);
-  }, [sleepTimer]);
-
-  const cycleSleepTimer = () => {
-    const order: SleepTimerMode[] = ["off", "track", 15, 30, 60];
-    setSleepTimer(order[(order.indexOf(sleepTimer) + 1) % order.length]);
-  };
-
-  const [vocalCut, setVocalCut] = useState(false);
-  const toggleVocalCut = () => {
-    const next = !vocalCut;
-    setVocalCut(next);
-    void invoke("music_fx_set", {
-      fx: {
-        kind: next ? "karaoke" : "off",
-        depth: 0.9,
-        beats: 0.5,
-        bpm: 120,
-      },
-    }).catch(() => {});
-  };
-
-  const cycleSpeed = () => {
-    const speeds = [1, 1.15, 1.25, 1.5, 0.85];
-    const next = speeds[(speeds.indexOf(speedRate) + 1) % speeds.length];
-    setSpeedRate(next);
-    document.querySelectorAll("audio").forEach((el) => {
-      el.playbackRate = next;
-    });
-  };
   const speaker = getMusicSpeakerState();
-  const meter = useMusicAudioMeter(
-    current,
-    Boolean(
-      current &&
-      player.phase !== "resolving" &&
-      (appearance.levels || panel === "signal") &&
-      !isMusicVideoActive() &&
-      !speaker.active,
-    ),
-  );
   const artMenu = useMusicTrackContextMenu(display, {
     onGoToArtist: () => onExplore("artist"),
     onGoToAlbum: display?.album ? () => onExplore("album") : undefined,
   });
   const video = current?.mediaKind === "video";
   const immersive = video && appearance.immersive;
+  const theatre = video && appearance.theatre && !immersive;
   // Immersive swaps position, inset, aspect-ratio and radius at once, and none of those can be
   // transitioned, so the frame snaps. A veil rises over the swap and clears once it has landed,
   // which reads as a deliberate cut and works the same going in as coming out.
@@ -283,6 +439,7 @@ export function MusicNowPlaying({
   useEffect(() => {
     const dock = dockRef.current;
     if (!dock) return;
+    const root = document.documentElement;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const obscured = [...(dock.parentElement?.children ?? [])].filter(
       (node): node is HTMLElement =>
@@ -295,6 +452,8 @@ export function MusicNowPlaying({
     obscured.forEach((node) => {
       node.inert = true;
     });
+    // Inert stops input, not painting: the stylesheet parks the covered page's animations.
+    root.dataset.musicNowPlaying = "on";
     const raf = requestAnimationFrame(() => closeRef.current?.focus({ preventScroll: true }));
     const removeBack = pushBackHandler(() => {
       onClose();
@@ -318,6 +477,7 @@ export function MusicNowPlaying({
       cancelAnimationFrame(raf);
       removeBack();
       document.removeEventListener("keydown", keydown);
+      delete root.dataset.musicNowPlaying;
       obscured.forEach((node, index) => {
         node.inert = wasInert[index];
       });
@@ -339,12 +499,77 @@ export function MusicNowPlaying({
     },
     [current],
   );
-  const activeLyric = lyricIndexAt(lyrics, shiftedLyricTime(player.currentTime, lyricOffset));
+  const [syncPoints, setSyncPoints] = useLyricSync(current);
+  const [liveSync, setLiveSync] = useState(false);
+  const [syncPick, setSyncPick] = useState<number | null>(null);
+  useEffect(() => {
+    setLiveSync(false);
+    setSyncPick(null);
+  }, [current?.id]);
+  useEffect(() => {
+    lyricTranslationRun.current += 1;
+    setLyricTranslation(null);
+    setLyricTranslationOn(false);
+    setLyricTranslating(false);
+    setLyricTranslationFailed(false);
+  }, [current?.id, lyricTarget]);
+  const toggleLyricTranslation = useCallback(async () => {
+    if (lyricTranslationOn) {
+      setLyricTranslationOn(false);
+      return;
+    }
+    if (lyricTranslation?.language === lyricTarget) {
+      setLyricTranslationOn(lyricTranslationDiffers(lyricTranslation.lines, lyrics));
+      return;
+    }
+    if (lyricTranslating || lyrics.length === 0) return;
+    const run = ++lyricTranslationRun.current;
+    setLyricTranslating(true);
+    setLyricTranslationFailed(false);
+    try {
+      const key = aiKey(settings).trim();
+      const result = await translateLyrics(
+        lyrics,
+        lyricTarget,
+        key ? { key, model: settings.aiSearchModel, groq: aiIsGroq(settings) } : null,
+      );
+      if (run !== lyricTranslationRun.current) return;
+      setLyricTranslation({ language: lyricTarget, lines: result });
+      const translated = lyricTranslationDiffers(result, lyrics);
+      setLyricTranslationOn(translated);
+      setLyricTranslationFailed(!translated && !result.some(Boolean));
+    } catch {
+      if (run === lyricTranslationRun.current) setLyricTranslationFailed(true);
+    } finally {
+      if (run === lyricTranslationRun.current) setLyricTranslating(false);
+    }
+  }, [lyricTarget, lyricTranslation, lyricTranslationOn, lyricTranslating, lyrics, settings]);
+  const timedLyrics = applyLyricSync(lyrics, syncPoints);
+  const plainLyrics = lyrics[0]?.unsynced === true;
+  const seekLyric = useCallback(
+    (index: number) => {
+      const line = timedLyrics[index];
+      if (line && !line.unsynced) seekMusic(line.at + lyricOffset);
+    },
+    [lyricOffset, timedLyrics],
+  );
+  const alignLyric = useCallback(
+    (index: number) => {
+      const line = lyrics[index];
+      // Read the clock on demand: subscribing to it here would redraw the queue every tick.
+      const at = getMusicState().currentTime;
+      if (!line || line.unsynced || !Number.isFinite(at)) return;
+      setSyncPoints(addLyricSyncPoint(syncPoints, { t: line.at, at: at - lyricOffset }));
+      setSyncPick(null);
+    },
+    [lyrics, lyricOffset, setSyncPoints, syncPoints],
+  );
   useEffect(() => {
     if (!current) return;
     let alive = true;
+    const controller = new AbortController();
     setHasLyrics(null);
-    void loadTrackLyrics(current)
+    void loadTrackLyrics(current, controller.signal)
       .then((lines) => {
         if (alive) setHasLyrics(!!lines && lines.length > 0);
       })
@@ -353,22 +578,24 @@ export function MusicNowPlaying({
       });
     return () => {
       alive = false;
+      controller.abort();
     };
-  }, [current]);
+  }, [current, neteaseLyrics]);
   useEffect(() => {
     if (hasLyrics !== false) return;
     setKaraoke(false);
-    setPanel((value) => (value === "lyrics" ? "queue" : value));
+    // Keep the lyrics tab available even when a lookup misses or is rate limited.
   }, [hasLyrics]);
   useEffect(() => {
     if (panel !== "lyrics" || !current) return;
     let alive = true;
+    const controller = new AbortController();
     setLyrics([]);
     setLyricsState("loading");
     const giveUp = window.setTimeout(() => {
       if (alive) setLyricsState((state) => (state === "loading" ? "empty" : state));
-    }, 9000);
-    void loadTrackLyrics(current).then((lines) => {
+    }, 20_000);
+    void loadTrackLyrics(current, controller.signal).then((lines) => {
       if (!alive) return;
       window.clearTimeout(giveUp);
       setLyrics(lines ?? []);
@@ -376,33 +603,22 @@ export function MusicNowPlaying({
     });
     return () => {
       alive = false;
+      controller.abort();
       window.clearTimeout(giveUp);
     };
-  }, [panel, current]);
-  useEffect(() => {
-    if (panel !== "lyrics") return;
-    const list = lyricsRef.current;
-    if (!list) return;
-    const line = activeLyric >= 0 ? list.children.item(activeLyric) : null;
-    if (!(line instanceof HTMLElement)) {
-      list.scrollTo({ top: 0, behavior: "auto" });
-      return;
-    }
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const top = karaokeScrollTop({
-      lineTop: line.offsetTop,
-      lineHeight: line.clientHeight,
-      viewHeight: list.clientHeight,
-      maxScroll: list.scrollHeight - list.clientHeight,
-      anchor: 0.5,
-    });
-    list.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
-  }, [panel, activeLyric, lyricsState]);
+  }, [panel, current, neteaseLyrics]);
 
-  const next = musicUpcoming(player.queue, player.queueIndex, 40);
+  // Rebuilt only when the queue or the play order changes, not on every render.
+  const next = useMemo(
+    () => musicUpcoming(player.queue, player.queueIndex, 40),
+    [player.queue, player.queueIndex, transport],
+  );
+  const openUpNextArtist = useCallback(
+    (track: MusicTrack) => onExplore("artist", undefined, track),
+    [onExplore],
+  );
 
   const lyricsOff = hasLyrics === false;
-  const tabOpen = (id: string) => id !== "lyrics" || !lyricsOff;
 
   if (!current || !display) return null;
   const liked = isMusicLiked(player.likedIds, current);
@@ -425,26 +641,10 @@ export function MusicNowPlaying({
         data-now-playing
         data-closing={closing ? "1" : undefined}
         data-immersive={immersive ? "1" : undefined}
+        data-theatre={theatre ? "1" : undefined}
         style={{ insetInlineStart: inset } as CSSProperties}
         aria-label={t("music.now.title")}
       >
-        {/* Ambient Fluid Chromatic Mesh Aura */}
-        {appearance.artworkColors && artworkPalette && artworkPalette.length > 0 && (
-          <div className="music-now-ambient-aura" aria-hidden="true">
-            <div
-              className="music-now-ambient-orb orb-1"
-              style={{ background: artworkPalette[0] || "var(--music-art-accent, var(--color-accent))" }}
-            />
-            <div
-              className="music-now-ambient-orb orb-2"
-              style={{ background: artworkPalette[1] || artworkPalette[0] || "var(--color-accent)" }}
-            />
-            <div
-              className="music-now-ambient-orb orb-3"
-              style={{ background: artworkPalette[2] || artworkPalette[0] || "var(--color-surface)" }}
-            />
-          </div>
-        )}
         {shifting && <span className="music-now-veil" aria-hidden="true" />}
         <header className="music-now-header">
           <button
@@ -489,11 +689,24 @@ export function MusicNowPlaying({
               <button
                 type="button"
                 aria-pressed={appearance.immersive}
-                onClick={() => setMusicAppearance({ immersive: !appearance.immersive })}
+                onClick={() =>
+                  setMusicAppearance({ immersive: !appearance.immersive, theatre: false })
+                }
                 title={t("Immersive")}
               >
                 <Wallpaper size={17} aria-hidden="true" />
                 <span>{t("Immersive")}</span>
+              </button>
+            )}
+            {video && (
+              <button
+                type="button"
+                aria-pressed={theatre}
+                onClick={() => setMusicAppearance({ theatre: !theatre, immersive: false })}
+                title={t("Theatre mode")}
+              >
+                <ChevronUp size={17} aria-hidden="true" />
+                <span>{t("Theatre mode")}</span>
               </button>
             )}
             <button
@@ -509,407 +722,463 @@ export function MusicNowPlaying({
           </div>
         </header>
         <div className="music-now-scroll">
-        <div className="music-now-layout">
-          {artMenu.menu}
-          <div className="music-now-art-column">
-            <div
-              ref={artwork}
-              className="music-now-artwork"
-              style={video && !immersive ? { aspectRatio: "16 / 9" } : undefined}
-              onContextMenu={artMenu.onContextMenu}
-            >
-              {video ? (
-                createPortal(<MusicVideoSurface track={current} expanded />, host)
+          <div className="music-now-layout">
+            {artMenu.menu}
+            <div className="music-now-art-column" data-video={video ? "1" : undefined}>
+              <div
+                ref={artwork}
+                className="music-now-artwork"
+                style={video && !immersive ? { aspectRatio: "16 / 9" } : undefined}
+                onContextMenu={artMenu.onContextMenu}
+              >
+                {video ? (
+                  createPortal(<MusicVideoSurface track={current} expanded />, host)
+                ) : (
+                  <Poster
+                    src={display.artwork}
+                    seed={`track:${current.connectorId}:${current.id}`}
+                    ratio="square"
+                    className="w-full [--poster-radius:0px]"
+                  />
+                )}
+              </div>
+              {video && <MusicVideoFullscreen track={current} />}
+              {video && <MusicVideoMiniToggle className="music-now-mini-toggle" />}
+              {appearance.levels && current.mediaKind !== "video" && (
+                <NowPlayingLevels
+                  track={current}
+                  enabled={player.phase !== "resolving" && !isMusicVideoActive() && !speaker.active}
+                />
+              )}
+            </div>
+            <div className="music-now-content">
+              <button type="button" onClick={onSource} className="music-now-source">
+                <MusicServiceLogo
+                  source={current.connectorId ?? ""}
+                  itemId={current.id}
+                  size={22}
+                />
+                <span>{musicSourceName(current)}</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </button>
+              <MusicNowTitle key={current.id} title={display.title} />
+              <div className="music-now-artist">
+                <MusicArtistLink
+                  name={
+                    artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
+                  }
+                  track={current}
+                  onArtist={(name) => onExplore("artist", undefined, { ...display, artist: name })}
+                />
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </div>
+              {display.album && (
+                <button
+                  type="button"
+                  className="music-now-album"
+                  onClick={() => onExplore("album")}
+                >
+                  {display.album}
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              )}
+              <div className="music-now-actions">
+                <HoverTooltip label={t("music.now.videos")} side="top" align="center">
+                  <button
+                    type="button"
+                    onClick={() => onExplore("videos")}
+                    className="music-now-action music-now-videos"
+                    aria-label={t("music.now.videos")}
+                  >
+                    <Video size={22} aria-hidden="true" />
+                  </button>
+                </HoverTooltip>
+                {video && (
+                  <HoverTooltip label={t("Fullscreen")} side="top" align="center">
+                    <button
+                      type="button"
+                      onClick={toggleMusicVideoFullscreen}
+                      className="music-now-action"
+                      aria-label={t("Fullscreen")}
+                    >
+                      <Maximize size={22} aria-hidden="true" />
+                    </button>
+                  </HoverTooltip>
+                )}
+                <HoverTooltip
+                  label={t(liked ? "music.unsaveTrack" : "music.saveTrack")}
+                  side="top"
+                  align="center"
+                >
+                  <button
+                    type="button"
+                    data-burst={burst || undefined}
+                    onClick={() => {
+                      if (!liked) setBurst((count) => count + 1);
+                      toggleMusicLiked(current);
+                    }}
+                    aria-pressed={liked}
+                    aria-label={t(liked ? "music.unsaveTrack" : "music.saveTrack")}
+                    className="music-now-action"
+                  >
+                    <Heart size={22} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
+                    {burst > 0 && liked && (
+                      <span key={burst} className="dock-like-burst" aria-hidden="true">
+                        <span className="dock-like-ring" />
+                        {NOW_LIKE_SPOKES.map((rotate, index) => (
+                          <span
+                            key={index}
+                            className="dock-like-dot"
+                            style={
+                              {
+                                "--rotate": `${rotate}deg`,
+                                "--translate-y": index % 2 ? "-16px" : "-21px",
+                              } as CSSProperties
+                            }
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                </HoverTooltip>
+                <button
+                  type="button"
+                  onClick={() => setPanel("signal")}
+                  className="music-now-quality"
+                  aria-label={t("music.now.signal")}
+                >
+                  {!isMusicVideoActive() && musicTrackQuality(current) ? (
+                    <MusicQualityBadge track={current} showEvidence />
+                  ) : (
+                    <>
+                      <AudioLines size={17} />
+                      <span>{t("music.now.signal")}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="music-now-tabs" role="tablist" aria-label={t("music.now.details")}>
+                {(["queue", "about", "lyrics", "signal"] as const).map((id, index, ids) => (
+                  <button
+                    key={id}
+                    type="button"
+                    id={`music-now-tab-${id}`}
+                    role="tab"
+                    aria-selected={panel === id}
+                    aria-controls={searching ? undefined : `music-now-panel-${id}`}
+                    tabIndex={panel === id ? 0 : -1}
+                    onClick={() => {
+                      closeSearch();
+                      setPanel(id);
+                    }}
+                    onKeyDown={(event) => {
+                      const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+                      const step =
+                        event.key === "ArrowRight"
+                          ? rtl
+                            ? -1
+                            : 1
+                          : event.key === "ArrowLeft"
+                            ? rtl
+                              ? 1
+                              : -1
+                            : 0;
+                      const hop = (index + step + ids.length) % ids.length;
+                      const target =
+                        event.key === "Home"
+                          ? ids[0]
+                          : event.key === "End"
+                            ? ids[ids.length - 1]
+                            : step
+                              ? ids[hop]
+                              : null;
+                      if (target) {
+                        event.preventDefault();
+                        closeSearch();
+                        setPanel(target);
+                        document.getElementById(`music-now-tab-${target}`)?.focus();
+                      }
+                    }}
+                  >
+                    {t(
+                      id === "queue"
+                        ? "music.now.next"
+                        : id === "about"
+                          ? "music.artist.about"
+                          : id === "lyrics"
+                            ? "Lyrics"
+                            : "music.now.signal",
+                    )}
+                  </button>
+                ))}
+                <button
+                  ref={searchRef}
+                  type="button"
+                  onClick={() => {
+                    if (searching && !searchExit) {
+                      closeSearch();
+                      return;
+                    }
+                    setSearchExit(false);
+                    setSearching(true);
+                  }}
+                  className="music-now-all-queue"
+                  aria-pressed={searching && !searchExit}
+                  aria-label={t("music.searchPlaceholder")}
+                  title={t("music.searchPlaceholder")}
+                >
+                  <Search size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onQueue}
+                  className="music-now-all-queue"
+                  aria-label={t("music.transport.openQueue")}
+                >
+                  <MusicGlyph name="queue" size={17} aria-hidden="true" />
+                </button>
+              </div>
+
+              {searching ? (
+                <div
+                  ref={searchSlotRef}
+                  className="music-now-search-slot"
+                  data-exit={searchExit ? "1" : undefined}
+                >
+                  <MusicNowSearch onClose={closeSearch} />
+                </div>
               ) : (
-                <div className="music-vinyl-stage group/vinyl">
-                  {/* Sliding Vinyl Record */}
-                  <div className={`music-vinyl-disc ${player.phase === "playing" ? "playing" : ""}`}>
-                    <div className="music-vinyl-grooves" />
-                    <div className="music-vinyl-label">
-                      {display.artwork && (
-                        <img src={display.artwork} alt="" className="music-vinyl-label-art" />
-                      )}
-                      <div className="music-vinyl-center-hole" />
-                    </div>
-                  </div>
-                  {/* Album Cover Jacket with Glass Sheen */}
-                  <div className="music-vinyl-jacket">
-                    <Poster
-                      src={display.artwork}
-                      seed={`track:${current.connectorId}:${current.id}`}
-                      ratio="square"
-                      className="w-full [--poster-radius:8px]"
+                <div
+                  role="tabpanel"
+                  id={`music-now-panel-${panel}`}
+                  aria-labelledby={`music-now-tab-${panel}`}
+                  className="music-now-panel"
+                  data-panel={panel}
+                >
+                  {panel === "about" ? (
+                    <MusicListeningDetails
+                      track={display}
+                      profile={recording}
+                      onArtist={(artist) => onExplore("artist", artist)}
                     />
-                    <div className="music-jacket-sheen" />
-                  </div>
+                  ) : panel === "lyrics" ? (
+                    lyricsState === "ready" ? (
+                      <>
+                        <div className="music-now-lyric-tools">
+                          <Dropdown
+                            value={lyricTarget}
+                            onChange={(value) => {
+                              const next = value as UiLanguage;
+                              setLyricTarget(next);
+                              try {
+                                localStorage.setItem(LYRIC_TARGET_KEY, next);
+                              } catch {
+                                /* The choice still applies for this session. */
+                              }
+                            }}
+                            ariaLabel={t("Translate lyrics to")}
+                            size="sm"
+                            options={LANGUAGES.map(({ code, nativeLabel }) => ({
+                              value: code,
+                              label: nativeLabel,
+                              dir: "auto",
+                            }))}
+                            className="w-[8.5rem] [&>button]:h-7 [&>button]:rounded-full [&>button]:bg-white/[0.06] [&>button]:px-2.5 [&>button]:text-[12px]"
+                          />
+                          <button
+                            type="button"
+                            className="music-now-lyric-translate"
+                            data-on={lyricTranslationOn ? "1" : undefined}
+                            data-failed={lyricTranslationFailed ? "1" : undefined}
+                            aria-pressed={lyricTranslationOn}
+                            disabled={lyricTranslating}
+                            onClick={() => void toggleLyricTranslation()}
+                            title={lyricTranslationOn ? t("Show original") : t("Translate")}
+                          >
+                            {lyricTranslating ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Globe2 size={14} />
+                            )}
+                            <span>
+                              {lyricTranslating
+                                ? `${t("Translate")}…`
+                                : lyricTranslationFailed
+                                  ? t("Try again")
+                                  : lyricTranslationOn
+                                    ? t("Show original")
+                                    : t("Translate")}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="music-now-lyric-live"
+                            disabled={plainLyrics}
+                            data-on={liveSync && !plainLyrics ? "1" : undefined}
+                            aria-pressed={liveSync && !plainLyrics}
+                            onClick={() => {
+                              setLiveSync((open) => !open);
+                              setSyncPick(null);
+                            }}
+                            title={t("Live sync")}
+                          >
+                            <AudioLines size={14} />
+                            <span>{t("Live sync")}</span>
+                          </button>
+                        </div>
+                        {liveSync && !plainLyrics && (
+                          <div className="music-now-lyric-live-hint" role="status">
+                            <span>
+                              {syncPoints.length === 0
+                                ? t(
+                                    "Play until you hear a line. Tap that same line below, then choose Align to now.",
+                                  )
+                                : syncPoints.length === 1
+                                  ? t(
+                                      "Timing is aligned. If it becomes early or late later, repeat this at another line.",
+                                    )
+                                  : t("Timing and drift are corrected. Check playback, then save.")}
+                            </span>
+                            {syncPoints.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSyncPoints([]);
+                                  setSyncPick(null);
+                                }}
+                              >
+                                {t("Reset")}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              data-primary="1"
+                              onClick={() => {
+                                setLiveSync(false);
+                                setSyncPick(null);
+                              }}
+                            >
+                              {t("Save")}
+                            </button>
+                          </div>
+                        )}
+                        {!plainLyrics && (
+                          <div className="music-now-lyric-sync">
+                            <span>{t("Lyric sync")}</span>
+                            <button
+                              type="button"
+                              onClick={() => nudgeLyrics(-LYRIC_OFFSET_STEP)}
+                              aria-label={t("Lyrics earlier")}
+                              title={t("Lyrics earlier")}
+                            >
+                              -
+                            </button>
+                            <em>
+                              {lyricOffset === 0
+                                ? "0.00s"
+                                : `${lyricOffset > 0 ? "+" : ""}${lyricOffset.toFixed(2)}s`}
+                            </em>
+                            <button
+                              type="button"
+                              onClick={() => nudgeLyrics(LYRIC_OFFSET_STEP)}
+                              aria-label={t("Lyrics later")}
+                              title={t("Lyrics later")}
+                            >
+                              +
+                            </button>
+                          </div>
+                        )}
+                        {lyrics[0]?.provider === "netease" && (
+                          <div className="music-now-lyric-sync">NetEase Cloud Music</div>
+                        )}
+                        {plainLyrics && (
+                          <div className="music-now-lyric-sync" role="status">
+                            {t("Unsynced lyrics")} · LRCLIB
+                          </div>
+                        )}
+                        <NowPlayingLyricList
+                          lines={timedLyrics}
+                          lyricOffset={lyricOffset}
+                          translation={
+                            lyricTranslationOn && lyricTranslation?.language === lyricTarget
+                              ? lyricTranslation.lines
+                              : null
+                          }
+                          target={lyricTarget}
+                          syncPoints={syncPoints}
+                          liveSync={liveSync && !plainLyrics}
+                          syncPick={syncPick}
+                          onPick={(index) => setSyncPick((pick) => (pick === index ? null : index))}
+                          onSeek={seekLyric}
+                          onAlign={alignLyric}
+                        />
+                      </>
+                    ) : (
+                      <div className="music-now-empty">
+                        <MusicGlyph name="lyrics" size={23} />
+                        <p>
+                          {t(
+                            lyricsState === "loading"
+                              ? "Finding lyrics"
+                              : "No lyrics for this track",
+                          )}
+                        </p>
+                      </div>
+                    )
+                  ) : panel === "signal" ? (
+                    <NowPlayingSignal
+                      track={current}
+                      enabled={
+                        !speaker.active && player.phase !== "resolving" && !isMusicVideoActive()
+                      }
+                      speakerActive={speaker.active}
+                      outputLabel={output}
+                      transportCodec={speaker.active ? speaker.transportCodec : undefined}
+                      audioSettings={speaker.active ? undefined : audio.settings}
+                    />
+                  ) : followingQueue ? (
+                    <ListenAlongUpNext />
+                  ) : (
+                    <MusicQueueContinuation remaining={upNext.length}>
+                      {upNext.length > 0 && (
+                        <ol className="music-now-next-list">
+                          {upNext.map((track, index) => (
+                            <MusicUpNextRow
+                              key={`${track.connectorId}:${track.id}:${index}`}
+                              track={track}
+                              queue={upNextQueue}
+                              onArtist={openUpNextArtist}
+                            />
+                          ))}
+                        </ol>
+                      )}
+                    </MusicQueueContinuation>
+                  )}
                 </div>
               )}
             </div>
-            {video && <MusicVideoFullscreen track={current} />}
-            {appearance.levels && current.mediaKind !== "video" && (
-              <div className="music-now-levels" data-now-levels>
-                <MusicLevelMeter meter={meter} />
-              </div>
-            )}
           </div>
-          <div className="music-now-content">
-            <button type="button" onClick={onSource} className="music-now-source">
-              <MusicServiceLogo source={current.connectorId ?? ""} itemId={current.id} size={22} />
-              <span>{musicSourceName(current)}</span>
-              <ArrowUpRight size={15} aria-hidden="true" />
-            </button>
-            <MusicNowTitle key={current.id} title={display.title} />
-            <div className="music-now-artist">
-              <MusicArtistLink
-                name={
-                  artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
-                }
-                track={current}
-                onArtist={(name) => onExplore("artist", undefined, { ...display, artist: name })}
-              />
-              <ArrowUpRight size={18} aria-hidden="true" />
-            </div>
-            {display.album && (
-              <button type="button" className="music-now-album" onClick={() => onExplore("album")}>
-                {display.album}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            )}
-            <div className="music-now-actions">
-              <HoverTooltip label={t("music.now.videos")} side="top" align="center">
-                <button
-                  type="button"
-                  onClick={() => onExplore("videos")}
-                  className="music-now-action music-now-videos"
-                  aria-label={t("music.now.videos")}
-                >
-                  <Video size={22} aria-hidden="true" />
-                </button>
-              </HoverTooltip>
-              {video && (
-                <HoverTooltip label={t("Fullscreen")} side="top" align="center">
-                  <button
-                    type="button"
-                    onClick={toggleMusicVideoFullscreen}
-                    className="music-now-action"
-                    aria-label={t("Fullscreen")}
-                  >
-                    <Maximize size={22} aria-hidden="true" />
-                  </button>
-                </HoverTooltip>
-              )}
-              <HoverTooltip label={t(liked ? "music.unsaveTrack" : "music.saveTrack")} side="top" align="center">
-                <button
-                  type="button"
-                  data-burst={burst || undefined}
-                  onClick={() => {
-                    if (!liked) setBurst((count) => count + 1);
-                    toggleMusicLiked(current);
-                  }}
-                  aria-pressed={liked}
-                  aria-label={t(liked ? "music.unsaveTrack" : "music.saveTrack")}
-                  className="music-now-action"
-                >
-                  <Heart size={22} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
-                  {burst > 0 && liked && (
-                    <span key={burst} className="dock-like-burst" aria-hidden="true">
-                      <span className="dock-like-ring" />
-                      {NOW_LIKE_SPOKES.map((rotate, index) => (
-                        <span
-                          key={index}
-                          className="dock-like-dot"
-                          style={
-                            {
-                              "--rotate": `${rotate}deg`,
-                              "--translate-y": index % 2 ? "-16px" : "-21px",
-                            } as CSSProperties
-                          }
-                        />
-                      ))}
-                    </span>
-                  )}
-                </button>
-              </HoverTooltip>
-              <button
-                type="button"
-                onClick={() => setPanel("signal")}
-                className="music-now-quality"
-                aria-label={t("music.now.signal")}
-              >
-                {!isMusicVideoActive() && musicTrackQuality(current) ? (
-                  <MusicQualityBadge track={current} showEvidence />
-                ) : (
-                  <>
-                    <AudioLines size={17} />
-                    <span>{t("music.now.signal")}</span>
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="music-now-tabs" role="tablist" aria-label={t("music.now.details")}>
-              {(["queue", "about", "lyrics", "signal"] as const).map((id, index, ids) => (
-                <button
-                  key={id}
-                  type="button"
-                  id={`music-now-tab-${id}`}
-                  role="tab"
-                  aria-selected={panel === id}
-                  aria-controls={searching ? undefined : `music-now-panel-${id}`}
-                  disabled={!tabOpen(id)}
-                  title={tabOpen(id) ? undefined : t("No lyrics for this track")}
-                  tabIndex={panel === id ? 0 : -1}
-                  onClick={() => {
-                    closeSearch();
-                    setPanel(id);
-                  }}
-                  onKeyDown={(event) => {
-                    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
-                    const step =
-                      event.key === "ArrowRight"
-                        ? rtl
-                          ? -1
-                          : 1
-                        : event.key === "ArrowLeft"
-                          ? rtl
-                            ? 1
-                            : -1
-                          : 0;
-                    let hop = index;
-                    if (step)
-                      for (let turn = 0; turn < ids.length; turn += 1) {
-                        hop = (hop + step + ids.length) % ids.length;
-                        if (tabOpen(ids[hop])) break;
-                      }
-                    const target =
-                      event.key === "Home"
-                        ? ids.find(tabOpen)
-                        : event.key === "End"
-                          ? [...ids].reverse().find(tabOpen)
-                          : step
-                            ? ids[hop]
-                            : null;
-                    if (target) {
-                      event.preventDefault();
-                      closeSearch();
-                      setPanel(target);
-                      document.getElementById(`music-now-tab-${target}`)?.focus();
-                    }
-                  }}
-                >
-                  {t(
-                    id === "queue"
-                      ? "music.now.next"
-                      : id === "about"
-                        ? "music.artist.about"
-                        : id === "lyrics"
-                          ? "Lyrics"
-                          : "music.now.signal",
-                  )}
-                </button>
-              ))}
-              <button
-                ref={searchRef}
-                type="button"
-                onClick={() => {
-                  if (searching && !searchExit) {
-                    closeSearch();
-                    return;
-                  }
-                  setSearchExit(false);
-                  setSearching(true);
-                }}
-                className="music-now-all-queue"
-                aria-pressed={searching && !searchExit}
-                aria-label={t("music.searchPlaceholder")}
-                title={t("music.searchPlaceholder")}
-              >
-                <Search size={17} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={onQueue}
-                className="music-now-all-queue"
-                aria-label={t("music.transport.openQueue")}
-              >
-                <MusicGlyph name="queue" size={17} aria-hidden="true" />
-              </button>
-            </div>
-
-            {searching ? (
-              <div
-                ref={searchSlotRef}
-                className="music-now-search-slot"
-                data-exit={searchExit ? "1" : undefined}
-              >
-                <MusicNowSearch onClose={closeSearch} />
-              </div>
-            ) : (
-              <div
-                role="tabpanel"
-                id={`music-now-panel-${panel}`}
-                aria-labelledby={`music-now-tab-${panel}`}
-                className="music-now-panel"
-                data-panel={panel}
-              >
-                {panel === "about" ? (
-                  <MusicListeningDetails
-                    track={display}
-                    profile={recording}
-                    onArtist={(artist) => onExplore("artist", artist)}
-                  />
-                ) : panel === "lyrics" ? (
-                  lyricsState === "ready" ? (
-                    <>
-                      <div className="music-now-lyric-sync">
-                        <span>{t("Lyric sync")}</span>
-                        <button
-                          type="button"
-                          onClick={() => nudgeLyrics(-LYRIC_OFFSET_STEP)}
-                          aria-label={t("Lyrics earlier")}
-                          title={t("Lyrics earlier")}
-                        >
-                          -
-                        </button>
-                        <em>
-                          {lyricOffset === 0
-                            ? "0.00s"
-                            : `${lyricOffset > 0 ? "+" : ""}${lyricOffset.toFixed(2)}s`}
-                        </em>
-                        <button
-                          type="button"
-                          onClick={() => nudgeLyrics(LYRIC_OFFSET_STEP)}
-                          aria-label={t("Lyrics later")}
-                          title={t("Lyrics later")}
-                        >
-                          +
-                        </button>
-                      </div>
-                      <ol ref={lyricsRef} className="music-now-lyrics">
-                        {lyrics.map((line, index) => {
-                          const isBreak = !line.text || line.text.trim() === "♪" || line.text.trim() === "...";
-                          return (
-                            <li
-                              key={`${line.at}:${index}`}
-                              data-active={index === activeLyric ? "1" : undefined}
-                            >
-                              {isBreak ? (
-                                <div
-                                  className="music-now-lyric-instrumental"
-                                  onClick={() => seekMusic(line.at)}
-                                  role="button"
-                                  tabIndex={0}
-                                  title="Instrumental — Click to seek"
-                                >
-                                  <span className="music-inst-bars">
-                                    <span className="music-inst-bar bar-1" />
-                                    <span className="music-inst-bar bar-2" />
-                                    <span className="music-inst-bar bar-3" />
-                                    <span className="music-inst-bar bar-4" />
-                                  </span>
-                                  <span className="music-inst-label">Instrumental</span>
-                                </div>
-                              ) : (
-                                <button type="button" onClick={() => seekMusic(line.at)}>
-                                  {line.text}
-                                </button>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ol>
-                    </>
-                  ) : (
-                    <div className="music-now-empty">
-                      <MusicGlyph name="lyrics" size={23} />
-                      <p>
-                        {t(
-                          lyricsState === "loading" ? "Finding lyrics" : "No lyrics for this track",
-                        )}
-                      </p>
-                    </div>
-                  )
-                ) : panel === "signal" ? (
-                  <MusicSignalDetails
-                    track={
-                      isMusicVideoActive()
-                        ? {
-                            ...current,
-                            quality: undefined,
-                            sourceId: undefined,
-                            playbackUrl: undefined,
-                          }
-                        : current
-                    }
-                    outputLabel={output}
-                    transportCodec={speaker.active ? speaker.transportCodec : undefined}
-                    audioSettings={speaker.active ? undefined : audio.settings}
-                    meter={speaker.active ? undefined : meter}
-                    showLevels={false}
-                  />
-                ) : (
-                  <MusicQueueContinuation remaining={upNext.length}>
-                    {upNext.length > 0 && (
-                      <ol className="music-now-next-list">
-                        {upNext.map((track, index) => (
-                          <MusicUpNextRow
-                            key={`${track.connectorId}:${track.id}:${index}`}
-                            track={track}
-                            queue={upNextQueue}
-                            onArtist={() => onExplore("artist", undefined, track)}
-                          />
-                        ))}
-                      </ol>
-                    )}
-                  </MusicQueueContinuation>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
         </div>
         <div className="music-now-footer">
-            <div className="music-now-output">
-              <button type="button" onClick={onSpeakers}>
-                {speaker.active && speaker.device ? (
-                  <span className="music-dock-device size-7">
-                    <CastIcon device={speaker.device} size={28} />
-                  </span>
-                ) : (
-                  <Speaker size={17} aria-hidden="true" />
-                )}
-                <span>{output ?? t("music.now.output")}</span>
-              </button>
-              <button type="button" onClick={cycleSleepTimer} title={t("Sleep timer")}>
-                <Clock size={17} aria-hidden="true" />
-                <span>
-                  {sleepTimer === "off"
-                    ? t("Timer")
-                    : sleepTimer === "track"
-                      ? t("1 track")
-                      : `${sleepTimer}m`}
+          <div className="music-now-output">
+            <button type="button" onClick={onSpeakers}>
+              {speaker.active && speaker.device ? (
+                <span className="music-dock-device size-7">
+                  <CastIcon device={speaker.device} size={28} />
                 </span>
-              </button>
-              <button type="button" onClick={cycleSpeed} title={t("Playback speed")}>
-                <Gauge size={17} aria-hidden="true" />
-                <span>{speedRate}×</span>
-              </button>
-              <button
-                type="button"
-                onClick={toggleVocalCut}
-                aria-pressed={vocalCut}
-                title={t("Vocal cut (Karaoke)")}
-              >
-                <AudioLines size={17} aria-hidden="true" />
-                <span>{vocalCut ? t("Vocal Cut: On") : t("Vocal Cut")}</span>
-              </button>
-              <button type="button" onClick={onAudio}>
-                <SlidersHorizontal size={17} aria-hidden="true" />
-                {t("music.audio.title")}
-              </button>
-            </div>
+              ) : (
+                <Speaker size={17} aria-hidden="true" />
+              )}
+              <span>{output ?? t("music.now.output")}</span>
+            </button>
+            <button type="button" onClick={onAudio}>
+              <SlidersHorizontal size={17} aria-hidden="true" />
+              {t("music.audio.title")}
+            </button>
+          </div>
         </div>
         <MusicKaraoke open={karaoke} onClose={() => setKaraoke(false)} />
       </section>
     </>
   );
-}
+});

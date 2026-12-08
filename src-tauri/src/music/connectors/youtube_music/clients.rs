@@ -166,7 +166,7 @@ fn settle(status: u16, value: Value) -> Result<Value, String> {
 
 #[cfg(debug_assertions)]
 fn note(rung: usize, client: &str) {
-    eprintln!("[argus::music] youtube player rung {rung} {client}");
+    eprintln!("[harbor::music] youtube player rung {rung} {client}");
 }
 
 #[cfg(not(debug_assertions))]

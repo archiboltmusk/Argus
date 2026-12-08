@@ -12,6 +12,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { copyText } from "@/lib/clipboard-text";
 import { Check, ExternalLink, Music2, Unplug, X } from "@/components/icons/music-icons";
 import { ModalShell, useModalExit } from "@/components/modal-shell";
 import { MusicSourceRow } from "@/components/music/music-source-row";
@@ -19,10 +21,7 @@ import { useT } from "@/lib/i18n";
 import { adoptRequestedIdentity } from "@/lib/music/queue-source";
 import { playMusic } from "@/lib/music/player";
 import { MUSIC_SOURCE_REQUIRED, resolveAndPlayMusicTrack } from "@/lib/music/play-track";
-import {
-  getMusicSourceCandidates,
-  getSpotifyStatus,
-} from "@/lib/music/sources";
+import { getMusicSourceCandidates, getSpotifyStatus } from "@/lib/music/sources";
 import { musicProviderSearch, musicRecoveryKey, musicSourceName } from "@/lib/music/recovery";
 import { openUrl } from "@/lib/window";
 import type { MusicSourceCandidate, MusicTrack, SpotifyStatus } from "@/lib/music/types";
@@ -33,7 +32,7 @@ import { requestMusicExplore } from "@/lib/music/navigation";
 import { MusicSourcePopover } from "./music-source-popover";
 import { MusicSourcePossible } from "./music-source-possible";
 
-const SOURCE_KEY = "argus.music.preferred-source.v1";
+const SOURCE_KEY = "harbor.music.preferred-source.v1";
 type PlaybackReady = (track: MusicTrack, queue: MusicTrack[]) => void;
 
 type PickerRequest = {
@@ -46,19 +45,28 @@ type PickerRequest = {
 };
 
 type MusicSourcePickerContextValue = {
-  openSourcePicker: (track: MusicTrack, queue?: MusicTrack[], onReady?: PlaybackReady) => void;
+  openSourcePicker: (
+    track: MusicTrack,
+    queue?: MusicTrack[],
+    onReady?: PlaybackReady,
+    options?: { singleSong?: boolean },
+  ) => void;
 };
 
 const MusicSourcePickerContext = createContext<MusicSourcePickerContextValue | null>(null);
 
-export function MusicSourcePickerProvider({ children, active = true }: { children: ReactNode; active?: boolean }) {
+export function MusicSourcePickerProvider({
+  children,
+  active = true,
+}: {
+  children: ReactNode;
+  active?: boolean;
+}) {
   // Nesting a second provider renders a second dialog over the first. A view that sits inside one
   // already has a working picker, so the inner provider passes straight through.
   const outer = useContext(MusicSourcePickerContext);
   if (outer) return <>{children}</>;
-  return (
-    <MusicSourcePickerRoot active={active}>{children}</MusicSourcePickerRoot>
-  );
+  return <MusicSourcePickerRoot active={active}>{children}</MusicSourcePickerRoot>;
 }
 
 function MusicSourcePickerRoot({ children, active }: { children: ReactNode; active: boolean }) {
@@ -92,7 +100,13 @@ function MusicSourcePickerRoot({ children, active }: { children: ReactNode; acti
     return () => window.clearTimeout(timer);
   }, [resolving, dismiss]);
   const openSourcePicker = useCallback(
-    (track: MusicTrack, queue = [track], onReady?: PlaybackReady, forceChoice = false) => {
+    (
+      track: MusicTrack,
+      queue = [track],
+      onReady?: PlaybackReady,
+      options?: { singleSong?: boolean; forceChoice?: boolean },
+    ) => {
+      const forceChoice = options?.forceChoice ?? false;
       if (!active) return;
       cancelMusicQueueAutomation();
       const current = ++generation.current;
@@ -110,7 +124,7 @@ function MusicSourcePickerRoot({ children, active }: { children: ReactNode; acti
       };
       if (!forceChoice) {
         setResolving(track);
-        void resolveAndPlayMusicTrack(track, queue)
+        void resolveAndPlayMusicTrack(track, queue, options?.singleSong)
           .then((result) => {
             if (generation.current !== current) return;
             if (!result) {
@@ -194,7 +208,7 @@ export function MusicSourcePicker({
       if (!dialog || dialogs.item(dialogs.length - 1) !== dialog) return;
       const buttons = [
         ...dialog.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input:not(:disabled), a[href], summary",
+          "button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], summary",
         ),
       ].filter((node) => node.getClientRects().length > 0);
       const first = buttons[0],
@@ -239,6 +253,24 @@ export function MusicSourcePicker({
   const failedTrack = request.failedTrack ?? request.track;
   const failedSource = request.failure ? failedTrack.connectorId : undefined;
   const providerLink = musicProviderSearch(failedTrack);
+  const [diagnostics, setDiagnostics] = useState<{
+    status: "idle" | "copying" | "copied" | "failed";
+    report?: string;
+  }>({ status: "idle" });
+  const copyDiagnostics = async () => {
+    setDiagnostics({ status: "copying" });
+    let report: string | undefined;
+    try {
+      report = await invoke<string>("music_playback_diagnostics", {
+        failure: request.failure ?? "",
+        connector: failedTrack.connectorId ?? null,
+      });
+      const copied = await copyText(report);
+      setDiagnostics({ status: copied ? "copied" : "failed", report });
+    } catch {
+      setDiagnostics({ status: "failed", report });
+    }
+  };
 
   const load = useCallback(() => {
     const generation = ++loadGeneration.current;
@@ -310,8 +342,7 @@ export function MusicSourcePicker({
       });
   };
 
-  const select = (candidate: MusicSourceCandidate) =>
-    start(candidate.track, candidate.connectorId);
+  const select = (candidate: MusicSourceCandidate) => start(candidate.track, candidate.connectorId);
 
   const connect = () => {
     onClose();
@@ -372,9 +403,37 @@ export function MusicSourcePicker({
                 <ExternalLink size={13} />
               </button>
             )}
+            <div className="mt-2">
+              <button
+                type="button"
+                disabled={diagnostics.status === "copying"}
+                onClick={() => void copyDiagnostics()}
+                className="inline-flex min-h-9 items-center gap-2 text-xs text-ink underline-offset-4 hover:underline disabled:opacity-50"
+              >
+                {t("music.recovery.copyDiagnostics")}
+              </button>
+              <p role="status" className="text-xs text-ink-muted">
+                {diagnostics.status === "copied"
+                  ? t("music.recovery.diagnosticsCopied")
+                  : diagnostics.status === "failed"
+                    ? t("music.recovery.diagnosticsFailed")
+                    : diagnostics.status === "copying"
+                      ? t("music.recovery.diagnosticsCollecting")
+                      : null}
+              </p>
+              {diagnostics.status === "failed" && diagnostics.report && (
+                <textarea
+                  readOnly
+                  aria-label={t("music.recovery.copyDiagnostics")}
+                  value={diagnostics.report}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="mt-2 h-24 w-full rounded-md bg-canvas p-2 font-mono text-xs text-ink"
+                />
+              )}
+            </div>
           </section>
         )}
-        {!loading && !spotify?.connected && (
+        {!loading && !spotify?.playbackReady && (
           <button
             type="button"
             onClick={connect}
@@ -386,7 +445,11 @@ export function MusicSourcePicker({
             <span>
               <strong className="block text-[13px] text-ink">{t("music.spotify.connect")}</strong>
               <small className="mt-1 block text-[10px] text-ink-muted">
-                {t("music.recovery.spotifySetup")}
+                {t(
+                  spotify?.connected
+                    ? "music.spotify.playbackUnavailableHint"
+                    : "music.recovery.spotifySetup",
+                )}
               </small>
             </span>
             <span className="rounded-full bg-ink px-4 py-2 text-[11px] font-semibold text-canvas">
@@ -399,15 +462,27 @@ export function MusicSourcePicker({
           <div className="mx-2 flex items-center justify-between border-b border-edge-soft py-3 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-subtle">
             <span className="inline-flex items-center gap-2">
               <MusicServiceLogo source="spotify" size={13} fallback={<Check size={12} />} />{" "}
-              {t("music.spotify.connectedAs", { username: spotify.username ?? "Spotify" })}
+              {t("music.spotify.connectedAs", { username: spotify.displayName ?? "Spotify" })}
             </span>
-            <span>{t("music.spotify.premium")}</span>
+            <span>
+              {t(
+                spotify.playbackReady
+                  ? spotify.premium
+                    ? "music.spotify.premium"
+                    : "music.spotify.playbackReady"
+                  : "music.spotify.playbackUnavailable",
+              )}
+            </span>
           </div>
         )}
 
         {loading ? (
-          <div className="flex min-h-36 items-center justify-center gap-3 text-sm text-ink-muted" role="status">
-            <MusicSourceSearchMotion /><span>{t("music.source.loading")}</span>
+          <div
+            className="flex min-h-36 items-center justify-center gap-3 text-sm text-ink-muted"
+            role="status"
+          >
+            <MusicSourceSearchMotion />
+            <span>{t("music.source.loading")}</span>
           </div>
         ) : (
           ordered.map((candidate) => (

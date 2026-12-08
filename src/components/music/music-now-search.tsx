@@ -6,6 +6,8 @@ import { useT } from "@/lib/i18n";
 import { searchTyped } from "@/lib/music/catalog";
 import { enqueueMusic, playMusic } from "@/lib/music/player";
 import { rankMusicSearch } from "@/lib/music/search-ranking";
+import { searchPlaybackQueue } from "@/lib/music/search-playback-queue";
+import { registerMusicQueueOrigin } from "@/lib/music/playback-origin";
 import { searchMusicVideoPage } from "@/lib/music/video-pages";
 import {
   dedupeSearchTracks,
@@ -23,10 +25,7 @@ import "./music-now-search.css";
 
 const MODES: NowSearchMode[] = ["songs", "videos"];
 
-async function fetchSearchMode(
-  value: string,
-  limit: number,
-): Promise<MusicTrack[]> {
+async function fetchSearchMode(value: string, limit: number): Promise<MusicTrack[]> {
   const found = await searchTyped(value, limit);
   const ranked = rankMusicSearch(found, value);
   return (ranked?.tracks ?? found.tracks) as MusicTrack[];
@@ -78,9 +77,10 @@ export function MusicNowSearch({ onClose }: { onClose: () => void }) {
     } else setMore(true);
     let live = true;
     const run = () => {
-      const request = mode === "videos"
-        ? searchMusicVideoPage(value, false, videoCursors.current.get(limit) ?? null)
-        : fetchSearchMode(value, limit).then(tracks => ({ tracks, next: null }));
+      const request =
+        mode === "videos"
+          ? searchMusicVideoPage(value, false, videoCursors.current.get(limit) ?? null)
+          : fetchSearchMode(value, limit).then((tracks) => ({ tracks, next: null }));
       void request
         .then(({ tracks: found, next }) => {
           if (!live) return;
@@ -134,7 +134,13 @@ export function MusicNowSearch({ onClose }: { onClose: () => void }) {
 
   const play = (track: MusicTrack, index: number) => {
     setCursor(index);
-    void playMusic(track, results ?? [track]).catch(() => {});
+    if (track.mediaKind === "video") {
+      void playMusic(track, searchPlaybackQueue(track, results ?? [])).catch(() => {});
+    } else {
+      const queue = [track];
+      registerMusicQueueOrigin(queue, null);
+      void playMusic(track, queue, undefined, false, false, false, undefined, true).catch(() => {});
+    }
   };
   const enqueue = (track: MusicTrack) => {
     enqueueMusic(track);
@@ -193,6 +199,7 @@ export function MusicNowSearch({ onClose }: { onClose: () => void }) {
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            setResults(null);
             restart();
           }}
           placeholder={t("music.searchPlaceholder")}
@@ -272,7 +279,9 @@ export function MusicNowSearch({ onClose }: { onClose: () => void }) {
                     ratio="square"
                     className="w-full [--poster-radius:0px]"
                     lazy
-                  ><MusicTrackPlaybackMark track={track}/></Poster>
+                  >
+                    <MusicTrackPlaybackMark track={track} />
+                  </Poster>
                   <span className="music-now-search-meta">
                     <strong>{track.title}</strong>
                     <span className="music-now-search-sub">

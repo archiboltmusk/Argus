@@ -11,12 +11,15 @@ import {
 } from "@/components/icons/music-icons";
 import { MusicServiceLogo } from "../music-service-logo";
 import { SpotifyBrowsingApp } from "./spotify-browsing-app";
-import { SpotifyPlaybackTarget } from "./spotify-devices";
-import { SpotifySetupFields } from "./spotify-setup";
+import { SpotifyLibrespotPairing, SpotifyPlaybackTarget } from "./spotify-devices";
+import { SpotifySoloistSetup } from "./spotify-soloist";
+import { SpotifyDevicePairing } from "./spotify-setup";
 import { MusicLastFm } from "@/components/music/music-lastfm";
 import { useT } from "@/lib/i18n";
 import "@/components/music/music-connect-field.css";
 import { connectSource, disconnectSource, scanLocalFolder } from "@/lib/music/catalog";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "./buttons";
+import { YouTubeMusicAccount } from "./youtube-account";
 import {
   isGatedMusicSource,
   type GatedMusicSource,
@@ -26,7 +29,7 @@ import {
   requestMusicSourceConsent,
   setMusicSourceEnabled,
 } from "@/lib/music/source-consent";
-import { spotifySetupErrorKey, connectSpotifyBrowsing } from "@/lib/music/spotify-setup";
+import { spotifySetupErrorKey } from "@/lib/music/spotify-setup";
 import type {
   MusicConnection,
   MusicConnectionField,
@@ -34,15 +37,11 @@ import type {
   MusicConnectionStatus,
 } from "@/lib/music/types";
 
+export { PRIMARY_BUTTON, SECONDARY_BUTTON } from "./buttons";
+
 export function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
-
-export const PRIMARY_BUTTON =
-  "inline-flex h-11 min-w-28 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[12px] font-semibold text-canvas disabled:opacity-40";
-
-export const SECONDARY_BUTTON =
-  "inline-flex h-11 items-center gap-2 rounded-full border border-edge px-4 text-[12px] font-medium text-ink transition-colors duration-200 ease-out hover:bg-elevated disabled:opacity-40";
 
 const KIND_ICON: Record<MusicConnectionKind, MusicIconComponent> = {
   streaming: AudioLines,
@@ -83,7 +82,9 @@ export function MusicConnectionRow({
   const rowRef = useRef<HTMLLIElement>(null);
   useMusicSourceConsent();
   const [open, setOpen] = useState(
-    defaultOpen && connection.needs.length > 0 && musicSourceAllowed(connection.id),
+    defaultOpen &&
+      (connection.needs.length > 0 || connection.id === "spotify") &&
+      musicSourceAllowed(connection.id),
   );
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Busy>(null);
@@ -103,10 +104,9 @@ export function MusicConnectionRow({
     () => connection.needs.find((field) => field.kind === "folder")?.key,
     [connection.needs],
   );
-  const incomplete =
-    (spotifySetup && !(values.clientId ?? "").trim()) ||
-    connection.needs.some((field) => field.required && !(values[field.key] ?? "").trim());
-  // Optional fields can reuse saved configuration, but must remain reachable on a fresh install.
+  const incomplete = connection.needs.some(
+    (field) => field.required && !(values[field.key] ?? "").trim(),
+  );
   // Once submitted, these connections hand authorization off to the browser.
   const handoff = connection.needs.every((field) => !field.required);
 
@@ -128,35 +128,13 @@ export function MusicConnectionRow({
         const folder = folderKey ? payload[folderKey] : undefined;
         if (next.status !== "connected") return;
         if (!folder) {
-          window.dispatchEvent(new Event("argus:music-library-changed"));
+          window.dispatchEvent(new Event("harbor:music-library-changed"));
           return;
         }
         setBusy("scan");
         setScanned(await scanLocalFolder(folder));
         onRefresh();
-        window.dispatchEvent(new Event("argus:music-library-changed"));
-      })
-      .catch((reason) => setFailure(errorText(reason)))
-      .finally(() => setBusy(null));
-  };
-
-  // Spotify playback comes from device pairing, so this form's sign in only gives browsing
-  // its own rate quota through the listener's own app.
-  const connectBrowsing = (clientId: string) => {
-    if (
-      isGatedMusicSource(connection.id) &&
-      !guardMusicSource(connection.id, () => connectBrowsing(clientId))
-    ) {
-      return;
-    }
-    setBusy("connect");
-    setFailure(null);
-    setScanned(null);
-    void connectSpotifyBrowsing(clientId)
-      .then(() => {
-        setOpen(false);
-        onRefresh();
-        window.dispatchEvent(new Event("argus:music-library-changed"));
+        window.dispatchEvent(new Event("harbor:music-library-changed"));
       })
       .catch((reason) => setFailure(errorText(reason)))
       .finally(() => setBusy(null));
@@ -171,7 +149,7 @@ export function MusicConnectionRow({
         setScanned(null);
         setValues({});
         onRefresh();
-        window.dispatchEvent(new Event("argus:music-library-changed"));
+        window.dispatchEvent(new Event("harbor:music-library-changed"));
       })
       .catch((reason) => setFailure(errorText(reason)))
       .finally(() => setBusy(null));
@@ -225,13 +203,21 @@ export function MusicConnectionRow({
               {account ?? connection.detail}
             </span>
           )}
+          {spotifySetup && account && connection.detail && (
+            <span className="mt-1 block break-words text-[12px] leading-5 text-ink-muted">
+              {connection.detail}
+            </span>
+          )}
           {connection.error && (
             <span className="mt-1 block text-[13px] leading-5 text-danger">
               {displayError(connection.error)}
             </span>
           )}
           {failure && (
-            <span role="alert" className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 text-danger">
+            <span
+              role="alert"
+              className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 text-danger"
+            >
               <span className="min-w-0">{displayError(failure)}</span>
               <button
                 type="button"
@@ -278,18 +264,27 @@ export function MusicConnectionRow({
             </span>
           )}
         </span>
-        {lastFm || (open && connection.needs.length > 0) ? (
+        {lastFm || (open && (connection.needs.length > 0 || spotifySetup)) ? (
           <span />
         ) : (
           <RowAction
             connection={connection}
             busy={busy}
             open={open}
-            onConnect={() => (connection.needs.length > 0 ? setOpen(true) : connect({}))}
+            onConnect={() =>
+              connection.needs.length > 0 || spotifySetup ? setOpen(true) : connect({})
+            }
             onDisconnect={disconnect}
           />
         )}
       </div>
+
+      {connection.id === "youtube" && musicSourceAllowed("youtube") && (
+        <YouTubeMusicAccount
+          account={connection.status === "connected" ? (connection.account ?? null) : null}
+          onRefresh={onRefresh}
+        />
+      )}
 
       {lastFm && (
         <div className="border-t border-edge-soft px-4 py-4">
@@ -297,82 +292,103 @@ export function MusicConnectionRow({
         </div>
       )}
 
-      {connection.id === "spotify" && connection.status === "connected" && (
+      {spotifySetup && connection.status === "connected" && (
         <>
-          <SpotifyPlaybackTarget />
-          <SpotifyBrowsingApp
-            onDone={() => {
-              onRefresh();
-              window.dispatchEvent(new Event("argus:spotify-library-changed"));
-            }}
+          <SpotifySoloistSetup
+            renderLibrespotSetup={() => <SpotifyLibrespotPairing onPaired={onRefresh} />}
+            renderAfterSetup={() => (
+              <>
+                <SpotifyBrowsingApp
+                  onDone={() => {
+                    onRefresh();
+                    window.dispatchEvent(new Event("harbor:spotify-library-changed"));
+                  }}
+                />
+                <SpotifyPlaybackTarget />
+              </>
+            )}
           />
         </>
       )}
 
-      {open && connection.needs.length > 0 && (
+      {open && spotifySetup && connection.status !== "connected" && (
+        <div className="border-t border-edge-soft bg-elevated/25 px-5 py-4">
+          <p className="mb-4 max-w-2xl text-[13px] leading-5 text-ink-muted">
+            {t("music.spotifySetup.intro")}
+          </p>
+          <SpotifySoloistSetup
+            renderLibrespotSetup={() => (
+              <SpotifyDevicePairing
+                disabled={busy !== null}
+                onPaired={() => {
+                  setOpen(false);
+                  onRefresh();
+                  window.dispatchEvent(new Event("harbor:music-library-changed"));
+                }}
+              />
+            )}
+          />
+          <div className="-mx-5 mt-5">
+            <SpotifyBrowsingApp
+              onDone={() => {
+                setOpen(false);
+                onRefresh();
+                window.dispatchEvent(new Event("harbor:spotify-library-changed"));
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            className={`${SECONDARY_BUTTON} mt-4`}
+            onClick={() => setOpen(false)}
+          >
+            {t("common.cancel")}
+          </button>
+        </div>
+      )}
+
+      {open && !spotifySetup && connection.needs.length > 0 && (
         <form
           className="border-t border-edge-soft bg-elevated/25 px-4 py-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (incomplete || busy !== null) return;
-            if (spotifySetup) connectBrowsing(values.clientId.trim());
-            else connect(values);
+            connect(values);
           }}
         >
-          {spotifySetup ? (
-            <SpotifySetupFields
-              clientId={values.clientId ?? ""}
-              onChange={(clientId) => setValues({ clientId })}
-              disabled={busy !== null}
-              onPaired={() => {
-                setOpen(false);
-                onRefresh();
-                window.dispatchEvent(new Event("argus:music-library-changed"));
-              }}
-            />
-          ) : (
-            <div className="grid gap-3">
-              {connection.needs.map((field) => (
-                <FieldControl
-                  key={field.key}
-                  field={field}
-                  value={values[field.key] ?? ""}
-                  onChange={(next) => setValues((current) => ({ ...current, [field.key]: next }))}
-                  onPick={() => pickFolder(field.key)}
-                  disabled={busy !== null}
-                />
-              ))}
-            </div>
-          )}
+          <div className="grid gap-3">
+            {connection.needs.map((field) => (
+              <FieldControl
+                key={field.key}
+                field={field}
+                value={values[field.key] ?? ""}
+                onChange={(next) => setValues((current) => ({ ...current, [field.key]: next }))}
+                onPick={() => pickFolder(field.key)}
+                disabled={busy !== null}
+              />
+            ))}
+          </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="submit" disabled={incomplete || busy !== null} className={PRIMARY_BUTTON}>
               {busy !== null && <LoaderCircle size={20} className="animate-spin" />}
-              {busy === null
-                ? t(spotifySetup ? "music.spotifySetup.authorize" : "music.connect.action")
-                : t("music.connect.connecting")}
+              {busy === null ? t("music.connect.action") : t("music.connect.connecting")}
             </button>
-            <button type="button" disabled={busy !== null} onClick={() => {
-              setOpen(false);
-              requestAnimationFrame(() => rowRef.current?.querySelector<HTMLButtonElement>(":scope > div:first-child > button")?.focus());
-            }} className={SECONDARY_BUTTON}>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => {
+                setOpen(false);
+                requestAnimationFrame(() =>
+                  rowRef.current
+                    ?.querySelector<HTMLButtonElement>(":scope > div:first-child > button")
+                    ?.focus(),
+                );
+              }}
+              className={SECONDARY_BUTTON}
+            >
               {t("common.cancel")}
             </button>
           </div>
-          {spotifySetup && (
-            <div className="mt-4 border-t border-edge-soft pt-3">
-              <p className="text-[12px] leading-5 text-ink-muted">
-                {t("music.spotifySetup.savedHint")}
-              </p>
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => connectBrowsing("")}
-                className="inline-flex min-h-11 items-center text-[12px] font-medium text-ink hover:underline disabled:opacity-40"
-              >
-                {t("music.spotifySetup.saved")}
-              </button>
-            </div>
-          )}
         </form>
       )}
     </li>
@@ -427,6 +443,8 @@ function RowAction({
     }
   }
   if (connection.anonymous) return <span />;
+  // Spotify's panel owns pairing and the temporary credentials-only reset control.
+  if (connection.id === "spotify" && connection.status === "connected") return <span />;
   if (connection.status === "connected") {
     return (
       <button
@@ -479,8 +497,15 @@ function FieldControl({
       <div className="music-connect-folder">
         <label htmlFor={id}>{field.label}</label>
         <div className="music-connect-folder-control">
-          <input id={id} readOnly value={value} placeholder={field.placeholder || t("music.connect.chooseFolder")}
-            disabled={disabled} title={value || undefined} dir="auto" />
+          <input
+            id={id}
+            readOnly
+            value={value}
+            placeholder={field.placeholder || t("music.connect.chooseFolder")}
+            disabled={disabled}
+            title={value || undefined}
+            dir="auto"
+          />
           <button type="button" onClick={onPick} disabled={disabled} className={SECONDARY_BUTTON}>
             <FolderOpen size={20} aria-hidden="true" />
             {t("music.connect.chooseFolder")}

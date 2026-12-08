@@ -5,7 +5,7 @@ export type MusicPinnedPlaylist = {
   id: string;
   name: string;
   artwork: string[];
-  /** Spotify playlists open in the Spotify library instead of a Argus playlist page. */
+  /** Spotify playlists open in the Spotify library instead of a Harbor playlist page. */
   spotify?: boolean;
   at: number;
 };

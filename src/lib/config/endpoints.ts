@@ -52,6 +52,9 @@ export const ARGUS_RELAY_BASE = resolveBase(
   ARGUS_API_BASE,
 );
 
+export const HARBOR_API_BASE = ARGUS_API_BASE;
+export const HARBOR_RELAY_BASE = ARGUS_RELAY_BASE;
+
 export const ARGUS_STREAM_RELAY_URL = (import.meta.env.VITE_ARGUS_STREAM_RELAY_URL ?? "").trim().replace(/\/+$/, "");
 export const ARGUS_COMPANION_URL = (import.meta.env.VITE_ARGUS_COMPANION_URL ?? "").trim().replace(/\/+$/, "");
 

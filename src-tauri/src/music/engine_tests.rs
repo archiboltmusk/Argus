@@ -18,7 +18,7 @@ async fn wait_for_native(condition: impl Fn() -> bool) {
 #[tokio::test]
 async fn native_meter_reads_real_stereo_preserves_processing_and_disables() {
     force_c_numeric_locale();
-    let path = std::env::temp_dir().join(format!("argus-meter-{}.wav", uuid::Uuid::new_v4()));
+    let path = std::env::temp_dir().join(format!("harbor-meter-{}.wav", uuid::Uuid::new_v4()));
     let mut writer = hound::WavWriter::create(
         &path,
         hound::WavSpec {
@@ -131,7 +131,7 @@ async fn native_meter_reads_real_stereo_preserves_processing_and_disables() {
 async fn native_seek_to_end_can_resume_and_paused_seeks_keep_their_position() {
     force_c_numeric_locale();
     let path =
-        std::env::temp_dir().join(format!("argus-seek-resume-{}.wav", uuid::Uuid::new_v4()));
+        std::env::temp_dir().join(format!("harbor-seek-resume-{}.wav", uuid::Uuid::new_v4()));
     let mut writer = hound::WavWriter::create(
         &path,
         hound::WavSpec {
@@ -320,7 +320,7 @@ fn native_stream_headers_preserve_commas_and_backslashes() {
 fn native_load_preserves_spaces_in_local_filenames() {
     force_c_numeric_locale();
     let directory =
-        std::env::temp_dir().join(format!("argus music load {}", std::process::id()));
+        std::env::temp_dir().join(format!("harbor music load {}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("01 - First Light.wav");
     // A short original silent PCM fixture; no audio device or remote source needed.
@@ -355,16 +355,20 @@ fn native_load_preserves_spaces_in_local_filenames() {
     crate::mpv::mpv_argv_command(&mpv, &["loadfile", path.to_str().unwrap(), "replace"])
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while mpv.get_property::<f64>("duration").unwrap_or(0.0) <= 0.0 && Instant::now() < deadline
+    let mut quality = audio_quality(&mpv, Some(&path));
+    while (quality.codec.is_none() || mpv.get_property::<f64>("duration").unwrap_or(0.0) <= 0.0)
+        && Instant::now() < deadline
     {
+        // A paused load reports the duration before it starts decoding, and the codec
+        // only appears once the first frame is parsed.
         std::thread::sleep(Duration::from_millis(20));
+        quality = audio_quality(&mpv, Some(&path));
     }
-    let duration = mpv.get_property::<f64>("duration").unwrap_or(0.0);
-    let quality = audio_quality(&mpv, Some(&path));
     assert_eq!(quality.codec.as_deref(), Some("pcm_s16le"));
     assert_eq!(quality.sample_rate_hz, Some(8000));
     assert_eq!(quality.bit_depth, Some(16));
     assert!(quality.bitrate_kbps.is_some());
+    let duration = mpv.get_property::<f64>("duration").unwrap_or(0.0);
     let streamed_quality = audio_quality(&mpv, None);
     assert_eq!(
         streamed_quality.bit_depth, None,

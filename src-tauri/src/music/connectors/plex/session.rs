@@ -6,8 +6,8 @@ use serde_json::Value;
 use std::time::Duration;
 use tauri::Manager;
 
-const DEVICE_SECRET_PREFIX: &str = "argus.plex-auth.device.v1";
-const SERVER_SECRET_PREFIX: &str = "argus.media-server.token.v1.";
+const DEVICE_SECRET_PREFIX: &str = "harbor.plex-auth.device.v1";
+const SERVER_SECRET_PREFIX: &str = "harbor.media-server.token.v1.";
 const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(7);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ACCOUNT_TOKENS: usize = 3;
@@ -90,7 +90,7 @@ pub fn dismiss(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 fn secrets(app: &tauri::AppHandle) -> serde_json::Map<String, Value> {
-    let Ok(Some(raw)) = crate::settings_store::secrets_read_sync(app) else {
+    let Ok(Some(raw)) = crate::settings_store::secrets_read(app.clone()) else {
         return serde_json::Map::new();
     };
     serde_json::from_str::<Value>(&raw)
@@ -270,8 +270,8 @@ mod tests {
     #[test]
     fn device_identifiers_come_from_the_video_plex_sign_in() {
         let store = store_with(&[
-            ("argus.plex-auth.device.v1.default", "cid-one"),
-            ("argus.trakt.session.v1.default", "nope"),
+            ("harbor.plex-auth.device.v1.default", "cid-one"),
+            ("harbor.trakt.session.v1.default", "nope"),
         ]);
         assert_eq!(
             secret_values(&store, DEVICE_SECRET_PREFIX),
@@ -282,10 +282,10 @@ mod tests {
     #[test]
     fn server_tokens_are_deduplicated_and_ordered_by_key() {
         let store = store_with(&[
-            ("argus.media-server.token.v1.default.b", "two"),
-            ("argus.media-server.token.v1.default.a", "one"),
-            ("argus.media-server.token.v1.default.c", "one"),
-            ("argus.lastfm.v1.sessionKey", "skip"),
+            ("harbor.media-server.token.v1.default.b", "two"),
+            ("harbor.media-server.token.v1.default.a", "one"),
+            ("harbor.media-server.token.v1.default.c", "one"),
+            ("harbor.lastfm.v1.sessionKey", "skip"),
         ]);
         assert_eq!(
             secret_values(&store, SERVER_SECRET_PREFIX),

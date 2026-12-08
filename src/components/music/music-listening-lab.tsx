@@ -239,7 +239,7 @@ export function ParametricEditor({ draft, applied, update }: Props) {
       </div>
       <input
         id="music-correction-strength"
-        className="argus-slider"
+        className="harbor-slider"
         type="range"
         min="0"
         max="1"
@@ -416,7 +416,7 @@ export function ListeningControls({ draft, update }: Omit<Props, "applied">) {
       </div>
       <input
         id="music-crossfeed"
-        className="argus-slider"
+        className="harbor-slider"
         type="range"
         min="0"
         max="1"

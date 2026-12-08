@@ -1,7 +1,13 @@
+import { NextTrackWarmup } from "../src/lib/music/next-track-warmup.ts";
+import { RecommendationContinuation } from "../src/lib/music/recommendation-continuation.ts";
+import { fillSingleSongQueue } from "../src/lib/music/single-song-queue.ts";
+import { youtubeRestrictionDelay } from "../src/lib/music/youtube-restriction.ts";
+import { withTimeout } from "../src/lib/progressive-rows.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { selectSourceCandidate } from "../src/lib/music/source-selection.ts";
 import { castOwnershipFixture } from "./helpers/cast-ownership.ts";
 import { queueTrackKey } from "../src/lib/music/queue-order.ts";
 import { dedupeMusicTracks, sameMusicTrack } from "../src/lib/music/track-identity.ts";
@@ -48,26 +54,6 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     listener();
   };
   const mocks: Record<string, any> = {
-    "@/lib/active-profile-id": {
-      activeProfileId: () => "default",
-      activeProfileIsPrimary: () => true,
-    },
-    "./source-version": {
-      backingTrackVersion: () => null,
-      compatibleVocalVersion: () => true,
-      shouldResolvePreferredSource: () => false,
-    },
-    "./listening-affinity": {
-      hydrateListeningAffinity: async () => {},
-      observeMusicListening: () => {},
-    },
-    "./artist-blocks": {
-      filterBlockedTracks: (t: any) => t,
-      hydrateArtistBlockStore: async () => {},
-    },
-    "./liked-artists": {
-      hydrateLikedArtistStore: async () => {},
-    },
     "@/lib/cast-ownership": castOwnershipFixture(),
     "@tauri-apps/api/core": {
       invoke: async (command: string, args?: any) => {
@@ -91,14 +77,85 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     },
     react: {},
     "./catalog": {},
+    "./source-selection": { selectSourceCandidate },
+    "./source-version": {
+      compatibleVocalVersion: () => true,
+      shouldResolvePreferredSource: () => false,
+    },
+    "./playlist-autoplay": {
+      playlistAutoplayEnabled: () => true,
+      subscribePlaylistAutoplay: () => () => {},
+      isPlaylistOrigin: () => false,
+      playlistSeeds: (tracks) => tracks,
+      playlistAutoplayEligible: () => false,
+    },
+    "./queue-automation": {
+      hasMusicQueueAutomation: () => false,
+      cancelMusicQueueAutomation: () => false,
+      markMusicQueueAutomationStarted: () => {},
+      ownsMusicQueueAutomation: () => false,
+    },
+    "@/lib/active-profile-id": {
+      activeProfileId: () => "default",
+      activeProfileIsPrimary: () => true,
+    },
+    "./listening-affinity": {
+      hydrateListeningAffinity: async () => {},
+      observeMusicListening: () => {},
+    },
+    "./artist-blocks": {
+      filterBlockedTracks: (tracks: unknown) => tracks,
+      hydrateArtistBlockStore: async () => {},
+    },
+    "./liked-artists": { hydrateLikedArtistStore: async () => {} },
+    "./decks": { engineSnapshot: async () => null },
+    "./queue-source": { adoptRequestedIdentity: (identity: unknown) => identity },
+    "./spotify-startup": {
+      shouldReportSpotifyStartupTimeout: () => false,
+      SPOTIFY_STARTUP_TIMEOUT_MESSAGE: "Spotify playback timed out.",
+      SPOTIFY_STARTUP_TIMEOUT_MS: 35_000,
+    },
+    "./explicit-preference": {
+      explicitnessOf: () => 0,
+      rankByExplicitness: (list: unknown[]) => list,
+    },
+    "./pinned-sources": {
+      loadPinnedSources: () => {},
+      peekPinnedSource: () => null,
+      pinSourceFor: () => {},
+      unpinSourceFor: () => {},
+    },
+    "./next-track-warmup": { NextTrackWarmup },
+    "./recommendation-continuation": { RecommendationContinuation },
+    "./single-song-queue": { fillSingleSongQueue, singleSongRecommendations: async () => [] },
+    "./youtube-restriction": { youtubeRestrictionDelay },
+    "@/lib/progressive-rows": { withTimeout },
+    "./transport": {
+      getMusicTransport: () => ({ shuffle: false, repeat: "off" }),
+      musicAdvance: () => null,
+      musicPrevious: () => null,
+      musicUpcoming: () => [],
+      musicPriorityNext: () => null,
+      subscribeTransport: () => () => {},
+      resetMusicOrder: () => {},
+      setMusicPriorityNext: () => {},
+    },
+    "./recent-context": {
+      hydrateMusicContextTracks: async () => {},
+      hydrateMusicRecentContexts: async () => {},
+    },
+    "./recent-destinations": { hydrateMusicDestinations: async () => {} },
+    "./pinned-playlists": { hydratePinnedMusicPlaylists: async () => {} },
+    "@/lib/platform": { isWindowsDesktop: () => false },
     "./queue-order": { queueTrackKey },
     "./track-identity": { dedupeMusicTracks, sameMusicTrack },
     "./deck-sync": {
       answerDeckRequests: () => () => {},
       broadcastDeckState: () => {},
-      sendDeckAdopted: () => {},
-      serveDeckCommands: () => () => {},
       isDeckWindow: () => false,
+      sendDeckAdopted: () => {},
+      sendDeckCommand: () => {},
+      serveDeckCommands: () => () => {},
     },
     "./deck-primary": {
       createDeckAdoption: () => ({ deck: () => 0, adopt: () => false }),
@@ -125,20 +182,14 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
       ],
       markManuallyQueued: () => {},
       queueInsertIndex: (q: unknown[], i: number) => (i < 0 ? 0 : i + 1),
+      queueInsertAfterManualBlock: () => 0,
+      withTrackNext: (q: unknown[]) => q,
     },
     "./session-checkpoint": {
       newerCheckpoint: () => null,
       readCheckpointFromDb: async () => null,
       usableCheckpointPosition: () => 0,
       writeCheckpointToDb: () => {},
-    },
-    "./queue-automation": {
-      cancelMusicQueueAutomation: () => false,
-      ownMusicQueueAutomation: () => Symbol("music queue"),
-      ownsMusicQueueAutomation: () => false,
-      musicQueueAutomationStarted: () => false,
-      markMusicQueueAutomationStarted: () => {},
-      releaseMusicQueueAutomation: () => {},
     },
     "./playback-origin": {
       beginMusicQueue: () => {},
@@ -198,7 +249,8 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     const castingModule = { exports: {} };
     new Function("require", "module", "exports", "window", castingOutput)(
       (name: string) => {
-        return mocks[name] ?? {};
+        assert.ok(name in mocks, name);
+        return mocks[name];
       },
       castingModule,
       castingModule.exports,
@@ -206,19 +258,6 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     );
     mocks["./casting"] = castingModule.exports;
   }
-  const createFallback = (): any => {
-    const p = Promise.resolve();
-    const fn: any = (..._args: any[]) => p;
-    return new Proxy(fn, {
-      get: (_target, prop) => {
-        if (prop === Symbol.toPrimitive) return () => "";
-        if (prop === Symbol.iterator) return function* () {};
-        if (prop === "catch") return p.catch.bind(p);
-        if (prop === "then") return p.then.bind(p);
-        return fn;
-      },
-    });
-  };
   const module = { exports: {} };
   new Function(
     "require",
@@ -231,7 +270,8 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
     output,
   )(
     (name: string) => {
-      return mocks[name] ?? createFallback();
+      assert.ok(name in mocks, name);
+      return mocks[name];
     },
     module,
     module.exports,

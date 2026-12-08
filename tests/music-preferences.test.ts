@@ -1,7 +1,13 @@
+import { NextTrackWarmup } from "../src/lib/music/next-track-warmup.ts";
+import { RecommendationContinuation } from "../src/lib/music/recommendation-continuation.ts";
+import { fillSingleSongQueue } from "../src/lib/music/single-song-queue.ts";
+import { youtubeRestrictionDelay } from "../src/lib/music/youtube-restriction.ts";
+import { withTimeout } from "../src/lib/progressive-rows.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { selectSourceCandidate } from "../src/lib/music/source-selection.ts";
 import { readMusicPreference, writeMusicPreference } from "../src/lib/music/preferences.ts";
 import { MusicQueueOrder, queueTrackKey } from "../src/lib/music/queue-order.ts";
 import { dedupeMusicTracks, sameMusicTrack } from "../src/lib/music/track-identity.ts";
@@ -90,11 +96,25 @@ function player(localStorage: unknown) {
       "@tauri-apps/api/event": { listen: async () => () => {} },
       react: {},
       "./catalog": {},
+      "./source-selection": { selectSourceCandidate },
       "./source-version": {
         compatibleVocalVersion: () => true,
         shouldResolvePreferredSource: () => false,
       },
+      "./spotify-startup": {
+        shouldReportSpotifyStartupTimeout: () => false,
+        SPOTIFY_STARTUP_TIMEOUT_MESSAGE: "Spotify playback timed out.",
+        SPOTIFY_STARTUP_TIMEOUT_MS: 35_000,
+      },
+      "./playlist-autoplay": {
+        playlistAutoplayEnabled: () => true,
+        subscribePlaylistAutoplay: () => () => {},
+        isPlaylistOrigin: () => false,
+        playlistSeeds: (tracks) => tracks,
+        playlistAutoplayEligible: () => false,
+      },
       "./queue-automation": {
+        hasMusicQueueAutomation: () => false,
         cancelMusicQueueAutomation: () => {},
         markMusicQueueAutomationStarted: () => {},
         ownsMusicQueueAutomation: () => true,
@@ -118,10 +138,18 @@ function player(localStorage: unknown) {
         explicitnessOf: () => 0,
         rankByExplicitness: (list: unknown[]) => list,
       },
+      "./next-track-warmup": { NextTrackWarmup },
+      "./recommendation-continuation": { RecommendationContinuation },
+      "./single-song-queue": { fillSingleSongQueue, singleSongRecommendations: async () => [] },
+      "./youtube-restriction": { youtubeRestrictionDelay },
+      "@/lib/progressive-rows": { withTimeout },
       "./transport": {
         musicAdvance: () => null,
         musicPrevious: () => null,
-        musicWarmTargets: () => [],
+        getMusicTransport: () => ({ shuffle: false, repeat: "off" }),
+        musicUpcoming: () => [],
+        musicPriorityNext: () => null,
+        subscribeTransport: () => () => {},
         resetMusicOrder: () => {},
       },
       "./recent-context": {
@@ -211,8 +239,8 @@ function player(localStorage: unknown) {
 }
 
 test("quota failure retains the latest source preference without deleting user data", () => {
-  const key = "argus.music.preferred-source.v1";
-  const browser = storage({ [key]: "youtube", "argus.history": "keep" });
+  const key = "harbor.music.preferred-source.v1";
+  const browser = storage({ [key]: "youtube", "harbor.history": "keep" });
   browser.setItem = () => {
     throw new DOMException("Full", "QuotaExceededError");
   };
@@ -221,7 +249,7 @@ test("quota failure retains the latest source preference without deleting user d
   assert.doesNotThrow(() => prefs.writeMusicPreference(key, "spotify"));
   assert.equal(prefs.readMusicPreference(key), "spotify");
   assert.equal(browser.values.get(key), "youtube");
-  assert.equal(browser.values.get("argus.history"), "keep");
+  assert.equal(browser.values.get("harbor.history"), "keep");
   assert.deepEqual(browser.removed, []);
 
   browser.setItem = (name, value) => {
@@ -241,7 +269,7 @@ test("a denied localStorage getter still supports preferences for this session",
     },
   });
   try {
-    const key = "argus.music.denied-test";
+    const key = "harbor.music.denied-test";
     assert.equal(readMusicPreference(key), null);
     assert.doesNotThrow(() => writeMusicPreference(key, "spotify"));
     assert.equal(readMusicPreference(key), "spotify");
@@ -292,8 +320,8 @@ test("a player closed from the dock stays closed after a restart", async () => {
 
   await first.store.closeMusicPlayer();
   assert.equal(first.store.getMusicState().current, null);
-  assert.equal(first.prefs.readMusicPreference("argus.music.player.closed.v1"), "1");
-  assert.equal(browser.values.get("argus.music.session.v1"), "null");
+  assert.equal(first.prefs.readMusicPreference("harbor.music.player.closed.v1"), "1");
+  assert.equal(browser.values.get("harbor.music.session.v1"), "null");
 
   // A new module instance is what a reload gives us: same storage, fresh state.
   const restarted = player(browser);
@@ -304,11 +332,11 @@ test("a player closed from the dock stays closed after a restart", async () => {
 
   // Playing again explicitly reopens the dock and clears the closed flag.
   await restarted.store.playMusic(track);
-  assert.equal(restarted.prefs.readMusicPreference("argus.music.player.closed.v1"), "0");
+  assert.equal(restarted.prefs.readMusicPreference("harbor.music.player.closed.v1"), "0");
 });
 
 test("quota failure still publishes volume and sends it to the native music engine", () => {
-  const browser = storage({ "argus.music.volume.v1": "0.4" });
+  const browser = storage({ "harbor.music.volume.v1": "0.4" });
   browser.setItem = () => {
     throw new DOMException("Full", "QuotaExceededError");
   };
@@ -321,7 +349,7 @@ test("quota failure still publishes volume and sends it to the native music engi
   assert.doesNotThrow(() => store.setMusicVolume(0.65));
   assert.equal(store.getMusicState().volume, 0.65);
   assert.equal(updates, 1);
-  assert.equal(prefs.readMusicPreference("argus.music.volume.v1"), "0.65");
+  assert.equal(prefs.readMusicPreference("harbor.music.volume.v1"), "0.65");
   assert.deepEqual(calls, [
     { command: "music_engine_set_volume", args: { volume: 0.65 } },
     { command: "music_deck_volume", args: { deck: 1, volume: 0.65 } },
@@ -329,7 +357,7 @@ test("quota failure still publishes volume and sends it to the native music engi
 });
 
 test("failed legacy cleanup cannot suppress a successful SQLite bootstrap", async () => {
-  const browser = storage({ "argus.music.liked.v1": JSON.stringify([track.id]) });
+  const browser = storage({ "harbor.music.liked.v1": JSON.stringify([track.id]) });
   browser.removeItem = (key) => {
     browser.removed.push(key);
     throw new DOMException("Blocked", "SecurityError");
@@ -337,7 +365,7 @@ test("failed legacy cleanup cannot suppress a successful SQLite bootstrap", asyn
   const { store, calls } = player(browser);
   await store.initializeMusic();
   assert.deepEqual(calls[0].args.migration, { likedIds: [track.id], recents: null, queue: null });
-  assert.deepEqual(browser.removed, ["argus.music.liked.v1"]);
+  assert.deepEqual(browser.removed, ["harbor.music.liked.v1"]);
   assert.equal(store.getMusicState().phase, "paused");
   assert.equal(store.getMusicState().error, null);
   assert.deepEqual(store.getMusicState().queue, [track]);
@@ -381,8 +409,8 @@ test("shuffle and repeat notify controls and guide queue advancement when storag
   assert.doesNotThrow(() => transport.cycleMusicRepeat());
   assert.equal(updates, 2);
   assert.deepEqual(transport.useMusicTransport(), { shuffle: true, repeat: "all" });
-  assert.equal(prefs.readMusicPreference("argus.music.shuffle.v1"), "1");
-  assert.equal(prefs.readMusicPreference("argus.music.repeat.v1"), "all");
+  assert.equal(prefs.readMusicPreference("harbor.music.shuffle.v1"), "1");
+  assert.equal(prefs.readMusicPreference("harbor.music.repeat.v1"), "all");
   const next = { ...track, id: "next" };
   assert.equal(transport.musicAdvance([track, next], 0, true), next);
   transport.cycleMusicRepeat();

@@ -130,11 +130,11 @@ impl JellyfinConnector {
     async fn report(&self, config: &JellyfinConfig, session: PlaybackSession, direct: bool) {
         if let Some(previous) = self.take_session() {
             if let Err(error) = api::report_stopped(config, &previous).await {
-                eprintln!("[argus::music] Jellyfin stop report failed: {error}");
+                eprintln!("[harbor::music] Jellyfin stop report failed: {error}");
             }
         }
         if let Err(error) = api::report_started(config, &session, direct).await {
-            eprintln!("[argus::music] Jellyfin start report failed: {error}");
+            eprintln!("[harbor::music] Jellyfin start report failed: {error}");
         }
         self.keep_session(session);
     }
@@ -338,7 +338,7 @@ mod tests {
             user_id: "u1".to_string(),
             user_name: "josiah".to_string(),
             token: "tok".to_string(),
-            device_id: "argus-music-1".to_string(),
+            device_id: "harbor-music-1".to_string(),
             server_name: "Basement".to_string(),
             library_id: None,
         }

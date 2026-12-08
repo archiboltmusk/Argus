@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { readMusicPreference, writeMusicPreference } from "./preferences";
 
-const KEY = "argus.music.docklayout.v1";
+const KEY = "harbor.music.docklayout.v1";
 
 export type MusicDockPart =
   | "shuffle"
@@ -46,7 +46,7 @@ export const MUSIC_DOCK_PART_LABELS: Record<MusicDockPart, string> = {
   download: "music.download.action",
 };
 
-const QUALITY_OFF_KEY = "argus.music.dock-quality-off.v1";
+const QUALITY_OFF_KEY = "harbor.music.dock-quality-off.v1";
 
 function defaults(): MusicDockLayout {
   return {

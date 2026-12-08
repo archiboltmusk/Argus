@@ -7,7 +7,7 @@ mod coreaudio;
 mod install;
 
 const BACKEND: &str = "coreaudio";
-const DEVICE_UID: &str = "ArgusVirtualMic:0";
+const DEVICE_UID: &str = "HarborVirtualMic:0";
 const SUPPORTED_RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
 const RESTART_POLL: Duration = Duration::from_millis(250);
 const RESTART_TRIES: u32 = 24;

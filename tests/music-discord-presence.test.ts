@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 
-const RELAY = "https://argus.invalid";
+const RELAY = "https://app.harborcommunity.site";
 const DISCORD_URL_LIMIT = 512;
 
 function loadDeepLink() {
@@ -11,7 +11,7 @@ function loadDeepLink() {
     new URL("../src/lib/music/deep-link.ts", import.meta.url),
     "utf8",
   ).replace(/^import[^\n]+;\r?\n/gm, "");
-  const { outputText } = ts.transpileModule(`const ARGUS_RELAY_BASE = "${RELAY}";\n${source}`, {
+  const { outputText } = ts.transpileModule(`const HARBOR_RELAY_BASE = "${RELAY}";\n${source}`, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   });
   return import(`data:text/javascript;charset=utf-8,${encodeURIComponent(outputText)}`);
@@ -40,7 +40,7 @@ const musicPresenceSource = readFileSync(
   "utf8",
 );
 
-test("track, album and artist links round trip through the argus scheme", () => {
+test("track, album and artist links round trip through the harbor scheme", () => {
   const track = parseMusicDeepLink(musicDeepLinkUrl(musicTrackPath("AC/DC", "Thunderstruck")));
   assert.deepEqual(track, { kind: "track", artist: "AC/DC", name: "Thunderstruck" });
   const album = parseMusicDeepLink(musicDeepLinkUrl(musicAlbumPath("AC/DC", "Back in Black")));
@@ -50,10 +50,10 @@ test("track, album and artist links round trip through the argus scheme", () => 
 });
 
 test("malformed and unknown music links parse to null", () => {
-  assert.equal(parseMusicDeepLink("argus://music/"), null);
-  assert.equal(parseMusicDeepLink("argus://music/playlist/x/y"), null);
-  assert.equal(parseMusicDeepLink("argus://music/track//Thunderstruck"), null);
-  assert.equal(parseMusicDeepLink("argus://detail/movie/tt0111161"), null);
+  assert.equal(parseMusicDeepLink("harbor://music/"), null);
+  assert.equal(parseMusicDeepLink("harbor://music/playlist/x/y"), null);
+  assert.equal(parseMusicDeepLink("harbor://music/track//Thunderstruck"), null);
+  assert.equal(parseMusicDeepLink("harbor://detail/movie/tt0111161"), null);
   assert.equal(parseMusicDeepLink(musicDeepLinkUrl("track/%E0%A4/x")), null);
 });
 
@@ -66,7 +66,7 @@ test("bounce urls stay inside the discord link budget for every script", () => {
   ];
   for (const [artist, title] of cases) {
     const url = musicBounceUrl(musicTrackPath(artist, title));
-    assert.ok(url.startsWith(`${RELAY}/?argus-music=track/`), `missing bounce for ${artist}`);
+    assert.ok(url.startsWith(`${RELAY}/?harbor-music=track/`), `missing bounce for ${artist}`);
     assert.ok(url.length <= DISCORD_URL_LIMIT, `${artist} produced ${url.length} chars`);
     assert.ok(musicBounceUrl(musicArtistPath(artist)).length <= DISCORD_URL_LIMIT);
     assert.ok(musicBounceUrl(musicAlbumPath(artist, title)).length <= DISCORD_URL_LIMIT);

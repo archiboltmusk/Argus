@@ -44,6 +44,7 @@ async function artistTracksElsewhere(artist: MusicArtistRef): Promise<MusicTrack
 
 export async function loadDetailTracks(
   item: MusicCatalogItem,
+  isCurrent?: () => boolean,
 ): Promise<Pick<MusicDetailState, "tracks" | "nextOffset" | "trackCursor" | "trackScope">> {
   if (item.kind === "artist") {
     if (item.connectorId === "local") {
@@ -67,15 +68,21 @@ export async function loadDetailTracks(
     if (refusal) throw refusal;
     return { tracks: [], trackScope: "top" };
   }
+  if (item.kind === "playlist") {
+    // Filtering, sorting and playback all require the complete playlist, not an excerpt.
+    return {
+      tracks: await catalogPlaylistTracks(item, isCurrent),
+      trackCursor: null,
+      trackScope: "catalog",
+    };
+  }
   return {
     tracks:
       item.kind === "track"
         ? [item]
         : item.kind === "album"
           ? await albumTracks(item)
-          : item.kind === "playlist"
-            ? await catalogPlaylistTracks(item)
-            : await stationTracks(item),
+          : await stationTracks(item),
   };
 }
 
@@ -194,9 +201,7 @@ export async function loadDetailRows(
   // Most catalogues credit only the lead and bury the guests in the title.
   const names = [
     ...credited,
-    ...featuredCreditNames(item.title).filter(
-      (name) => !creditedKeys.has(artistIdentityKey(name)),
-    ),
+    ...featuredCreditNames(item.title).filter((name) => !creditedKeys.has(artistIdentityKey(name))),
   ];
   const artists = (
     await Promise.all(

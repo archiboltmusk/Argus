@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { clampNumber, normalizePeq, type PeqFilter } from "./parametric-eq";
 import { broadcastWindowState, subscribeWindowState } from "./window-sync";
 
-const AUDIO_CHANNEL = "argus://music-audio-settings";
+const AUDIO_CHANNEL = "harbor://music-audio-settings";
 
 export const MUSIC_EQ_FREQUENCIES = [
   31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
@@ -64,7 +64,10 @@ export const DEFAULT_MUSIC_AUDIO: MusicAudioSettingsValue = {
 // eslint-disable-next-line no-control-regex
 const DEVICE_CONTROL = /[\x00-\x1f]/;
 const deviceName = (value: unknown): string =>
-  typeof value === "string" && value.length > 0 && value.length <= 500 && !DEVICE_CONTROL.test(value)
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 500 &&
+  !DEVICE_CONTROL.test(value)
     ? value
     : "auto";
 

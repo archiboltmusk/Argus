@@ -2,9 +2,9 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 const AGENT: &str = concat!(
-    "Argus/",
+    "Harbor/",
     env!("CARGO_PKG_VERSION"),
-    " ( https://github.com/archiboltmusk/Argus )"
+    " ( https://github.com/HarborCommunity/Harbor )"
 );
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -49,8 +49,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_user_agent_identifies_argus_and_carries_a_contact() {
-        assert!(AGENT.starts_with("Argus/"));
-        assert!(AGENT.contains("https://github.com/archiboltmusk/Argus"));
+    fn the_user_agent_identifies_harbor_and_carries_a_contact() {
+        assert!(AGENT.starts_with("Harbor/"));
+        assert!(AGENT.contains("https://github.com/HarborCommunity/Harbor"));
     }
 }

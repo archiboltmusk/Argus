@@ -1,23 +1,12 @@
 use super::super::db::MusicDb;
 use super::super::{MusicState, MusicStream, MusicTrack};
 use std::future::Future;
-use std::sync::LazyLock;
+#[cfg(test)]
 use std::time::Duration;
 
-const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
-
-static PROBE_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .timeout(PROBE_TIMEOUT)
-        .build()
-        .ok()
-});
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StreamHealth {
-    Usable,
-    Expired,
-}
+#[cfg(test)]
+use super::super::stream_probe::expiry_status;
+use super::super::stream_probe::{probe_stream, StreamHealth};
 
 #[tauri::command]
 pub async fn music_search(
@@ -45,36 +34,6 @@ pub async fn music_search(
     Ok(tracks)
 }
 
-fn expiry_status(status: u16) -> bool {
-    matches!(status, 401 | 403 | 410)
-}
-
-async fn probe_stream(stream: &MusicStream) -> StreamHealth {
-    let url = stream.url.trim();
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        return StreamHealth::Usable;
-    }
-    let Some(client) = PROBE_CLIENT.as_ref() else {
-        return StreamHealth::Usable;
-    };
-    let Ok(headers) = stream.request_headers() else {
-        return StreamHealth::Expired;
-    };
-    match client
-        .get(url)
-        .headers(headers)
-        // Match mpv/ffmpeg's opening request: some signed URLs serve one byte but
-        // reject the open-ended range needed for playback. Only inspect headers;
-        // dropping the response stops the probe without downloading the audio.
-        .header(reqwest::header::RANGE, "bytes=0-")
-        .send()
-        .await
-    {
-        Ok(response) if expiry_status(response.status().as_u16()) => StreamHealth::Expired,
-        _ => StreamHealth::Usable,
-    }
-}
-
 async fn cached_or_resolved<Probe, Probed, Resolve, Resolved>(
     db: &MusicDb,
     track_id: &str,
@@ -90,10 +49,13 @@ where
     if let Some(cached) = db.cached_stream(track_id)? {
         let (cached, health) = probe(cached).await;
         if health == StreamHealth::Usable {
+            crate::music::trace::log("resolve cache=hit usable=true");
             return Ok(cached);
         }
+        crate::music::trace::log("resolve cache=invalidated");
         db.invalidate_stream(track_id)?;
     }
+    crate::music::trace::log("resolve path=connector");
     let stream = resolve().await?;
     db.cache_stream(track_id, &stream)?;
     Ok(stream)
@@ -104,65 +66,50 @@ pub(super) async fn resolve_track(
     state: &MusicState,
     track: &MusicTrack,
 ) -> Result<MusicStream, String> {
+    let started = std::time::Instant::now();
+    let source = crate::music::trace::source_label(track.connector_id.as_deref());
+    let result = resolve_track_inner(app, state, track).await;
+    crate::music::trace::outcome(source, "resolve", started, &result);
+    result
+}
+
+async fn resolve_track_inner(
+    app: &tauri::AppHandle,
+    state: &MusicState,
+    track: &MusicTrack,
+) -> Result<MusicStream, String> {
+    state.db.upsert_track(track)?;
     if let Some(url) = track
         .playback_url
         .as_deref()
         .map(str::trim)
         .filter(|url| !url.is_empty())
     {
-        if track.connector_id.as_deref() == Some("local") {
-            let local_file = reqwest::Url::parse(url).ok().is_some_and(|parsed| {
-                parsed.scheme() == "file"
-                    && parsed.host_str().is_none_or(|host| host == "localhost")
-            });
-            if !local_file && !std::path::Path::new(url).is_absolute() {
-                return Err("Local audio requires an absolute file path".to_string());
-            }
-        } else {
-            let parsed = reqwest::Url::parse(url).map_err(|_| "Invalid audio endpoint".to_string())?;
-            if parsed.scheme() != "https"
-                || !parsed.username().is_empty()
-                || parsed.password().is_some()
-                || parsed.fragment().is_some()
-            {
-                return Err("Remote audio requires HTTPS without embedded credentials or fragments".to_string());
-            }
-        }
+        crate::music::trace::log("resolve path=direct");
         return Ok(MusicStream {
             http_headers: Default::default(),
             url: url.to_string(),
-            mime_type: "application/octet-stream".to_string(),
+            mime_type: "audio/mpeg".to_string(),
             bitrate: 0,
         });
     }
-    state.db.upsert_track(track)?;
     let connector_id = track.connector_id.as_deref().unwrap_or("youtube");
-
-    // 1. Primary connector resolution
-    if let Some(connector) = state.registry.get(connector_id) {
-        let result = cached_or_resolved(
-            &state.db,
-            &track.id,
-            |cached| async move {
-                let health = probe_stream(&cached).await;
-                (cached, health)
-            },
-            move || async move { connector.resolve(app, track).await },
-        )
-        .await;
-
-        if let Ok(stream) = result {
-            return Ok(stream);
-        }
-    }
-
-    // Provider substitution requires a new, explicit source selection in the UI.
-    // Never cache a search result under another recording's identity.
-
-    Err(format!(
-        "Selected source unavailable for '{}' by '{}'. Choose another source explicitly",
-        track.title, track.artist
-    ))
+    cached_or_resolved(
+        &state.db,
+        &track.id,
+        |cached| async move {
+            let health = probe_stream(&cached).await;
+            (cached, health)
+        },
+        move || async move {
+            let connector = state
+                .registry
+                .get(connector_id)
+                .ok_or_else(|| format!("Unknown music connector: {connector_id}"))?;
+            connector.resolve(app, track).await
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -399,5 +346,16 @@ pub async fn music_prewarm_track(
     state: tauri::State<'_, MusicState>,
     track: MusicTrack,
 ) -> Result<bool, String> {
-    Ok(resolve_track(&app, state.inner(), &track).await.is_ok())
+    use super::super::connectors::youtube_music::extraction_cooldown::{prewarm_blocked, restriction};
+    let youtube = track.connector_id.as_deref().unwrap_or("youtube") == "youtube";
+    if youtube {
+        if let Some(error) = prewarm_blocked() {
+            return Err(error);
+        }
+    }
+    match resolve_track(&app, state.inner(), &track).await {
+        Ok(_) => Ok(true),
+        Err(error) if youtube && restriction(&error).is_some() => Err(error),
+        Err(_) => Ok(false),
+    }
 }

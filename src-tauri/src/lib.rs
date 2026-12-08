@@ -95,6 +95,8 @@ mod dvr;
 #[cfg(desktop)]
 mod external_player;
 #[cfg(desktop)]
+mod fs_scope;
+#[cfg(desktop)]
 mod fullscreen;
 #[cfg(all(desktop, feature = "games"))]
 mod games;
@@ -1625,8 +1627,11 @@ pub fn run() {
             svp::svp_apply,
             settings_store::settings_read,
             settings_store::settings_write,
+            fs_scope::fs_scope_allow,
             settings_store::secrets_read,
             settings_store::secrets_write,
+            settings_store::user_data_read,
+            settings_store::user_data_write,
             media_server::media_server_request,
             proc_mem::argus_process_memory,
             diagnostics::diagnostics_collect,
@@ -1635,6 +1640,11 @@ pub fn run() {
             music::music_health,
             music::music_source_candidates,
             music::music_spotify_status,
+            music::music_soloist_status,
+            music::music_soloist_configure,
+            music::music_soloist_start,
+            music::music_soloist_stop,
+            music::music_soloist_set_engine,
             music::music_spotify_connect,
             music::music_spotify_device_start,
             music::music_spotify_device_poll,
@@ -1670,7 +1680,6 @@ pub fn run() {
             music::music_list_artists,
             music::music_list_playlists,
             music::music_create_playlist,
-            music::music_create_playlist_with_tracks,
             music::music_add_to_playlist,
             music::music_add_tracks_to_playlist,
             music::music_rename_playlist,
@@ -1720,13 +1729,17 @@ pub fn run() {
             dj_deck::dj_deck_close,
             music::music_engine_stop,
             music::music_engine_state,
+            music::trace::music_playback_diagnostics,
+            music::trace::music_playback_startup_timeout,
             music::music_home_rows,
             music::music_browse_connector,
+            music::music_library_rows,
             music::music_album_tracks,
             music::music_artist_top,
             music::music_artist_catalog,
             music::music_artist_rows,
             music::music_catalog_playlist_tracks,
+            music::music_catalog_playlist_page,
             music::music_station_tracks,
             music::music_search_typed,
             music::music_video_stream,

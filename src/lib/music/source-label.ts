@@ -19,15 +19,9 @@ const SOURCE_LABEL: Record<string, string> = {
   musicbrainz: "MusicBrainz",
   itunes: "iTunes",
   tidal: "Tidal",
-  qobuz: "Qobuz",
-  audius: "Audius",
-  jamendo: "Jamendo",
-  reverbnation: "ReverbNation",
-  "debrid-flac": "Lossless Studio Master",
-  "debrid-music": "Debrid Lossless",
   apple: "Apple Music",
   applemusic: "Apple Music",
-  argus: "Argus",
+  harbor: "Harbor",
 };
 
 export function sourceLabel(id: string, override?: string): string {
@@ -39,4 +33,3 @@ export function sourceLabel(id: string, override?: string): string {
   const words = key.replace(/[_-]+/g, " ").trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }
-

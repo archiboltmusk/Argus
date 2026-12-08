@@ -1,3 +1,8 @@
+import { NextTrackWarmup } from "../src/lib/music/next-track-warmup.ts";
+import { RecommendationContinuation } from "../src/lib/music/recommendation-continuation.ts";
+import { fillSingleSongQueue } from "../src/lib/music/single-song-queue.ts";
+import { youtubeRestrictionDelay } from "../src/lib/music/youtube-restriction.ts";
+import { withTimeout } from "../src/lib/progressive-rows.ts";
 // @ts-expect-error Node test types are outside the browser tsconfig.
 import assert from "node:assert/strict";
 // @ts-expect-error Node test types are outside the browser tsconfig.
@@ -5,6 +10,7 @@ import test from "node:test";
 // @ts-expect-error Node test types are outside the browser tsconfig.
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { selectSourceCandidate } from "../src/lib/music/source-selection.ts";
 import { dedupeMusicTracks, sameMusicTrack } from "../src/lib/music/track-identity.ts";
 
 function read(path: string): string {
@@ -46,6 +52,77 @@ function loadPlayer() {
       };
     if (name === "@tauri-apps/api/event") return { listen: async () => () => {} };
     if (name === "react") return { useSyncExternalStore: () => undefined };
+    if (name === "./source-selection") return { selectSourceCandidate };
+    if (name === "./source-version")
+      return { compatibleVocalVersion: () => true, shouldResolvePreferredSource: () => false };
+    if (name === "./playlist-autoplay")
+      return {
+        playlistAutoplayEnabled: () => true,
+        subscribePlaylistAutoplay: () => () => {},
+        isPlaylistOrigin: () => false,
+        playlistSeeds: (tracks: unknown[]) => tracks,
+        playlistAutoplayEligible: () => false,
+      };
+    if (name === "./queue-automation")
+      return {
+        hasMusicQueueAutomation: () => false,
+        cancelMusicQueueAutomation: () => false,
+        markMusicQueueAutomationStarted: () => {},
+        ownsMusicQueueAutomation: () => false,
+      };
+    if (name === "@/lib/active-profile-id")
+      return { activeProfileId: () => "default", activeProfileIsPrimary: () => true };
+    if (name === "./listening-affinity")
+      return { hydrateListeningAffinity: async () => {}, observeMusicListening: () => {} };
+    if (name === "./artist-blocks")
+      return {
+        filterBlockedTracks: (tracks: unknown) => tracks,
+        hydrateArtistBlockStore: async () => {},
+      };
+    if (name === "./liked-artists") return { hydrateLikedArtistStore: async () => {} };
+    if (name === "./decks") return { engineSnapshot: async () => null };
+    if (name === "./queue-source")
+      return { adoptRequestedIdentity: (identity: unknown) => identity };
+    if (name === "./spotify-startup")
+      return {
+        shouldReportSpotifyStartupTimeout: () => false,
+        SPOTIFY_STARTUP_TIMEOUT_MESSAGE: "Spotify playback timed out.",
+        SPOTIFY_STARTUP_TIMEOUT_MS: 35_000,
+      };
+    if (name === "./explicit-preference")
+      return { explicitnessOf: () => 0, rankByExplicitness: (list: unknown[]) => list };
+    if (name === "./pinned-sources")
+      return {
+        loadPinnedSources: () => {},
+        peekPinnedSource: () => null,
+        pinSourceFor: () => {},
+        unpinSourceFor: () => {},
+      };
+    if (name === "./next-track-warmup") return { NextTrackWarmup };
+    if (name === "./recommendation-continuation") return { RecommendationContinuation };
+    if (name === "./single-song-queue")
+      return { fillSingleSongQueue, singleSongRecommendations: async () => [] };
+    if (name === "./youtube-restriction") return { youtubeRestrictionDelay };
+    if (name === "@/lib/progressive-rows") return { withTimeout };
+    if (name === "./transport")
+      return {
+        getMusicTransport: () => ({ shuffle: false, repeat: "off" }),
+        musicAdvance: (queue: any[], index: number) => queue[index + 1] ?? null,
+        musicPrevious: () => null,
+        musicUpcoming: () => [],
+        musicPriorityNext: () => null,
+        subscribeTransport: () => () => {},
+        resetMusicOrder: () => {},
+        setMusicPriorityNext: () => {},
+      };
+    if (name === "./recent-context")
+      return {
+        hydrateMusicContextTracks: async () => {},
+        hydrateMusicRecentContexts: async () => {},
+      };
+    if (name === "./recent-destinations") return { hydrateMusicDestinations: async () => {} };
+    if (name === "./pinned-playlists") return { hydratePinnedMusicPlaylists: async () => {} };
+    if (name === "@/lib/platform") return { isWindowsDesktop: () => false };
     if (name === "./queue-order")
       return { queueTrackKey: (track: any) => `${track.connectorId}:${track.id}` };
     if (name === "./liked")
@@ -68,20 +145,14 @@ function loadPlayer() {
         insertIntoQueue: (q: any[], t: any, at: number) => [...q.slice(0, at), t, ...q.slice(at)],
         markManuallyQueued: () => {},
         queueInsertIndex: (q: any[], i: number) => (i < 0 ? 0 : i + 1),
+        queueInsertAfterManualBlock: () => 0,
+        withTrackNext: (q: any[]) => q,
       };
     if (name === "./preferences")
       return {
         readMusicPreference: () => null,
         readStoredMusicPreference: () => null,
         writeMusicPreference: () => {},
-      };
-    if (name === "./transport")
-      return {
-        musicAdvance: (queue: any[], index: number) =>
-          index >= 0 && index < queue.length - 1 ? queue[index + 1] : null,
-        musicPrevious: (queue: any[], index: number) => (index > 0 ? queue[index - 1] : null),
-        musicWarmTargets: () => [],
-        resetMusicOrder: () => {},
       };
     if (name === "./audio-settings")
       return {
@@ -98,16 +169,21 @@ function loadPlayer() {
       };
     if (name === "./hidden-recents") return { unhideMusicRecent: () => {} };
     if (name === "./playback-origin")
-      return { getMusicPlaybackOrigin: () => null, restoreMusicPlaybackOrigin: () => {} };
+      return {
+        beginMusicQueue: () => {},
+        getMusicPlaybackOrigin: () => null,
+        restoreMusicPlaybackOrigin: () => {},
+      };
     if (name === "@/lib/cast-ownership") return { stopCastOwner: () => {} };
     if (name === "./track-identity") return { dedupeMusicTracks, sameMusicTrack };
     if (name === "./deck-sync")
       return {
         answerDeckRequests: () => () => {},
         broadcastDeckState: () => {},
-        sendDeckAdopted: () => {},
-        serveDeckCommands: () => () => {},
         isDeckWindow: () => false,
+        sendDeckAdopted: () => {},
+        sendDeckCommand: () => {},
+        serveDeckCommands: () => () => {},
       };
     if (name === "./deck-primary")
       return {
@@ -125,53 +201,7 @@ function loadPlayer() {
         stopMusicSpeaker: async () => {},
         subscribeMusicSpeakerState: () => () => {},
       };
-    return {
-      backingTrackVersion: () => null,
-      compatibleVocalVersion: () => true,
-      shouldResolvePreferredSource: () => false,
-      cancelMusicQueueAutomation: () => false,
-      ownMusicQueueAutomation: () => Symbol("music queue"),
-      ownsMusicQueueAutomation: () => false,
-      musicQueueAutomationStarted: () => false,
-      markMusicQueueAutomationStarted: () => {},
-      releaseMusicQueueAutomation: () => {},
-      activeProfileId: () => "default",
-      activeProfileIsPrimary: () => true,
-      hydrateListeningAffinity: async () => {},
-      observeMusicListening: () => {},
-      hydrateMusicContextTracks: async () => {},
-      hydrateMusicRecentContexts: async () => {},
-      hydrateMusicDestinations: async () => {},
-      hydratePinnedMusicPlaylists: async () => {},
-      hydrateArtistBlockStore: async () => {},
-      hydrateLikedArtistStore: async () => {},
-      nativePlaybackAdoption: () => null,
-      isDeckWindow: () => false,
-      beginMusicQueue: () => {},
-      readStoredMusicPreference: () => null,
-      filterBlockedTracks: (t: any) => t,
-      filterMusicSourceCandidates: (c: any) => c,
-      musicPlaybackSourceAllowed: () => true,
-      subscribeMusicSourceConsent: () => () => {},
-      hydrateMusicSourceConsent: async () => {},
-      peekPinnedSource: () => null,
-      loadPinnedSources: async () => {},
-      isWindowsDesktop: () => false,
-      engineSnapshot: async () => ({ live: false, paused: true, deck: 0 }),
-      rankByExplicitness: (candidates: any) => candidates,
-      explicitnessOf: () => 0,
-      adoptRequestedIdentity: (candidate: any, original: any) => ({
-        ...candidate,
-        collectionOrigin: { id: original.id, connectorId: original.connectorId },
-      }),
-      pinSourceFor: () => {},
-      unpinSourceFor: () => {},
-      readMusicPreference: () => null,
-      writeMusicPreference: () => {},
-      clampMusicVolume: (v: any) => v,
-      initializeMusicAudioSettings: async () => {},
-      subscribeMusicAudioSettings: () => () => {},
-    };
+    throw Error(name);
   };
   const module = { exports: {} as any };
   new Function("require", "module", "exports", source)(resolve, module, module.exports);
@@ -325,8 +355,8 @@ test("the fullscreen overlay stopped chasing a rectangle and stopped poking a na
   const banned = [
     "getBoundingClientRect",
     "mpv_force_below",
-    "argus:mpv-force-geom",
-    "argus:mpv-refresh-geom",
+    "harbor:mpv-force-geom",
+    "harbor:mpv-refresh-geom",
     "webview_reapply_transparency",
     "enterWindowFullscreen",
     'addEventListener("scroll"',

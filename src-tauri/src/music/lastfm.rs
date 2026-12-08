@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 const LASTFM_API: &str = "https://ws.audioscrobbler.com/2.0/";
-pub const API_KEY_SECRET: &str = "argus.lastfm.v1.apiKey";
-pub const API_SECRET_SECRET: &str = "argus.lastfm.v1.apiSecret";
-pub const SESSION_KEY_SECRET: &str = "argus.lastfm.v1.sessionKey";
-pub const USERNAME_SECRET: &str = "argus.lastfm.v1.username";
+pub const API_KEY_SECRET: &str = "harbor.lastfm.v1.apiKey";
+pub const API_SECRET_SECRET: &str = "harbor.lastfm.v1.apiSecret";
+pub const SESSION_KEY_SECRET: &str = "harbor.lastfm.v1.sessionKey";
+pub const USERNAME_SECRET: &str = "harbor.lastfm.v1.username";
 
 pub struct LastFmConnector {
     health: AtomicU8,

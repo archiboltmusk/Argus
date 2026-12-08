@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { hydrateJsonStore, readJsonStore, writeLocalJson } from "./local-store";
 import type { MusicArtistRef } from "./types";
 
-const KEY = "argus.music.liked-artists.v1";
+const KEY = "harbor.music.liked-artists.v1";
 
 export type LikedArtist = {
   key: string;
@@ -17,9 +17,7 @@ type ArtistIdentity = Pick<MusicArtistRef, "musicBrainzId" | "id" | "connectorId
 const listeners = new Set<() => void>();
 
 export function musicArtistKey(artist: ArtistIdentity): string {
-  return artist.musicBrainzId
-    ? `mb:${artist.musicBrainzId}`
-    : `${artist.connectorId}:${artist.id}`;
+  return artist.musicBrainzId ? `mb:${artist.musicBrainzId}` : `${artist.connectorId}:${artist.id}`;
 }
 
 const STORE = "liked-artists";

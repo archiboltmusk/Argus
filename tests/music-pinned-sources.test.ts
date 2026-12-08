@@ -34,7 +34,7 @@ test("a stream url from another service no longer outranks the preferred source"
 });
 
 test("a file on disk is still played as-is, never re-resolved", () => {
-  for (const url of ["file:///song.mp3", "blob:argus/abc", "data:audio/mp3;base64,AA"]) {
+  for (const url of ["file:///song.mp3", "blob:harbor/abc", "data:audio/mp3;base64,AA"]) {
     const local = track({ connectorId: "soundcloud", playbackUrl: url });
     assert.equal(shouldResolvePreferredSource(local, "youtube", false, false), false);
   }

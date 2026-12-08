@@ -158,7 +158,7 @@ export function MusicFooter({ className = "" }: { className?: string }) {
     { key: "music.footer.languages", run: () => openSettings("language") },
   ];
 
-  const argus: FooterLink[] = [
+  const harbor: FooterLink[] = [
     { key: "music.footer.about", run: () => openSettings("advanced") },
     { key: "music.footer.account", run: () => openSettings("account") },
   ];
@@ -169,7 +169,7 @@ export function MusicFooter({ className = "" }: { className?: string }) {
   ];
 
   return (
-    <footer className={`${PANEL} ${className}`} aria-label={t("music.footer.argus")}>
+    <footer className={`${PANEL} ${className}`} aria-label={t("music.footer.harbor")}>
       <p className="mb-4 max-w-[90ch] text-xs leading-relaxed text-ink-muted">
         {t("music.legal.summary")}
       </p>
@@ -205,14 +205,14 @@ export function MusicFooter({ className = "" }: { className?: string }) {
         </summary>
         <div className={`${MATRIX} mt-5`}>
           <LinkColumn heading="music.footer.setup" links={setup} />
-          <LinkColumn heading="music.footer.argus" links={argus} />
+          <LinkColumn heading="music.footer.harbor" links={harbor} />
           <ConnectionsColumn />
           <LinkColumn heading="music.footer.community" links={community} />
         </div>
       </details>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 py-2">
         <span className="text-[11px] text-ink-subtle" title={BUILD_LABEL}>
-          {t("update.argusVersion", { version: APP_VERSION })}
+          {t("update.harborVersion", { version: APP_VERSION })}
         </span>
       </div>
     </footer>

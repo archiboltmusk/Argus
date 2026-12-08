@@ -17,6 +17,7 @@ import { generateListenRoomCode, isListenRoomCode, normalizeListenRoomCode } fro
 import { listenTrackFromState, type ListenTrackRef } from "./track-state";
 import { listenListenerCount } from "./session";
 import { useListenSession } from "./use-listen-session";
+import type { ListenQueue, ListenSong, SongRequestAction } from "./queue";
 
 const LISTEN_NAME_KEY = "argus.together.name";
 const LISTEN_CLIENT_KEY = "argus.listen-together.clientId";
@@ -67,6 +68,10 @@ export type ListenTogetherValue = {
   canListen: boolean;
   watchingBlocks: boolean;
   relayReady: boolean;
+  guestQueue: ListenQueue | null;
+  followingQueue: boolean;
+  allowGuestQueue: boolean;
+  requestSong: (song: ListenSong, action: SongRequestAction) => Promise<void>;
   start: () => void;
   join: (code: string) => void;
   leave: () => void;
@@ -82,6 +87,10 @@ const EMPTY: ListenTogetherValue = {
   canListen: false,
   watchingBlocks: false,
   relayReady: false,
+  guestQueue: null,
+  followingQueue: false,
+  allowGuestQueue: false,
+  requestSong: async () => {},
   start: () => {},
   join: () => {},
   leave: () => {},
@@ -201,6 +210,10 @@ export function ListenTogetherProvider({ children }: { children: ReactNode }) {
       canListen: !watching && !!relayUrl,
       watchingBlocks: watching,
       relayReady: !!relayUrl,
+      guestQueue: null,
+      followingQueue: false,
+      allowGuestQueue: false,
+      requestSong: async () => {},
       start,
       join,
       leave,

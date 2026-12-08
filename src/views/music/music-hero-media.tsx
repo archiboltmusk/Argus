@@ -1,4 +1,3 @@
-import { MusicArtwork } from "@/components/music/music-artwork";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { MusicGlyph } from "@/components/icons/music-glyph";
 import { useT } from "@/lib/i18n";
@@ -181,7 +180,7 @@ export function MusicHeroMedia({
         onPointerLeave={() => setOverArt(false)}
       >
         {layers.map((layer) => (
-          <MusicArtwork key={layer.id} src={layer.src} alt="" />
+          <img key={layer.id} src={layer.src} alt="" />
         ))}
       </div>
       <div

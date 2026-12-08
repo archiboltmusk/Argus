@@ -237,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn tracks_map_to_the_argus_shape() {
+    fn tracks_map_to_the_harbor_shape() {
         let mapped = to_music_track(&track()).expect("mapped track");
         assert_eq!(mapped.id, "soundcloud:286017854");
         assert_eq!(mapped.source_id.as_deref(), Some("286017854"));

@@ -160,10 +160,10 @@ export function MangaView() {
   }, [settings.mangaEnabled, sourceTick]);
 
   useEffect(() => {
-    if (mode.screen !== "reader") return;
+    if (mode.screen !== "reader" || topKind !== "manga") return;
     setChromeHidden(true);
     return () => setChromeHidden(false);
-  }, [mode.screen, setChromeHidden]);
+  }, [mode.screen, topKind, setChromeHidden]);
 
   if (!settings.mangaEnabled) {
     return <EnableGate onEnable={() => update({ mangaEnabled: true })} />;

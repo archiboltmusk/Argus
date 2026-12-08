@@ -1,9 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  musicPlaybackSourceAllowed,
-  musicSourceAllowed,
-} from "./source-consent";
+import { musicPlaybackSourceAllowed, musicSourceAllowed } from "./source-consent";
 import { appDataDir, audioDir, join } from "@tauri-apps/api/path";
 import { exists, mkdir, remove } from "@tauri-apps/plugin-fs";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -74,7 +71,7 @@ export async function musicDownloadFolder(): Promise<string> {
   const chosen = musicDownloadDir();
   if (chosen) return chosen;
   try {
-    return await join(await audioDir(), "Argus");
+    return await join(await audioDir(), "Harbor");
   } catch {
     return join(await appDataDir(), "music-downloads");
   }
@@ -85,13 +82,16 @@ async function freeTarget(folder: string, name: string): Promise<string> {
   const stem = dot > 0 ? name.slice(0, dot) : name;
   const extension = dot > 0 ? name.slice(dot) : "";
   for (let attempt = 0; attempt < 50; attempt += 1) {
-    const candidate = await join(folder, attempt === 0 ? name : `${stem} (${attempt + 1})${extension}`);
+    const candidate = await join(
+      folder,
+      attempt === 0 ? name : `${stem} (${attempt + 1})${extension}`,
+    );
     if (!(await exists(candidate))) return candidate;
   }
   return join(folder, `${stem} ${Date.now()}${extension}`);
 }
-const KEY = "argus.music.downloads.v1";
-export const DIR_KEY = "argus.music.download-dir.v1";
+const KEY = "harbor.music.downloads.v1";
+export const DIR_KEY = "harbor.music.download-dir.v1";
 const listeners = new Set<() => void>();
 const handles = new Map<string, DownloadHandle>();
 const jobs = new Map<string, Promise<void>>();
@@ -151,10 +151,7 @@ export async function downloadedMusicTrack(entry: MusicDownload): Promise<MusicT
     mediaKind: "audio",
   };
 }
-export async function downloadMusic(
-  track: MusicTrack,
-  withFilters = false,
-): Promise<void> {
+export async function downloadMusic(track: MusicTrack, withFilters = false): Promise<void> {
   const prior = musicDownloadFor(track);
   if (prior?.status === "downloading" || prior?.status === "done") return;
   if (
@@ -182,7 +179,7 @@ export async function downloadMusic(
         const candidates = await invoke<MusicSourceCandidate[]>("music_source_candidates", {
           track,
         });
-        const preferred = readMusicPreference("argus.music.preferred-source.v1");
+        const preferred = readMusicPreference("harbor.music.preferred-source.v1");
         const playable = candidates.filter(
           (candidate) =>
             musicSourceAllowed(candidate.connectorId) &&

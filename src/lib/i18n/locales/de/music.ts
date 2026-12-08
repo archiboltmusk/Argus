@@ -34,7 +34,8 @@ const music: Record<string, string> = {
   "dj.minimize": "Minimieren",
   "dj.maximize": "Maximieren",
   "dj.close": "Schließen",
-  "dj.blurb": "Tempo, Tonhöhe, EQ-Kills und Cue-Pads in einem eigenen Fenster, über dem laufenden Titel.",
+  "dj.blurb":
+    "Tempo, Tonhöhe, EQ-Kills und Cue-Pads in einem eigenen Fenster, über dem laufenden Titel.",
   "dj.open": "Pult öffnen",
   "dj.idle": "Nichts läuft",
   "dj.tempo": "Tempo",
@@ -94,7 +95,8 @@ const music: Record<string, string> = {
   "dj.pads.jump": "Beatjump",
   "dj.pads.sampler": "Sampler",
   "dj.pads.triplet": "Triole",
-  "dj.pads.rollHint": "Pad halten für den Roll, beim Loslassen läuft der Titel dort weiter, wo er ohne Roll wäre",
+  "dj.pads.rollHint":
+    "Pad halten für den Roll, beim Loslassen läuft der Titel dort weiter, wo er ohne Roll wäre",
   "dj.pads.jumpHint": "Vor oder zurück springen, ohne den Beat zu verlieren",
   "dj.pads.noBpm": "Noch kein BPM, Längen in Sekunden, bis du das Tempo eintippst",
   "dj.reset": "Zurücksetzen",
@@ -104,26 +106,34 @@ const music: Record<string, string> = {
   "music.broadcast.drift": "({ms} ms Versatz)",
   "music.broadcast.live": "Sendet über {product}",
   "music.broadcast.install": "{product} holen",
-  "music.broadcast.none": "Es ist kein virtuelles Audiokabel installiert. Installiere {product} und wähle es hier aus.",
+  "music.broadcast.none":
+    "Es ist kein virtuelles Audiokabel installiert. Installiere {product} und wähle es hier aus.",
   "music.broadcast.auto": "Erstes gefundenes Gerät",
   "music.broadcast.output": "Ausgang",
   "music.broadcast.stop": "Stoppen",
   "music.broadcast.start": "Starten",
-  "music.broadcast.blurb": "Sende das Gespielte an ein virtuelles Mikrofon, damit Freunde im Anruf es hören. Über deine Boxen hörst du es weiter.",
+  "music.broadcast.blurb":
+    "Sende das Gespielte an ein virtuelles Mikrofon, damit Freunde im Anruf es hören. Über deine Boxen hörst du es weiter.",
   "music.broadcast.title": "In den Sprachchat senden",
-  "music.cable.mac.installNeeded": "Argus kann sein eigenes virtuelles Mikrofon installieren. macOS fragt nach deinem Administratorkennwort, danach startet Core Audio neu.",
-  "music.cable.mac.installMissing": "Diese Argus-Version enthält den Treiber für das virtuelle Mikrofon nicht.",
+  "music.cable.mac.installNeeded":
+    "Harbor kann sein eigenes virtuelles Mikrofon installieren. macOS fragt nach deinem Administratorkennwort, danach startet Core Audio neu.",
+  "music.cable.mac.installMissing":
+    "Diese Harbor-Version enthält den Treiber für das virtuelle Mikrofon nicht.",
   "music.cable.mac.installCancelled": "Installation abgebrochen.",
   "music.cable.mac.installFailed": "Das virtuelle Mikrofon konnte nicht installiert werden.",
-  "music.cable.mac.restartNeeded": "Das virtuelle Mikrofon ist installiert, aber Core Audio hat es noch nicht erkannt. Starte den Mac neu, um abzuschließen.",
-  "music.cable.mac.updateAvailable": "Mit dieser Argus-Version kommt ein neueres virtuelles Mikrofon. Installiere es, damit das Kabel weiter funktioniert.",
-  "music.cable.title": "Virtuelles Argus-Mikrofon",
-  "music.cable.blurb": "Argus richtet das virtuelle Mikrofon selbst ein. Nichts herunterladen, nichts installieren.",
+  "music.cable.mac.restartNeeded":
+    "Das virtuelle Mikrofon ist installiert, aber Core Audio hat es noch nicht erkannt. Starte den Mac neu, um abzuschließen.",
+  "music.cable.mac.updateAvailable":
+    "Mit dieser Harbor-Version kommt ein neueres virtuelles Mikrofon. Installiere es, damit das Kabel weiter funktioniert.",
+  "music.cable.title": "Virtuelles Harbor-Mikrofon",
+  "music.cable.blurb":
+    "Harbor richtet das virtuelle Mikrofon selbst ein. Nichts herunterladen, nichts installieren.",
   "music.cable.create": "Virtuelles Mikrofon erstellen",
   "music.cable.remove": "Virtuelles Mikrofon entfernen",
   "music.cable.spec": "{rate}, {depth}",
   "music.cable.perfect": "Kein Resampling",
-  "music.cable.resampledGraph": "PipeWire fährt seinen Graph mit {graph}, deshalb wird hier resampelt",
+  "music.cable.resampledGraph":
+    "PipeWire fährt seinen Graph mit {graph}, deshalb wird hier resampelt",
   "music.cable.resampledServer": "Der Audioserver hat sich auf {rate} statt {requested} festgelegt",
   "music.cable.resampledFormat": "Der Audioserver führt kein 32-Bit-Float",
   "music.cable.resampledOther": "Irgendwo im Audioweg wird resampelt",
@@ -137,15 +147,19 @@ const music: Record<string, string> = {
   "music.cable.depth.int32": "32 Bit",
   "music.cable.depth.int24": "24 Bit",
   "music.cable.depth.int16": "16 Bit",
-  "music.cable.unknownSpec": "Argus kann das ausgehandelte Format nicht auslesen",
+  "music.cable.unknownSpec": "Harbor kann das ausgehandelte Format nicht auslesen",
   "music.cable.noServer": "Es läuft kein Audioserver",
-  "music.cable.driverNeeded": "Argus kann auf diesem System noch kein virtuelles Mikrofon einrichten",
+  "music.cable.driverNeeded":
+    "Harbor kann auf diesem System noch kein virtuelles Mikrofon einrichten",
   "music.cable.pipewireFailed": "PipeWire hat den Loopback nicht gestartet",
   "music.cable.createFailed": "Das virtuelle Mikrofon konnte nicht erstellt werden",
-  "music.cable.installNeeded": "Argus braucht deine Erlaubnis, um das virtuelle Mikrofon zu installieren",
-  "music.cable.installMissing": "Dieser Argus-Build bringt kein virtuelles Mikrofon mit",
-  "music.cable.restartNeeded": "Das Audiosystem muss neu starten, damit das virtuelle Mikrofon erscheint",
-  "music.cable.updateAvailable": "Dieses Argus bringt ein neueres virtuelles Mikrofon mit. Neu erstellen zum Aktualisieren.",
+  "music.cable.installNeeded":
+    "Harbor braucht deine Erlaubnis, um das virtuelle Mikrofon zu installieren",
+  "music.cable.installMissing": "Dieser Harbor-Build bringt kein virtuelles Mikrofon mit",
+  "music.cable.restartNeeded":
+    "Das Audiosystem muss neu starten, damit das virtuelle Mikrofon erscheint",
+  "music.cable.updateAvailable":
+    "Dieses Harbor bringt ein neueres virtuelles Mikrofon mit. Neu erstellen zum Aktualisieren.",
   "dj.crossfade": "Crossfader",
   "dj.b.broadcasting": "Überträgt den Broadcast",
   "dj.b.eject": "Auswerfen",
@@ -192,7 +206,8 @@ const music: Record<string, string> = {
   "music.speed.pitch": "Tonhöhe",
   "music.speed.reverb": "Hall",
   "music.speed.keepPitch": "Originaltonart behalten",
-  "music.speed.keepPitchHelp": "An ändert das Tempo, nicht die Tonart. Aus ergibt den Nightcore- und Slowed-Klang.",
+  "music.speed.keepPitchHelp":
+    "An ändert das Tempo, nicht die Tonart. Aus ergibt den Nightcore- und Slowed-Klang.",
   "music.speed.reset": "Zurücksetzen",
   "music.speed.normal": "Normal",
   "music.speed.nightcore": "Nightcore",
@@ -226,7 +241,7 @@ const music: Record<string, string> = {
   ...musicNowPlaying,
   ...musicVideos,
   ...musicSpotifyLibrary,
-  "music.card.addToQueue": "Zur Warteschlange hinzufügen",
+  "music.card.addToQueue": "Zur Musikwarteschlange hinzufügen",
   "music.card.addToPlaylist": "Zur Playlist hinzufügen",
   "music.artwork.save": "Cover speichern",
   "music.watch.back": "Zurück zur Musik",
@@ -264,7 +279,7 @@ const music: Record<string, string> = {
     "Füge einen Musikordner hinzu, um deine Sammlung hier zu durchsuchen.",
   "music.library.noMatches": "Keine Treffer in deiner lokalen Sammlung.",
   "music.legal.summary":
-    "Argus ist ein unabhängiger Musikclient. Verwende nur Dateien und Dienste, auf die du zugreifen darfst. Katalogeinträge gewähren keine Wiedergabe- oder Weiterverbreitungsrechte.",
+    "Harbor ist ein unabhängiger Musikclient. Verwende nur Dateien und Dienste, auf die du zugreifen darfst. Katalogeinträge gewähren keine Wiedergabe- oder Weiterverbreitungsrechte.",
   "music.legal.title": "Musikquellen, Datenschutz und Bedingungen",
   "music.legal.services":
     "Drittanbieter legen ihre eigenen Konto-, Abonnement- und Regionsanforderungen fest. Namen, Bilder und Logos kennzeichnen ihre Eigentümer und bedeuten keine Unterstützung. Das Verbinden eines Dienstes umgeht dessen Einschränkungen nicht.",
@@ -275,7 +290,7 @@ const music: Record<string, string> = {
   "music.home.discover": "Entdecke Musik, die bleibt",
   "music.home.title": "Deine Musik. Und eine Welt darüber hinaus.",
   "music.home.body":
-    "Bring deine Sammlung mit, finde neue Favoriten und höre überall in Argus weiter.",
+    "Bring deine Sammlung mit, finde neue Favoriten und höre überall in Harbor weiter.",
   "music.home.exploreRelease": "Veröffentlichung entdecken",
   "music.home.addFolder": "Musikordner hinzufügen",
   "music.home.yourFiles": "Deine Dateien im Mittelpunkt",
@@ -284,6 +299,7 @@ const music: Record<string, string> = {
   "music.tab.forYou": "Für dich",
   "music.tab.explore": "Entdecken",
   "music.tab.library": "Bibliothek",
+  "music.tab.sources": "Quellen",
   "music.search.scopeAll": "Alle Quellen",
   "music.hero.startCta": "Quellen verwalten",
   "music.footer.sourceCount": "{connected} von {total} verbunden",
@@ -342,13 +358,13 @@ const music: Record<string, string> = {
   "music.source.none": "Derzeit ist keine passende Quelle verfügbar.",
   "music.consent.title": "Bevor du YouTube, SoundCloud oder Spotify aktivierst",
   "music.consent.hosting":
-    "Argus hostet keine Musik. Es ist Open-Source-Code von Mitwirkenden aus aller Welt, der öffentlich zugängliche Seiten der von dir aktivierten Dienste öffnet. Weder Argus noch die Mitwirkenden speichern, laden hoch oder liefern Inhalte aus.",
+    "Harbor hostet keine Musik. Es ist Open-Source-Code von Mitwirkenden aus aller Welt, der öffentlich zugängliche Seiten der von dir aktivierten Dienste öffnet. Weder Harbor noch die Mitwirkenden speichern, laden hoch oder liefern Inhalte aus.",
   "music.consent.terms":
-    "YouTube, SoundCloud und Spotify sind eigenständige Dienste mit eigenen Nutzungsbedingungen. Wenn du einen davon hier aktivierst, erklärst du dich bereit, dessen Bedingungen einzuhalten und die Nutzung zu beenden, falls du sie nicht mehr akzeptierst. Argus steht in keiner Verbindung zu diesen Diensten und wird von ihnen nicht unterstützt.",
+    "YouTube, SoundCloud und Spotify sind eigenständige Dienste mit eigenen Nutzungsbedingungen. Wenn du einen davon hier aktivierst, erklärst du dich bereit, dessen Bedingungen einzuhalten und die Nutzung zu beenden, falls du sie nicht mehr akzeptierst. Harbor steht in keiner Verbindung zu diesen Diensten und wird von ihnen nicht unterstützt.",
   "music.consent.responsibility":
-    "Du bist dafür verantwortlich, wie du diese Quellen nutzt und die Gesetze deines Landes einhältst. Die Mitwirkenden von Argus übernehmen keine Verantwortung oder Haftung dafür, was du abspielst, herunterlädst oder teilst.",
+    "Du bist dafür verantwortlich, wie du diese Quellen nutzt und die Gesetze deines Landes einhältst. Die Mitwirkenden von Harbor übernehmen keine Verantwortung oder Haftung dafür, was du abspielst, herunterlädst oder teilst.",
   "music.consent.rights":
-    "Respektiere die Menschen, die diese Musik gemacht haben. Nutze Argus nicht, um Werke weiterzuverbreiten, zu verkaufen oder zu veröffentlichen, an denen du keine Rechte hältst. Als Rechteinhaber wende dich bitte an den Dienst, der die Inhalte hostet.",
+    "Respektiere die Menschen, die diese Musik gemacht haben. Nutze Harbor nicht, um Werke weiterzuverbreiten, zu verkaufen oder zu veröffentlichen, an denen du keine Rechte hältst. Als Rechteinhaber wende dich bitte an den Dienst, der die Inhalte hostet.",
   "music.consent.readTerms": "{service}-Bedingungen lesen",
   "music.consent.enable": "Aktiviere die Quellen, die du nutzen möchtest",
   "music.consent.scroll": "Lies bis zum Ende, um fortzufahren",
@@ -359,7 +375,8 @@ const music: Record<string, string> = {
   "music.explore.scene": "Aus der Szene",
   "music.artist.inPlaylists": "Playlists mit {name}",
   "music.audio.preferredSource": "Bevorzugte Quelle",
-  "music.audio.preferredSourceHint": "Argus spielt zuerst von hier und weicht sonst auf jede funktionierende Quelle aus.",
+  "music.audio.preferredSourceHint":
+    "Harbor spielt zuerst von hier und weicht sonst auf jede funktionierende Quelle aus.",
   "music.spotify.connect": "Spotify Premium",
   "music.spotify.connectDetail": "Einmal verbinden für native, werbefreie Wiedergabe.",
   "music.spotify.connectAction": "Verbinden",
@@ -408,7 +425,7 @@ const music: Record<string, string> = {
   "music.lastfm.finish": "Verbindung abschließen",
   "music.lastfm.authorize": "Last.fm autorisieren",
   "music.lastfm.browserPrompt":
-    "Bestätige Argus im Browser und schließe dann hier die Verbindung ab.",
+    "Bestätige Harbor im Browser und schließe dann hier die Verbindung ab.",
   "music.rail.spotlight": "Songs im Rampenlicht",
   "music.rail.spotlightSubtitle": "Herausragende Titel aus all deinen Quellen",
   "music.rail.artists": "Künstler in Rotation",
@@ -438,7 +455,7 @@ const music: Record<string, string> = {
   "music.spotifySetup.createBody":
     "Erstelle mit einem Spotify-Premium-Konto eine App im Entwickler-Dashboard.",
   "music.spotifySetup.dashboard": "Spotify-Dashboard öffnen",
-  "music.spotifySetup.redirectTitle": "Arguss Weiterleitungs-URI hinzufügen",
+  "music.spotifySetup.redirectTitle": "Harbors Weiterleitungs-URI hinzufügen",
   "music.spotifySetup.redirectBody":
     "Füge diese Weiterleitungs-URI exakt so in den App-Einstellungen hinzu und speichere.",
   "music.spotifySetup.redirectLabel": "Weiterleitungs-URI",
@@ -483,6 +500,7 @@ const music: Record<string, string> = {
   "Lyrics earlier": "Text früher",
   "Lyrics later": "Text später",
   "Finding lyrics": "Songtext wird gesucht",
+  "Unsynced lyrics": "Nicht synchronisierter Liedtext",
   "No lyrics for this track": "Kein Songtext für diesen Titel",
   Karaoke: "Karaoke",
   Fullscreen: "Vollbild",
@@ -492,15 +510,17 @@ const music: Record<string, string> = {
   "music.playlist.new": "Neue Playlist",
   "music.row.charts": "Charts",
   "music.connect.shelfTitle": "{name} verbinden, um dieses Regal zu füllen",
-  "music.connect.shelfBody": "Argus rät nicht bei einer Reihe, die es nicht mit echten Daten belegen kann.",
+  "music.connect.shelfBody":
+    "Harbor rät nicht bei einer Reihe, die es nicht mit echten Daten belegen kann.",
   "music.connect.title": "{name} verbinden",
   "music.connect.connected": "Verbunden als {account}",
-  "music.connect.browserHandoff": "Bestätige Argus im Browser und schließe die Verbindung hier ab.",
+  "music.connect.browserHandoff":
+    "Bestätige Harbor im Browser und schließe die Verbindung hier ab.",
   "music.connect.scanningFolder": "Ordner wird gelesen. Bei einer großen Bibliothek dauert das.",
   "music.connect.scanned": "{count} Dateien gescannt",
   "music.connect.connecting": "Verbinden",
   "music.connect.chooseFolder": "Ordner wählen",
-  "music.connections.subtitle": "Alles, woraus Argus Musik abspielen kann",
+  "music.connections.subtitle": "Alles, woraus Harbor Musik abspielen kann",
   "music.connections.capability.search": "Suche",
   "music.connections.empty": "Dieser Build meldet keine Musikquellen.",
   "music.row.stationBadge": "Radio",
@@ -509,7 +529,7 @@ const music: Record<string, string> = {
   "music.transport.repeatAll": "Alle wiederholen",
   "music.transport.repeat": "Wiederholen",
   "music.footer.connections": "Verbindungen",
-  "music.footer.argus": "Argus",
+  "music.footer.harbor": "Harbor",
   "music.footer.setup": "Einrichtung",
   "music.hero.resumeAt": "{artist} auf {source}, pausiert bei {time}",
   "music.hero.pausedAt": "Pausiert bei {time}",
@@ -524,9 +544,11 @@ const music: Record<string, string> = {
   "music.ytm.loading": "YouTube Music wird geladen",
   "music.row.scrobble": "Weil du {tag} scrobbelst",
   "music.row.scrobbleWaiting": "Last.fm ist verbunden, hat aber noch kein Tag-Regal geliefert.",
-  "music.connect.scrobbleBody": "Verbinde Last.fm, dann entsteht dieses Regal aus den Tags, die du wirklich scrobbelst.",
+  "music.connect.scrobbleBody":
+    "Verbinde Last.fm, dann entsteht dieses Regal aus den Tags, die du wirklich scrobbelst.",
   "music.connect.serverName": "einen Medienserver oder Ordner",
-  "music.connect.serverBody": "Richte Argus auf einen Ordner, Plex, Jellyfin, Navidrome oder Subsonic, und dieses Regal füllt sich mit Alben, die dir schon gehören.",
+  "music.connect.serverBody":
+    "Richte Harbor auf einen Ordner, Plex, Jellyfin, Navidrome oder Subsonic, und dieses Regal füllt sich mit Alben, die dir schon gehören.",
   "music.row.recents": "Mach dort weiter, wo du aufgehört hast",
   "music.row.fresh": "Neu von Künstlern, die du hörst",
   "music.row.freshSubtitle": "Aktuelle Veröffentlichungen von Künstlern aus deinem Hörverlauf",
@@ -575,7 +597,8 @@ const music: Record<string, string> = {
   "music.surprise.back": "Zurück",
   "music.surprise.title": "Überrasch mich",
   "music.surprise.stop": "Überrasch mich beenden",
-  "music.surprise.body": "Neue Songs für dich, passend zu deinem Hörverhalten und deinen Playlists.",
+  "music.surprise.body":
+    "Neue Songs für dich, passend zu deinem Hörverhalten und deinen Playlists.",
   "music.surprise.loading": "Deine nächsten Songs werden gesucht…",
   "music.surprise.waiting": "Weitere Musik für dich wird gesucht…",
   "music.surprise.empty": "Wähle deinen Musikgeschmack oder speichere ein paar Songs.",
@@ -591,7 +614,8 @@ const music: Record<string, string> = {
   "music.quickListen.loop": "Vorschauen wiederholen",
   "music.quickListen.mute": "Vorschau stummschalten",
   "music.quickListen.unmute": "Ton einschalten",
-  "music.quickListen.empty": "Keine ungehörten Songs gefunden. Entdecke mehr Musik und versuche es erneut.",
+  "music.quickListen.empty":
+    "Keine ungehörten Songs gefunden. Entdecke mehr Musik und versuche es erneut.",
   "music.quickListen.finding": "Songs suchen, die du noch nicht gehört hast…",
   "music.quickListen.more": "Weitere Optionen",
   "music.playlist.search": "Playlists suchen",
@@ -599,6 +623,9 @@ const music: Record<string, string> = {
   "music.search.recent": "Letzte Suchanfragen",
   "music.search.historyEmpty": "Deine letzten Suchanfragen erscheinen hier.",
   "music.search.removeRecent": "{title} aus den letzten Suchanfragen entfernen",
+  "music.audio.videoQuality": "Default video quality",
+  "music.audio.videoQualityHint":
+    "Used for music videos. A quality you pick while watching lasts until the next song.",
 };
 
 export default music;

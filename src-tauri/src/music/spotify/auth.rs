@@ -8,7 +8,6 @@ use tauri::AppHandle;
 pub const EXPIRED: &str = "Spotify sign in expired";
 pub const REJECTED_CLIENT: &str = "Spotify rejected that client id";
 pub const MISSING_CLIENT_ID: &str = "Spotify needs your own client id";
-pub const BRING_YOUR_OWN: &str = "Pair this device or use your own Spotify app";
 
 const REDIRECT_PORT: u16 = 8898;
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(90);
@@ -29,9 +28,9 @@ pub(super) const SCOPES: &[&str] = &[
     "playlist-modify-public",
 ];
 const CALLBACK_HTML: &str = r#"<!doctype html>
-<html><head><meta charset="utf-8"><title>Argus Music connected</title>
+<html><head><meta charset="utf-8"><title>Harbor Music connected</title>
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b0d10;color:#f5f3ec;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}h1{font-weight:500;margin:0 0 .5rem;font-size:1.25rem}p{opacity:.6;margin:0;font-size:.875rem}</style></head>
-<body><main><h1>Connected to Argus Music</h1><p>You can close this tab.</p></main></body></html>"#;
+<body><main><h1>Connected to Harbor Music</h1><p>You can close this tab.</p></main></body></html>"#;
 
 pub struct Authorization {
     pub access_token: String,
@@ -45,7 +44,7 @@ pub fn client_id(app: &AppHandle) -> Result<String, String> {
         .ok_or_else(|| format!("{MISSING_CLIENT_ID}. {}", setup_hint()))
 }
 
-/// What a listener has to do once, in their own Spotify dashboard, before Argus can
+/// What a listener has to do once, in their own Spotify dashboard, before Harbor can
 /// ask Spotify for a token on their behalf.
 pub fn setup_hint() -> String {
     format!(
@@ -131,7 +130,7 @@ async fn ensure_port_free() -> Result<(), String> {
         }
     }
     Err(format!(
-        "Spotify sign in needs port {REDIRECT_PORT}. Close whatever is using it, or restart Argus, and try again."
+        "Spotify sign in needs port {REDIRECT_PORT}. Close whatever is using it, or restart Harbor, and try again."
     ))
 }
 
@@ -196,7 +195,7 @@ mod tests {
     }
 
     #[test]
-    fn the_scope_list_covers_every_browse_row_argus_builds() {
+    fn the_scope_list_covers_every_browse_row_harbor_builds() {
         for scope in [
             "user-library-read",
             "user-top-read",

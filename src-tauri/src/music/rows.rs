@@ -90,54 +90,6 @@ ORDER BY position, id
     })
 }
 
-pub fn cached_any(database: &MusicDb, source: Option<&str>) -> Result<Vec<MusicCatalogRow>, String> {
-    database.with_connection(|connection| {
-        let mut statement = connection
-            .prepare(
-                r#"
-SELECT id, title, title_literal, subtitle, layout, source
-FROM catalog_rows
-WHERE (?1 IS NULL OR source = ?1)
-ORDER BY position, id
-"#,
-            )
-            .map_err(|error| error.to_string())?;
-        let rows = statement
-            .query_map(params![source], |row| {
-                Ok(MusicCatalogRow {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    title_literal: row.get::<_, i64>(2)? != 0,
-                    subtitle: row.get(3)?,
-                    layout: MusicRowLayout::from_str(&row.get::<_, String>(4)?),
-                    source: row.get(5)?,
-                    items: Vec::new(),
-                })
-            })
-            .map_err(|error| error.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())?;
-
-        let mut items = connection
-            .prepare("SELECT payload FROM catalog_row_items WHERE row_id = ?1 ORDER BY position")
-            .map_err(|error| error.to_string())?;
-        rows.into_iter()
-            .map(|mut row| {
-                let payloads = items
-                    .query_map(params![row.id], |item| item.get::<_, String>(0))
-                    .map_err(|error| error.to_string())?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|error| error.to_string())?;
-                row.items = payloads
-                    .iter()
-                    .filter_map(|payload| serde_json::from_str::<MusicCatalogItem>(payload).ok())
-                    .collect();
-                Ok(row)
-            })
-            .collect::<Result<Vec<_>, String>>()
-    })
-}
-
 pub fn store(database: &MusicDb, rows: &[MusicCatalogRow]) -> Result<(), String> {
     let fetched_at = now_seconds().to_string();
     database.with_connection(|connection| {
@@ -194,6 +146,23 @@ ON CONFLICT(id) DO UPDATE SET
             }
         }
         transaction.commit().map_err(|error| error.to_string())
+    })
+}
+
+/// Drops cached rows so the next Home load rebuilds them. Signing a source in or out changes the
+/// shelves it contributes, and the cached copy was built from the other view.
+pub fn invalidate(database: &MusicDb, source: Option<&str>) -> Result<(), String> {
+    database.with_connection(|connection| {
+        // catalog_row_items cascades from catalog_rows, so the rows are enough to clear.
+        match source {
+            Some(source) => connection.execute(
+                "DELETE FROM catalog_rows WHERE source = ?1",
+                params![source],
+            ),
+            None => connection.execute("DELETE FROM catalog_rows", []),
+        }
+        .map(|_| ())
+        .map_err(|error| error.to_string())
     })
 }
 
@@ -359,6 +328,42 @@ mod tests {
         let scoped = cached(&database, Some("spotify")).expect("read scoped rows");
         assert_eq!(scoped.len(), 1);
         assert_eq!(scoped[0].source, "spotify");
+    }
+
+    #[test]
+    fn invalidate_drops_one_source_without_touching_the_others() {
+        let database = MusicDb::in_memory();
+        store(
+            &database,
+            &[
+                row("cat:one", "catalog"),
+                row("ytm:home:liked", "youtube"),
+                row("sp:one", "spotify"),
+            ],
+        )
+        .expect("store rows");
+        invalidate(&database, Some("youtube")).expect("invalidate source");
+        let left = cached(&database, None).expect("read rows");
+        assert_eq!(
+            left.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            vec!["cat:one", "sp:one"]
+        );
+        // The row's items cascade with it instead of lingering as orphans.
+        let items = database
+            .with_connection(|connection| {
+                connection
+                    .query_row(
+                        "SELECT count(*) FROM catalog_row_items WHERE row_id = 'ytm:home:liked'",
+                        [],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .map_err(|error| error.to_string())
+            })
+            .expect("count orphan items");
+        assert_eq!(items, 0);
+
+        invalidate(&database, None).expect("invalidate all");
+        assert!(cached(&database, None).expect("read rows").is_empty());
     }
 
     #[test]

@@ -48,7 +48,8 @@ pub(super) fn spawn_event_loop(loop_state: EventLoop) {
             }
             match context.wait_event(0.25) {
                 Some(Ok(event)) => {
-                    if let Event::LogMessage { prefix, text, .. } = &event {
+                    if let Event::LogMessage { prefix, level, text, .. } = &event {
+                        crate::music::trace::mpv_diagnostic("mpv", 0, track.connector_id.as_deref(), level, prefix, text);
                         if *prefix == "ffmpeg" {
                             if let Ok(mut spectrum) = spectrum.lock() {
                                 spectrum.ingest(text);
@@ -134,7 +135,7 @@ pub(super) fn spawn_event_loop(loop_state: EventLoop) {
                                 }
                                 Ok(false) => {}
                                 Err(error) => {
-                                    eprintln!("[argus::music] Last.fm scrobble failed: {error}");
+                                    eprintln!("[harbor::music] Last.fm scrobble failed: {error}");
                                     let _ = scrobble_app.emit(
                                         "music://lastfm",
                                         json!({ "status": "error", "message": error }),
@@ -144,6 +145,24 @@ pub(super) fn spawn_event_loop(loop_state: EventLoop) {
                         });
                     }
                     let shutdown = matches!(event, Event::Shutdown);
+                    if matches!(event, Event::FileLoaded | Event::PlaybackRestart | Event::Shutdown) {
+                        let stage = match &event {
+                            Event::FileLoaded => "file-loaded",
+                            Event::PlaybackRestart => "playback-restart",
+                            _ => "shutdown",
+                        };
+                        crate::music::trace::log(format!("mpv deck=0 source={} stage={stage}", crate::music::trace::source_label(track.connector_id.as_deref())));
+                    }
+                    if let Event::EndFile(reason) = &event {
+                        crate::music::trace::log(format!(
+                            "end-file reason={reason} track={}",
+                            track.id
+                        ));
+                        // A URL that failed mid-play must not be handed to mpv again.
+                        if *reason == 4 {
+                            forget_dead_stream(&app, &track);
+                        }
+                    }
                     if let Some(mut payload) = event_payload(event) {
                         payload["trackId"] = json!(track.id);
                         payload["connectorId"] = json!(track.connector_id);
@@ -160,9 +179,11 @@ pub(super) fn spawn_event_loop(loop_state: EventLoop) {
                     }
                 }
                 Some(Err(error)) => {
+                    let reason = crate::music::mpv_errors::describe(&error.to_string());
+                    crate::music::trace::log(format!("mpv deck=0 source={} player-failure category={} reason={reason}", crate::music::trace::source_label(track.connector_id.as_deref()), crate::music::trace::process_category(&reason)));
                     let _ = app.emit(
                         "music://event",
-                        json!({ "event": "player-failure", "reason": error.to_string(), "trackId": track.id, "connectorId": track.connector_id }),
+                        json!({ "event": "player-failure", "reason": reason, "trackId": track.id, "connectorId": track.connector_id }),
                     );
                     break;
                 }
@@ -171,6 +192,12 @@ pub(super) fn spawn_event_loop(loop_state: EventLoop) {
         }
         drop(mpv);
     });
+}
+
+/// A failed stream URL stays valid in the cache until it expires, so a retry replayed the
+/// same dead URL. Dropping it forces the next attempt to resolve a fresh one.
+fn forget_dead_stream(app: &AppHandle, track: &MusicTrack) {
+    crate::music::forget_dead_stream(app, &track.id);
 }
 
 pub(super) fn spawn_drain_loop(
@@ -184,8 +211,18 @@ pub(super) fn spawn_drain_loop(
             if active_generation.load(Ordering::SeqCst) != generation {
                 break;
             }
-            if matches!(context.wait_event(0.25), Some(Ok(Event::Shutdown))) {
-                break;
+            match context.wait_event(0.25) {
+                Some(Ok(Event::LogMessage { prefix, level, text, .. })) =>
+                    crate::music::trace::mpv_diagnostic("mpv", 1, None, level, prefix, text),
+                Some(Ok(Event::FileLoaded)) => crate::music::trace::log("mpv deck=1 stage=file-loaded"),
+                Some(Ok(Event::EndFile(reason))) => crate::music::trace::log(format!("mpv deck=1 end-file reason={reason}")),
+                Some(Ok(Event::Shutdown)) => break,
+                Some(Err(error)) => {
+                    let reason = crate::music::mpv_errors::describe(&error.to_string());
+                    crate::music::trace::log(format!("mpv deck=1 player-failure category={} reason={reason}", crate::music::trace::process_category(&reason)));
+                    break;
+                }
+                _ => {}
             }
         }
         drop(mpv);
@@ -227,35 +264,47 @@ pub(super) fn audio_quality(mpv: &Mpv, local_path: Option<&Path>) -> AudioQualit
         if let Some(properties) = local_audio_properties(path) {
             // audio-params/format describes decoder packing (e.g. s32 for 24-bit
             // FLAC), so only file properties may supply the source bit depth.
-            quality.bit_depth = properties
-                .bit_depth()
-                .filter(|value| *value > 0 && *value <= 64);
-            quality.sample_rate_hz = quality.sample_rate_hz.or(properties
-                .sample_rate()
+            quality.bit_depth = properties.bit_depth.filter(|value| *value > 0 && *value <= 64);
+            quality.sample_rate_hz = quality.sample_rate_hz.or(properties.sample_rate_hz
                 .filter(|value| *value > 0 && *value <= 3_072_000));
-            quality.bitrate_kbps = quality.bitrate_kbps.or(properties
-                .audio_bitrate()
-                .filter(|value| *value > 0 && *value <= 100_000)
-                .map(f64::from));
+            quality.bitrate_kbps = quality.bitrate_kbps.or(properties.bitrate_kbps
+                .filter(|value| value.is_finite() && *value > 0.0 && *value <= 100_000.0));
         }
     }
     quality
 }
 
-fn local_audio_properties(path: &Path) -> Option<lofty::properties::FileProperties> {
-    use lofty::file::AudioFile;
-    let tagged = lofty::probe::Probe::open(path)
-        .ok()?
-        .guess_file_type()
-        .ok()?
-        .options(
-            lofty::config::ParseOptions::new()
-                .read_tags(false)
-                .read_cover_art(false),
-        )
-        .read()
-        .ok()?;
-    Some(tagged.properties().clone())
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalAudioProperties {
+    bit_depth: Option<u8>,
+    sample_rate_hz: Option<u32>,
+    bitrate_kbps: Option<f64>,
+}
+
+fn local_audio_properties(path: &Path) -> Option<LocalAudioProperties> {
+    if let Some(result) = crate::music::m3u::module_request(serde_json::json!({
+        "command": "read_audio_properties",
+        "path": path.to_string_lossy()
+    })) {
+        return serde_json::from_value(result.ok()?).ok();
+    }
+    #[cfg(feature = "music-legacy-metadata")]
+    {
+        use lofty::file::AudioFile;
+        let tagged = lofty::probe::Probe::open(path).ok()?
+            .guess_file_type().ok()?
+            .options(lofty::config::ParseOptions::new()
+                .read_tags(false).read_cover_art(false)).read().ok()?;
+        let p = tagged.properties();
+        return Some(LocalAudioProperties {
+            bit_depth:p.bit_depth(),
+            sample_rate_hz:p.sample_rate(),
+            bitrate_kbps:p.audio_bitrate().map(f64::from),
+        });
+    }
+    #[cfg(not(feature = "music-legacy-metadata"))]
+    None
 }
 
 fn event_payload(event: Event) -> Option<Value> {
