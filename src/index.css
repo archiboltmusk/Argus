@@ -69,9 +69,13 @@
   --radius-xl: 20px;
   --radius-2xl: 28px;
 
-  --font-display: "Sentient", "Iowan Old Style", "Georgia", serif;
-  --font-sans: "Switzer", "Inter", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display:
+    "SF Pro Display", -apple-system, BlinkMacSystemFont, "Sentient", "New York", "Iowan Old Style",
+    "Georgia", serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Switzer", "Inter",
+    system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
   --font-channel: "General Sans", "Switzer", "Inter", system-ui, sans-serif;
   --font-anime: "WonderfulFontyCure", "Sentient", "Georgia", serif;
   --font-book: "Blending", "Sentient", "Georgia", serif;
@@ -109,9 +113,17 @@
 :root {
   color-scheme: dark;
   font-family: var(--font-sans);
+  font-optical-sizing: auto;
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  accent-color: var(--color-accent);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+  color: var(--color-ink);
 }
 
 html,
@@ -173,10 +185,10 @@ html[data-os="linux"][data-mpv-embed="1"] [data-argus-player] * {
   --color-elevated: rgba(34, 40, 58, 0.92);
   --color-raised: rgba(255, 255, 255, 0.12);
   --color-edge: rgba(255, 255, 255, 0.16);
-  --color-edge-soft: rgba(255, 255, 255, 0.10);
+  --color-edge-soft: rgba(255, 255, 255, 0.1);
   --color-ink: #ffffff;
   --color-ink-muted: rgba(255, 255, 255, 0.82);
-  --color-ink-subtle: rgba(255, 255, 255, 0.60);
+  --color-ink-subtle: rgba(255, 255, 255, 0.6);
   --color-accent: #38bdf8;
 
   background:
@@ -193,7 +205,7 @@ html[data-os="linux"][data-mpv-embed="1"] [data-argus-player] * {
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    inset 0 -1px 0 0 rgba(0, 0, 0, 0.40),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.4),
     0 24px 64px -16px rgba(0, 0, 0, 0.85),
     0 8px 24px -4px rgba(0, 0, 0, 0.5);
   border-radius: 22px;
@@ -210,12 +222,7 @@ html[data-os="android"] .player-menu-surface,
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background:
-    linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.08) 0%,
-      rgba(255, 255, 255, 0.02) 100%
-    ),
-    #131722;
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), #131722;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06),
@@ -225,15 +232,15 @@ html[data-os="android"] .player-menu-surface,
 /* Apple Liquid Glass Sheet / Modal (Large Surface, e.g. Stream Switcher) */
 .apple-liquid-glass-modal {
   color-scheme: dark;
-  --color-canvas: rgba(14, 18, 28, 0.90);
+  --color-canvas: rgba(14, 18, 28, 0.9);
   --color-surface: rgba(22, 26, 40, 0.88);
   --color-elevated: rgba(30, 36, 54, 0.94);
   --color-raised: rgba(255, 255, 255, 0.12);
   --color-edge: rgba(255, 255, 255, 0.16);
-  --color-edge-soft: rgba(255, 255, 255, 0.10);
+  --color-edge-soft: rgba(255, 255, 255, 0.1);
   --color-ink: #ffffff;
   --color-ink-muted: rgba(255, 255, 255, 0.82);
-  --color-ink-subtle: rgba(255, 255, 255, 0.60);
+  --color-ink-subtle: rgba(255, 255, 255, 0.6);
   --color-accent: #38bdf8;
 
   background:
@@ -263,12 +270,7 @@ html[data-os="android"] .apple-liquid-glass-modal,
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background:
-    linear-gradient(
-      135deg,
-      rgba(255, 255, 255, 0.08) 0%,
-      rgba(255, 255, 255, 0.02) 100%
-    ),
-    #11141d;
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), #11141d;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
@@ -291,10 +293,10 @@ html[data-os="android"] .argus-vibrancy-rail {
   --color-elevated: rgba(36, 42, 60, 0.92);
   --color-raised: rgba(255, 255, 255, 0.12);
   --color-edge: rgba(255, 255, 255, 0.16);
-  --color-edge-soft: rgba(255, 255, 255, 0.10);
+  --color-edge-soft: rgba(255, 255, 255, 0.1);
   --color-ink: #ffffff;
   --color-ink-muted: rgba(255, 255, 255, 0.82);
-  --color-ink-subtle: rgba(255, 255, 255, 0.60);
+  --color-ink-subtle: rgba(255, 255, 255, 0.6);
   --color-accent: #38bdf8;
 
   background:
@@ -330,7 +332,11 @@ html[data-os="android"] .argus-vibrancy-rail {
   border-radius: 9999px;
   background-color: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background-image: linear-gradient(to right, #ffffff 0 var(--fill, 0%), transparent var(--fill, 0%) 100%);
+  background-image: linear-gradient(
+    to right,
+    #ffffff 0 var(--fill, 0%),
+    transparent var(--fill, 0%) 100%
+  );
   background-size: 100% 100%;
 }
 .apple-liquid-glass .argus-slider::-webkit-slider-thumb,
@@ -800,8 +806,8 @@ main[data-kids="on"]::-webkit-scrollbar-thumb:hover {
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -809,12 +815,12 @@ main[data-kids="on"]::-webkit-scrollbar-thumb:hover {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-edge);
-  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-ink) 20%, transparent);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-raised);
+  background: color-mix(in srgb, var(--color-ink) 36%, transparent);
 }
 
 .argus-scroll {

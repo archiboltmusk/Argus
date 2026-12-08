@@ -25,12 +25,26 @@
   --music-art-wash: color-mix(in srgb, var(--music-art-tone) 12%, var(--color-canvas));
 }
 
+[data-music-dock]:not([data-music-dock-tab]) {
+  -webkit-backdrop-filter: saturate(190%) blur(36px);
+  backdrop-filter: saturate(190%) blur(36px);
+  background: color-mix(in srgb, var(--color-canvas) 78%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 -12px 36px -16px rgba(0, 0, 0, 0.55);
+}
 [data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
-  background: var(--music-art-wash);
+  background: color-mix(in srgb, var(--music-art-wash) 82%, transparent);
 }
 [data-art-colors] .music-dock-play {
   background: var(--music-art-accent);
   color: var(--music-art-ink);
+  transition:
+    transform 180ms var(--argus-spring, cubic-bezier(0.22, 1.18, 0.36, 1)),
+    opacity 200ms ease-out;
+}
+.music-dock-play:active:not(:disabled) {
+  transform: scale(0.92);
 }
 /* Seek visibility must not depend on the artwork palette. Theme ink supplies a
    contrast floor for both dark covers and light themes. */

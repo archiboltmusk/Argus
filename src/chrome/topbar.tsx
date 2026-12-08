@@ -101,7 +101,12 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
   const sidebarHidden = connecting || view === "settings" || onLiveRoot || topKind === "picker";
   const inSettings = view === "settings";
   const hideSearch =
-    view === "music" || view === "games" || view === "addons" || connecting || topKind === "picker" || inSettings;
+    view === "music" ||
+    view === "games" ||
+    view === "addons" ||
+    connecting ||
+    topKind === "picker" ||
+    inSettings;
   const sidebarOffset =
     layout === "stremio"
       ? "ps-[80px]"
@@ -127,11 +132,12 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
           className="pointer-events-none absolute inset-0 transition-opacity duration-[350ms] ease-out"
           style={{
             opacity: scrolled ? 1 : 0,
-            background: "color-mix(in oklch, var(--color-canvas), transparent 20%)",
-            backdropFilter: "blur(14px) saturate(115%)",
-            WebkitBackdropFilter: "blur(14px) saturate(115%)",
-            maskImage: "linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%)",
-            WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%)",
+            background: "color-mix(in oklch, var(--color-canvas), transparent 24%)",
+            backdropFilter: "blur(24px) saturate(185%)",
+            WebkitBackdropFilter: "blur(24px) saturate(185%)",
+            borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+            maskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
           }}
         />
       )}
@@ -453,7 +459,7 @@ function SearchPill() {
       className={
         settings.liquidGlass
           ? "flex h-full w-full items-center gap-3 rounded-full bg-transparent px-5 text-start outline-none"
-          : "argus-search-pill flex h-11 w-full items-center gap-3 rounded-full border border-edge-soft/60 bg-elevated/80 px-5 text-start outline-none transition-colors duration-200 hover:bg-elevated"
+          : "argus-search-pill flex h-11 w-full items-center gap-3 rounded-full border border-white/[0.10] bg-elevated/75 px-5 text-start shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl outline-none transition-all duration-200 hover:bg-elevated/90"
       }
     >
       <Search size={16} strokeWidth={1.75} className="shrink-0 text-ink-subtle" />

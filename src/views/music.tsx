@@ -132,8 +132,6 @@ type SearchState = {
 
 type Notice = { kind: "busy" | "info" | "error"; text: string };
 
-
-
 export function MusicView({ active }: { active: boolean; shellBackAvailable?: boolean }) {
   return (
     <MusicConnectionsProvider active={active}>
@@ -355,7 +353,7 @@ function MusicViewContent({ active }: { active: boolean }) {
   const searchGeneration = useRef(0);
 
   useEffect(() => {
-    if (active) document.title = `${t("music.title")} | Harbor`;
+    if (active) document.title = `${t("music.title")} | Argus`;
   }, [active, t]);
 
   const runSearch = useCallback(

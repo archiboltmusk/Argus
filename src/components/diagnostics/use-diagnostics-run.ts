@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { collectRuntime } from "@/lib/diagnostics/collect-runtime";
 import { uploadDiagnosticsBundle } from "@/lib/social/diagnostics";
@@ -12,7 +12,9 @@ const TRANSMIT_STAGE = 7;
 type CollectResult = { tempPath: string; bytes: number };
 
 function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return (
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 function delay(ms: number): Promise<void> {
@@ -33,6 +35,10 @@ export function useDiagnosticsRun(requestId: string, ticket: string) {
   }, []);
 
   const run = useCallback(async () => {
+    if (!isTauri()) {
+      setError({ stage: 0, message: "Diagnostics require the Argus desktop app." });
+      return;
+    }
     if (runningRef.current) return;
     runningRef.current = true;
     setError(null);

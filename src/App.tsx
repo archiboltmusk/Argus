@@ -31,14 +31,26 @@ import { HybridTitleBar } from "@/chrome/hybrid-title-bar";
 import { WindowResizeEdges } from "@/chrome/window-resize-edges";
 import { Sidebar } from "@/chrome/sidebar";
 const MinUIDock = lazy(() => import("@/chrome/minui-dock").then((m) => ({ default: m.MinUIDock })));
-const DraculaSidebar = lazy(() => import("@/chrome/dracula-sidebar").then((m) => ({ default: m.DraculaSidebar })));
-const NordSidebar = lazy(() => import("@/chrome/nord-sidebar").then((m) => ({ default: m.NordSidebar })));
-const ForestSidebar = lazy(() => import("@/chrome/forest-sidebar").then((m) => ({ default: m.ForestSidebar })));
-const RoyalTopbar = lazy(() => import("@/chrome/royal-topbar").then((m) => ({ default: m.RoyalTopbar })));
+const DraculaSidebar = lazy(() =>
+  import("@/chrome/dracula-sidebar").then((m) => ({ default: m.DraculaSidebar })),
+);
+const NordSidebar = lazy(() =>
+  import("@/chrome/nord-sidebar").then((m) => ({ default: m.NordSidebar })),
+);
+const ForestSidebar = lazy(() =>
+  import("@/chrome/forest-sidebar").then((m) => ({ default: m.ForestSidebar })),
+);
+const RoyalTopbar = lazy(() =>
+  import("@/chrome/royal-topbar").then((m) => ({ default: m.RoyalTopbar })),
+);
 const SideRail = lazy(() => import("@/chrome/siderail").then((m) => ({ default: m.SideRail })));
-const StremioRail = lazy(() => import("@/chrome/stremio-rail").then((m) => ({ default: m.StremioRail })));
+const StremioRail = lazy(() =>
+  import("@/chrome/stremio-rail").then((m) => ({ default: m.StremioRail })),
+);
 const TopDock = lazy(() => import("@/chrome/topdock").then((m) => ({ default: m.TopDock })));
-const CinematicOverlay = lazy(() => import("@/chrome/cinematic-overlay").then((m) => ({ default: m.CinematicOverlay })));
+const CinematicOverlay = lazy(() =>
+  import("@/chrome/cinematic-overlay").then((m) => ({ default: m.CinematicOverlay })),
+);
 import { Topbar, TogetherButton } from "@/chrome/topbar";
 import { TabHotkeys } from "@/chrome/tab-hotkeys";
 import { startMaintenance, subscribeMemoryPressure } from "@/lib/maintenance";
@@ -55,7 +67,16 @@ import {
 import { synchronizeMediaServer } from "@/lib/media-server/sync";
 import { setNativeMemoryActive } from "@/lib/native-memory";
 import { useOverlayPinned } from "@/lib/overlay-pin";
-import { detectExtendedPlatform, isAndroid, isIPadOS, isIOS, isLauncherRoute, isMobilePlatform, isRemoteRoute, isSmartProjector } from "@/lib/platform";
+import {
+  detectExtendedPlatform,
+  isAndroid,
+  isIPadOS,
+  isIOS,
+  isLauncherRoute,
+  isMobilePlatform,
+  isRemoteRoute,
+  isSmartProjector,
+} from "@/lib/platform";
 import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
 import { activeLayout } from "@/lib/theme";
 import { useThemePreview } from "@/lib/theme-preview";
@@ -206,7 +227,7 @@ import { releaseBigPictureFullscreen } from "@/views/big-picture/use-bp-fullscre
 import { getNavFocusTarget } from "@/lib/keyboard-navigation/geometry";
 import { SFX } from "@/lib/sfx";
 import { startMusicTaskbarButtons, syncMusicTaskbarArtwork } from "@/lib/music/taskbar-buttons";
-import { resetMusicForProfile } from "@/lib/music/player";
+import { getMusicState, resetMusicForProfile, toggleMusicPlayback } from "@/lib/music/player";
 import { writePlayerPrefs } from "@/lib/player-prefs";
 import { useCourseShareSync } from "@/lib/local-library/course-share";
 import { startMediaSessionWindowTracking } from "@/lib/media-session";
@@ -315,8 +336,12 @@ const SportsView = lazy(() => importSports().then((m) => ({ default: m.SportsVie
 const DownloadsView = lazy(() => importDownloads().then((m) => ({ default: m.DownloadsView })));
 const MangaView = lazy(() => import("@/views/manga").then((m) => ({ default: m.MangaView })));
 const EBookView = lazy(() => import("@/views/ebook").then((m) => ({ default: m.EBookView })));
-const EducationView = lazy(() => import("@/views/education").then((m) => ({ default: m.EducationView })));
-const LifeMaxxingView = lazy(() => import("@/views/lifemaxxing").then((m) => ({ default: m.LifemaxxingView })));
+const EducationView = lazy(() =>
+  import("@/views/education").then((m) => ({ default: m.EducationView })),
+);
+const LifeMaxxingView = lazy(() =>
+  import("@/views/lifemaxxing").then((m) => ({ default: m.LifemaxxingView })),
+);
 const ArgusLabView = lazy(() => importArgusLab().then((m) => ({ default: m.ArgusLabView })));
 const OnboardingModal = lazy(() =>
   importOnboarding().then((m) => ({ default: m.OnboardingModal })),
@@ -510,7 +535,13 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                       <Profiled id="startup.watchlist-sync">
                                                         <WatchlistSync />
                                                       </Profiled>
-                                                      {(isRemoteRoute() || detectExtendedPlatform() === "android-phone" || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mobile") === "1")) ? (
+                                                      {isRemoteRoute() ||
+                                                      detectExtendedPlatform() ===
+                                                        "android-phone" ||
+                                                      (typeof window !== "undefined" &&
+                                                        new URLSearchParams(
+                                                          window.location.search,
+                                                        ).get("mobile") === "1") ? (
                                                         <>
                                                           <Suspense fallback={null}>
                                                             <MobileShell />
@@ -520,7 +551,9 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                       ) : (
                                                         <Profiled id="shell">
                                                           <Shell onReady={onReady} />
-                                                          {(!isMobilePlatform() || isIOS() || isIPadOS()) && (
+                                                          {(!isMobilePlatform() ||
+                                                            isIOS() ||
+                                                            isIPadOS()) && (
                                                             <Suspense fallback={null}>
                                                               <OnboardingModal />
                                                             </Suspense>
@@ -1002,7 +1035,8 @@ function Shell({ onReady }: { onReady?: () => void }) {
   ]);
 
   useEffect(() => {
-    if (!settings.e2eSyncEnabled || !settings.e2eSyncEndpoint || !settings.e2eSyncPassphrase) return;
+    if (!settings.e2eSyncEnabled || !settings.e2eSyncEndpoint || !settings.e2eSyncPassphrase)
+      return;
     const timer = window.setTimeout(() => {
       void import("@/lib/e2e-sync/client")
         .then(({ pushSync }) =>
@@ -1388,7 +1422,12 @@ function Shell({ onReady }: { onReady?: () => void }) {
     };
   }, [player, settings.hotkeys, update]);
 
-  const { profiles: allProfiles, activeId: activeProfileId, selectProfile, openPicker } = useProfiles();
+  const {
+    profiles: allProfiles,
+    activeId: activeProfileId,
+    selectProfile,
+    openPicker,
+  } = useProfiles();
   useEffect(() => {
     if (!settings.quickProfileSwitch) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1404,7 +1443,15 @@ function Shell({ onReady }: { onReady?: () => void }) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [settings.quickProfileSwitch, settings.hotkeys, player, allProfiles, activeProfileId, selectProfile, openPicker]);
+  }, [
+    settings.quickProfileSwitch,
+    settings.hotkeys,
+    player,
+    allProfiles,
+    activeProfileId,
+    selectProfile,
+    openPicker,
+  ]);
 
   useEffect(() => {
     if (!settings.panicModeEnabled) return;
@@ -1432,6 +1479,53 @@ function Shell({ onReady }: { onReady?: () => void }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [openSettings, player, settings.hotkeys]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!shouldHandleGlobalKeyboardEvent(e)) return;
+      const isAppleSettings = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ",";
+      const isAppleSearch =
+        (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
+      if (isAppleSearch) {
+        e.preventDefault();
+        if (player || e.repeat) return;
+        e.stopPropagation();
+        setSearchOpen(true);
+        return;
+      }
+      if (isAppleSettings) {
+        e.preventDefault();
+        if (player || document.querySelector('[data-argus-multiview-active="true"]')) return;
+        e.stopPropagation();
+        if (!e.repeat) openSettings();
+        return;
+      }
+      if (
+        e.key === " " &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !player &&
+        !picker &&
+        !searchOpen
+      ) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.closest(
+            'button, a[href], [role="button"], [role="slider"], [role="menuitem"], [tabindex]',
+          )
+        )
+          return;
+        if (getMusicState().current !== null) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) toggleMusicPlayback();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [openSettings, player, picker, searchOpen, setSearchOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1550,7 +1644,9 @@ function Shell({ onReady }: { onReady?: () => void }) {
             const target = e.target as HTMLElement | null;
             if (
               target &&
-              (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+              (target.tagName === "INPUT" ||
+                target.tagName === "TEXTAREA" ||
+                target.isContentEditable)
             ) {
               return;
             }
@@ -1680,7 +1776,17 @@ function Shell({ onReady }: { onReady?: () => void }) {
     return () => {
       dispose?.();
     };
-  }, [setView, openMeta, openPlayer, openList, openPerson, openManga, openEBook, setSearchOpen, setSearchQuery]);
+  }, [
+    setView,
+    openMeta,
+    openPlayer,
+    openList,
+    openPerson,
+    openManga,
+    openEBook,
+    setSearchOpen,
+    setSearchQuery,
+  ]);
 
   const handoffCheckedRef = useRef(false);
   useEffect(() => {
@@ -1990,9 +2096,11 @@ function Shell({ onReady }: { onReady?: () => void }) {
               !standaloneLive &&
               !pickerTop &&
               layout === "dracula" && <DraculaSidebar />}
-            {!settingsTop && !playerActive && !standaloneLive && !pickerTop && layout === "nord" && (
-              <NordSidebar />
-            )}
+            {!settingsTop &&
+              !playerActive &&
+              !standaloneLive &&
+              !pickerTop &&
+              layout === "nord" && <NordSidebar />}
             {!settingsTop &&
               !playerActive &&
               !standaloneLive &&
@@ -2006,9 +2114,11 @@ function Shell({ onReady }: { onReady?: () => void }) {
             {!settingsTop && !playerActive && !pickerTop && layout === "topdock" && !immersive && (
               <TopDock />
             )}
-            {!settingsTop && !playerActive && !pickerTop && layout === "cinematic" && !immersive && (
-              <CinematicOverlay />
-            )}
+            {!settingsTop &&
+              !playerActive &&
+              !pickerTop &&
+              layout === "cinematic" &&
+              !immersive && <CinematicOverlay />}
             {!settingsTop && !playerActive && !pickerTop && layout === "royal" && !immersive && (
               <RoyalTopbar />
             )}

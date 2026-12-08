@@ -43,7 +43,7 @@ export function Sidebar() {
         aria-hidden={chromeHidden}
         data-argus-sidebar
         data-collapsed={collapsed ? "true" : "false"}
-        className={`relative z-[60] flex w-[72px] shrink-0 flex-col border-e border-edge-soft bg-canvas/80 argus-vibrancy-rail transition-[opacity,transform,width] duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] ${
+        className={`relative z-[60] flex w-[72px] shrink-0 flex-col border-e border-white/[0.08] bg-canvas/80 argus-vibrancy-rail transition-[opacity,transform,width] duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] ${
           collapsed ? "" : "lg:w-60"
         } ${
           chromeHidden
@@ -392,8 +392,10 @@ function NavItem({
         data-nav-drop-id={id}
         aria-label={gated ? t("chrome.lockedRequiresPin", { label: text }) : text}
         title={gated ? t("chrome.lockedShort", { label: text }) : text}
-        className={`group relative flex items-center justify-center gap-4 transition-colors duration-150 ${
-          big ? "h-[68px] rounded-2xl text-[20px] font-bold" : "h-14 rounded-lg text-[16px]"
+        className={`group relative flex items-center justify-center gap-4 transition-all duration-150 ${
+          big
+            ? "h-[68px] rounded-2xl text-[20px] font-bold"
+            : "h-14 rounded-xl text-[15.5px] font-medium tracking-[-0.01em]"
         } ${collapsed ? "" : big ? "lg:justify-start lg:px-5" : "lg:justify-start lg:px-4"} ${
           drag.over ? "ring-2 ring-accent" : ""
         } ${
@@ -402,8 +404,8 @@ function NavItem({
               ? "text-accent"
               : "text-ink-muted hover:text-ink"
             : active
-              ? "bg-elevated text-ink ring-1 ring-edge"
-              : "text-ink-muted hover:bg-elevated/50 hover:text-ink"
+              ? "bg-white/[0.09] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.10)] ring-1 ring-white/[0.08]"
+              : "text-ink-muted hover:bg-white/[0.05] hover:text-ink"
         }`}
       >
         <span
