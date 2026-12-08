@@ -23,6 +23,7 @@ libmpv = []
 appstore-safe = []
 avplayer = []
 chromaprint = []
+music-sidecar = []
 games = ["dep:leveldb-sys", "dep:unrar_sys", "dep:argus-udfread", "dep:hadris-iso"]
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -134,6 +135,7 @@ futures = "0.3"
 lofty = "0.22"
 # Spotify Premium playback. Keep librespot component crates in lockstep.
 parking_lot = "0.13"
+tokio-tungstenite = "0.28"
 librespot-core = "0.8"
 librespot-metadata = "0.8"
 librespot-playback = "0.8"

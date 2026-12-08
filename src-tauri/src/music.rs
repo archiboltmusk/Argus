@@ -11,10 +11,13 @@ mod m3u;
 mod matching;
 mod migrations;
 mod model;
+pub mod mpv_errors;
 mod registry;
 mod rows;
 mod spotify;
 mod store;
+mod stream_probe;
+pub mod trace;
 mod worker;
 mod worker_policy;
 
@@ -24,7 +27,7 @@ pub use model::*;
 pub use spotify::library::*;
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use tauri::Manager;
 
@@ -127,6 +130,9 @@ fn bootstrap(database: &db::MusicDb) -> Result<MusicBootstrap, String> {
 const ACTIVE_NONE: u8 = 0;
 const ACTIVE_STREAM: u8 = 1;
 const ACTIVE_SPOTIFY: u8 = 2;
+const ACTIVE_MODULE: u8 = 3;
+const ACTIVE_MODULE_SPOTIFY: u8 = 4;
+pub(crate) const ACTIVE_SOLOIST: u8 = 5;
 
 pub struct MusicState {
     db: db::MusicDb,
@@ -136,6 +142,9 @@ pub struct MusicState {
     active_engine: AtomicU8,
     play_request: AtomicU64,
     play_commit: tokio::sync::Mutex<()>,
+    pub(crate) external_primary: AtomicU8,
+    pub(crate) external_paused_for_video: AtomicBool,
+    pub(crate) external_crossfade: AtomicU64,
 }
 
 impl MusicState {
@@ -159,6 +168,9 @@ impl MusicState {
             active_engine: AtomicU8::new(ACTIVE_NONE),
             play_request: AtomicU64::new(0),
             play_commit: tokio::sync::Mutex::new(()),
+            external_primary: AtomicU8::new(0),
+            external_paused_for_video: AtomicBool::new(false),
+            external_crossfade: AtomicU64::new((-1.0_f64).to_bits()),
         }
     }
 
@@ -190,6 +202,7 @@ pub fn initialize(app: &tauri::AppHandle) -> Result<(), String> {
         .engine
         .initialize_audio(directory.join("music-audio.json"));
     state.spotify.initialize(app, directory.join("spotify"));
+    m3u::configure_event_bridge(app);
     worker::initialize(app)
 }
 
@@ -197,6 +210,11 @@ pub fn shutdown(app: &tauri::AppHandle) {
     let state = app.state::<MusicState>();
     state.engine.shutdown();
     state.spotify.shutdown();
+    m3u::shutdown_host();
+}
+
+pub(super) fn forget_dead_stream(app: &tauri::AppHandle, track_id: &str) {
+    let _ = app.state::<MusicState>().db.invalidate_stream(track_id);
 }
 
 pub fn try_run_connector_worker() -> bool {

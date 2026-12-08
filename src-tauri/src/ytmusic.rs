@@ -112,6 +112,35 @@ pub fn ytmusic_is_open(app: AppHandle) -> bool {
     app.get_webview_window(YTM_LABEL).is_some()
 }
 
+#[derive(Debug, Clone)]
+pub struct AccountCookie {
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+    pub name: String,
+    pub value: String,
+}
+
+pub async fn account_cookies(app: &AppHandle) -> Result<Vec<AccountCookie>, String> {
+    let window = app
+        .get_webview_window(YTM_LABEL)
+        .ok_or_else(|| "Open YouTube Music and sign in first.".to_string())?;
+    let parsed = Url::parse(YTM_URL).map_err(|error| format!("parse url: {error}"))?;
+    let cookies = window
+        .cookies_for_url(parsed)
+        .map_err(|error| format!("read YouTube Music cookies: {error}"))?;
+    Ok(cookies
+        .into_iter()
+        .map(|cookie| AccountCookie {
+            domain: cookie.domain().unwrap_or(".youtube.com").to_string(),
+            path: cookie.path().unwrap_or("/").to_string(),
+            secure: cookie.secure().unwrap_or(true),
+            name: cookie.name().to_string(),
+            value: cookie.value().to_string(),
+        })
+        .collect())
+}
+
 /// Embedding puts YouTube Music inside Argus's own window, so the sidebar and title bar stay
 /// around it, instead of it being a second window on the taskbar.
 ///
