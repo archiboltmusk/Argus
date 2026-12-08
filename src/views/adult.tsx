@@ -13,7 +13,6 @@ import {
   Flame,
   Hash,
   Heart,
-  History,
   Home,
   LayoutGrid,
   ListMusic,
@@ -58,7 +57,6 @@ import { isAdultAddon, useAddonsCatalog, type ResolvedAddon } from "@/lib/addons
 import { addonSiteUrl, listAddons, type SAAddon } from "@/lib/providers/stremio-addons";
 import { openUrl } from "@/lib/window";
 import {
-  clearAdultHistory,
   loadAdultFavorites,
   loadAdultHistory,
   loadAdultPrefs,
@@ -469,6 +467,43 @@ export function AdultView({ active }: { active: boolean }) {
       );
     }
     setFocus({ kind: "scene", key: sceneKey });
+  };
+
+  const quickPlayScene = (sc: AdultScene) => {
+    setHistory(
+      recordAdultSceneView({
+        key: sc.key,
+        title: sc.title,
+        poster: sc.poster,
+        studio: sc.studio,
+        year: sc.year,
+      }),
+    );
+    const primary = sc.sources.find((s) => Boolean(s.streamUrl)) ?? sc.sources[0];
+    if (!primary) {
+      openSceneFocus(sc.key);
+      return;
+    }
+    if (primary.streamUrl) {
+      openPlayer({
+        meta: primary.meta,
+        url: primary.streamUrl,
+        title: sc.title,
+        subtitle: sc.studio,
+        headers: primary.streamHeaders,
+        startPositionMs: sc.resumeTimeSec ? sc.resumeTimeSec * 1000 : undefined,
+        adultSceneKey: sc.key,
+        vttUrl: sc.vttUrl,
+        spriteUrl: sc.spriteUrl,
+        stashId: sc.stashId,
+        stashEndpoint: sc.stashEndpoint,
+        stashOCounter: sc.oCounter,
+        adultMarkers: sc.markers,
+        suppressCloudSync: true,
+      });
+    } else {
+      openMeta(primary.meta);
+    }
   };
 
   const setFocus = (next: FocusEntity) => {
@@ -1097,6 +1132,22 @@ export function AdultView({ active }: { active: boolean }) {
             </button>
             <button
               type="button"
+              onClick={() => setTab("catalogs")}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+            >
+              <LayoutGrid size={14} />
+              <span>{t("Catalogs")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("addons")}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+            >
+              <Package size={14} />
+              <span>{t("Sources")}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => openSettings("adult")}
               className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
             >
@@ -1150,6 +1201,30 @@ export function AdultView({ active }: { active: boolean }) {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setTab("catalogs")}
+                  className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold transition-colors ${
+                    tab === "catalogs"
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:bg-raised hover:text-ink"
+                  }`}
+                >
+                  <LayoutGrid size={14} />
+                  <span>{t("Catalogs")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab("addons")}
+                  className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold transition-colors ${
+                    tab === "addons"
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-edge-soft bg-elevated text-ink-muted hover:border-edge hover:bg-raised hover:text-ink"
+                  }`}
+                >
+                  <Package size={14} />
+                  <span>{t("Sources")}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => openSettings("adult")}
                   className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
                 >
@@ -1195,11 +1270,8 @@ export function AdultView({ active }: { active: boolean }) {
                 ["home", t("Home"), Home],
                 ["discover", t("Discover"), Compass],
                 ["reels", t("Reels"), Flame],
-                ["catalogs", t("Catalogs"), LayoutGrid],
-                ["performers", `${t("Performers")} (${filtered.performers.length})`, Users],
-                ["studios", `${t("Studios")} (${filtered.studios.length})`, Building2],
-                ["tags", `${t("Tags")} (${filtered.tags.length})`, Hash],
-                ["addons", t("Add-ons"), Package],
+                ["performers", t("Performers"), Users],
+                ["studios", t("Studios"), Building2],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
@@ -1208,7 +1280,7 @@ export function AdultView({ active }: { active: boolean }) {
                 onClick={() => {
                   setTab(id);
                 }}
-                className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors ${
+                className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   tab === id
                     ? "bg-ink text-canvas"
                     : "bg-elevated/50 text-ink-muted ring-1 ring-edge-soft/60 hover:bg-elevated hover:text-ink"
@@ -2139,8 +2211,8 @@ export function AdultView({ active }: { active: boolean }) {
               </div>
             )}
 
-            {/* Smart Playlists (Home & Discover) */}
-            {(tab === "home" || tab === "discover") && collectionsState.smartPlaylists.length > 0 && !query.trim() && (
+            {/* Smart Playlists (Home only) */}
+            {tab === "home" && collectionsState.smartPlaylists.length > 0 && !query.trim() && (
               <section className="flex flex-col gap-3">
                 <SectionHeader icon={<ListMusic size={16} />} title={t("Smart Playlists")} />
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -2191,89 +2263,6 @@ export function AdultView({ active }: { active: boolean }) {
                       </div>
                     );
                   })}
-                </div>
-              </section>
-            )}
-
-            {/* Recently Viewed (Home only) */}
-            {tab === "home" && history.length > 0 && !query.trim() && (
-              <section className="flex flex-col gap-3">
-                <SectionHeader
-                  icon={<History size={16} />}
-                  title={t("Recently Viewed")}
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => setHistory(clearAdultHistory())}
-                      className="text-[12.5px] font-semibold text-ink-muted transition-colors hover:text-ink"
-                    >
-                      {t("Clear")}
-                    </button>
-                  }
-                />
-                <MediaRail>
-                  {history.slice(0, 12).map((h) => (
-                    <button
-                      key={h.key}
-                      type="button"
-                      onClick={() => openSceneFocus(h.key)}
-                      className="group flex w-[210px] sm:w-[230px] shrink-0 flex-col gap-1.5 text-start"
-                    >
-                      <div className="overflow-hidden rounded-xl border border-edge-soft bg-elevated transition-colors group-hover:border-edge">
-                        <Poster src={h.poster} seed={h.key} ratio="landscape" />
-                      </div>
-                      <div className="truncate text-[13px] font-semibold text-ink group-hover:text-accent">
-                        {h.title}
-                      </div>
-                      <div className="truncate text-[11.5px] text-ink-muted">{h.studio}</div>
-                    </button>
-                  ))}
-                </MediaRail>
-              </section>
-            )}
-
-            {/* Top Performers & Studios live in their own dedicated tabs */}
-
-            {/* Top Studios Tiles (BrandTiles parity) */}
-            {tab === "discover" && filtered.studios.length > 1 && !query.trim() && (
-              <section className="flex flex-col gap-3">
-                <SectionHeader
-                  title={t("Top studios")}
-                  onViewAll={() => setTab("studios")}
-                  viewAllLabel={t("See all")}
-                />
-                <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-                  {filtered.studios.slice(0, 6).map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setFocus({ kind: "studio", id: s.id })}
-                      className="group relative flex h-28 flex-col justify-between overflow-hidden rounded-2xl border border-edge-soft/80 bg-gradient-to-br from-elevated via-surface to-canvas p-4 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:shadow-lg"
-                    >
-                      <div
-                        aria-hidden
-                        className="pointer-events-none absolute -end-6 -top-6 h-24 w-24 rounded-full bg-accent/10 blur-2xl transition-opacity group-hover:bg-accent/20"
-                      />
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-elevated/90 text-[11px] font-bold tracking-wider text-ink ring-1 ring-edge-soft">
-                          {s.name.slice(0, 2).toUpperCase()}
-                        </span>
-                        {s.parentStudio && (
-                          <span className="truncate rounded-full bg-elevated/80 px-2 py-0.5 text-[10px] font-medium text-ink-muted">
-                            {s.parentStudio.name}
-                          </span>
-                        )}
-                      </div>
-                      <div className="relative z-10 min-w-0">
-                        <div className="truncate text-[14.5px] font-semibold text-ink transition-colors group-hover:text-accent">
-                          {s.name}
-                        </div>
-                        <div className="truncate text-[11.5px] text-ink-muted">
-                          {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
                 </div>
               </section>
             )}
@@ -2458,6 +2447,7 @@ export function AdultView({ active }: { active: boolean }) {
                 .filter((s) => s.name !== "Independent")
                 .slice(0, 10);
 
+              const trendingPerformers = filtered.performers.slice(0, 12);
               return (
                 <div className="flex flex-col gap-10">
                   {topHomeStudios.length > 0 && (
@@ -2477,7 +2467,7 @@ export function AdultView({ active }: { active: boolean }) {
                               key={s.id}
                               type="button"
                               onClick={() => setFocus({ kind: "studio", id: s.id })}
-                              className="group relative flex h-16 min-w-[164px] shrink-0 items-center gap-3 overflow-hidden rounded-2xl border border-edge-soft bg-elevated/80 px-3.5 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:bg-raised"
+                              className="group relative flex h-16 min-w-[164px] shrink-0 items-center gap-3 overflow-hidden rounded-2xl border border-edge-soft bg-elevated/80 px-3.5 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
                               {thumb && (
                                 <img
@@ -2504,6 +2494,48 @@ export function AdultView({ active }: { active: boolean }) {
                           );
                         })}
                       </div>
+                    </section>
+                  )}
+                  {trendingPerformers.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <SectionHeader
+                        title={t("Trending performers")}
+                        onViewAll={() => setTab("performers")}
+                        viewAllLabel={t("See all")}
+                      />
+                      <MediaRail>
+                        {trendingPerformers.map((p) => {
+                          const prof = performerProfiles[p.name.toLowerCase()] ?? performerProfiles[p.id];
+                          const fallbackThumb = p.scenes
+                            .map((sc) => sc.poster ?? sc.backdrop)
+                            .find((u): u is string => Boolean(u));
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setFocus({ kind: "performer", id: p.id })}
+                              className="group flex w-[132px] sm:w-[146px] shrink-0 flex-col gap-2 rounded-2xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            >
+                              <div
+                                className="relative w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge group-hover:shadow-lg"
+                                style={{ borderRadius: settings.posterRadius }}
+                              >
+                                <div className="transition-transform duration-300 group-hover:scale-[1.03]">
+                                  <Poster src={prof?.avatar ?? p.avatar ?? fallbackThumb} seed={p.id} ratio="portrait" />
+                                </div>
+                              </div>
+                              <div className="min-w-0 px-0.5">
+                                <div className="truncate text-[13.5px] font-semibold text-ink transition-colors group-hover:text-accent">
+                                  {p.name}
+                                </div>
+                                <div className="truncate text-[11.5px] text-ink-muted">
+                                  {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </MediaRail>
                     </section>
                   )}
                   <div className="flex justify-end">
@@ -2543,6 +2575,7 @@ export function AdultView({ active }: { active: boolean }) {
                             ranked={rail.ranked}
                             onViewAll={rail.onViewAll}
                             onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+                            onQuickPlay={quickPlayScene}
                             onSelect={openSceneFocus}
                           />
                         )}
@@ -2604,6 +2637,7 @@ export function AdultView({ active }: { active: boolean }) {
                   favoriteSceneKeys={favorites.scenes}
                   gridKey="discover"
                   onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
+                  onQuickPlay={quickPlayScene}
                   onSelect={openSceneFocus}
                 />
               )}
@@ -2917,6 +2951,7 @@ function SceneRail({
   ranked,
   onViewAll,
   onToggleFavorite,
+  onQuickPlay,
   onSelect,
 }: {
   title?: string;
@@ -2927,6 +2962,7 @@ function SceneRail({
   ranked?: boolean;
   onViewAll?: () => void;
   onToggleFavorite?: (key: string) => void;
+  onQuickPlay?: (scene: AdultScene) => void;
   onSelect: (key: string) => void;
 }) {
   const { settings } = useSettings();
@@ -2943,12 +2979,17 @@ function SceneRail({
       {scenes.map((sc, i) => {
         const isNew = Boolean(sc.year && sc.year >= currentYear - 1);
         const isSaved = Boolean(favSet?.has(sc.key));
+        const qualityBadge = /\b(?:4k|2160p|uhd)\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
+          ? "4K"
+          : /\bvr\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
+            ? "VR"
+            : null;
         return (
           <button
             key={sc.key}
             type="button"
             onClick={() => onSelect(sc.key)}
-            className="group relative flex w-full flex-col gap-2 text-start"
+            className="group relative flex w-full flex-col gap-2 rounded-2xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <div className="relative flex items-end">
               {ranked && (
@@ -2980,31 +3021,49 @@ function SceneRail({
                     {sc.runtime}
                   </span>
                 )}
-                {onToggleFavorite ? (
-                  <span
-                    role="button"
-                    tabIndex={-1}
-                    aria-label={isSaved ? "Remove from saved" : "Save scene"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleFavorite(sc.key);
-                    }}
-                    className={`absolute top-2 end-2 flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
-                      isSaved
-                        ? "bg-emerald-500 text-white"
-                        : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
-                    }`}
-                  >
-                    {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
+                <div className="absolute top-2 end-2 flex items-center gap-1.5">
+                  {onQuickPlay && (
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      aria-label="Play scene"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickPlay(sc);
+                      }}
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black opacity-0 shadow transition-all hover:scale-105 group-hover:opacity-100"
+                    >
+                      <Play size={11} fill="currentColor" />
+                    </span>
+                  )}
+                  {onToggleFavorite ? (
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={isSaved ? "Remove from saved" : "Save scene"}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(sc.key);
+                      }}
+                      className={`flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
+                        isSaved
+                          ? "bg-emerald-500 text-white"
+                          : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
+                      }`}
+                    >
+                      {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
+                    </span>
+                  ) : isSaved ? (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
+                      <Check size={12} strokeWidth={3} />
+                    </span>
+                  ) : null}
+                </div>
+                {qualityBadge && (
+                  <span className="absolute bottom-2.5 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white backdrop-blur-sm">
+                    {qualityBadge}
                   </span>
-                ) : isSaved ? (
-                  <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                ) : null}
-                <span className="absolute bottom-2.5 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
-                  S {sc.sources.length}
-                </span>
+                )}
                 {showResumeBar && (
                   <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/20">
                     <span className="block h-full w-1/2 bg-accent" />
@@ -3035,12 +3094,14 @@ function SceneGrid({
   favoriteSceneKeys,
   gridKey,
   onToggleFavorite,
+  onQuickPlay,
   onSelect,
 }: {
   scenes: readonly AdultScene[];
   favoriteSceneKeys?: readonly string[];
   gridKey?: string;
   onToggleFavorite?: (key: string) => void;
+  onQuickPlay?: (scene: AdultScene) => void;
   onSelect: (key: string) => void;
 }) {
   const { settings } = useSettings();
@@ -3057,17 +3118,22 @@ function SceneGrid({
   const visible = scenes.slice(0, limit);
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
         {visible.map((sc) => {
         const isNew = Boolean(sc.year && sc.year >= currentYear - 1);
         const isSaved = Boolean(favSet?.has(sc.key));
+        const qualityBadge = /\b(?:4k|2160p|uhd)\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
+          ? "4K"
+          : /\bvr\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
+            ? "VR"
+            : null;
         return (
           <button
             key={sc.key}
             type="button"
             onClick={() => onSelect(sc.key)}
             style={{ contentVisibility: "auto", containIntrinsicSize: "240px 210px" }}
-            className="group flex flex-col gap-2 text-start"
+            className="group flex flex-col gap-2 rounded-2xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <div
               className="relative w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge group-hover:shadow-lg"
@@ -3079,36 +3145,54 @@ function SceneGrid({
                   NEW
                 </span>
               )}
-              {onToggleFavorite ? (
-                <span
-                  role="button"
-                  tabIndex={-1}
-                  aria-label={isSaved ? "Remove from saved" : "Save scene"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFavorite(sc.key);
-                  }}
-                  className={`absolute top-2 end-2 flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
-                    isSaved
-                      ? "bg-emerald-500 text-white"
-                      : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
-                  }`}
-                >
-                  {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
-                </span>
-              ) : isSaved ? (
-                <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
-                  <Check size={12} strokeWidth={3} />
-                </span>
-              ) : null}
+              <div className="absolute top-2 end-2 flex items-center gap-1.5">
+                {onQuickPlay && (
+                  <span
+                    role="button"
+                    tabIndex={-1}
+                    aria-label="Play scene"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQuickPlay(sc);
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black opacity-0 shadow transition-all hover:scale-105 group-hover:opacity-100"
+                  >
+                    <Play size={11} fill="currentColor" />
+                  </span>
+                )}
+                {onToggleFavorite ? (
+                  <span
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={isSaved ? "Remove from saved" : "Save scene"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleFavorite(sc.key);
+                    }}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
+                      isSaved
+                        ? "bg-emerald-500 text-white"
+                        : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
+                    }`}
+                  >
+                    {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
+                  </span>
+                ) : isSaved ? (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                ) : null}
+              </div>
               {sc.runtime && (
                 <span className="absolute bottom-2 start-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
                   {sc.runtime}
                 </span>
               )}
-              <span className="absolute bottom-2 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
-                S {sc.sources.length}
-              </span>
+              {qualityBadge && (
+                <span className="absolute bottom-2 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white backdrop-blur-sm">
+                  {qualityBadge}
+                </span>
+              )}
             </div>
             <div className="flex flex-col gap-0.5 px-0.5">
               <div className="line-clamp-2 text-[14px] font-semibold text-ink group-hover:text-accent transition-colors">

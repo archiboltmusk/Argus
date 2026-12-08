@@ -693,11 +693,33 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       input.metadataSource === "stash";
     const code = extractReleaseCode(meta.name);
     const explicitStudio = extractStudio(input);
+    const platformMatch =
+      `${input.catalogName ?? ""} ${meta.id} ${input.addonName ?? ""}`.match(
+        /\b(eporner|porntrex|xhamster|pornhub|xvideos|chaturbate|onlyfans|manyvids|fansly|whoreshub|pimpbunny|viralxxx|spankbang)\b/i,
+      );
+    const platformStudioMap: Record<string, string> = {
+      eporner: "Eporner",
+      porntrex: "PornTrex",
+      xhamster: "xHamster",
+      pornhub: "Pornhub",
+      xvideos: "XVideos",
+      chaturbate: "Chaturbate",
+      onlyfans: "OnlyFans",
+      manyvids: "ManyVids",
+      fansly: "Fansly",
+      whoreshub: "WhoresHub",
+      pimpbunny: "PimpBunny",
+      viralxxx: "ViralXXX",
+      spankbang: "SpankBang",
+    };
+    const platformStudio = platformMatch
+      ? platformStudioMap[platformMatch[1].toLowerCase()]
+      : undefined;
     const studio = isVerified
       ? explicitStudio
       : explicitStudio !== "Independent"
         ? explicitStudio
-        : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? "Independent");
+        : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? platformStudio ?? "Independent");
     const studioId = slugId(studio);
     const yearNum = releaseYear(meta.releaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
