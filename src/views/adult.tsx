@@ -91,7 +91,9 @@ import {
   parseAdultReleaseTitle,
   prefetchAdultPerformerProfiles,
   searchAdultGraph,
+  searchAdultMatchCandidates,
   slugId,
+  type AdultMatchCandidate,
   type AdultPerformer,
   type AdultScene,
   type AdultSceneInput,
@@ -3226,6 +3228,57 @@ function SceneGrid({
   );
 }
 
+const SCENE_OVERRIDE_STORAGE_KEY = "argus.adult.sceneOverrides.v1";
+
+type SceneMatchOverride = {
+  title?: string;
+  studio?: string;
+  releaseDate?: string;
+  description?: string;
+  performers?: string[];
+  tags?: string[];
+  poster?: string;
+};
+
+function readSceneOverride(sceneKey: string): SceneMatchOverride | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SCENE_OVERRIDE_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, SceneMatchOverride>;
+    return map[sceneKey] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSceneOverride(sceneKey: string, next: SceneMatchOverride): SceneMatchOverride {
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(SCENE_OVERRIDE_STORAGE_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, SceneMatchOverride>) : {};
+      map[sceneKey] = next;
+      window.localStorage.setItem(SCENE_OVERRIDE_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      /* ignore */
+    }
+  }
+  return next;
+}
+
+function clearSceneOverride(sceneKey: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(SCENE_OVERRIDE_STORAGE_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, SceneMatchOverride>;
+    delete map[sceneKey];
+    window.localStorage.setItem(SCENE_OVERRIDE_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
+}
+
 type ResolvedAdultStream = {
   id: string;
   addonName: string;
@@ -3542,12 +3595,32 @@ function SceneDetailView({
   const [streamFilter, setStreamFilter] = useState<"all" | "direct" | "p2p">("all");
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [profileTick, setProfileTick] = useState(0);
+  const [sceneOverride, setSceneOverride] = useState<SceneMatchOverride | null>(() => readSceneOverride(scene.key));
+  const [fixMatchOpen, setFixMatchOpen] = useState(false);
+  const [fixMatchQuery, setFixMatchQuery] = useState("");
+  const [fixMatchResults, setFixMatchResults] = useState<AdultMatchCandidate[]>([]);
+  const [fixMatchLoading, setFixMatchLoading] = useState(false);
+
+  const runFixMatchSearch = async (q: string) => {
+    setFixMatchLoading(true);
+    try {
+      const res = await searchAdultMatchCandidates(q, {
+        tpdbApiKey: settings.tpdbApiKey,
+        adultMetadataApis: settings.adultMetadataApis,
+      });
+      setFixMatchResults(res);
+    } finally {
+      setFixMatchLoading(false);
+    }
+  };
 
   useEffect(() => {
     setMediaTab("all");
     setLightboxSrc(null);
     setStreamFilter("all");
     setBookmarksOpen(false);
+    setFixMatchOpen(false);
+    setSceneOverride(readSceneOverride(scene.key));
   }, [scene.key]);
 
   useEffect(() => {
@@ -3570,7 +3643,13 @@ function SceneDetailView({
   }, [lightboxSrc]);
 
   const parsedRelease = useMemo(() => parseAdultReleaseTitle(scene.title), [scene.title]);
+  const effectiveTitle = sceneOverride?.title || parsedRelease.displayTitle;
+  const effectiveStudio = sceneOverride?.studio || scene.studio;
+  const effectiveReleaseDate = sceneOverride?.releaseDate ?? parsedRelease.releaseDate ?? scene.releaseInfo ?? scene.year;
   const effectiveCastNames = useMemo(() => {
+    if (sceneOverride?.performers && sceneOverride.performers.length > 0) {
+      return sceneOverride.performers;
+    }
     const base = [...scene.performers];
     for (const p of parsedRelease.performers) {
       if (!base.some((e) => e.toLowerCase() === p.toLowerCase())) {
@@ -3578,7 +3657,7 @@ function SceneDetailView({
       }
     }
     return base;
-  }, [scene.performers, parsedRelease.performers]);
+  }, [sceneOverride?.performers, scene.performers, parsedRelease.performers]);
 
   useEffect(() => {
     if (effectiveCastNames.length === 0) return;
@@ -3666,11 +3745,11 @@ function SceneDetailView({
 
           <div className="mt-10 flex max-w-[920px] flex-col gap-4">
             <span className="text-[11.5px] font-bold uppercase tracking-[0.22em] text-white/70">
-              {scene.studio}
+              {effectiveStudio}
             </span>
 
             <h1 className="break-words font-display text-[36px] font-semibold leading-[1.06] tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.6)] sm:text-[48px] lg:text-[54px]">
-              {parsedRelease.displayTitle}
+              {effectiveTitle}
             </h1>
 
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/85">
@@ -3679,9 +3758,9 @@ function SceneDetailView({
                   {scene.code}
                 </span>
               )}
-              {(parsedRelease.releaseDate || scene.releaseInfo || scene.year) && (
+              {effectiveReleaseDate && (
                 <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
-                  {parsedRelease.releaseDate ?? scene.releaseInfo ?? scene.year}
+                  {effectiveReleaseDate}
                 </span>
               )}
               {parsedRelease.quality && (
@@ -3699,7 +3778,7 @@ function SceneDetailView({
                   {scene.runtime}
                 </span>
               )}
-              {scene.tags.slice(0, 5).map((tag) => (
+              {sceneTags.slice(0, 5).map((tag) => (
                 <button
                   key={tag}
                   type="button"
@@ -3756,6 +3835,19 @@ function SceneDetailView({
               >
                 <Bookmark size={14} />
                 <span>{t("Bookmarks")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const initialQ = parsedRelease.displayTitle || scene.title;
+                  setFixMatchQuery(initialQ);
+                  setFixMatchOpen(true);
+                  void runFixMatchSearch(initialQ);
+                }}
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+              >
+                <SlidersHorizontal size={14} />
+                <span>{t("Fix Match")}</span>
               </button>
               {onToggleFavorite && (
                 <button
@@ -4437,6 +4529,140 @@ function SceneDetailView({
         </section>
       </div>
       <BackToTop scrollRef={scrollRef} />
+      {fixMatchOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("Fix Match")}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={() => setFixMatchOpen(false)}
+          >
+            <div
+              className="flex max-h-[82vh] w-full max-w-2xl flex-col gap-4 overflow-hidden rounded-3xl border border-edge-soft bg-surface p-6 text-ink shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-[20px] font-semibold text-ink">{t("Fix Match")}</h2>
+                  <p className="text-[12.5px] text-ink-muted">
+                    {t("Search TPDB, StashDB, or filename parser to override this scene's metadata.")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFixMatchOpen(false)}
+                  aria-label={t("Close")}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-edge-soft bg-elevated text-ink-muted hover:text-ink"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runFixMatchSearch(fixMatchQuery);
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={fixMatchQuery}
+                  onChange={(e) => setFixMatchQuery(e.target.value)}
+                  placeholder={t("Search scene title, studio, or performer...")}
+                  className="h-10 flex-1 rounded-full border border-edge-soft bg-elevated px-4 text-[13.5px] text-ink outline-none focus-visible:border-accent"
+                />
+                <button
+                  type="submit"
+                  disabled={fixMatchLoading || !fixMatchQuery.trim()}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink px-5 text-[13px] font-semibold text-canvas disabled:opacity-50"
+                >
+                  {fixMatchLoading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                  <span>{t("Search")}</span>
+                </button>
+              </form>
+              <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-1">
+                {fixMatchResults.length === 0 && !fixMatchLoading ? (
+                  <p className="py-8 text-center text-[13px] text-ink-muted">
+                    {t("No candidates found yet. Try adjusting the search query.")}
+                  </p>
+                ) : (
+                  fixMatchResults.map((cand) => (
+                    <div
+                      key={`${cand.provider}:${cand.id}`}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-edge-soft bg-elevated/80 p-3 transition-colors hover:border-edge"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {cand.poster && (
+                          <img
+                            src={cand.poster}
+                            alt=""
+                            className="h-14 w-24 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent">
+                              {cand.provider}
+                            </span>
+                            {cand.studio && (
+                              <span className="text-[11.5px] font-medium text-ink-muted">{cand.studio}</span>
+                            )}
+                            {cand.releaseDate && (
+                              <span className="text-[11.5px] text-ink-subtle">· {cand.releaseDate}</span>
+                            )}
+                          </div>
+                          <div className="truncate text-[14px] font-semibold text-ink">{cand.title}</div>
+                          {cand.performers.length > 0 && (
+                            <div className="truncate text-[11.5px] text-ink-muted">
+                              {cand.performers.join(", ")}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = saveSceneOverride(scene.key, {
+                            title: cand.title,
+                            studio: cand.studio,
+                            releaseDate: cand.releaseDate,
+                            description: cand.description,
+                            performers: cand.performers.length > 0 ? cand.performers : undefined,
+                            tags: cand.tags.length > 0 ? cand.tags : undefined,
+                            poster: cand.poster,
+                          });
+                          setSceneOverride(next);
+                          setFixMatchOpen(false);
+                        }}
+                        className="shrink-0 rounded-full bg-ink px-4 py-1.5 text-[12.5px] font-semibold text-canvas hover:opacity-90"
+                      >
+                        {t("Apply")}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+              {sceneOverride && (
+                <div className="flex justify-end border-t border-edge-soft pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearSceneOverride(scene.key);
+                      setSceneOverride(null);
+                      setFixMatchOpen(false);
+                    }}
+                    className="text-[12.5px] font-semibold text-danger hover:underline"
+                  >
+                    {t("Reset manual match")}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </main>
   );
 }
@@ -4463,7 +4689,6 @@ function PerformerDetailView({
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
-  onMergeInputs,
 }: {
   performer: AdultPerformer;
   graph: ReturnType<typeof buildAdultGraph>;
@@ -4489,7 +4714,8 @@ function PerformerDetailView({
   const [showAllAwards, setShowAllAwards] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "title" | "sources">("newest");
   const [studioFilter, setStudioFilter] = useState<string | null>(null);
-  const [perfPage, setPerfPage] = useState(1);
+  const [perfPage, setPerfPage] = useState(0);
+  const [remotePerfScenes, setRemotePerfScenes] = useState<AdultScene[]>([]);
   const [loadingMorePerf, setLoadingMorePerf] = useState(false);
   const [hasMorePerf, setHasMorePerf] = useState(false);
 
@@ -4521,7 +4747,14 @@ function PerformerDetailView({
     }
     const batches = await Promise.all(tasks);
     const flat = batches.flat();
-    if (flat.length > 0 && onMergeInputs) onMergeInputs(flat);
+    if (flat.length > 0) {
+      const localGraph = buildAdultGraph(flat);
+      setRemotePerfScenes((prev) => {
+        const seen = new Set([...performer.scenes, ...prev].map((s) => s.key));
+        const added = localGraph.scenes.filter((s) => !seen.has(s.key));
+        return added.length > 0 ? [...prev, ...added] : prev;
+      });
+    }
     return batches.some((b) => b.length >= 25);
   };
 
@@ -4530,7 +4763,8 @@ function PerformerDetailView({
     setProfile(readCachedPerfProfile());
     setBioExpanded(false);
     setStudioFilter(null);
-    setPerfPage(1);
+    setPerfPage(0);
+    setRemotePerfScenes([]);
     setHasMorePerf(false);
     void fetchAdultPerformerProfile(performer.name, {
       tpdbApiKey: settings.tpdbApiKey,
@@ -4539,11 +4773,6 @@ function PerformerDetailView({
     }).then((res) => {
       if (!cancelled && res) setProfile(res);
     });
-    if (hasPerfApis && onMergeInputs) {
-      void fetchPerformerPage(1).then((more) => {
-        if (!cancelled) setHasMorePerf(more);
-      });
-    }
     return () => {
       cancelled = true;
     };
@@ -4610,10 +4839,16 @@ function PerformerDetailView({
       .sort((a, b) => b.wins - a.wins || b.entries.length - a.entries.length);
   }, [profile?.awardDetails, t]);
 
+  const combinedPerfScenes = useMemo(() => {
+    if (remotePerfScenes.length === 0) return performer.scenes;
+    const seen = new Set(performer.scenes.map((s) => s.key));
+    return [...performer.scenes, ...remotePerfScenes.filter((s) => !seen.has(s.key))];
+  }, [performer.scenes, remotePerfScenes]);
+
   const filmography = useMemo(() => {
     const base = studioFilter
-      ? performer.scenes.filter((s) => s.studioId === studioFilter)
-      : performer.scenes;
+      ? combinedPerfScenes.filter((s) => s.studioId === studioFilter)
+      : combinedPerfScenes;
     const copy = [...base];
     if (sortBy === "title") {
       copy.sort((a, b) => a.title.localeCompare(b.title));
@@ -4630,7 +4865,7 @@ function PerformerDetailView({
       );
     }
     return copy;
-  }, [performer.scenes, studioFilter, sortBy]);
+  }, [combinedPerfScenes, studioFilter, sortBy]);
 
   return (
     <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
@@ -5010,7 +5245,7 @@ function PerformerDetailView({
             </div>
           </div>
           <SceneGrid scenes={filmography} gridKey={`performer:${performer.id}`} onSelect={onSelectScene} />
-          {hasMorePerf && hasPerfApis && (
+          {hasPerfApis && (hasMorePerf || perfPage === 0) && (
             <div className="flex justify-center pt-2">
               <button
                 type="button"
@@ -5029,7 +5264,11 @@ function PerformerDetailView({
                 className="inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised disabled:opacity-50"
               >
                 {loadingMorePerf && <Loader2 size={14} className="animate-spin" />}
-                <span>{t("Load more from TPDB / StashDB")}</span>
+                <span>
+                  {perfPage === 0
+                    ? t("Load full TPDB / StashDB filmography")
+                    : t("Load more from TPDB / StashDB")}
+                </span>
               </button>
             </div>
           )}
@@ -5099,7 +5338,6 @@ function StudioDetailView({
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
-  onMergeInputs,
 }: {
   studio: AdultStudio;
   graph: ReturnType<typeof buildAdultGraph>;
@@ -5114,42 +5352,60 @@ function StudioDetailView({
   const scrollRef = useRef<HTMLElement>(null);
   useScrollMemory(`adult:studio:${studio.id}`, scrollRef, true, true);
 
+  const [remoteStudioScenes, setRemoteStudioScenes] = useState<AdultScene[]>([]);
+  const [studioPage, setStudioPage] = useState(0);
+  const [loadingStudioRemote, setLoadingStudioRemote] = useState(false);
+
+  const tpdbStudioApi = (settings.adultMetadataApis ?? []).find(
+    (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+  );
+  const tpdbStudioKey = (settings.tpdbApiKey ?? "").trim() || (tpdbStudioApi?.apiKey ?? "").trim();
+  const tpdbStudioEndpoint = tpdbStudioApi?.endpoint || "https://api.theporndb.net";
+  const stashDbStudioApi = (settings.adultMetadataApis ?? []).find(
+    (a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim(),
+  );
+  const hasStudioApis = studio.name !== "Independent" && Boolean(tpdbStudioKey || stashDbStudioApi);
+
   useEffect(() => {
-    if (!onMergeInputs || studio.name === "Independent") return;
-    let cancelled = false;
-    const tpdbApi = (settings.adultMetadataApis ?? []).find(
-      (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
-    );
-    const tpdbKey = (settings.tpdbApiKey ?? "").trim() || (tpdbApi?.apiKey ?? "").trim();
-    const tpdbEndpoint = tpdbApi?.endpoint || "https://api.theporndb.net";
-    const stashDbApi = (settings.adultMetadataApis ?? []).find(
-      (a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim(),
-    );
-    const tasks: Promise<AdultSceneInput[]>[] = [];
-    if (tpdbKey) {
-      tasks.push(fetchTpdbStudioScenes(studio.name, tpdbKey, tpdbEndpoint, 40, 1).catch(() => []));
-    }
-    if (stashDbApi) {
-      tasks.push(
-        fetchStashDbStudioScenes(
-          studio.name,
-          stashDbApi.endpoint || "https://stashdb.org/graphql",
-          stashDbApi.apiKey,
-          40,
-          1,
-        ).catch(() => []),
-      );
-    }
-    if (tasks.length === 0) return;
-    void Promise.all(tasks).then((batches) => {
-      if (cancelled) return;
+    setRemoteStudioScenes([]);
+    setStudioPage(0);
+  }, [studio.id]);
+
+  const loadStudioRemote = async () => {
+    if (loadingStudioRemote || !hasStudioApis) return;
+    setLoadingStudioRemote(true);
+    const nextPage = studioPage + 1;
+    try {
+      const tasks: Promise<AdultSceneInput[]>[] = [];
+      if (tpdbStudioKey) {
+        tasks.push(fetchTpdbStudioScenes(studio.name, tpdbStudioKey, tpdbStudioEndpoint, 40, nextPage).catch(() => []));
+      }
+      if (stashDbStudioApi) {
+        tasks.push(
+          fetchStashDbStudioScenes(
+            studio.name,
+            stashDbStudioApi.endpoint || "https://stashdb.org/graphql",
+            stashDbStudioApi.apiKey,
+            40,
+            nextPage,
+          ).catch(() => []),
+        );
+      }
+      const batches = await Promise.all(tasks);
       const flat = batches.flat();
-      if (flat.length > 0) onMergeInputs(flat);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [studio.id, studio.name, settings.tpdbApiKey, settings.adultMetadataApis]);
+      if (flat.length > 0) {
+        const localGraph = buildAdultGraph(flat);
+        setRemoteStudioScenes((prev) => {
+          const seen = new Set([...studio.scenes, ...prev].map((s) => s.key));
+          const added = localGraph.scenes.filter((s) => !seen.has(s.key));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+      }
+      setStudioPage(nextPage);
+    } finally {
+      setLoadingStudioRemote(false);
+    }
+  };
 
   useEffect(() => {
     const names = studio.performers.slice(0, 16).map((p) => p.name);
@@ -5173,12 +5429,18 @@ function StudioDetailView({
   const backdrop =
     studio.scenes.find((s) => s.backdrop || s.poster)?.backdrop ?? studio.scenes[0]?.poster;
 
+  const combinedStudioScenes = useMemo(() => {
+    if (remoteStudioScenes.length === 0) return studio.scenes;
+    const seen = new Set(studio.scenes.map((s) => s.key));
+    return [...studio.scenes, ...remoteStudioScenes.filter((s) => !seen.has(s.key))];
+  }, [studio.scenes, remoteStudioScenes]);
+
   const filteredScenes = useMemo(() => {
     const base = tagFilter
-      ? studio.scenes.filter((s) =>
+      ? combinedStudioScenes.filter((s) =>
           s.tags.some((tg) => tg.toLowerCase() === tagFilter.toLowerCase()),
         )
-      : studio.scenes;
+      : combinedStudioScenes;
     const copy = [...base];
     if (sortBy === "title") {
       copy.sort((a, b) => a.title.localeCompare(b.title));
@@ -5195,7 +5457,7 @@ function StudioDetailView({
       );
     }
     return copy;
-  }, [studio.scenes, tagFilter, sortBy]);
+  }, [combinedStudioScenes, tagFilter, sortBy]);
 
   return (
     <main ref={scrollRef} data-tv-chrome-offset className="relative h-full overflow-y-auto bg-canvas text-ink">
@@ -5351,6 +5613,25 @@ function StudioDetailView({
             </div>
           </div>
           <SceneGrid scenes={filteredScenes} gridKey={`studio:${studio.id}`} onSelect={onSelectScene} />
+          {hasStudioApis && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={loadingStudioRemote}
+                onClick={() => {
+                  void loadStudioRemote();
+                }}
+                className="inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised disabled:opacity-60"
+              >
+                {loadingStudioRemote && <Loader2 size={13} className="animate-spin" />}
+                <span>
+                  {remoteStudioScenes.length > 0
+                    ? t("Load more from TPDB / StashDB")
+                    : t("Load full TPDB / StashDB catalog")}
+                </span>
+              </button>
+            </div>
+          )}
         </section>
       </div>
       <BackToTop scrollRef={scrollRef} />

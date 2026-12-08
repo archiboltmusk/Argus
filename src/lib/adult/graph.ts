@@ -478,6 +478,19 @@ export function extractKnownStudioFromTitle(title: string): string | null {
   return STUDIO_ALIASES[key] ?? null;
 }
 
+export type AdultSourceHint = "onlyfans" | "pmv" | "standard";
+
+export function classifyAdultSourceHint(title: string, filePath?: string): AdultSourceHint {
+  const trimmed = title.trim();
+  if (/^OnlyFans\s*[-–—]\s*[^-–—]+\s*[-–—]\s*\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d+\s*[-–—]\s*.+$/i.test(trimmed)) {
+    return "onlyfans";
+  }
+  if (/(?:^|[\\/])pmvs?(?:[\\/]|$)/i.test(filePath ?? "") || /\bpmv\b/i.test(trimmed)) {
+    return "pmv";
+  }
+  return "standard";
+}
+
 export type ParsedAdultRelease = {
   displayTitle: string;
   studio?: string;
@@ -485,17 +498,86 @@ export type ParsedAdultRelease = {
   performers: string[];
   quality?: string;
   codec?: string;
+  sourceHint?: AdultSourceHint;
 };
 
 const SCENE_TECH_TOKEN_RE = /^(?:xxx|4k|2160p|1080p|720p|480p|uhd|fhd|hd|hevc|x265|h265|x264|h264|mp4|mkv|wmv|avi|webrip|web|dl|web-dl|internal|repack|proper|vr|180|360|prt|ktr|nbq|swe6rus|galaxyrg|vsex)$/i;
 
+function normalizeFlexDate(raw: string): string | undefined {
+  const m = raw.trim().match(/^(\d{2}|\d{4})[._-]?(\d{2})[._-]?(\d{2})$/);
+  if (!m) return undefined;
+  const yr = m[1].length === 2 ? `20${m[1]}` : m[1];
+  return `${yr}-${m[2]}-${m[3]}`;
+}
+
 export function parseAdultReleaseTitle(rawTitle: string): ParsedAdultRelease {
   const trimmed = rawTitle.trim();
+  const sourceHint = classifyAdultSourceHint(trimmed);
+
+  // 1. OnlyFans - <account> - <YYYY-MM-DD> - <postID> - <title>
+  const ofMatch = trimmed.match(
+    /^OnlyFans\s*[-–—]\s*([^-–—]+?)\s*[-–—]\s*(\d{4}-\d{2}-\d{2})\s*[-–—]\s*\d+\s*[-–—]\s*(.+)$/i,
+  );
+  if (ofMatch) {
+    const account = ofMatch[1].trim();
+    const title = ofMatch[3].trim();
+    return {
+      displayTitle: title || account,
+      studio: "OnlyFans",
+      releaseDate: ofMatch[2],
+      performers: account ? [normalizePerformerName(account)].filter(Boolean) : [],
+      sourceHint: "onlyfans",
+    };
+  }
+
+  // 2. Explicit labels: Studio: ... Actors: ... Date: ... Title: ...
+  if (/\b(?:Studio|Actors?|Title|Date)\s*:/i.test(trimmed)) {
+    const studioM = trimmed.match(/\bStudio\s*:\s*([^\n|;]+)/i);
+    const actorsM = trimmed.match(/\bActors?\s*:\s*([^\n|;]+)/i);
+    const dateM = trimmed.match(/\bDate\s*:\s*(\d{4}[._-]?\d{2}[._-]?\d{2})/i);
+    const titleM = trimmed.match(/\bTitle\s*:\s*([^\n|;]+)/i);
+    const performers = (actorsM?.[1] ?? "")
+      .split(/\s*(?:,|;|&|\+|\band\b)\s*/i)
+      .map((p) => normalizePerformerName(p))
+      .filter((p) => p && isValidPerformerName(p));
+    return {
+      displayTitle: titleM?.[1]?.trim() || trimmed,
+      studio: studioM?.[1]?.trim() || undefined,
+      releaseDate: dateM?.[1] ? normalizeFlexDate(dateM[1]) : undefined,
+      performers,
+      sourceHint,
+    };
+  }
+
+  // 3. Delimited: Studio - Actors - Date - Title (with -, |, or —)
+  const delimited = trimmed.split(/\s+(?:-|–|—|\|)\s+/);
+  if (delimited.length >= 3) {
+    const dateIdx = delimited.findIndex((seg) => Boolean(normalizeFlexDate(seg)));
+    if (dateIdx >= 1) {
+      const studioSeg = delimited[0].trim();
+      const studioKey = studioSeg.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      const studio = STUDIO_ALIASES[studioKey] ?? (studioSeg || undefined);
+      const actorsRaw = dateIdx >= 2 ? delimited.slice(1, dateIdx).join(", ") : "";
+      const performers = actorsRaw
+        .split(/\s*(?:,|;|&|\+|\band\b)\s*/i)
+        .map((p) => normalizePerformerName(p))
+        .filter((p) => p && isValidPerformerName(p));
+      const titleSeg = delimited.slice(dateIdx + 1).join(" - ").trim();
+      return {
+        displayTitle: titleSeg || actorsRaw || studioSeg,
+        studio,
+        releaseDate: normalizeFlexDate(delimited[dateIdx]),
+        performers,
+        sourceHint,
+      };
+    }
+  }
+
   const isSceneRelease =
     /[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264|MP4)\b/i.test(trimmed) ||
     /^[A-Za-z0-9]+[._](?:\d{2}|\d{4})[._-]\d{2}[._-]\d{2}[._]/.test(trimmed);
   if (!isSceneRelease) {
-    return { displayTitle: trimmed, performers: [] };
+    return { displayTitle: trimmed, performers: [], sourceHint };
   }
 
   const qualityMatch = trimmed.match(/\b(2160p|4K|UHD|1080p|720p|480p)\b/i);
@@ -538,7 +620,7 @@ export function parseAdultReleaseTitle(rawTitle: string): ParsedAdultRelease {
       }
     }
     const displayTitle = cleanText || rawStudio || trimmed;
-    return { displayTitle, studio, releaseDate, performers, quality, codec };
+    return { displayTitle, studio, releaseDate, performers, quality, codec, sourceHint };
   }
 
   const parts = trimmed
@@ -550,6 +632,7 @@ export function parseAdultReleaseTitle(rawTitle: string): ParsedAdultRelease {
     performers: [],
     quality,
     codec,
+    sourceHint,
   };
 }
 
@@ -3235,4 +3318,162 @@ export async function searchAdultAllSources(
   if (tasks.length === 0) return 0;
   await Promise.allSettled(tasks);
   return tasks.length;
+}
+
+export type AdultMatchCandidate = {
+  id: string;
+  provider: "tpdb" | "stashdb" | "parsed";
+  title: string;
+  studio?: string;
+  releaseDate?: string;
+  description?: string;
+  poster?: string;
+  performers: string[];
+  tags: string[];
+};
+
+export async function searchAdultMatchCandidates(
+  query: string,
+  opts: {
+    tpdbApiKey?: string;
+    adultMetadataApis?: ReadonlyArray<{
+      id: string;
+      provider: string;
+      enabled: boolean;
+      endpoint: string;
+      apiKey: string;
+    }>;
+  },
+): Promise<AdultMatchCandidate[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const results: AdultMatchCandidate[] = [];
+  const seen = new Set<string>();
+  const pushCandidate = (c: AdultMatchCandidate) => {
+    const k = `${c.provider}:${c.id}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    results.push(c);
+  };
+
+  const tpdbApis = (opts.adultMetadataApis ?? []).filter(
+    (a) => a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim(),
+  );
+  const tpdbKey = (opts.tpdbApiKey ?? "").trim() || (tpdbApis[0]?.apiKey ?? "").trim();
+  const tpdbBase = (tpdbApis[0]?.endpoint || "https://api.theporndb.net").replace(/\/+$/, "");
+
+  const tasks: Promise<void>[] = [];
+  if (tpdbKey && typeof fetch === "function") {
+    tasks.push(
+      fetch(`${tpdbBase}/scenes?parse=${encodeURIComponent(q)}&per_page=8`, {
+        headers: { Authorization: `Bearer ${tpdbKey}`, Accept: "application/json" },
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ data?: Array<Record<string, unknown>> }>) : { data: [] }))
+        .then((json) => {
+          for (const s of json.data ?? []) {
+            const title = typeof s.title === "string" ? s.title.trim() : "";
+            if (!title) continue;
+            const perfs = Array.isArray(s.performers)
+              ? s.performers
+                  .map((p) => {
+                    const obj = p as { name?: string; image?: string };
+                    const n = obj.name?.trim() ?? "";
+                    if (n && obj.image) cachePerformerPortrait(n, obj.image);
+                    return n;
+                  })
+                  .filter(Boolean)
+              : [];
+            const tags = Array.isArray(s.tags)
+              ? s.tags.map((t) => (t as { name?: string }).name?.trim() ?? "").filter(Boolean)
+              : [];
+            const site = s.site as { name?: string } | undefined;
+            const bg = s.background as { large?: string; full?: string } | undefined;
+            pushCandidate({
+              id: String(s.id ?? title),
+              provider: "tpdb",
+              title,
+              studio: site?.name?.trim() || undefined,
+              releaseDate: typeof s.date === "string" ? s.date : undefined,
+              description: typeof s.description === "string" ? s.description : undefined,
+              poster: (typeof s.image === "string" ? s.image : undefined) ?? bg?.large ?? bg?.full,
+              performers: perfs,
+              tags,
+            });
+          }
+        })
+        .catch(() => {}),
+    );
+  }
+
+  const stashDbApi = (opts.adultMetadataApis ?? []).find(
+    (a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim(),
+  );
+  if (stashDbApi && typeof fetch === "function") {
+    const endpoint = stashDbApi.endpoint || "https://stashdb.org/graphql";
+    tasks.push(
+      fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ApiKey: stashDbApi.apiKey.trim(),
+        },
+        body: JSON.stringify({
+          query: `query($term:String!){ queryScenes(input:{ text:$term, per_page:8, page:1 }){ scenes{ id title date details images{ url } studio{ name } performers{ performer{ name images{ url } } } tags{ name } } } }`,
+          variables: { term: q },
+        }),
+        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json: { data?: { queryScenes?: { scenes?: Array<Record<string, unknown>> } } } | null) => {
+          for (const s of json?.data?.queryScenes?.scenes ?? []) {
+            const title = typeof s.title === "string" ? s.title.trim() : "";
+            if (!title) continue;
+            const perfs = Array.isArray(s.performers)
+              ? s.performers
+                  .map((p) => {
+                    const perf = (p as { performer?: { name?: string; images?: Array<{ url?: string }> } }).performer;
+                    const n = perf?.name?.trim() ?? "";
+                    const img = perf?.images?.[0]?.url;
+                    if (n && img) cachePerformerPortrait(n, img);
+                    return n;
+                  })
+                  .filter(Boolean)
+              : [];
+            const tags = Array.isArray(s.tags)
+              ? s.tags.map((t) => (t as { name?: string }).name?.trim() ?? "").filter(Boolean)
+              : [];
+            const imgs = Array.isArray(s.images) ? (s.images as Array<{ url?: string }>) : [];
+            const st = s.studio as { name?: string } | undefined;
+            pushCandidate({
+              id: String(s.id ?? title),
+              provider: "stashdb",
+              title,
+              studio: st?.name?.trim() || undefined,
+              releaseDate: typeof s.date === "string" ? s.date : undefined,
+              description: typeof s.details === "string" ? s.details : undefined,
+              poster: imgs[0]?.url,
+              performers: perfs,
+              tags,
+            });
+          }
+        })
+        .catch(() => {}),
+    );
+  }
+
+  await Promise.allSettled(tasks);
+
+  const parsed = parseAdultReleaseTitle(q);
+  pushCandidate({
+    id: `parsed:${slugId(q)}`,
+    provider: "parsed",
+    title: parsed.displayTitle,
+    studio: parsed.studio,
+    releaseDate: parsed.releaseDate,
+    performers: parsed.performers,
+    tags: [],
+  });
+
+  return results;
 }
