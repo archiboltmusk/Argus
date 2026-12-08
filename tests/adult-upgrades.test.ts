@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAdultGraph, isPlaceholderOrNonAdultInput, studioForReleaseCode } from "../src/lib/adult/graph";
+import { buildAdultGraph, isPlaceholderOrNonAdultInput, parseAdultReleaseTitle, studioForReleaseCode } from "../src/lib/adult/graph";
 import { evaluateSmartPlaylist } from "../src/lib/adult/collections";
 import { interpolateFunscriptPosition, parseFunscript } from "../src/lib/adult/funscript";
 

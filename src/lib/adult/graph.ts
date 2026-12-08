@@ -478,6 +478,81 @@ export function extractKnownStudioFromTitle(title: string): string | null {
   return STUDIO_ALIASES[key] ?? null;
 }
 
+export type ParsedAdultRelease = {
+  displayTitle: string;
+  studio?: string;
+  releaseDate?: string;
+  performers: string[];
+  quality?: string;
+  codec?: string;
+};
+
+const SCENE_TECH_TOKEN_RE = /^(?:xxx|4k|2160p|1080p|720p|480p|uhd|fhd|hd|hevc|x265|h265|x264|h264|mp4|mkv|wmv|avi|webrip|web|dl|web-dl|internal|repack|proper|vr|180|360|prt|ktr|nbq|swe6rus|galaxyrg|vsex)$/i;
+
+export function parseAdultReleaseTitle(rawTitle: string): ParsedAdultRelease {
+  const trimmed = rawTitle.trim();
+  const isSceneRelease =
+    /[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264|MP4)\b/i.test(trimmed) ||
+    /^[A-Za-z0-9]+[._](?:\d{2}|\d{4})[._-]\d{2}[._-]\d{2}[._]/.test(trimmed);
+  if (!isSceneRelease) {
+    return { displayTitle: trimmed, performers: [] };
+  }
+
+  const qualityMatch = trimmed.match(/\b(2160p|4K|UHD|1080p|720p|480p)\b/i);
+  const quality = qualityMatch
+    ? /2160p|4k|uhd/i.test(qualityMatch[1])
+      ? "4K"
+      : qualityMatch[1].toLowerCase()
+    : undefined;
+  const codecMatch = trimmed.match(/\b(HEVC|x265|h265|x264|h264)\b/i);
+  const codec = codecMatch
+    ? /hevc|265/i.test(codecMatch[1])
+      ? "HEVC"
+      : "H.264"
+    : undefined;
+
+  const dateMatch = trimmed.match(/^(.*?)[._](\d{2}|\d{4})[._-](\d{2})[._-](\d{2})[._](.+)$/);
+  if (dateMatch) {
+    const rawStudio = dateMatch[1].replace(/[._]+/g, " ").trim();
+    const yrRaw = dateMatch[2];
+    const year = yrRaw.length === 2 ? `20${yrRaw}` : yrRaw;
+    const releaseDate = `${year}-${dateMatch[3]}-${dateMatch[4]}`;
+    const studioKey = rawStudio.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const studio = STUDIO_ALIASES[studioKey] ?? (rawStudio || undefined);
+
+    const restTokens = dateMatch[5]
+      .replace(/-[A-Za-z0-9]+$/, "")
+      .split(/[._]+/)
+      .filter(Boolean);
+    const cleanTokens: string[] = [];
+    for (const tok of restTokens) {
+      if (SCENE_TECH_TOKEN_RE.test(tok)) break;
+      cleanTokens.push(tok);
+    }
+    const cleanText = cleanTokens.join(" ").trim();
+    const performers: string[] = [];
+    if (cleanTokens.length >= 2 && cleanTokens.length <= 3) {
+      const candidate = normalizePerformerName(cleanText);
+      if (candidate && isValidPerformerName(candidate)) {
+        performers.push(candidate);
+      }
+    }
+    const displayTitle = cleanText || rawStudio || trimmed;
+    return { displayTitle, studio, releaseDate, performers, quality, codec };
+  }
+
+  const parts = trimmed
+    .replace(/-[A-Za-z0-9]+$/, "")
+    .split(/[._]+/)
+    .filter((tok) => tok && !SCENE_TECH_TOKEN_RE.test(tok));
+  return {
+    displayTitle: parts.join(" ").trim() || trimmed,
+    performers: [],
+    quality,
+    codec,
+  };
+}
+
 export function extractStructuredPerformersFromTitle(title: string): string[] {
   let rest = title.trim();
   const studioPrefix = rest.match(/^([A-Za-z0-9 .&'’-]{2,36}?)\s*(?:-|–|:)\s+(.+)$/);
@@ -715,13 +790,14 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     const platformStudio = platformMatch
       ? platformStudioMap[platformMatch[1].toLowerCase()]
       : undefined;
+    const parsedRelease = parseAdultReleaseTitle(meta.name);
     const studio = isVerified
       ? explicitStudio
       : explicitStudio !== "Independent"
         ? explicitStudio
-        : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? platformStudio ?? "Independent");
+        : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? parsedRelease.studio ?? platformStudio ?? "Independent");
     const studioId = slugId(studio);
-    const yearNum = releaseYear(meta.releaseInfo);
+    const yearNum = releaseYear(meta.releaseInfo ?? parsedRelease.releaseDate);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
     const normTitle = normalizeTitle(meta.name);
     const dedupKey = code
@@ -734,7 +810,9 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       ? explicitPerformers
       : explicitPerformers.length > 0
         ? explicitPerformers
-        : extractStructuredPerformersFromTitle(meta.name);
+        : parsedRelease.performers.length > 0
+          ? parsedRelease.performers
+          : extractStructuredPerformersFromTitle(meta.name);
     const tags = extractTags(meta);
 
     const stashMatch = input.stashIds

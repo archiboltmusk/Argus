@@ -88,6 +88,7 @@ import {
   fetchAdultPerformerProfile,
   fetchStashServerScenes,
   localEntryToAdultInput,
+  parseAdultReleaseTitle,
   prefetchAdultPerformerProfiles,
   searchAdultGraph,
   slugId,
@@ -3329,7 +3330,10 @@ function SceneDetailView({
     };
   }, [scene.key, scene.performers.length, scene.studio, scene.sources, settings.tpdbApiKey, settings.adultMetadataApis]);
 
-  const displayDescription = lazyEnriched?.meta.description || scene.description;
+  const rawDescription = (lazyEnriched?.meta.description || scene.description || "").trim();
+  const displayDescription = /^\d+(?:\.\d+)?\s*(?:KB|MB|GB|TB)$/i.test(rawDescription)
+    ? ""
+    : rawDescription;
 
   const allSources = useMemo(() => {
     const seen = new Set(scene.sources.map((s) => `${s.addonId}:${s.meta.id}`));
@@ -3535,11 +3539,22 @@ function SceneDetailView({
   const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [copiedStreamId, setCopiedStreamId] = useState<string | null>(null);
+  const [streamFilter, setStreamFilter] = useState<"all" | "direct" | "p2p">("all");
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
+  const [profileTick, setProfileTick] = useState(0);
 
   useEffect(() => {
     setMediaTab("all");
     setLightboxSrc(null);
+    setStreamFilter("all");
+    setBookmarksOpen(false);
   }, [scene.key]);
+
+  useEffect(() => {
+    const onProfileUpdated = () => setProfileTick((n) => n + 1);
+    window.addEventListener("argus:adult-profile-updated", onProfileUpdated);
+    return () => window.removeEventListener("argus:adult-profile-updated", onProfileUpdated);
+  }, []);
 
   useEffect(() => {
     if (!lightboxSrc) return;
@@ -3554,11 +3569,22 @@ function SceneDetailView({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [lightboxSrc]);
 
+  const parsedRelease = useMemo(() => parseAdultReleaseTitle(scene.title), [scene.title]);
+  const effectiveCastNames = useMemo(() => {
+    const base = [...scene.performers];
+    for (const p of parsedRelease.performers) {
+      if (!base.some((e) => e.toLowerCase() === p.toLowerCase())) {
+        base.unshift(p);
+      }
+    }
+    return base;
+  }, [scene.performers, parsedRelease.performers]);
+
   useEffect(() => {
-    if (scene.performers.length === 0) return;
+    if (effectiveCastNames.length === 0) return;
     const controller = new AbortController();
     void prefetchAdultPerformerProfiles(
-      scene.performers,
+      effectiveCastNames,
       {
         tpdbApiKey: settings.tpdbApiKey,
         adultMetadataApis: settings.adultMetadataApis,
@@ -3570,6 +3596,7 @@ function SceneDetailView({
     return () => controller.abort();
   }, [
     scene.key,
+    effectiveCastNames.join("|"),
     settings.tpdbApiKey,
     settings.adultMetadataApis,
     settings.tmdbKey,
@@ -3578,13 +3605,15 @@ function SceneDetailView({
     .filter((s) => s.key !== scene.key)
     .slice(0, 10);
   const backdrop = scene.backdrop ?? scene.poster;
-  const castPerformers = scene.performers.map((name) => {
+  const cachedProfiles = useMemo(() => loadPersistentAdultCache().performers, [profileTick]);
+  const castPerformers = effectiveCastNames.map((name) => {
     const pid = slugId(name);
     const perf = graph.performerById.get(pid);
+    const cached = cachedProfiles[name.toLowerCase()] ?? cachedProfiles[pid];
     return {
       id: pid,
       name,
-      avatar: perf?.avatar,
+      avatar: cached?.avatar ?? perf?.avatar,
       sceneCount: perf?.sceneCount ?? 1,
     };
   });
@@ -3640,8 +3669,8 @@ function SceneDetailView({
               {scene.studio}
             </span>
 
-            <h1 className="font-display text-[44px] font-semibold leading-[1.03] tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.6)] sm:text-[54px]">
-              {scene.title}
+            <h1 className="break-words font-display text-[36px] font-semibold leading-[1.06] tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.6)] sm:text-[48px] lg:text-[54px]">
+              {parsedRelease.displayTitle}
             </h1>
 
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/85">
@@ -3650,9 +3679,19 @@ function SceneDetailView({
                   {scene.code}
                 </span>
               )}
-              {(scene.releaseInfo || scene.year) && (
+              {(parsedRelease.releaseDate || scene.releaseInfo || scene.year) && (
                 <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
-                  {scene.releaseInfo ?? scene.year}
+                  {parsedRelease.releaseDate ?? scene.releaseInfo ?? scene.year}
+                </span>
+              )}
+              {parsedRelease.quality && (
+                <span className="rounded-full bg-white/15 px-3 py-1 font-bold uppercase tracking-wider backdrop-blur-sm">
+                  {parsedRelease.quality}
+                </span>
+              )}
+              {parsedRelease.codec && (
+                <span className="rounded-full bg-white/10 px-3 py-1 font-medium backdrop-blur-sm">
+                  {parsedRelease.codec}
                 </span>
               )}
               {scene.runtime && (
@@ -3706,19 +3745,18 @@ function SceneDetailView({
                   <span>{t("Play")}</span>
                 </button>
               )}
-              {scene.sources
-                .filter((s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog")
-                .map((src) => (
-                  <button
-                    key={`${src.addonId}:${src.meta.id}`}
-                    type="button"
-                    onClick={() => onOpenSource(src)}
-                    className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-5 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
-                  >
-                    <Play size={13} fill="currentColor" />
-                    <span>{src.addonName}</span>
-                  </button>
-                ))}
+              <button
+                type="button"
+                onClick={() => setBookmarksOpen((v) => !v)}
+                className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[13.5px] font-semibold backdrop-blur-md transition-colors ${
+                  bookmarksOpen
+                    ? "border-accent/50 bg-accent/20 text-white"
+                    : "border-white/15 bg-white/10 text-white hover:bg-white/20"
+                }`}
+              >
+                <Bookmark size={14} />
+                <span>{t("Bookmarks")}</span>
+              </button>
               {onToggleFavorite && (
                 <button
                   type="button"
@@ -3841,63 +3879,112 @@ function SceneDetailView({
               {displayDescription || t("No scene description available from your metadata providers.")}
             </p>
           </div>
-          <div className="flex flex-col gap-2.5">
-            <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
-              {t("Available on")}
-            </span>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
+                {t("Streams & Sources")}
+              </span>
+              <FilterPillGroup
+                size="sm"
+                value={streamFilter}
+                onChange={setStreamFilter}
+                options={[
+                  { id: "all", label: t("All") },
+                  { id: "direct", label: t("Direct") },
+                  { id: "p2p", label: t("P2P") },
+                ]}
+              />
+            </div>
             {resolvedStreams.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                {resolvedStreams.slice(0, 6).map((st) => (
-                  <div key={st.id} className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenSource(
-                          st.url
-                            ? {
-                                ...st.source,
-                                streamUrl: st.url,
-                                streamHeaders: st.headers,
-                              }
-                            : st.source,
-                        )
-                      }
-                      className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-edge-soft bg-elevated px-3.5 py-2.5 text-start text-[12.5px] transition-colors hover:border-edge hover:bg-raised"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Play size={12} fill="currentColor" className="shrink-0 text-accent" />
-                        <span className="truncate font-semibold text-ink">{st.title}</span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="text-[11px] text-ink-muted">{st.addonName}</span>
-                        {st.quality && (
-                          <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
-                            {st.quality}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                    {st.url && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(st.url!);
-                          setCopiedStreamId(st.id);
-                          window.setTimeout(() => setCopiedStreamId((cur) => (cur === st.id ? null : cur)), 1800);
-                        }}
-                        title={t("Copy stream URL")}
-                        aria-label={t("Copy stream URL")}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-edge-soft bg-elevated text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+              <div className="flex flex-col gap-2">
+                {resolvedStreams
+                  .filter((st) => {
+                    if (streamFilter === "all") return true;
+                    const isP2p = Boolean(st.url?.startsWith("magnet:") || /\btorrent\b/i.test(`${st.title} ${st.addonName}`));
+                    return streamFilter === "p2p" ? isP2p : !isP2p;
+                  })
+                  .slice(0, 6)
+                  .map((st) => {
+                    const isP2p = Boolean(st.url?.startsWith("magnet:") || /\btorrent\b/i.test(`${st.title} ${st.addonName}`));
+                    const codec = /\b(?:hevc|x265|h265)\b/i.test(st.title)
+                      ? "HEVC"
+                      : /\b(?:x264|h264)\b/i.test(st.title)
+                        ? "H.264"
+                        : null;
+                    return (
+                      <div
+                        key={st.id}
+                        className="flex items-center gap-2 rounded-2xl border border-edge-soft bg-elevated/90 p-2.5 transition-colors hover:border-edge hover:bg-raised"
                       >
-                        {copiedStreamId === st.id ? (
-                          <Check size={13} className="text-emerald-400" />
-                        ) : (
-                          <Copy size={13} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenSource(
+                              st.url
+                                ? {
+                                    ...st.source,
+                                    streamUrl: st.url,
+                                    streamHeaders: st.headers,
+                                  }
+                                : st.source,
+                            )
+                          }
+                          className="flex min-w-0 flex-1 items-center gap-3 text-start"
+                        >
+                          {backdrop && (
+                            <img
+                              src={backdrop}
+                              alt=""
+                              className="hidden h-12 w-20 shrink-0 rounded-xl object-cover ring-1 ring-white/10 sm:block"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {st.quality && (
+                                <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent">
+                                  {st.quality}
+                                </span>
+                              )}
+                              {codec && (
+                                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                  {codec}
+                                </span>
+                              )}
+                              <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                                {isP2p ? "P2P" : "Direct"}
+                              </span>
+                              <span className="text-[11px] font-medium text-ink-muted">{st.addonName}</span>
+                            </div>
+                            <div className="mt-1 truncate text-[13px] font-semibold text-ink">
+                              {st.title}
+                            </div>
+                          </div>
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-canvas shadow">
+                            <Play size={13} fill="currentColor" />
+                          </span>
+                        </button>
+                        {st.url && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(st.url!);
+                              setCopiedStreamId(st.id);
+                              window.setTimeout(() => setCopiedStreamId((cur) => (cur === st.id ? null : cur)), 1800);
+                            }}
+                            title={t("Copy stream URL")}
+                            aria-label={t("Copy stream URL")}
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-edge-soft bg-surface text-ink-muted transition-colors hover:border-edge hover:text-ink"
+                          >
+                            {copiedStreamId === st.id ? (
+                              <Check size={13} className="text-emerald-400" />
+                            ) : (
+                              <Copy size={13} />
+                            )}
+                          </button>
                         )}
-                      </button>
-                    )}
-                  </div>
-                ))}
+                      </div>
+                    );
+                  })}
               </div>
             )}
             {(() => {
@@ -3951,44 +4038,47 @@ function SceneDetailView({
                 </div>
               );
             })()}
-            <div className="mt-4 flex flex-col gap-2">
+            {(bookmarksOpen || bookmarks.length > 0 || sceneMarkers.length > 0) && (
+            <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5">
               <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
                 <Bookmark size={11} className="text-accent" />
                 <span>{t("Bookmarks")}</span>
               </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <input
-                  type="text"
-                  value={bmTime}
-                  onChange={(e) => setBmTime(e.target.value)}
-                  placeholder="mm:ss"
-                  className="h-8 w-20 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
-                />
-                <input
-                  type="text"
-                  value={bmLabel}
-                  onChange={(e) => setBmLabel(e.target.value)}
-                  placeholder={t("Moment label")}
-                  className="h-8 w-36 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const parts = bmTime.trim().split(":").map(Number);
-                    const sec =
-                      parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])
-                        ? parts[0] * 60 + parts[1]
-                        : Number(bmTime) || 0;
-                    const next = addSceneBookmark(scene.key, sec, bmLabel);
-                    setBookmarks(next.bookmarks[scene.key] ?? []);
-                    setBmTime("");
-                    setBmLabel("");
-                  }}
-                  className="h-8 rounded-full bg-accent px-3 text-[12px] font-semibold text-accent-contrast hover:opacity-90"
-                >
-                  {t("Add")}
-                </button>
-              </div>
+              {bookmarksOpen && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={bmTime}
+                    onChange={(e) => setBmTime(e.target.value)}
+                    placeholder="mm:ss"
+                    className="h-8 w-20 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
+                  />
+                  <input
+                    type="text"
+                    value={bmLabel}
+                    onChange={(e) => setBmLabel(e.target.value)}
+                    placeholder={t("Moment label")}
+                    className="h-8 w-36 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] text-ink outline-none focus-visible:border-accent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parts = bmTime.trim().split(":").map(Number);
+                      const sec =
+                        parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])
+                          ? parts[0] * 60 + parts[1]
+                          : Number(bmTime) || 0;
+                      const next = addSceneBookmark(scene.key, sec, bmLabel);
+                      setBookmarks(next.bookmarks[scene.key] ?? []);
+                      setBmTime("");
+                      setBmLabel("");
+                    }}
+                    className="h-8 rounded-full bg-accent px-3 text-[12px] font-semibold text-accent-contrast hover:opacity-90"
+                  >
+                    {t("Add")}
+                  </button>
+                </div>
+              )}
               {bookmarks.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {bookmarks.map((bm) => (
@@ -4081,6 +4171,7 @@ function SceneDetailView({
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
 
@@ -4103,7 +4194,7 @@ function SceneDetailView({
               {t("Release date")}
             </span>
             <span className="text-[14.5px] font-medium text-ink">
-              {scene.releaseInfo ?? scene.year ?? "—"}
+              {parsedRelease.releaseDate ?? scene.releaseInfo ?? scene.year ?? "—"}
             </span>
           </div>
           <div className="flex flex-col gap-1">
@@ -4126,9 +4217,12 @@ function SceneDetailView({
                   key={p.id}
                   type="button"
                   onClick={() => onSelectPerformer(p.id)}
-                  className="group flex flex-col gap-2 text-start"
+                  className="group flex flex-col gap-2 rounded-2xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <div className="w-full overflow-hidden rounded-2xl border border-edge-soft bg-elevated transition-all group-hover:border-edge">
+                  <div
+                    className="w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge"
+                    style={{ borderRadius: settings.posterRadius }}
+                  >
                     <Poster src={p.avatar} seed={p.id} ratio="portrait" />
                   </div>
                   <div className="flex flex-col gap-0.5 px-0.5">
