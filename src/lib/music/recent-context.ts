@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { requestMusicExplore, type MusicExploreRequest } from "./navigation";
 import { hydrateJsonStore, readJsonStore, readLocalJson, writeLocalJson } from "./local-store";
+import { filterBlockedTracks } from "./artist-blocks";
 import { musicTrackKeys } from "./playlist-membership";
 import { dedupeMusicTracks } from "./track-identity";
 import type { MusicTrack } from "./types";
@@ -327,7 +328,6 @@ export async function reopenMusicMix(
     ).readMadeForYouMix(context.id, activeProfileId());
     await hydrateMusicContextTracks();
     const { mixRecordings } = await import("./mix-quality");
-    const { filterBlockedTracks } = await import("./artist-blocks");
     const { dailyMixHasVariety, dailyArtistKey } = await import("./daily-discovery-selection");
     const queue =
       mix?.tracks ??

@@ -6,7 +6,7 @@ export type DevicePlaybackProfile = {
   playerMacEdr?: boolean;
   audioOutputLatencyMs?: number;
   mpvDownmixStereo?: boolean;
-  audioProfile?: "off" | "flat" | "bass" | "vocal" | "less-bass" | "night";
+  audioProfile?: string;
   updatedAt: number;
 };
 

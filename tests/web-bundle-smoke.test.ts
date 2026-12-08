@@ -58,11 +58,20 @@ describe("web bundle & shell architecture invariants", () => {
     const htmlPath = join(ROOT, "dist-web/index.html");
     if (existsSync(htmlPath)) {
       const html = readFileSync(htmlPath, "utf8");
+      assert.ok(html.includes('id="root"'), "Expected #root mount point in dist-web/index.html");
       const preloadCount = (html.match(/rel="modulepreload"/g) ?? []).length;
       assert.ok(
         preloadCount <= 8,
         `Expected <= 8 modulepreload links in dist-web/index.html, got ${preloadCount}`,
       );
+      const scripts = [...html.matchAll(/src="\.\/([^"]+\.js)"/g)].map((m) => m[1]);
+      assert.ok(scripts.length >= 1, "Expected at least one entry script in dist-web/index.html");
+      for (const scriptPath of scripts) {
+        assert.ok(
+          existsSync(join(ROOT, "dist-web", scriptPath)),
+          `Expected ${scriptPath} to exist`,
+        );
+      }
     }
   });
 });
