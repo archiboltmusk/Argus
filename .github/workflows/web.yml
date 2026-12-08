@@ -75,6 +75,7 @@ jobs:
         if: success() || failure()
         run: |
           set -euo pipefail
+          sudo sed -i -E 's#azure\.(archive|ports)\.ubuntu\.com#\1.ubuntu.com#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
           pnpm dev --host 127.0.0.1 > "$RUNNER_TEMP/playback-vite.log" 2>&1 &
