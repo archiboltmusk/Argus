@@ -287,8 +287,54 @@ const STUDIO_ALIASES: Record<string, string> = {
   oppai: "Oppai",
 };
 
+const STUDIO_NETWORK_PARENTS: Record<string, string> = {
+  sislovesme: "TeamSkeet",
+  exxxtrasmall: "TeamSkeet",
+  familystrokes: "TeamSkeet",
+  brattamer: "TeamSkeet",
+  teamskeetselects: "TeamSkeet",
+  tiny4k: "TeamSkeet",
+  lubed: "TeamSkeet",
+  povd: "TeamSkeet",
+  passionhd: "TeamSkeet",
+  exploitedteens: "TeamSkeet",
+  myfamilypies: "TeamSkeet",
+  mommysgirl: "TeamSkeet",
+  blacked: "Vixen Media Group",
+  blackedraw: "Vixen Media Group",
+  tushy: "Vixen Media Group",
+  tushyraw: "Vixen Media Group",
+  vixen: "Vixen Media Group",
+  deeper: "Vixen Media Group",
+  slayed: "Vixen Media Group",
+  brazzers: "MindGeek",
+  realitykings: "MindGeek",
+  mofos: "MindGeek",
+  twistys: "MindGeek",
+  babes: "MindGeek",
+  digitalplayground: "MindGeek",
+  puretaboo: "Adult Time",
+  girlsway: "Adult Time",
+  devilsfilm: "Adult Time",
+  nurumassage: "Adult Time",
+  faketaxi: "Fake Hub",
+  publicagent: "Fake Hub",
+};
+
+function parentStudioFor(studioName: string): string | undefined {
+  const key = studioName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return STUDIO_NETWORK_PARENTS[key];
+}
+
 const PERFORMER_ALIASES: Record<string, string> = {
   "doris ivy": "Gina Gerson",
+  "kagney linn": "Kagney Linn Karter",
+  "chloe amore": "Chloe Amour",
+  "danni daniels": "Dani Daniels",
+  "dillon harper": "Dillion Harper",
+  "remy la croix": "Remy LaCroix",
+  "abigaile johnson": "Abigail Johnson",
+  "kissa sins": "Kissa Sins",
 };
 
 function normalizeStudioName(name: string): string {
@@ -809,6 +855,19 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     }
   };
 
+  const isRawOrBracketedTitle = (t: string): boolean => {
+    const trimmed = t.trim();
+    return (
+      /^\[[^\]]+\]/.test(trimmed) ||
+      /[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264)\b/i.test(trimmed) ||
+      /\b\d{2}\s+\d{2}\s+\d{2}\b/.test(trimmed) ||
+      /â€/.test(trimmed)
+    );
+  };
+
+  const isSizeOnlyDesc = (d?: string): boolean =>
+    !d || /^\d+(?:\.\d+)?\s*(?:KB|MB|GB|TB)$/i.test(d.trim());
+
   const mergeIntoScene = (
     existing: AdultScene,
     input: AdultSceneInput,
@@ -819,6 +878,10 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     tags: string[],
   ) => {
     const { meta } = input;
+    const isVerifiedSource =
+      input.metadataSource === "tpdb" ||
+      input.metadataSource === "stashdb" ||
+      input.metadataSource === "stash";
     if (!existing.sources.some((s) => s.addonId === input.addonId && s.meta.id === meta.id)) {
       existing.sources.push({
         addonId: input.addonId,
@@ -833,8 +896,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       });
     }
     if (
-      /[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264)\b/i.test(existing.title) &&
-      !/[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264)\b/i.test(meta.name)
+      (isVerifiedSource && !isRawOrBracketedTitle(meta.name)) ||
+      (isRawOrBracketedTitle(existing.title) && !isRawOrBracketedTitle(meta.name))
     ) {
       existing.title = cleanDisplayTitle(meta.name);
     }
@@ -842,9 +905,10 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       existing.studio = studio;
       existing.studioId = studioId;
     }
-    if (!existing.parentStudio && input.parentStudio) {
-      existing.parentStudio = input.parentStudio;
-      existing.parentStudioId = slugId(input.parentStudio);
+    const resolvedParent = input.parentStudio ?? parentStudioFor(existing.studio) ?? parentStudioFor(studio);
+    if (!existing.parentStudio && resolvedParent && slugId(resolvedParent) !== existing.studioId) {
+      existing.parentStudio = resolvedParent;
+      existing.parentStudioId = slugId(resolvedParent);
     }
     if (!existing.year && year) existing.year = year;
     if (!existing.releaseInfo && meta.releaseInfo) {
@@ -853,7 +917,13 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     if (!existing.runtime && meta.runtime) existing.runtime = meta.runtime;
     if (!existing.poster && meta.poster) existing.poster = meta.poster;
     if (!existing.backdrop && meta.background) existing.backdrop = meta.background;
-    if (!existing.description && meta.description) existing.description = meta.description;
+    if (
+      meta.description &&
+      (isSizeOnlyDesc(existing.description) ||
+        (isVerifiedSource && !isSizeOnlyDesc(meta.description)))
+    ) {
+      existing.description = meta.description;
+    }
     if (!existing.vttUrl && input.vttUrl) existing.vttUrl = input.vttUrl;
     if (!existing.spriteUrl && input.spriteUrl) existing.spriteUrl = input.spriteUrl;
     if (!existing.stashId && input.stashId) existing.stashId = input.stashId;
@@ -1052,6 +1122,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       : year
         ? Date.UTC(year, 0, 1)
         : 0;
+    const resolvedParent = input.parentStudio ?? parentStudioFor(studio);
     const created: AdultScene = {
       key: dedupKey,
       code,
@@ -1065,8 +1136,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       runtime: meta.runtime,
       studio,
       studioId,
-      parentStudio: input.parentStudio,
-      parentStudioId: input.parentStudio ? slugId(input.parentStudio) : undefined,
+      parentStudio: resolvedParent && slugId(resolvedParent) !== studioId ? resolvedParent : undefined,
+      parentStudioId: resolvedParent && slugId(resolvedParent) !== studioId ? slugId(resolvedParent) : undefined,
       performers,
       tags,
       sources: [

@@ -228,3 +228,60 @@ test("cleanDisplayTitle decodes mojibake and strips 4-char release hash suffixes
     "\"Please, Keep Me Warm?\" Fucking The Cold Out Of Each Other",
   );
 });
+
+test("mergeIntoScene upgrades bracketed/date-coded titles & size-only descriptions, and rolls up studio networks", () => {
+  const graph = buildAdultGraph([
+    {
+      addonId: "tpb19",
+      addonName: "TPB 4K Porn (19/28)",
+      meta: {
+        id: "tpb19:1",
+        type: "movie",
+        name: "[Exxxtra Small] Tomi Moon",
+        description: "1.42 GB",
+        releaseInfo: "2026-08-06",
+        studio: "ExxxtraSmall",
+        cast: ["Tomi Moon"],
+      } as any,
+    },
+    {
+      addonId: "tpdb",
+      addonName: "ThePornDB",
+      metadataSource: "tpdb",
+      meta: {
+        id: "tpdb:burglars",
+        type: "movie",
+        name: "I've Always Wanted To Be Fucked By Burglars",
+        description: "Tomi Moon debuts in this ExxxtraSmall scene.",
+        releaseInfo: "2026-08-06",
+        studio: "ExxxtraSmall",
+        cast: ["Tomi Moon", "Doris Ivy"],
+      } as any,
+    },
+    {
+      addonId: "tpb20",
+      addonName: "TPB 4K Porn (20/28)",
+      meta: {
+        id: "tpb20:2",
+        type: "movie",
+        name: "SisLovesMe 26 12 05 Tomi Moon",
+        releaseInfo: "2026-12-05",
+        studio: "SisLovesMe",
+        cast: ["Tomi Moon"],
+      } as any,
+    },
+  ]);
+
+  assert.equal(graph.scenes.length, 2);
+  const burglars = graph.scenes.find((s) => s.studio === "ExxxtraSmall");
+  assert.ok(burglars);
+  assert.equal(burglars.title, "I've Always Wanted To Be Fucked By Burglars");
+  assert.equal(burglars.description, "Tomi Moon debuts in this ExxxtraSmall scene.");
+  assert.equal(burglars.parentStudio, "TeamSkeet");
+  assert.ok(burglars.performers.includes("Gina Gerson"));
+
+  const exxxtra = graph.studioById.get("exxxtrasmall");
+  assert.equal(exxxtra?.parentStudio?.name, "TeamSkeet");
+  const sislovesme = graph.studioById.get("sislovesme");
+  assert.equal(sislovesme?.parentStudio?.name, "TeamSkeet");
+});

@@ -31,6 +31,8 @@ import {
   ThumbsUp,
   Trash2,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { AgeGateModal } from "@/components/age-gate-modal";
@@ -142,6 +144,10 @@ import { RowControls } from "@/views/home/row-controls";
 const ADULT_CACHE_TTL_MS = 30 * 60 * 1000;
 const ADULT_PERSISTED_SNAPSHOT_KEY = "argus.adult.snapshot.v1";
 
+function adultSnapshotStorageKey(profileId?: string): string {
+  return profileId ? `${ADULT_PERSISTED_SNAPSHOT_KEY}:${profileId}` : ADULT_PERSISTED_SNAPSHOT_KEY;
+}
+
 type AdultSnapshot = {
   signature: string;
   inputs: AdultSceneInput[];
@@ -149,10 +155,12 @@ type AdultSnapshot = {
   fetchedAt: number;
 };
 
-function readPersistedAdultSnapshot(): AdultSnapshot | null {
+function readPersistedAdultSnapshot(profileId?: string): AdultSnapshot | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(ADULT_PERSISTED_SNAPSHOT_KEY);
+    const raw =
+      window.localStorage.getItem(adultSnapshotStorageKey(profileId)) ??
+      (profileId ? null : window.localStorage.getItem(ADULT_PERSISTED_SNAPSHOT_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AdultSnapshot;
     if (!parsed || !Array.isArray(parsed.inputs)) return null;
@@ -162,7 +170,7 @@ function readPersistedAdultSnapshot(): AdultSnapshot | null {
   }
 }
 
-function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
+function writePersistedAdultSnapshot(snap: AdultSnapshot, profileId?: string): void {
   if (typeof window === "undefined") return;
   void writeAdultSnapshotIdb(snap);
   try {
@@ -170,9 +178,19 @@ function writePersistedAdultSnapshot(snap: AdultSnapshot): void {
       ...snap,
       inputs: snap.inputs.slice(0, 300),
     };
-    window.localStorage.setItem(ADULT_PERSISTED_SNAPSHOT_KEY, JSON.stringify(trimmed));
+    window.localStorage.setItem(adultSnapshotStorageKey(profileId), JSON.stringify(trimmed));
   } catch {
     /* ignore quota errors */
+  }
+}
+
+function clearPersistedAdultSnapshot(profileId?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ADULT_PERSISTED_SNAPSHOT_KEY);
+    if (profileId) window.localStorage.removeItem(adultSnapshotStorageKey(profileId));
+  } catch {
+    /* ignore */
   }
 }
 
@@ -276,12 +294,15 @@ export function AdultView({ active }: { active: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pageRows = usePageRows("adult");
 
+  const graphRef = useRef<ReturnType<typeof buildAdultGraph> | null>(null);
+
   const lockAdultHub = () => {
     const next = { ...settings.hideContent, adult: true };
     update({ hideContent: next });
     if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
     cachedAdultSnapshot = null;
     void clearAdultSnapshotIdb();
+    clearPersistedAdultSnapshot(activeProfile?.id);
     setFocusStack([]);
     setView("home");
   };
@@ -330,7 +351,7 @@ export function AdultView({ active }: { active: boolean }) {
   useEffect(() => {
     if (inputs.length === 0 || !cachedAdultSnapshot) return;
     const timer = window.setTimeout(() => {
-      if (cachedAdultSnapshot) writePersistedAdultSnapshot(cachedAdultSnapshot);
+      if (cachedAdultSnapshot) writePersistedAdultSnapshot(cachedAdultSnapshot, activeProfile?.id);
     }, 400);
     return () => window.clearTimeout(timer);
   }, [inputs]);
@@ -551,12 +572,26 @@ export function AdultView({ active }: { active: boolean }) {
     };
     window.addEventListener("argus:adult-focus", onFocusEvent);
     const onAdultSearch = (e: Event) => {
-      const q = (e as CustomEvent<string>).detail;
-      if (typeof q === "string" && q.trim()) {
-        setQuery(q.trim());
-        setFocusStack([]);
-        setTab("discover");
+      const raw = (e as CustomEvent<string>).detail;
+      const trimmed = typeof raw === "string" ? raw.trim() : "";
+      if (!trimmed) return;
+      const lower = trimmed.toLowerCase();
+      const curGraph = graphRef.current;
+      const perfMatch = curGraph?.performers.find((p) => p.name.toLowerCase() === lower);
+      if (perfMatch) {
+        setQuery("");
+        setFocusStack([{ kind: "performer", id: perfMatch.id }]);
+        return;
       }
+      const studioMatch = curGraph?.studios.find((s) => s.name.toLowerCase() === lower);
+      if (studioMatch) {
+        setQuery("");
+        setFocusStack([{ kind: "studio", id: studioMatch.id }]);
+        return;
+      }
+      setQuery(trimmed);
+      setFocusStack([]);
+      setTab("discover");
     };
     window.addEventListener("argus:adult-search", onAdultSearch);
     return () => {
@@ -749,7 +784,7 @@ export function AdultView({ active }: { active: boolean }) {
           hasMoreCatalogs: extra,
           fetchedAt: Date.now(),
         };
-        writePersistedAdultSnapshot(cachedAdultSnapshot);
+        writePersistedAdultSnapshot(cachedAdultSnapshot, activeProfile?.id);
         setInputs(combined);
         setLoading(false);
       } finally {
@@ -802,6 +837,7 @@ export function AdultView({ active }: { active: boolean }) {
   }, [active, loading, hasApis, inputs, cacheSignature, hasMoreCatalogs, settings.tpdbApiKey, settings.adultMetadataApis]);
 
   const graph = useMemo(() => buildAdultGraph(inputs), [inputs]);
+  graphRef.current = graph;
   const performerProfiles = useMemo(() => loadPersistentAdultCache().performers, [profileTick]);
   const searchAffinity = useMemo(
     () => ({
@@ -848,16 +884,21 @@ export function AdultView({ active }: { active: boolean }) {
 
   const heroScenes = useMemo(() => {
     const disliked = new Set(prefs.dislikedSceneKeys);
-    const likedPerfs = new Set(prefs.likedPerformers);
-    const likedStudios = new Set(prefs.likedStudios);
-    const likedTags = new Set(prefs.likedTags);
+    const likedPerfs = new Set(prefs.likedPerformers.map((x) => x.toLowerCase()));
+    const likedStudios = new Set(prefs.likedStudios.map((x) => x.toLowerCase()));
+    const likedTags = new Set(prefs.likedTags.map((x) => x.toLowerCase()));
     return graph.scenes
       .filter((s) => (s.backdrop || s.poster) && !disliked.has(s.key))
       .map((s) => {
         let score = 0;
-        if (likedStudios.has(s.studio)) score += 2;
-        for (const p of s.performers) if (likedPerfs.has(p)) score += 3;
-        for (const tg of s.tags) if (likedTags.has(tg)) score += 1;
+        if (likedStudios.has(s.studio.toLowerCase())) score += 2;
+        for (const p of s.performers) if (likedPerfs.has(p.toLowerCase())) score += 3;
+        for (const tg of s.tags) if (likedTags.has(tg.toLowerCase())) score += 1;
+        const rating = prefs.sceneRatings?.[s.key] ?? s.rating100 ?? 0;
+        if (rating >= 80) score += 4;
+        else if (rating > 0 && rating <= 40) score -= 3;
+        const oCount = Math.max(prefs.sceneOCounts?.[s.key] ?? 0, s.oCounter ?? 0);
+        if (oCount > 0) score += Math.min(4, oCount * 1.5);
         return { s, score };
       })
       .sort((a, b) => b.score - a.score || (b.s.year ?? 0) - (a.s.year ?? 0))
@@ -1179,12 +1220,7 @@ export function AdultView({ active }: { active: boolean }) {
             {!settings.hideContent.adult && (
               <button
                 type="button"
-                onClick={() => {
-                  const next = { ...settings.hideContent, adult: true };
-                  update({ hideContent: next });
-                  if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
-                  setFocusStack([]);
-                }}
+                onClick={lockAdultHub}
                 title={t("Lock Adult Hub")}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
               >
@@ -1256,12 +1292,7 @@ export function AdultView({ active }: { active: boolean }) {
                 {!settings.hideContent.adult && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const next = { ...settings.hideContent, adult: true };
-                      update({ hideContent: next });
-                      if (activeProfile) updateProfile(activeProfile.id, { hideContent: next });
-                      setFocusStack([]);
-                    }}
+                    onClick={lockAdultHub}
                     title={t("Lock Adult Hub")}
                     className="inline-flex h-10 items-center gap-2 rounded-full border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
                   >
@@ -2400,16 +2431,30 @@ export function AdultView({ active }: { active: boolean }) {
                 .filter((sc): sc is AdultScene => Boolean(sc))
                 .slice(0, 12);
 
+              const dislikedSet = new Set(prefs.dislikedSceneKeys);
               const likedPerfs = new Set(prefs.likedPerformers.map((x) => x.toLowerCase()));
               const likedStuds = new Set(prefs.likedStudios.map((x) => x.toLowerCase()));
               const likedTgs = new Set(prefs.likedTags.map((x) => x.toLowerCase()));
+              for (const sc of filtered.scenes) {
+                const r = prefs.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0;
+                const oc = Math.max(prefs.sceneOCounts?.[sc.key] ?? 0, sc.oCounter ?? 0);
+                if (r >= 80 || oc > 0) {
+                  if (sc.studio !== "Independent") likedStuds.add(sc.studio.toLowerCase());
+                  for (const p of sc.performers) likedPerfs.add(p.toLowerCase());
+                  for (const tg of sc.tags.slice(0, 4)) likedTgs.add(tg.toLowerCase());
+                }
+              }
               const forYou = (likedPerfs.size > 0 || likedStuds.size > 0 || likedTgs.size > 0)
                 ? filtered.scenes
-                    .filter((sc) => !watchedCounts.has(sc.key))
+                    .filter((sc) => !watchedCounts.has(sc.key) && !dislikedSet.has(sc.key))
                     .map((sc) => {
                       let score = likedStuds.has(sc.studio.toLowerCase()) ? 2 : 0;
                       for (const p of sc.performers) if (likedPerfs.has(p.toLowerCase())) score += 3;
                       for (const tg of sc.tags) if (likedTgs.has(tg.toLowerCase())) score += 1;
+                      const r = prefs.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0;
+                      if (r >= 80) score += 3;
+                      const oc = Math.max(prefs.sceneOCounts?.[sc.key] ?? 0, sc.oCounter ?? 0);
+                      if (oc > 0) score += Math.min(3, oc);
                       return { sc, score };
                     })
                     .filter((x) => x.score > 0)
@@ -6005,10 +6050,15 @@ function AdultReelsFeed({
   }, [scenes, dislikedSceneKeys]);
 
   const currentScene = reelScenes[activeIdx] ?? null;
+  const nextScene = reelScenes[activeIdx + 1] ?? null;
+  const nextDirectVideo = nextScene?.sources.find((src) => /\.(?:mp4|webm)(?:\?|$)/i.test(src.streamUrl ?? ""))?.streamUrl;
 
   useEffect(() => {
     setActiveCues([]);
     setSpriteFrameIdx(0);
+    if (nextScene?.vttUrl) {
+      void loadSpriteCues(nextScene.vttUrl, nextScene.spriteUrl).catch(() => {});
+    }
     if (!currentScene?.vttUrl) return;
     let cancelled = false;
     void loadSpriteCues(currentScene.vttUrl, currentScene.spriteUrl).then((cues) => {
@@ -6017,7 +6067,7 @@ function AdultReelsFeed({
     return () => {
       cancelled = true;
     };
-  }, [currentScene?.key, currentScene?.vttUrl, currentScene?.spriteUrl]);
+  }, [currentScene?.key, currentScene?.vttUrl, currentScene?.spriteUrl, nextScene?.vttUrl, nextScene?.spriteUrl]);
 
   useEffect(() => {
     if (activeCues.length < 2) return;
@@ -6047,11 +6097,14 @@ function AdultReelsFeed({
         jumpTo(activeIdx - 1);
       } else if (e.key.toLowerCase() === "m") {
         setMuted((v) => !v);
+      } else if ((e.key.toLowerCase() === "o" || e.key === "Enter") && currentScene) {
+        e.preventDefault();
+        onOpenScene(currentScene.key);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeIdx, reelScenes.length]);
+  }, [activeIdx, reelScenes.length, currentScene, onOpenScene]);
 
   if (reelScenes.length === 0) {
     return (
@@ -6204,9 +6257,11 @@ function AdultReelsFeed({
                     <button
                       type="button"
                       onClick={() => setMuted((v) => !v)}
-                      className="rounded-full border border-white/20 bg-black/50 px-2.5 py-1 text-[10.5px] font-semibold text-white backdrop-blur-md hover:bg-black/75"
+                      aria-label={muted ? t("Unmute") : t("Mute")}
+                      title={muted ? t("Unmute (M)") : t("Mute (M)")}
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white backdrop-blur-md transition-colors hover:bg-black/75"
                     >
-                      {muted ? t("Muted") : t("Sound")}
+                      {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
                     </button>
                   )}
                   <span className="font-mono text-[11px] text-white/70">
@@ -6218,6 +6273,17 @@ function AdultReelsFeed({
           );
         })}
       </div>
+      {nextDirectVideo && (
+        <video
+          key={`preload:${nextDirectVideo}`}
+          src={nextDirectVideo}
+          preload="metadata"
+          muted
+          playsInline
+          className="hidden"
+          aria-hidden="true"
+        />
+      )}
       <div className="mt-3 flex items-center justify-center gap-2 text-[12px] text-ink-muted">
         <button
           type="button"
