@@ -421,7 +421,7 @@ function extractStudio(input: AdultSceneInput): string {
     production?: string;
   };
   const descStudioMatch = (m.description ?? "").match(
-    /\bStudio\s*:\s*([^\n]+?)(?=\s+(?:Released|Release\s*Date|Date|Duration|Runtime|Cast|Actors|Performers|Tags|Genres|Description)\s*:|$|\n)/i,
+    /\b(?:Studio|Uploader|Channel|Site)\s*:\s*([^\n]+?)(?=\s+(?:Released|Release\s*Date|Date|Duration|Runtime|Cast|Actors?|Performers?|Tags?|Genres?|Description)\s*:|$|\n)/i,
   );
   const candidate =
     m.studio?.trim() ||
@@ -782,12 +782,30 @@ export function parsePerformersFromTitle(title: string): string[] {
     });
 }
 
+function parsePerformersFromDescription(desc?: string): string[] {
+  if (!desc) return [];
+  const m = desc.match(
+    /\b(?:Actors?|Cast|Performers?)\s*:\s*([^\n]+?)(?=\s+(?:Studio|Uploader|Channel|Site|Released|Release\s*Date|Date|Duration|Runtime|Tags?|Genres?|Categories?|Description)\s*:|$|\n)/i,
+  );
+  if (!m?.[1]) return [];
+  return m[1]
+    .split(/\s*(?:,|;|&|\+|\band\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function extractPerformers(meta: Meta): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   const castMeta = meta as Meta & { cast?: string[]; director?: string[] };
   const raw = [...(castMeta.cast ?? []), ...(castMeta.director ?? [])];
-  const sourceList = raw.length > 0 ? raw : parsePerformersFromTitle(meta.name ?? "");
+  const descPerformers = raw.length === 0 ? parsePerformersFromDescription(meta.description) : [];
+  const sourceList =
+    raw.length > 0
+      ? raw
+      : descPerformers.length > 0
+        ? descPerformers
+        : parsePerformersFromTitle(meta.name ?? "");
   for (const name of sourceList) {
     const clean = normalizePerformerName(name ?? "");
     if (!clean || !isValidPerformerName(clean)) continue;
@@ -804,7 +822,16 @@ const JUNK_TAG_RE = /^(?:missing cover image|missing description|missing or remo
 function extractTags(meta: Meta): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const g of meta.genres ?? []) {
+  const descTagsMatch = (meta.description ?? "").match(
+    /\b(?:Tags?|Genres?|Categories?)\s*:\s*([^\n]+?)(?=\s+(?:Studio|Uploader|Channel|Site|Released|Release\s*Date|Date|Duration|Runtime|Actors?|Cast|Performers?|Description)\s*:|$|\n)/i,
+  );
+  const descTags = descTagsMatch?.[1]
+    ? descTagsMatch[1]
+        .split(/\s*(?:,|;|\|)\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  for (const g of [...(meta.genres ?? []), ...descTags]) {
     const clean = (g ?? "").trim();
     if (!clean || JUNK_TAG_RE.test(clean)) continue;
     const key = clean.toLowerCase();
@@ -973,7 +1000,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     const explicitStudio = extractStudio(input);
     const platformMatch =
       `${input.catalogName ?? ""} ${meta.id} ${input.addonName ?? ""}`.match(
-        /\b(eporner|porntrex|xhamster|pornhub|xvideos|chaturbate|onlyfans|manyvids|fansly|whoreshub|pimpbunny|viralxxx|spankbang)\b/i,
+        /\b(eporner|porntrex|xhamster|pornhub|xvideos|chaturbate|onlyfans|manyvids|fansly|whoreshub|pimpbunny|viralxxx|spankbang|hqporner|beeg|youporn|redtube|xnxx|txxx|vjav|javgg|missav|supjav|hanime|hentaihaven|rule34|nhentai)\b/i,
       );
     const platformStudioMap: Record<string, string> = {
       eporner: "Eporner",
@@ -989,6 +1016,20 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       pimpbunny: "PimpBunny",
       viralxxx: "ViralXXX",
       spankbang: "SpankBang",
+      hqporner: "HQPorner",
+      beeg: "Beeg",
+      youporn: "YouPorn",
+      redtube: "RedTube",
+      xnxx: "XNXX",
+      txxx: "TXXX",
+      vjav: "VJAV",
+      javgg: "JAVGG",
+      missav: "MissAV",
+      supjav: "SupJAV",
+      hanime: "Hanime",
+      hentaihaven: "HentaiHaven",
+      rule34: "Rule34",
+      nhentai: "nHentai",
     };
     const platformStudio = platformMatch
       ? platformStudioMap[platformMatch[1].toLowerCase()]

@@ -11,6 +11,7 @@ import { buildAdultGraph, enrichAdultInputsWithApis, parseAdultReleaseTitle, pre
 import { getActiveStashConfig, stashFetchSceneDelta, stashIncrementOCounter, stashUpdateSceneRating, stashUpdateSceneTags } from "@/lib/adult/stash-sync";
 import { useDebridClients } from "@/lib/debrid/registry";
 import { useT } from "@/lib/i18n";
+import { CATALOG_REQUEST_TIMEOUT_MS, SELF_HOSTED_CATALOG_TIMEOUT_MS, isSelfHostedAddonUrl, withTimeout } from "@/lib/progressive-rows";
 import { useSettings } from "@/lib/settings";
 import { parseStream } from "@/lib/streams/parser";
 import { mergeAndDedupe } from "@/lib/streams/pipeline";
@@ -168,20 +169,56 @@ export function SceneDetailView({
       }
     }
     const needsEnrich = scene.performers.length === 0 || scene.studio === "Independent";
+    const needsMeta = scene.performers.length === 0 || !scene.description || scene.tags.length === 0 || scene.studio === "Independent";
     const hasApis = Boolean(settings.tpdbApiKey?.trim()) || (settings.adultMetadataApis ?? []).some((a) => a.enabled);
     const primary = scene.sources[0];
-    if (!needsEnrich || !hasApis || !primary) return;
     let cancelled = false;
-    void enrichAdultInputsWithApis(
-      [{ meta: primary.meta, addonId: primary.addonId, addonName: primary.addonName }],
-      { tpdbApiKey: settings.tpdbApiKey, adultMetadataApis: settings.adultMetadataApis, maxLookups: 1 },
-    ).then((res) => {
-      if (!cancelled && res[0]) setLazyEnriched(res[0]);
-    }).catch(() => {});
+    if (needsMeta) {
+      const addonSrc = scene.sources.find(
+        (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
+      );
+      const addon = addonSrc
+        ? installedAddons.find((a) => (a.manifest?.id ?? a.transportUrl) === addonSrc.addonId)
+        : undefined;
+      if (addonSrc && addon?.transportUrl) {
+        const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
+        const type = encodeURIComponent(addonSrc.meta.type ?? "movie");
+        const id = encodeURIComponent(addonSrc.meta.id);
+        const timeoutMs = isSelfHostedAddonUrl(addon.transportUrl)
+          ? SELF_HOSTED_CATALOG_TIMEOUT_MS
+          : CATALOG_REQUEST_TIMEOUT_MS;
+        void withTimeout(
+          fetch(`${base}/meta/${type}/${id}.json`, { headers: { Accept: "application/json" } }),
+          timeoutMs,
+        )
+          .then((r) => (r.ok ? (r.json() as Promise<{ meta?: AdultSceneInput["meta"] & { cast?: string[]; studio?: string } }>) : null))
+          .then((json) => {
+            if (cancelled || !json?.meta) return;
+            const fetchedMeta = json.meta;
+            setLazyEnriched((prev) => ({
+              meta: { ...(prev?.meta ?? addonSrc.meta), ...fetchedMeta },
+              addonId: addonSrc.addonId,
+              addonName: addonSrc.addonName,
+            }));
+            if (Array.isArray(fetchedMeta.genres) && fetchedMeta.genres.length > 0 && scene.tags.length === 0) {
+              setSceneTags(fetchedMeta.genres);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+    if (needsEnrich && hasApis && primary) {
+      void enrichAdultInputsWithApis(
+        [{ meta: primary.meta, addonId: primary.addonId, addonName: primary.addonName }],
+        { tpdbApiKey: settings.tpdbApiKey, adultMetadataApis: settings.adultMetadataApis, maxLookups: 1 },
+      ).then((res) => {
+        if (!cancelled && res[0]) setLazyEnriched((prev) => prev ?? res[0]);
+      }).catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
-  }, [scene.key, scene.performers.length, scene.studio, scene.sources, settings.tpdbApiKey, settings.adultMetadataApis]);
+  }, [scene.key, scene.performers.length, scene.studio, scene.description, scene.tags.length, scene.sources, installedAddons, settings.tpdbApiKey, settings.adultMetadataApis]);
 
   const rawDescription = (lazyEnriched?.meta.description || scene.description || "").trim();
   const displayDescription = /^\d+(?:\.\d+)?\s*(?:KB|MB|GB|TB)$/i.test(rawDescription)
@@ -266,7 +303,9 @@ export function SceneDetailView({
           title: (st.title ?? st.name ?? st.addonName).replace(/\s+/g, " ").trim(),
           url: st.url,
           infoHash: st.infoHash,
-          headers: st.behaviorHints?.proxyHeaders?.request,
+          headers:
+            st.behaviorHints?.proxyHeaders?.request ??
+            (st.behaviorHints as { headers?: Record<string, string> } | undefined)?.headers,
           source: src,
           score,
           quality,
@@ -321,11 +360,17 @@ export function SceneDetailView({
         const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
         const type = encodeURIComponent(src.meta.type ?? "movie");
         const id = encodeURIComponent(src.meta.id);
+        const timeoutMs = isSelfHostedAddonUrl(addon.transportUrl)
+          ? SELF_HOSTED_CATALOG_TIMEOUT_MS
+          : CATALOG_REQUEST_TIMEOUT_MS;
         try {
-          const res = await fetch(`${base}/stream/${type}/${id}.json`, {
-            headers: { Accept: "application/json" },
-            signal: controller.signal,
-          });
+          const res = await withTimeout(
+            fetch(`${base}/stream/${type}/${id}.json`, {
+              headers: { Accept: "application/json" },
+              signal: controller.signal,
+            }),
+            timeoutMs,
+          );
           if (!res.ok) return;
           const json = (await res.json()) as { streams?: Array<Record<string, unknown>> };
           const addedHashes: string[] = [];
@@ -414,21 +459,27 @@ export function SceneDetailView({
   }, [lightboxSrc]);
 
   const parsedRelease = useMemo(() => parseAdultReleaseTitle(scene.title), [scene.title]);
-  const effectiveTitle = sceneOverride?.title || parsedRelease.displayTitle;
-  const effectiveStudio = sceneOverride?.studio || scene.studio;
-  const effectiveReleaseDate = sceneOverride?.releaseDate ?? parsedRelease.releaseDate ?? scene.releaseInfo ?? scene.year;
+  const enrichedMeta = lazyEnriched?.meta as (AdultSceneInput["meta"] & { cast?: string[]; studio?: string }) | undefined;
+  const effectiveTitle = sceneOverride?.title || enrichedMeta?.name || parsedRelease.displayTitle;
+  const effectiveStudio = sceneOverride?.studio || (scene.studio !== "Independent" ? scene.studio : enrichedMeta?.studio || scene.studio);
+  const effectiveReleaseDate = sceneOverride?.releaseDate ?? enrichedMeta?.releaseInfo ?? parsedRelease.releaseDate ?? scene.releaseInfo ?? scene.year;
   const effectiveCastNames = useMemo(() => {
     if (sceneOverride?.performers && sceneOverride.performers.length > 0) {
       return sceneOverride.performers;
     }
     const base = [...scene.performers];
+    for (const p of enrichedMeta?.cast ?? []) {
+      if (p && !base.some((e) => e.toLowerCase() === p.toLowerCase())) {
+        base.push(p);
+      }
+    }
     for (const p of parsedRelease.performers) {
       if (!base.some((e) => e.toLowerCase() === p.toLowerCase())) {
         base.unshift(p);
       }
     }
     return base;
-  }, [sceneOverride?.performers, scene.performers, parsedRelease.performers]);
+  }, [sceneOverride?.performers, scene.performers, enrichedMeta?.cast, parsedRelease.performers]);
 
   useEffect(() => {
     if (effectiveCastNames.length === 0) return;

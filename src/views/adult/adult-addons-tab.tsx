@@ -25,6 +25,10 @@ export function AdultAddonsTab({
   const [actionError, setActionError] = useState<string | null>(null);
   const [customUrl, setCustomUrl] = useState("");
   const [installingUrl, setInstallingUrl] = useState(false);
+  const [onlypornUrl, setOnlypornUrl] = useState("http://localhost:7000/manifest.json");
+  const [onlypornTesting, setOnlypornTesting] = useState(false);
+  const [onlypornInstalling, setOnlypornInstalling] = useState(false);
+  const [onlypornStatus, setOnlypornStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [expandedSeries, setExpandedSeries] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -153,6 +157,77 @@ export function AdultAddonsTab({
     }
   };
 
+  const onlypornInstalled = useMemo(
+    () =>
+      installedAddons.find((r) => {
+        const id = r.manifest?.id?.toLowerCase() ?? "";
+        const name = r.manifest?.name?.toLowerCase() ?? "";
+        return id.includes("onlyporn") || name.includes("onlyporn");
+      }),
+    [installedAddons],
+  );
+
+  const handleTestOnlyporn = async () => {
+    const raw = onlypornUrl.trim();
+    if (!raw || onlypornTesting) return;
+    setOnlypornTesting(true);
+    setOnlypornStatus(null);
+    try {
+      const normalized = raw.replace(/^stremio:\/\//i, "https://");
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 15_000);
+      const res = await fetch(normalized, {
+        headers: { Accept: "application/json" },
+        signal: controller.signal,
+      }).finally(() => window.clearTimeout(timer));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const manifest = (await res.json()) as { id?: string; name?: string; version?: string; catalogs?: unknown[] };
+      if (!manifest?.id || !manifest?.name) {
+        throw new Error(t("Invalid Stremio manifest"));
+      }
+      setOnlypornStatus({
+        ok: true,
+        text: t("Connected: {name} v{version} ({n} catalogs)", {
+          name: manifest.name,
+          version: manifest.version ?? "1.0",
+          n: Array.isArray(manifest.catalogs) ? manifest.catalogs.length : 0,
+        }),
+      });
+    } catch (err) {
+      setOnlypornStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : t("Connection failed"),
+      });
+    } finally {
+      setOnlypornTesting(false);
+    }
+  };
+
+  const handleInstallOnlyporn = async () => {
+    const raw = onlypornUrl.trim();
+    if (!raw || onlypornInstalling) return;
+    setOnlypornInstalling(true);
+    setActionError(null);
+    setOnlypornStatus(null);
+    try {
+      const res = await installFromUrl(raw);
+      window.dispatchEvent(
+        new CustomEvent("argus:addons-changed", {
+          detail: { id: res.addon.manifest.id, installed: true },
+        }),
+      );
+      setOnlypornStatus({ ok: true, text: t("Installed {name}", { name: res.addon.manifest.name }) });
+      onChanged();
+    } catch (err) {
+      setOnlypornStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : t("Install failed."),
+      });
+    } finally {
+      setOnlypornInstalling(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -163,6 +238,68 @@ export function AdultAddonsTab({
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 rounded-2xl border border-edge-soft bg-elevated/60 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-2">
+              <h3 className="text-[14.5px] font-semibold text-ink">
+                {t("OnlyPorn V2 (Self-Hosted)")}
+              </h3>
+              {onlypornInstalled && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
+                  <Check size={11} />
+                  {t("Installed")}
+                </span>
+              )}
+            </div>
+            <p className="text-[12.5px] text-ink-muted">
+              {t("Self-hosted tube & 4K scraper add-on. Paste your local (localhost:7000) or Render/Railway manifest URL.")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openUrl("https://github.com/AEGIS-ASMO/onlyporn-V2-public")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-3 text-[12px] font-semibold text-ink-muted transition-colors hover:border-edge hover:text-ink"
+          >
+            <ExternalLink size={12} />
+            <span>GitHub</span>
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={onlypornUrl}
+            onChange={(e) => setOnlypornUrl(e.target.value)}
+            placeholder="http://localhost:7000/manifest.json"
+            className="h-9 min-w-[240px] flex-1 rounded-full border border-edge-soft bg-surface px-4 text-[13px] text-ink outline-none placeholder:text-ink-subtle/60 focus-visible:border-edge"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            disabled={!onlypornUrl.trim() || onlypornTesting}
+            onClick={() => void handleTestOnlyporn()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-edge-soft bg-surface px-4 text-[12.5px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised disabled:opacity-40"
+          >
+            {onlypornTesting && <Loader2 size={12} className="animate-spin" />}
+            <span>{t("Test")}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!onlypornUrl.trim() || onlypornInstalling}
+            onClick={() => void handleInstallOnlyporn()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[12.5px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            {onlypornInstalling ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
+            <span>{onlypornInstalled ? t("Reinstall") : t("Install")}</span>
+          </button>
+        </div>
+        {onlypornStatus && (
+          <p className={`text-[12px] font-medium ${onlypornStatus.ok ? "text-emerald-400" : "text-danger"}`}>
+            {onlypornStatus.text}
+          </p>
+        )}
+      </div>
+
       <form
         onSubmit={(e) => void handleInstallUrl(e)}
         className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-edge-soft bg-elevated/60 p-4"

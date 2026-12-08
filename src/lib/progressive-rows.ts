@@ -1,4 +1,14 @@
 export const CATALOG_REQUEST_TIMEOUT_MS = 5_000;
+export const SELF_HOSTED_CATALOG_TIMEOUT_MS = 15_000;
+
+export function isSelfHostedAddonUrl(url: string): boolean {
+  const lower = url.trim().toLowerCase();
+  if (!lower) return false;
+  return (
+    /(?:^|\/\/)(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|\/|$)/i.test(lower) ||
+    /\.(?:local|onrender\.com|up\.railway\.app|fly\.dev|herokuapp\.com|vercel\.app|workers\.dev)(?::|\/|$)/i.test(lower)
+  );
+}
 
 export function upsertOrdered<T extends { key: string }>(
   rows: T[],

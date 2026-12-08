@@ -62,7 +62,7 @@ import {
   type AdultSceneInput,
 } from "@/lib/adult/graph";
 import { readAdultSnapshotIdb, writeAdultSnapshotIdb } from "@/lib/adult/idb-store";
-import { CATALOG_REQUEST_TIMEOUT_MS, withTimeout } from "@/lib/progressive-rows";
+import { CATALOG_REQUEST_TIMEOUT_MS, SELF_HOSTED_CATALOG_TIMEOUT_MS, isSelfHostedAddonUrl, withTimeout } from "@/lib/progressive-rows";
 import { AdultAddonsTab } from "./adult/adult-addons-tab";
 import { AdultHero, SceneGrid } from "./adult/adult-cards";
 import { AdultCatalogsTab } from "./adult/adult-catalogs";
@@ -585,20 +585,22 @@ export function AdultView({ active }: { active: boolean }) {
           const resolvedAddon = { transportUrl: addon.transportUrl, manifest: addon.manifest };
           const allCats = addon.manifest.catalogs ?? [];
           if (allCats.length > curCatalogLimit) extra = true;
+          const selfHosted = isSelfHostedAddonUrl(addon.transportUrl);
+          const timeoutMs = selfHosted ? SELF_HOSTED_CATALOG_TIMEOUT_MS : CATALOG_REQUEST_TIMEOUT_MS;
           for (const cat of allCats.slice(0, curCatalogLimit)) {
+            const loadCat = () =>
+              withTimeout(fetchCatalogRow(resolvedAddon, cat), timeoutMs).then((res) =>
+                pushBatch(
+                  (res.value?.metas ?? []).map((meta) => ({
+                    meta,
+                    addonId: addon.manifest?.id ?? addon.transportUrl,
+                    addonName: addon.manifest?.name ?? "Add-on",
+                    catalogName: cat.name,
+                  })),
+                ),
+              );
             tasks.push(
-              withTimeout(fetchCatalogRow(resolvedAddon, cat), CATALOG_REQUEST_TIMEOUT_MS)
-                .then((res) =>
-                  pushBatch(
-                    (res.value?.metas ?? []).map((meta) => ({
-                      meta,
-                      addonId: addon.manifest?.id ?? addon.transportUrl,
-                      addonName: addon.manifest?.name ?? "Add-on",
-                      catalogName: cat.name,
-                    })),
-                  ),
-                )
-                .catch(() => {}),
+              loadCat().catch(() => (selfHosted ? loadCat().catch(() => {}) : undefined)),
             );
           }
         }
