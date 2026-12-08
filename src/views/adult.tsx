@@ -550,7 +550,19 @@ export function AdultView({ active }: { active: boolean }) {
       if (detail) setFocus(detail);
     };
     window.addEventListener("argus:adult-focus", onFocusEvent);
-    return () => window.removeEventListener("argus:adult-focus", onFocusEvent);
+    const onAdultSearch = (e: Event) => {
+      const q = (e as CustomEvent<string>).detail;
+      if (typeof q === "string" && q.trim()) {
+        setQuery(q.trim());
+        setFocusStack([]);
+        setTab("discover");
+      }
+    };
+    window.addEventListener("argus:adult-search", onAdultSearch);
+    return () => {
+      window.removeEventListener("argus:adult-focus", onFocusEvent);
+      window.removeEventListener("argus:adult-search", onAdultSearch);
+    };
   }, []);
 
   useEffect(() => {

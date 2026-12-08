@@ -35,6 +35,7 @@ import type { MusicSearchHit } from "@/lib/search";
 import { searchSportsEvents, type SportsEventHit } from "@/lib/sports/search-events";
 import { anilistCharacterSearch, type CharacterHit } from "@/lib/anilist/character";
 import { gatherCatalogAddons, type Addon } from "@/lib/addons";
+import { isAdultAddon } from "@/lib/addons-store/store";
 import { useAuth } from "@/lib/auth";
 import { useSettings } from "@/lib/settings";
 import { usePlaylists } from "@/lib/iptv/playlists-store";
@@ -222,7 +223,16 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const addonsRef = useRef<{ key: string | null; addons: Addon[] } | null>(null);
   const ensureAddons = useCallback(async (): Promise<Addon[]> => {
     if (addonsRef.current && addonsRef.current.key === authKey) return addonsRef.current.addons;
-    const a = await gatherCatalogAddons(authKey).catch(() => [] as Addon[]);
+    const raw = await gatherCatalogAddons(authKey).catch(() => [] as Addon[]);
+    const a = raw.filter(
+      (addon) =>
+        !isAdultAddon({
+          manifest: addon.manifest,
+          transportUrl: addon.transportUrl,
+          source: "argus-local",
+          installed: true,
+        }),
+    );
     addonsRef.current = { key: authKey, addons: a };
     return a;
   }, [authKey]);

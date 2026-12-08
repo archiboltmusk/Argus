@@ -677,6 +677,27 @@ export function SearchOverlay() {
                       />
                       <CharacterGroup items={currentResults.characters} onClose={commit} />
                       <AddonResults groups={shownAddonGroups} onClose={commit} />
+                      {!settings.hideContent.adult && !activeProfile?.kid && (
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const q = trimmed;
+                              commit();
+                              setView("adult");
+                              window.setTimeout(() => {
+                                window.dispatchEvent(
+                                  new CustomEvent("argus:adult-search", { detail: q }),
+                                );
+                              }, 0);
+                            }}
+                            className="inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated/80 px-4 py-2 text-[12.5px] font-semibold text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
+                          >
+                            <Search size={13} />
+                            <span>{t('Search "{query}" in Adult Hub', { query: trimmed })}</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -690,6 +711,25 @@ export function SearchOverlay() {
                         'Try a different spelling, a person\'s name, a year like "1972", or a genre like "Horror".',
                       )}
                     </span>
+                    {!settings.hideContent.adult && !activeProfile?.kid && trimmed.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const q = trimmed;
+                          commit();
+                          setView("adult");
+                          window.setTimeout(() => {
+                            window.dispatchEvent(
+                              new CustomEvent("argus:adult-search", { detail: q }),
+                            );
+                          }, 0);
+                        }}
+                        className="mt-2 inline-flex items-center gap-2 rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                      >
+                        <Search size={14} />
+                        <span>{t('Search "{query}" in Adult Hub', { query: trimmed })}</span>
+                      </button>
+                    )}
                   </div>
                 )}
 

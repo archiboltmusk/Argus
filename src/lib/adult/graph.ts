@@ -142,11 +142,25 @@ export function slugId(raw: string): string {
   );
 }
 
+export function cleanDisplayTitle(raw: string): string {
+  return raw
+    .replace(/â€™/g, "’")
+    .replace(/â€˜/g, "‘")
+    .replace(/â€œ/g, "“")
+    .replace(/â€\u009d|â€/g, "”")
+    .replace(/â€”/g, "—")
+    .replace(/â€“/g, "–")
+    .replace(/â€¦/g, "…")
+    .replace(/\s+(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{4}$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function normalizeTitle(title: string): string {
-  return title
+  return cleanDisplayTitle(title)
     .toLowerCase()
     .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
-    .replace(/\b\d{4}[-./]\d{2}[-./]\d{2}\b/g, " ")
+    .replace(/\b\d{2,4}[-./\s]\d{2}[-./\s]\d{2}\b/g, " ")
     .replace(
       /\b(1080p|2160p|4k|8k|720p|480p|fhd|uhd|hls|hd|sd|vr|mp4|mkv|avi|wmv|xxx|hevc|x264|x265|h264|h265|webrip|web-dl|hdrip)\b/g,
       " ",
@@ -248,6 +262,22 @@ const STUDIO_ALIASES: Record<string, string> = {
   faketaxi: "Fake Taxi",
   publicagent: "Public Agent",
   missax: "MissaX",
+  sislovesme: "SisLovesMe",
+  brattamer: "BratTamer",
+  exxxtrasmall: "ExxxtraSmall",
+  familystrokes: "FamilyStrokes",
+  teamskeetselects: "TeamSkeet Selects",
+  exploitedteens: "Exploited Teens",
+  sweetsinner: "Sweet Sinner",
+  girlsway: "GirlsWay",
+  pornpros: "PornPros",
+  passionhd: "Passion HD",
+  lubed: "Lubed",
+  tiny4k: "Tiny4K",
+  povd: "POVD",
+  nurumassage: "Nuru Massage",
+  myfamilypies: "MyFamilyPies",
+  mommysgirl: "MommysGirl",
   s1: "S1",
   moodyz: "MOODYZ",
   ideapocket: "IdeaPocket",
@@ -767,6 +797,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   const sceneByKey = new Map<string, AdultScene>();
   const byNormTitle = new Map<string, AdultScene[]>();
   const byCoreTitle = new Map<string, AdultScene[]>();
+  const byStudioDate = new Map<string, AdultScene[]>();
   const byStashId = new Map<string, AdultScene>();
   const tokenIndex = new Map<string, AdultScene[]>();
 
@@ -800,6 +831,12 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
         stashId: input.stashId,
         stashEndpoint: input.stashEndpoint,
       });
+    }
+    if (
+      /[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264)\b/i.test(existing.title) &&
+      !/[._](?:XXX|2160p|1080p|720p|4K|HEVC|x265|x264)\b/i.test(meta.name)
+    ) {
+      existing.title = cleanDisplayTitle(meta.name);
     }
     if (GENERIC_STUDIO_IDS.has(existing.studioId) && !GENERIC_STUDIO_IDS.has(studioId)) {
       existing.studio = studio;
@@ -961,6 +998,23 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       continue;
     }
 
+    if (
+      !GENERIC_STUDIO_IDS.has(studioId) &&
+      effectiveReleaseInfo &&
+      /^\d{4}-\d{2}-\d{2}$/.test(effectiveReleaseInfo)
+    ) {
+      const sdCandidates = byStudioDate.get(`${studioId}:${effectiveReleaseInfo}`) ?? [];
+      const sdMatch = sdCandidates.find((c) => {
+        if (performers.length === 0 || c.performers.length === 0) return true;
+        const perfSet = new Set(c.performers.map((p) => p.toLowerCase()));
+        return performers.some((p) => perfSet.has(p.toLowerCase()));
+      });
+      if (sdMatch) {
+        mergeIntoScene(sdMatch, input, studio, studioId, year, performers, tags);
+        continue;
+      }
+    }
+
     const tokens = coreTokens.length >= 2 ? coreTokens : canonicalSceneTokens(meta.name, studio, performers);
     if (tokens.length >= 2) {
       const overlapCounts = new Map<AdultScene, number>();
@@ -1001,7 +1055,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     const created: AdultScene = {
       key: dedupKey,
       code,
-      title: meta.name,
+      title: cleanDisplayTitle(meta.name),
       poster: meta.poster,
       backdrop: meta.background,
       description: meta.description,
@@ -1051,6 +1105,16 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       const list = byCoreTitle.get(coreTitle) ?? [];
       list.push(created);
       byCoreTitle.set(coreTitle, list);
+    }
+    if (
+      !GENERIC_STUDIO_IDS.has(studioId) &&
+      effectiveReleaseInfo &&
+      /^\d{4}-\d{2}-\d{2}$/.test(effectiveReleaseInfo)
+    ) {
+      const sdKey = `${studioId}:${effectiveReleaseInfo}`;
+      const list = byStudioDate.get(sdKey) ?? [];
+      list.push(created);
+      byStudioDate.set(sdKey, list);
     }
     for (const tok of new Set(tokens)) {
       const bucket = tokenIndex.get(tok);

@@ -185,3 +185,46 @@ test("isPlaceholderOrNonAdultInput and studioForReleaseCode filter noise and map
   assert.equal(crossGraph.scenes[0].sources.length, 2);
   assert.deepEqual(crossGraph.scenes[0].performers, ["Serena Sterling", "Seth Gamble"]);
 });
+
+test("cleanDisplayTitle decodes mojibake and strips 4-char release hash suffixes, and byStudioDate merges cross-format scenes", async () => {
+  const { cleanDisplayTitle } = await import("../src/lib/adult/graph");
+  assert.equal(
+    cleanDisplayTitle("Exxxtrasmall 26 08 06 tomi moon H5u6"),
+    "Exxxtrasmall 26 08 06 tomi moon",
+  );
+  assert.equal(
+    cleanDisplayTitle("Exxxtra Small Tomi Moon â€˜ Iâ€™ve Always Wanted To Be Fucked By Burglarsâ€"),
+    "Exxxtra Small Tomi Moon ‘ I’ve Always Wanted To Be Fucked By Burglars”",
+  );
+
+  const mergedGraph = buildAdultGraph([
+    {
+      addonId: "tpb",
+      addonName: "TPB 4K Porn",
+      meta: {
+        id: "tpb:warm1",
+        type: "movie",
+        name: "\"Please, Keep Me Warm?\" Fucking The Cold Out Of Each Other",
+        description: "Studio: Sis Loves Me Released: 2026-12-05 A freezing cabin. Tomi and her stepbrother Rion...",
+        cast: ["Tomi Moon"],
+      } as any,
+    },
+    {
+      addonId: "porntube",
+      addonName: "Porn Tube",
+      meta: {
+        id: "pt:warm2",
+        type: "movie",
+        name: "SisLovesMe.26.12.05.Tomi.Moon.XXX.1080p",
+      } as any,
+    },
+  ]);
+
+  assert.equal(mergedGraph.scenes.length, 1);
+  assert.equal(mergedGraph.scenes[0].studio, "SisLovesMe");
+  assert.equal(mergedGraph.scenes[0].sources.length, 2);
+  assert.equal(
+    mergedGraph.scenes[0].title,
+    "\"Please, Keep Me Warm?\" Fucking The Cold Out Of Each Other",
+  );
+});
