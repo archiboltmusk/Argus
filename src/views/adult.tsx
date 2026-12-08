@@ -547,6 +547,21 @@ export function AdultView({ active }: { active: boolean }) {
     settings.adultMetadataApis,
   ]);
 
+  const latestFetchRef = useRef({
+    adultAddons,
+    localLibrary,
+    catalogLimit,
+    tpdbApiKey: settings.tpdbApiKey,
+    adultMetadataApis: settings.adultMetadataApis,
+  });
+  latestFetchRef.current = {
+    adultAddons,
+    localLibrary,
+    catalogLimit,
+    tpdbApiKey: settings.tpdbApiKey,
+    adultMetadataApis: settings.adultMetadataApis,
+  };
+
   useEffect(() => {
     if (!active || settings.hideContent.adult) return;
     const isFresh =
@@ -560,14 +575,22 @@ export function AdultView({ active }: { active: boolean }) {
       }
       return;
     }
+    const {
+      adultAddons: curAddons,
+      localLibrary: curLocalLibrary,
+      catalogLimit: curCatalogLimit,
+      tpdbApiKey: curTpdbKey,
+      adultMetadataApis: curMetadataApis,
+    } = latestFetchRef.current;
+    const hadCachedData = Boolean(cachedAdultSnapshot && cachedAdultSnapshot.inputs.length > 0);
     let cancelled = false;
     let flushTimer = 0;
-    if (!cachedAdultSnapshot || cachedAdultSnapshot.inputs.length === 0 || cachedAdultSnapshot.signature !== cacheSignature) {
+    if (!hadCachedData || cachedAdultSnapshot?.signature !== cacheSignature) {
       setLoading(true);
     }
     void (async () => {
       try {
-        const localInputs = localLibrary
+        const localInputs = curLocalLibrary
           .filter((entry) => isAdultLocalEntry(entry))
           .map(localEntryToAdultInput);
         const accumulated: AdultSceneInput[] = [...localInputs];
@@ -575,18 +598,19 @@ export function AdultView({ active }: { active: boolean }) {
         const flushAccumulated = () => {
           window.clearTimeout(flushTimer);
           flushTimer = 0;
-          if (cancelled) return;
+          if (cancelled || hadCachedData) return;
           lastFlushAt = Date.now();
           setInputs([...accumulated]);
           setLoading(false);
         };
-        if (localInputs.length > 0 && !cancelled) {
+        if (localInputs.length > 0 && !cancelled && !hadCachedData) {
           flushAccumulated();
         }
 
         const pushBatch = (batch: AdultSceneInput[]) => {
           if (cancelled || batch.length === 0) return;
           accumulated.push(...batch);
+          if (hadCachedData) return;
           const elapsed = Date.now() - lastFlushAt;
           if (elapsed >= 500) {
             flushAccumulated();
@@ -597,12 +621,12 @@ export function AdultView({ active }: { active: boolean }) {
 
         const tasks: Promise<void>[] = [];
         let extra = false;
-        for (const addon of adultAddons) {
+        for (const addon of curAddons) {
           if (!addon.manifest) continue;
           const resolvedAddon = { transportUrl: addon.transportUrl, manifest: addon.manifest };
           const allCats = addon.manifest.catalogs ?? [];
-          if (allCats.length > catalogLimit) extra = true;
-          for (const cat of allCats.slice(0, catalogLimit)) {
+          if (allCats.length > curCatalogLimit) extra = true;
+          for (const cat of allCats.slice(0, curCatalogLimit)) {
             tasks.push(
               fetchCatalogRow(resolvedAddon, cat)
                 .then((res) =>
@@ -619,7 +643,7 @@ export function AdultView({ active }: { active: boolean }) {
             );
           }
         }
-        const stashTasks = (settings.adultMetadataApis ?? [])
+        const stashTasks = (curMetadataApis ?? [])
           .filter((a) => a.enabled && a.provider === "stash" && (a.endpoint ?? "").trim())
           .map((a) =>
             fetchStashServerScenes(a.endpoint, a.apiKey, 80)
@@ -627,14 +651,14 @@ export function AdultView({ active }: { active: boolean }) {
               .catch(() => {}),
           );
         const tpdbCatalogTasks: Promise<void>[] = [];
-        if (settings.tpdbApiKey?.trim()) {
+        if (curTpdbKey?.trim()) {
           tpdbCatalogTasks.push(
-            fetchTpdbCatalogScenes(settings.tpdbApiKey, "https://api.theporndb.net", 40)
+            fetchTpdbCatalogScenes(curTpdbKey, "https://api.theporndb.net", 40)
               .then(pushBatch)
               .catch(() => {}),
           );
         }
-        for (const a of settings.adultMetadataApis ?? []) {
+        for (const a of curMetadataApis ?? []) {
           if (a.enabled && a.provider === "tpdb" && (a.apiKey ?? "").trim()) {
             tpdbCatalogTasks.push(
               fetchTpdbCatalogScenes(a.apiKey, a.endpoint || "https://api.theporndb.net", 40)
@@ -643,7 +667,7 @@ export function AdultView({ active }: { active: boolean }) {
             );
           }
         }
-        const stashDbTasks = (settings.adultMetadataApis ?? [])
+        const stashDbTasks = (curMetadataApis ?? [])
           .filter((a) => a.enabled && a.provider === "stashdb" && (a.apiKey ?? "").trim())
           .map((a) =>
             fetchStashDbCatalogScenes(a.endpoint || "https://stashdb.org/graphql", a.apiKey, 40)
@@ -682,18 +706,7 @@ export function AdultView({ active }: { active: boolean }) {
       cancelled = true;
       window.clearTimeout(flushTimer);
     };
-  }, [
-    active,
-    settings.hideContent.adult,
-    cacheSignature,
-    refreshTick,
-    adultAddons,
-    localLibrary,
-    catalogLimit,
-    hasApis,
-    settings.tpdbApiKey,
-    settings.adultMetadataApis,
-  ]);
+  }, [active, settings.hideContent.adult, cacheSignature, refreshTick]);
 
   useEffect(() => {
     if (enrichBatchesRef.current.sig !== cacheSignature) {
@@ -725,7 +738,6 @@ export function AdultView({ active }: { active: boolean }) {
             fetchedAt: Date.now(),
           };
           setInputs(enriched);
-          setProfileTick((n) => n + 1);
         })
         .catch(() => {});
     }, delay);

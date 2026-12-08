@@ -1857,6 +1857,7 @@ function Shell({ onReady }: { onReady?: () => void }) {
   const homeAlive = useIdleEvict(homeTop);
   const settingsAlive = useIdleEvict(settingsTop, overlayPinned);
   const animeAlive = useIdleEvict(animeTop);
+  const adultAlive = useIdleEvict(adultTop) && !settings.hideContent.adult;
   const discoverAlive = useIdleEvict(discoverTop);
   const musicAlive = useIdleEvict(musicTop);
   const gamesAlive = useIdleEvict(gamesTop, stackKinds.includes("games"));
@@ -2050,8 +2051,8 @@ function Shell({ onReady }: { onReady?: () => void }) {
                 </Suspense>
               </div>
             )}
-            {adultTop && (
-              <div {...layerProps(adultTop)}>
+            {adultAlive && (
+              <div {...parkLayerProps(adultTop)}>
                 <Suspense fallback={null}>
                   <AdultView active={adultTop} />
                 </Suspense>
