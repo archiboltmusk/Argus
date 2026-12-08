@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useState, useEffect, useRef, type ComponentProps, type RefObject } from "react";
 import { Activity, Bookmark, Flame, Glasses, Waves } from "lucide-react";
-import { incrementAdultSceneOCount, loadAdultPrefs, setAdultSceneOCount } from "@/lib/adult/cache";
+import { incrementAdultSceneOCount, loadAdultPrefs, setAdultSceneOCount, setAdultSceneResumeTime } from "@/lib/adult/cache";
 import { addSceneBookmark } from "@/lib/adult/collections";
 import { interpolateFunscriptPosition, IntifaceClient, parseFunscript, type FunscriptAction } from "@/lib/adult/funscript";
 import {
@@ -313,31 +313,39 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
     p.snap.durationSec,
   ]);
 
-  // Stash two-way resume_time + play_count sync for Adult Hub scenes
+  // Local + Stash two-way resume_time + play_count sync for Adult Hub scenes
   useEffect(() => {
-    if (!p.src.stashId || !p.src.adultSceneKey) return;
-    const stashCfg = getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint);
-    if (!stashCfg) return;
+    if (!p.src.adultSceneKey) return;
     const pos = p.snap.positionSec;
-    if (pos >= 15 && playCountSentRef.current !== p.src.stashId) {
-      playCountSentRef.current = p.src.stashId;
-      void stashIncrementPlayCount(stashCfg, p.src.stashId);
-    }
-    if (pos >= 5 && Math.abs(pos - lastResumeSavedRef.current) >= 15) {
+    if (pos >= 5 && Math.abs(pos - lastResumeSavedRef.current) >= 10) {
       lastResumeSavedRef.current = pos;
-      void stashSaveResumeTime(stashCfg, p.src.stashId, pos);
+      setAdultSceneResumeTime(p.src.adultSceneKey, pos);
+      if (p.src.stashId) {
+        const stashCfg = getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint);
+        if (stashCfg) void stashSaveResumeTime(stashCfg, p.src.stashId, pos);
+      }
+    }
+    if (p.src.stashId && pos >= 15 && playCountSentRef.current !== p.src.stashId) {
+      const stashCfg = getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint);
+      if (stashCfg) {
+        playCountSentRef.current = p.src.stashId;
+        void stashIncrementPlayCount(stashCfg, p.src.stashId);
+      }
     }
   }, [p.src.stashId, p.src.adultSceneKey, p.src.stashEndpoint, p.snap.positionSec, settings?.adultMetadataApis]);
 
   useEffect(() => {
     return () => {
+      if (p.src.adultSceneKey && lastResumeSavedRef.current >= 5) {
+        setAdultSceneResumeTime(p.src.adultSceneKey, lastResumeSavedRef.current);
+      }
       if (p.src.stashId && lastResumeSavedRef.current > 0) {
         const stashCfg = getActiveStashConfig(settings?.adultMetadataApis, p.src.stashEndpoint);
         if (stashCfg) void stashSaveResumeTime(stashCfg, p.src.stashId, lastResumeSavedRef.current);
       }
       intifaceRef.current?.disconnect();
     };
-  }, [p.src.stashId, p.src.stashEndpoint]);
+  }, [p.src.adultSceneKey, p.src.stashId, p.src.stashEndpoint]);
 
   // Stream interpolated funscript positions to Intiface Central while playing
   useEffect(() => {

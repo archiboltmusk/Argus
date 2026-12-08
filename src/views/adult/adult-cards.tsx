@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Check, Heart, Play, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Bookmark, Check, Heart, Play, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
 import { SpriteFrame } from "@/components/player/sprite-frame";
 import { Poster } from "@/components/poster";
 import { Row } from "@/components/row";
-import type { AdultScene } from "@/lib/adult/graph";
+import type { CachedPerformerProfile } from "@/lib/adult/cache";
+import { slugId, type AdultScene } from "@/lib/adult/graph";
 import { loadSpriteCues, type SpriteCue } from "@/lib/adult/stash-sprites";
 import { useT } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
@@ -278,12 +279,40 @@ export function ScenePreviewPoster({ scene }: { scene: AdultScene }) {
   );
 }
 
+const MAX_RAIL_ITEMS = 30;
+
+function getSceneAwardBadge(
+  sc: AdultScene,
+  performerProfiles?: Record<string, CachedPerformerProfile>,
+): string | null {
+  if (!performerProfiles) return null;
+  for (const name of sc.performers) {
+    const prof = performerProfiles[name.toLowerCase()] ?? performerProfiles[slugId(name)];
+    const labels = [
+      ...(prof?.awards ?? []),
+      ...(prof?.awardDetails?.map((d) => d.ceremony) ?? []),
+    ];
+    for (const l of labels) {
+      if (/\bavn\b/i.test(l)) return "AVN";
+      if (/\bxbiz\b/i.test(l)) return "XBIZ";
+      if (/\bxrco\b/i.test(l)) return "XRCO";
+      if (/\bpornhub\b/i.test(l)) return "PH";
+    }
+    if (labels.length > 0) return "AWARD";
+  }
+  return null;
+}
+
 export function SceneRail({
   title,
+  subtitle,
   scrollKey,
   scenes,
   favoriteSceneKeys,
+  performerProfiles,
+  resumeMap,
   showResumeBar,
+  showSourceCount,
   ranked,
   onViewAll,
   onToggleFavorite,
@@ -291,10 +320,14 @@ export function SceneRail({
   onSelect,
 }: {
   title?: string;
+  subtitle?: string;
   scrollKey?: string;
   scenes: readonly AdultScene[];
   favoriteSceneKeys?: readonly string[];
+  performerProfiles?: Record<string, CachedPerformerProfile>;
+  resumeMap?: Record<string, { sec: number }>;
   showResumeBar?: boolean;
+  showSourceCount?: boolean;
   ranked?: boolean;
   onViewAll?: () => void;
   onToggleFavorite?: (key: string) => void;
@@ -302,17 +335,22 @@ export function SceneRail({
   onSelect: (key: string) => void;
 }) {
   const { settings } = useSettings();
+  const [limit, setLimit] = useState(14);
   const currentYear = new Date().getFullYear();
   const favSet = favoriteSceneKeys ? new Set(favoriteSceneKeys) : null;
+  const cappedTotal = Math.min(scenes.length, MAX_RAIL_ITEMS);
+  const visibleScenes = scenes.slice(0, Math.min(limit, MAX_RAIL_ITEMS));
   return (
     <Row
       title={title}
+      headerDescription={subtitle ? <p className="text-[12.5px] text-ink-muted">{subtitle}</p> : undefined}
       scrollKey={scrollKey}
       min={240}
       shape="landscape"
+      onEndReached={limit < cappedTotal ? () => setLimit((n) => Math.min(MAX_RAIL_ITEMS, n + 10)) : undefined}
       onViewAll={onViewAll}
     >
-      {scenes.map((sc, i) => {
+      {visibleScenes.map((sc, i) => {
         const isNew = Boolean(sc.year && sc.year >= currentYear - 1);
         const isSaved = Boolean(favSet?.has(sc.key));
         const qualityBadge = /\b(?:4k|2160p|uhd)\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
@@ -320,6 +358,8 @@ export function SceneRail({
           : /\bvr\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
             ? "VR"
             : null;
+        const awardBadge = getSceneAwardBadge(sc, performerProfiles);
+        const resumeSec = sc.resumeTimeSec ?? resumeMap?.[sc.key]?.sec ?? 0;
         return (
           <button
             key={sc.key}
@@ -349,10 +389,15 @@ export function SceneRail({
                 {showResumeBar && (
                   <span className="absolute bottom-2.5 start-2 inline-flex items-center gap-1 rounded-md bg-black/80 px-2 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
                     <Play size={9} fill="currentColor" />
-                    <span>{formatSpriteTime(sc.resumeTimeSec ?? 0)}</span>
+                    <span>{formatSpriteTime(resumeSec)}</span>
                   </span>
                 )}
-                {!showResumeBar && sc.runtime && (
+                {!showResumeBar && showSourceCount && sc.sources.length > 1 && (
+                  <span className="absolute bottom-2.5 start-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                    S {sc.sources.length}
+                  </span>
+                )}
+                {!showResumeBar && !showSourceCount && sc.runtime && (
                   <span className="absolute bottom-2.5 start-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white/90 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
                     {sc.runtime}
                   </span>
@@ -395,11 +440,19 @@ export function SceneRail({
                     </span>
                   ) : null}
                 </div>
-                {qualityBadge && (
-                  <span className="absolute bottom-2.5 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white backdrop-blur-sm">
-                    {qualityBadge}
-                  </span>
-                )}
+                <div className="absolute bottom-2.5 end-2 flex items-center gap-1">
+                  {awardBadge && (
+                    <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-black shadow">
+                      <Trophy size={9} />
+                      {awardBadge}
+                    </span>
+                  )}
+                  {qualityBadge && (
+                    <span className="rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white backdrop-blur-sm">
+                      {qualityBadge}
+                    </span>
+                  )}
+                </div>
                 {showResumeBar && (
                   <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/20">
                     <span className="block h-full w-1/2 bg-accent" />

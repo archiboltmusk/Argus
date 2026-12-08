@@ -9,8 +9,12 @@ import { incrementAdultSceneOCount, loadAdultPrefs, loadPersistentAdultCache, se
 import { addSceneBookmark, readAdultCollections, removeSceneBookmark } from "@/lib/adult/collections";
 import { buildAdultGraph, enrichAdultInputsWithApis, parseAdultReleaseTitle, prefetchAdultPerformerProfiles, searchAdultMatchCandidates, slugId, type AdultMatchCandidate, type AdultScene, type AdultSceneInput, type AdultSource } from "@/lib/adult/graph";
 import { getActiveStashConfig, stashFetchSceneDelta, stashIncrementOCounter, stashUpdateSceneRating, stashUpdateSceneTags } from "@/lib/adult/stash-sync";
+import { useDebridClients } from "@/lib/debrid/registry";
 import { useT } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
+import { parseStream } from "@/lib/streams/parser";
+import { mergeAndDedupe } from "@/lib/streams/pipeline";
+import type { Stream } from "@/lib/streams/types";
 import { useScrollMemory } from "@/lib/view";
 import { SceneGrid } from "./adult-cards";
 import { formatCount } from "./adult-shared";
@@ -76,7 +80,17 @@ type ResolvedAdultStream = {
   source: AdultSource;
   score: number;
   quality: string | null;
+  codec: string | null;
+  sizeLabel: string | null;
+  cachedDebrids: string[];
+  mirrorCount: number;
 };
+
+function formatStreamBytes(bytes?: number | null): string | null {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return null;
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.round(bytes / 1024 ** 2)} MB`;
+}
 
 const STREAM_CACHE_TTL_MS = 5 * 60 * 1000;
 const resolvedStreamCache = new Map<string, { fetchedAt: number; streams: ResolvedAdultStream[] }>();
@@ -109,6 +123,7 @@ export function SceneDetailView({
   const t = useT();
   const { settings } = useSettings();
   const { installedAddons } = useAddonsCatalog(true);
+  const debrids = useDebridClients();
   const [extraSources, setExtraSources] = useState<AdultSource[]>([]);
   const [bookmarks, setBookmarks] = useState(() => readAdultCollections().bookmarks[scene.key] ?? []);
   const [bmTime, setBmTime] = useState("");
@@ -200,47 +215,105 @@ export function SceneDetailView({
       setResolvedStreams([]);
       return;
     }
-    const cacheKey = `${scene.key}::${candidates.map((c) => `${c.addonId}:${c.meta.id}`).sort().join(",")}`;
+    const debridSig = debrids.map((d) => d.slug).join(",");
+    const cacheKey = `${scene.key}::${debridSig}::${candidates.map((c) => `${c.addonId}:${c.meta.id}`).sort().join(",")}`;
     const cached = resolvedStreamCache.get(cacheKey);
     if (cached && Date.now() - cached.fetchedAt < STREAM_CACHE_TTL_MS) {
       setResolvedStreams(cached.streams);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setResolvedStreams([]);
-    const accumulated: ResolvedAdultStream[] = [];
-    const seenKeys = new Set<string>();
-    const pushResolved = (items: ResolvedAdultStream[]) => {
-      if (cancelled || items.length === 0) return;
-      let added = false;
-      for (const item of items) {
-        const dedup = item.url ?? item.infoHash ?? item.id;
-        if (seenKeys.has(dedup)) continue;
-        seenKeys.add(dedup);
-        accumulated.push(item);
-        added = true;
-      }
-      if (added) {
-        accumulated.sort((a, b) => b.score - a.score);
-        setResolvedStreams([...accumulated]);
-      }
+    const rawStreams: Stream[] = [];
+    const sourceByAddon = new Map<string, AdultSource>();
+    for (const c of candidates) {
+      if (!sourceByAddon.has(c.addonId)) sourceByAddon.set(c.addonId, c);
+    }
+    const cachedByHash = new Map<string, Set<string>>();
+
+    const rebuildAndPublish = () => {
+      if (controller.signal.aborted || rawStreams.length === 0) return;
+      const deduped = mergeAndDedupe([], rawStreams);
+      const parsedList: ResolvedAdultStream[] = deduped.map((st, idx) => {
+        const p = parseStream(st);
+        const h = st.infoHash?.toLowerCase();
+        const cachedSlugs = h ? [...(cachedByHash.get(h) ?? [])] : [];
+        const raw = `${st.addonName} ${st.name ?? ""} ${st.title ?? ""} ${st.description ?? ""}`;
+        const quality: string | null =
+          p.resolution ??
+          (/\b(?:4k|2160p|uhd)\b/i.test(raw)
+            ? "4K"
+            : /\b(?:1080p|fhd)\b/i.test(raw)
+              ? "1080p"
+              : /\bvr\b/i.test(raw)
+                ? "VR"
+                : /\b(?:720p|hd)\b/i.test(raw)
+                  ? "720p"
+                  : null);
+        const codec = p.codec ?? (/\b(?:hevc|x265|h265)\b/i.test(raw) ? "HEVC" : /\bav1\b/i.test(raw) ? "AV1" : null);
+        const sizeLabel = formatStreamBytes(p.size);
+        let score = st.url ? 18 : cachedSlugs.length > 0 ? 15 : 2;
+        if (/\bhls\b/i.test(raw)) score += 6;
+        if (quality === "4K" || quality === "2160p") score += 5;
+        else if (quality === "1080p") score += 3;
+        else if (quality === "VR") score += 2;
+        else if (quality === "720p") score += 1;
+        score += Math.min(4, (st.contributors?.length ?? 1) - 1);
+        const src = sourceByAddon.get(st.addonId) ?? candidates[0];
+        return {
+          id: `${st.addonId}:${idx}:${st.url ?? st.infoHash ?? st.title}`,
+          addonName: st.addonName,
+          title: (st.title ?? st.name ?? st.addonName).replace(/\s+/g, " ").trim(),
+          url: st.url,
+          infoHash: st.infoHash,
+          headers: st.behaviorHints?.proxyHeaders?.request,
+          source: src,
+          score,
+          quality,
+          codec,
+          sizeLabel,
+          cachedDebrids: cachedSlugs,
+          mirrorCount: Math.max(0, (st.contributors?.length ?? 1) - 1),
+        };
+      });
+      parsedList.sort((a, b) => b.score - a.score);
+      setResolvedStreams(parsedList);
+      return parsedList;
     };
+
+    const checkDebridForHashes = async (hashes: string[]) => {
+      if (controller.signal.aborted || debrids.length === 0 || hashes.length === 0) return;
+      await Promise.allSettled(
+        debrids.map(async (d) => {
+          const res = await d.cacheCheck(hashes, controller.signal);
+          if (controller.signal.aborted || !res.ok) return;
+          let updated = false;
+          for (const h of hashes) {
+            if (!res.data[h]) continue;
+            const set = cachedByHash.get(h) ?? new Set<string>();
+            if (!set.has(d.slug.toUpperCase())) {
+              set.add(d.slug.toUpperCase());
+              cachedByHash.set(h, set);
+              updated = true;
+            }
+          }
+          if (updated) rebuildAndPublish();
+        }),
+      );
+    };
+
     void Promise.all(
       candidates.map(async (src) => {
         if (src.streamUrl) {
-          pushResolved([
-            {
-              id: `${src.addonId}:${src.streamUrl}`,
-              addonName: src.addonName,
-              title: src.meta.name ?? src.addonName,
-              url: src.streamUrl,
-              infoHash: undefined as string | undefined,
-              headers: src.streamHeaders,
-              source: src,
-              score: 20,
-              quality: null,
-            },
-          ]);
+          rawStreams.push({
+            addonId: src.addonId,
+            addonName: src.addonName,
+            name: src.addonName,
+            title: src.meta.name ?? src.addonName,
+            url: src.streamUrl,
+            behaviorHints: src.streamHeaders ? { proxyHeaders: { request: src.streamHeaders } } : undefined,
+          });
+          rebuildAndPublish();
           return;
         }
         const addon = addonById.get(src.addonId);
@@ -251,65 +324,42 @@ export function SceneDetailView({
         try {
           const res = await fetch(`${base}/stream/${type}/${id}.json`, {
             headers: { Accept: "application/json" },
-            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined,
+            signal: controller.signal,
           });
           if (!res.ok) return;
-          const json = (await res.json()) as {
-            streams?: Array<{
-              url?: string;
-              infoHash?: string;
-              name?: string;
-              title?: string;
-              description?: string;
-              behaviorHints?: { proxyHeaders?: { request?: Record<string, string> } };
-            }>;
-          };
-          const parsed: ResolvedAdultStream[] = (json.streams ?? [])
-            .filter((st) => Boolean(st.url || st.infoHash))
-            .map((st, idx) => {
-              const label = (st.title ?? st.name ?? src.addonName).replace(/\s+/g, " ").trim();
-              const raw = `${src.addonName} ${st.name ?? ""} ${st.title ?? ""} ${st.description ?? ""}`;
-              const quality = /\b(?:4k|2160p|uhd)\b/i.test(raw)
-                ? "4K"
-                : /\b(?:1080p|fhd)\b/i.test(raw)
-                  ? "1080p"
-                  : /\bvr\b/i.test(raw)
-                    ? "VR"
-                    : /\b(?:720p|hd)\b/i.test(raw)
-                      ? "HD"
-                      : null;
-              let score = st.url ? 10 : 2;
-              if (/\bhls\b/i.test(raw)) score += 6;
-              if (quality === "4K") score += 5;
-              else if (quality === "1080p") score += 3;
-              else if (quality === "VR") score += 2;
-              else if (quality === "HD") score += 1;
-              return {
-                id: `${src.addonId}:${idx}:${st.url ?? st.infoHash}`,
-                addonName: src.addonName,
-                title: label,
-                url: st.url,
-                infoHash: st.infoHash,
-                headers: st.behaviorHints?.proxyHeaders?.request,
-                source: src,
-                score,
-                quality,
-              };
+          const json = (await res.json()) as { streams?: Array<Record<string, unknown>> };
+          const addedHashes: string[] = [];
+          for (const st of json.streams ?? []) {
+            const url = typeof st.url === "string" ? st.url : undefined;
+            const infoHash = typeof st.infoHash === "string" ? st.infoHash : undefined;
+            if (!url && !infoHash) continue;
+            rawStreams.push({
+              ...(st as unknown as Stream),
+              addonId: src.addonId,
+              addonName: src.addonName,
+              url,
+              infoHash,
             });
-          pushResolved(parsed);
+            if (infoHash) addedHashes.push(infoHash.toLowerCase());
+          }
+          rebuildAndPublish();
+          if (addedHashes.length > 0) {
+            void checkDebridForHashes([...new Set(addedHashes)]);
+          }
         } catch {
           /* ignore failed addon */
         }
       }),
     ).then(() => {
-      if (!cancelled) {
-        resolvedStreamCache.set(cacheKey, { fetchedAt: Date.now(), streams: [...accumulated] });
+      if (!controller.signal.aborted) {
+        const final = rebuildAndPublish() ?? [];
+        resolvedStreamCache.set(cacheKey, { fetchedAt: Date.now(), streams: final });
       }
     });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [scene.key, allSources, installedAddons]);
+  }, [scene.key, allSources, installedAddons, debrids]);
 
   const scrollRef = useRef<HTMLElement>(null);
   useScrollMemory(`adult:scene:${scene.key}`, scrollRef, true, true);
@@ -856,14 +906,36 @@ export function SceneDetailView({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[12px] font-bold text-ink">{st.addonName}</span>
+                      {st.cachedDebrids.length > 0 && (
+                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                          {t("Cached")} · {st.cachedDebrids.join("/")}
+                        </span>
+                      )}
                       {st.quality && (
                         <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">
                           {st.quality}
                         </span>
                       )}
-                      <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-muted">
-                        {st.url ? t("Direct") : "P2P"}
-                      </span>
+                      {st.codec && (
+                        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                          {st.codec}
+                        </span>
+                      )}
+                      {st.sizeLabel && (
+                        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                          {st.sizeLabel}
+                        </span>
+                      )}
+                      {st.cachedDebrids.length === 0 && (
+                        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-muted">
+                          {st.url ? t("Direct") : "P2P"}
+                        </span>
+                      )}
+                      {st.mirrorCount > 0 && (
+                        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-ink-subtle">
+                          +{st.mirrorCount}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 truncate text-[12px] text-ink-muted">{st.title}</div>
                   </div>

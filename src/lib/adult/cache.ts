@@ -364,3 +364,57 @@ export function clearAdultHistory(): AdultHistoryEntry[] {
   }
   return [];
 }
+
+const ADULT_RESUME_KEY = "argus.adult.resume.v1";
+const ADULT_RESUME_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ADULT_RESUME_MAX = 200;
+
+export type AdultResumeEntry = { sec: number; ts: number };
+
+export function loadAdultResumeMap(): Record<string, AdultResumeEntry> {
+  try {
+    const raw = localStorage.getItem(ADULT_RESUME_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, AdultResumeEntry>;
+    const now = Date.now();
+    const out: Record<string, AdultResumeEntry> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (
+        v &&
+        typeof v.sec === "number" &&
+        v.sec >= 5 &&
+        typeof v.ts === "number" &&
+        now - v.ts < ADULT_RESUME_TTL_MS
+      ) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function setAdultSceneResumeTime(sceneKey: string, sec: number): void {
+  if (!sceneKey) return;
+  try {
+    const map = loadAdultResumeMap();
+    if (!Number.isFinite(sec) || sec < 5) {
+      delete map[sceneKey];
+    } else {
+      map[sceneKey] = { sec: Math.floor(sec), ts: Date.now() };
+      const entries = Object.entries(map);
+      if (entries.length > ADULT_RESUME_MAX) {
+        entries.sort((a, b) => b[1].ts - a[1].ts);
+        localStorage.setItem(
+          ADULT_RESUME_KEY,
+          JSON.stringify(Object.fromEntries(entries.slice(0, ADULT_RESUME_MAX))),
+        );
+        return;
+      }
+    }
+    localStorage.setItem(ADULT_RESUME_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
+}

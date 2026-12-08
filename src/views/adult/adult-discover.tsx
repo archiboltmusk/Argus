@@ -1,18 +1,16 @@
 import { useMemo } from "react";
 import {
   Award,
-  Bookmark,
   Building2,
   Calendar,
-  Check,
   ChevronRight,
   Layers,
-  Play,
   Sparkles,
   Star,
   Trophy,
   Users,
 } from "lucide-react";
+import { LazyMount } from "@/components/lazy-mount";
 import { Poster } from "@/components/poster";
 import { MediaRail, SectionHeader } from "@/components/ui";
 import type { AdultFavorites, AdultPrefs, CachedPerformerProfile } from "@/lib/adult/cache";
@@ -24,6 +22,7 @@ import {
 } from "@/lib/adult/graph";
 import { useT } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
+import { SceneRail } from "./adult-cards";
 
 export type AdultCategoryDef = {
   id: string;
@@ -153,134 +152,6 @@ export function rankAdultSceneScore(
   return score;
 }
 
-function CompactSceneRail({
-  title,
-  subtitle,
-  scenes,
-  favoriteSceneKeys,
-  ranked,
-  onViewAll,
-  onToggleFavorite,
-  onQuickPlay,
-  onSelectScene,
-}: {
-  title: string;
-  subtitle?: string;
-  scenes: readonly AdultScene[];
-  favoriteSceneKeys: readonly string[];
-  ranked?: boolean;
-  onViewAll?: () => void;
-  onToggleFavorite: (key: string) => void;
-  onQuickPlay: (scene: AdultScene) => void;
-  onSelectScene: (key: string) => void;
-}) {
-  const { settings } = useSettings();
-  const favSet = new Set(favoriteSceneKeys);
-  const currentYear = new Date().getFullYear();
-  if (scenes.length === 0) return null;
-
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader
-        title={title}
-        subtitle={subtitle}
-        onViewAll={onViewAll}
-        viewAllLabel={onViewAll ? "View all" : undefined}
-      />
-      <MediaRail>
-        {scenes.map((sc, idx) => {
-          const isNew = Boolean(sc.year && sc.year >= currentYear - 1);
-          const isSaved = favSet.has(sc.key);
-          const qualityBadge = /\b(?:4k|2160p|uhd)\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
-            ? "4K"
-            : /\bvr\b/i.test(`${sc.title} ${sc.tags.join(" ")}`)
-              ? "VR"
-              : null;
-          return (
-            <button
-              key={sc.key}
-              type="button"
-              onClick={() => onSelectScene(sc.key)}
-              className="group relative flex w-[235px] sm:w-[255px] shrink-0 flex-col gap-2 rounded-2xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <div className="relative flex items-end">
-                {ranked && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none -me-3 select-none font-display text-[52px] font-extrabold leading-none tracking-tighter text-ink-subtle/30 transition-colors group-hover:text-accent/60"
-                  >
-                    {idx + 1}
-                  </span>
-                )}
-                <div
-                  className="relative w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge group-hover:shadow-lg"
-                  style={{ borderRadius: settings.posterRadius }}
-                >
-                  <Poster src={sc.poster ?? sc.backdrop} seed={sc.key} ratio="landscape" />
-                  {isNew && (
-                    <span className="absolute top-2 start-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
-                      NEW
-                    </span>
-                  )}
-                  <div className="absolute top-2 end-2 flex items-center gap-1.5">
-                    <span
-                      role="button"
-                      tabIndex={-1}
-                      aria-label="Play scene"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onQuickPlay(sc);
-                      }}
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black opacity-0 shadow transition-all hover:scale-105 group-hover:opacity-100"
-                    >
-                      <Play size={11} fill="currentColor" />
-                    </span>
-                    <span
-                      role="button"
-                      tabIndex={-1}
-                      aria-label={isSaved ? "Remove from saved" : "Save scene"}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleFavorite(sc.key);
-                      }}
-                      className={`flex h-7 w-7 items-center justify-center rounded-full shadow transition-all ${
-                        isSaved
-                          ? "bg-emerald-500 text-white"
-                          : "bg-black/65 text-white/85 opacity-0 backdrop-blur-sm hover:bg-black/85 group-hover:opacity-100"
-                      }`}
-                    >
-                      {isSaved ? <Check size={12} strokeWidth={3} /> : <Bookmark size={12} />}
-                    </span>
-                  </div>
-                  {sc.sources.length > 1 && (
-                    <span className="absolute bottom-2 start-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-                      S {sc.sources.length}
-                    </span>
-                  )}
-                  {qualityBadge && (
-                    <span className="absolute bottom-2 end-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-white backdrop-blur-sm">
-                      {qualityBadge}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-col gap-0.5 px-0.5">
-                <div className="line-clamp-2 text-[14px] font-semibold text-ink transition-colors group-hover:text-accent">
-                  {sc.title}
-                </div>
-                <div className="truncate text-[12px] text-ink-muted">
-                  {sc.studio}
-                  {sc.year ? ` · ${sc.year}` : ""}
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </MediaRail>
-    </section>
-  );
-}
-
 export function AdultDiscoverCurated({
   graph,
   scenes,
@@ -355,8 +226,9 @@ export function AdultDiscoverCurated({
     });
   }, [scenes, performerProfiles]);
 
-  const topRankedOverall = useMemo(() => {
-    return [...scenes]
+  const { topRankedOverall, topSites, topSiteRails, awardScenes, top4kScenes } = useMemo(() => {
+    const seen = new Set<string>();
+    const ranked = [...scenes]
       .sort(
         (a, b) =>
           rankAdultSceneScore(b, prefs, performerProfiles) -
@@ -364,46 +236,59 @@ export function AdultDiscoverCurated({
           (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0),
       )
       .slice(0, 10);
-  }, [scenes, prefs, performerProfiles]);
+    for (const sc of ranked) seen.add(sc.key);
 
-  const topSites = useMemo(() => {
-    return graph.studios
+    const sites = graph.studios
       .filter((s) => s.name !== "Independent" && s.sceneCount >= 2)
       .slice(0, 14);
-  }, [graph.studios]);
 
-  const topSiteRails = useMemo(() => {
-    return topSites.slice(0, 4).map((studio) => ({
-      studio,
-      scenes: [...studio.scenes]
-        .sort(
-          (a, b) =>
-            rankAdultSceneScore(b, prefs, performerProfiles) -
-              rankAdultSceneScore(a, prefs, performerProfiles) ||
-            (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0),
-        )
-        .slice(0, 12),
-    }));
-  }, [topSites, prefs, performerProfiles]);
-
-  const awardScenes = useMemo(() => {
-    return scenes
-      .filter((sc) =>
-        sc.performers.some((p) => getPerformerAwardLabels(p, performerProfiles).length > 0),
+    const awScenes = scenes
+      .filter(
+        (sc) =>
+          !seen.has(sc.key) &&
+          sc.performers.some((p) => getPerformerAwardLabels(p, performerProfiles).length > 0),
       )
       .sort(
         (a, b) =>
           rankAdultSceneScore(b, prefs, performerProfiles) -
           rankAdultSceneScore(a, prefs, performerProfiles),
       )
-      .slice(0, 12);
-  }, [scenes, prefs, performerProfiles]);
+      .slice(0, 24);
+    for (const sc of awScenes) seen.add(sc.key);
 
-  const top4kScenes = useMemo(() => {
-    return scenes
-      .filter((sc) => /\b(?:4k|2160p|uhd)\b/i.test(`${sc.title} ${sc.tags.join(" ")}`))
-      .slice(0, 12);
-  }, [scenes]);
+    const siteRails = sites
+      .slice(0, 4)
+      .map((studio) => {
+        const unique = [...studio.scenes]
+          .filter((sc) => !seen.has(sc.key))
+          .sort(
+            (a, b) =>
+              rankAdultSceneScore(b, prefs, performerProfiles) -
+                rankAdultSceneScore(a, prefs, performerProfiles) ||
+              (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0),
+          )
+          .slice(0, 24);
+        for (const sc of unique) seen.add(sc.key);
+        return { studio, scenes: unique };
+      })
+      .filter((r) => r.scenes.length >= 3);
+
+    const uhdScenes = scenes
+      .filter(
+        (sc) =>
+          !seen.has(sc.key) &&
+          /\b(?:4k|2160p|uhd)\b/i.test(`${sc.title} ${sc.tags.join(" ")}`),
+      )
+      .slice(0, 24);
+
+    return {
+      topRankedOverall: ranked,
+      topSites: sites,
+      topSiteRails: siteRails,
+      awardScenes: awScenes,
+      top4kScenes: uhdScenes,
+    };
+  }, [scenes, graph.studios, prefs, performerProfiles]);
 
   const topPerformers = useMemo(() => graph.performers.slice(0, 14), [graph.performers]);
 
@@ -459,15 +344,18 @@ export function AdultDiscoverCurated({
 
       {/* Top 10 Ranked Overall */}
       {topRankedOverall.length >= 3 && (
-        <CompactSceneRail
+        <SceneRail
           title={t("Top 10 Ranked")}
           subtitle={t("Highest-rated and multi-source verified scenes")}
+          scrollKey="adult:discover:top10"
           scenes={topRankedOverall}
           favoriteSceneKeys={favorites.scenes}
+          performerProfiles={performerProfiles}
+          showSourceCount
           ranked
           onToggleFavorite={onToggleFavorite}
           onQuickPlay={onQuickPlay}
-          onSelectScene={onSelectScene}
+          onSelect={onSelectScene}
         />
       )}
 
@@ -626,46 +514,60 @@ export function AdultDiscoverCurated({
 
       {/* Award-Winning Performers' Scenes */}
       {awardScenes.length > 0 && (
-        <CompactSceneRail
-          title={t("Award-Winning Talent")}
-          subtitle={t("Scenes featuring AVN, XBIZ & XRCO recognized performers")}
-          scenes={awardScenes}
-          favoriteSceneKeys={favorites.scenes}
-          onViewAll={() => onApplyAward("any")}
-          onToggleFavorite={onToggleFavorite}
-          onQuickPlay={onQuickPlay}
-          onSelectScene={onSelectScene}
-        />
+        <LazyMount minHeight={300}>
+          <SceneRail
+            title={t("Award-Winning Talent")}
+            subtitle={t("Scenes featuring AVN, XBIZ & XRCO recognized performers")}
+            scrollKey="adult:discover:awards"
+            scenes={awardScenes}
+            favoriteSceneKeys={favorites.scenes}
+            performerProfiles={performerProfiles}
+            showSourceCount
+            onViewAll={() => onApplyAward("any")}
+            onToggleFavorite={onToggleFavorite}
+            onQuickPlay={onQuickPlay}
+            onSelect={onSelectScene}
+          />
+        </LazyMount>
       )}
 
       {/* Top Ranked per Website / Studio */}
       {topSiteRails.map(({ studio, scenes: studioScenes }) => (
-        <CompactSceneRail
-          key={`site-rail:${studio.id}`}
-          title={t("Top Ranked on {site}", { site: studio.name })}
-          subtitle={studio.parentStudio ? studio.parentStudio.name : undefined}
-          scenes={studioScenes}
-          favoriteSceneKeys={favorites.scenes}
-          ranked
-          onViewAll={() => onSelectStudio(studio.id)}
-          onToggleFavorite={onToggleFavorite}
-          onQuickPlay={onQuickPlay}
-          onSelectScene={onSelectScene}
-        />
+        <LazyMount key={`site-rail:${studio.id}`} minHeight={300}>
+          <SceneRail
+            title={t("Top Ranked on {site}", { site: studio.name })}
+            subtitle={studio.parentStudio ? studio.parentStudio.name : undefined}
+            scrollKey={`adult:discover:site:${studio.id}`}
+            scenes={studioScenes}
+            favoriteSceneKeys={favorites.scenes}
+            performerProfiles={performerProfiles}
+            showSourceCount
+            ranked
+            onViewAll={() => onSelectStudio(studio.id)}
+            onToggleFavorite={onToggleFavorite}
+            onQuickPlay={onQuickPlay}
+            onSelect={onSelectScene}
+          />
+        </LazyMount>
       ))}
 
       {/* Top 4K Ultra HD */}
       {top4kScenes.length >= 3 && (
-        <CompactSceneRail
-          title={t("Top 4K Ultra HD")}
-          subtitle={t("Crisp 2160p releases")}
-          scenes={top4kScenes}
-          favoriteSceneKeys={favorites.scenes}
-          onViewAll={() => onApplyQuality("4k")}
-          onToggleFavorite={onToggleFavorite}
-          onQuickPlay={onQuickPlay}
-          onSelectScene={onSelectScene}
-        />
+        <LazyMount minHeight={300}>
+          <SceneRail
+            title={t("Top 4K Ultra HD")}
+            subtitle={t("Crisp 2160p releases")}
+            scrollKey="adult:discover:4k"
+            scenes={top4kScenes}
+            favoriteSceneKeys={favorites.scenes}
+            performerProfiles={performerProfiles}
+            showSourceCount
+            onViewAll={() => onApplyQuality("4k")}
+            onToggleFavorite={onToggleFavorite}
+            onQuickPlay={onQuickPlay}
+            onSelect={onSelectScene}
+          />
+        </LazyMount>
       )}
 
       {/* Multi-part Collections */}

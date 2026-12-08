@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Building2,
-  Check,
-  ChevronRight,
   Compass,
   Flame,
   Heart,
@@ -18,20 +16,16 @@ import {
   ShieldAlert,
   Shuffle,
   SlidersHorizontal,
-  Trash2,
   Users,
 } from "lucide-react";
 import { AgeGateModal } from "@/components/age-gate-modal";
 import { ArgusLoader } from "@/components/argus-loader";
 import { BackToTop } from "@/components/back-to-top";
-import { CatalogCustomizeBar } from "@/components/catalog/customize-bar";
-import { Poster } from "@/components/poster";
 import { ScrollRootContext } from "@/components/row";
 import {
   EmptyStateCard,
   FilterPillGroup,
   InlineSearchInput,
-  MediaRail,
   PageHeader,
   SectionHeader,
 } from "@/components/ui";
@@ -42,6 +36,7 @@ import {
   loadAdultFavorites,
   loadAdultHistory,
   loadAdultPrefs,
+  loadAdultResumeMap,
   loadPersistentAdultCache,
   recordAdultSceneView,
   toggleAdultFavoritePerformer,
@@ -50,6 +45,7 @@ import {
   type AdultFavorites,
   type AdultHistoryEntry,
   type AdultPrefs,
+  type AdultResumeEntry,
 } from "@/lib/adult/cache";
 import {
   buildAdultCollections,
@@ -62,14 +58,13 @@ import {
   prefetchAdultPerformerProfiles,
   searchAdultGraph,
   slugId,
-  type AdultPerformer,
   type AdultScene,
   type AdultSceneInput,
 } from "@/lib/adult/graph";
 import { readAdultSnapshotIdb, writeAdultSnapshotIdb } from "@/lib/adult/idb-store";
 import { CATALOG_REQUEST_TIMEOUT_MS, withTimeout } from "@/lib/progressive-rows";
 import { AdultAddonsTab } from "./adult/adult-addons-tab";
-import { AdultHero, SceneGrid, SceneRail } from "./adult/adult-cards";
+import { AdultHero, SceneGrid } from "./adult/adult-cards";
 import { AdultCatalogsTab } from "./adult/adult-catalogs";
 import {
   ADULT_AWARD_CEREMONIES,
@@ -80,6 +75,8 @@ import {
   sceneMatchesCategory,
   sceneMatchesYearBucket,
 } from "./adult/adult-discover";
+import { AdultPerformersTab, AdultStudiosTab, AdultTagsTab } from "./adult/adult-entities";
+import { AdultHomeTab } from "./adult/adult-home";
 import { PerformerDetailView } from "./adult/adult-performer-detail";
 import { AdultReelsFeed } from "./adult/adult-reels";
 import { SceneDetailView } from "./adult/adult-scene-detail";
@@ -99,27 +96,15 @@ import {
   stashSetSceneFavorite,
 } from "@/lib/adult/stash-sync";
 import {
-  deleteSmartPlaylist,
-  evaluateSmartPlaylist,
   readAdultCollections,
   saveSmartPlaylist,
 } from "@/lib/adult/collections";
 import { useT } from "@/lib/i18n";
 import { useLocalLibrary } from "@/lib/local-library";
 import { useActiveKid, useProfiles } from "@/lib/profiles";
-import {
-  applyPageRows,
-  hasPageRowChanges,
-  movePageRow,
-  orderedRowKeys,
-  renamePageRow,
-  resetPageRows,
-  togglePageRowHidden,
-  usePageRows,
-} from "@/lib/page-rows";
+import { useSectionBack } from "@/lib/section-back";
 import { useSettings } from "@/lib/settings";
 import { useScrollMemory, useView } from "@/lib/view";
-import { RowControls } from "@/views/home/row-controls";
 
 let cachedAdultSnapshot: AdultSnapshot | null = null;
 
@@ -154,21 +139,17 @@ export function AdultView({ active }: { active: boolean }) {
   const [favorites, setFavorites] = useState<AdultFavorites>(() => loadAdultFavorites());
   const [prefs, setPrefs] = useState<AdultPrefs>(() => loadAdultPrefs());
   const [history, setHistory] = useState<AdultHistoryEntry[]>(() => loadAdultHistory());
+  const [resumeMap, setResumeMap] = useState<Record<string, AdultResumeEntry>>(() => loadAdultResumeMap());
   const [collectionsState, setCollectionsState] = useState(() => readAdultCollections());
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [playlistName, setPlaylistName] = useState("");
   const [searchScope, setSearchScope] = useState<"all" | "scenes" | "performers" | "studios" | "tags">("all");
-  const [performerFilter, setPerformerFilter] = useState<"all" | "saved" | "followed" | "awards">("all");
-  const [performerHairFilter, setPerformerHairFilter] = useState("");
-  const [performerCountryFilter, setPerformerCountryFilter] = useState("");
-  const [studioTabFilter, setStudioTabFilter] = useState<"all" | "followed">("all");
   const [savedOnly, setSavedOnly] = useState(false);
   const [minRatingFilter, setMinRatingFilter] = useState(0);
   const [minOCountFilter, setMinOCountFilter] = useState(0);
   const [unwatchedOnly, setUnwatchedOnly] = useState(false);
   const [qualityFilter, setQualityFilter] = useState<"" | "4k" | "vr">("");
   const [discoverSort, setDiscoverSort] = useState<"newest" | "rating" | "ocount" | "sources" | "az">("newest");
-  const [showAllTags, setShowAllTags] = useState(false);
   const [entitySort, setEntitySort] = useState<"scenes" | "az">("scenes");
   const [entityLimits, setEntityLimits] = useState<Record<string, number>>({
     performers: 48,
@@ -184,7 +165,6 @@ export function AdultView({ active }: { active: boolean }) {
     });
   };
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const pageRows = usePageRows("adult");
 
   const graphRef = useRef<ReturnType<typeof buildAdultGraph> | null>(null);
 
@@ -237,6 +217,7 @@ export function AdultView({ active }: { active: boolean }) {
       setCollectionsState(readAdultCollections());
       setPrefs(loadAdultPrefs());
       setHistory(loadAdultHistory());
+      setResumeMap(loadAdultResumeMap());
     }
   }, [active, focus, tab]);
   useEffect(() => {
@@ -405,6 +386,7 @@ export function AdultView({ active }: { active: boolean }) {
       openSceneFocus(sc.key);
       return;
     }
+    const resumeSec = sc.resumeTimeSec ?? resumeMap[sc.key]?.sec;
     if (primary.streamUrl) {
       openPlayer({
         meta: primary.meta,
@@ -412,7 +394,7 @@ export function AdultView({ active }: { active: boolean }) {
         title: sc.title,
         subtitle: sc.studio,
         headers: primary.streamHeaders,
-        startPositionMs: sc.resumeTimeSec ? sc.resumeTimeSec * 1000 : undefined,
+        startPositionMs: resumeSec ? resumeSec * 1000 : undefined,
         adultSceneKey: sc.key,
         vttUrl: sc.vttUrl,
         spriteUrl: sc.spriteUrl,
@@ -426,6 +408,8 @@ export function AdultView({ active }: { active: boolean }) {
       openPicker(primary.meta, undefined, { autoPlay: settings.instantPlay, resume: true });
     }
   };
+
+  useSectionBack(() => setFocus(null), Boolean(focus) && active, false);
 
   const setFocus = (next: FocusEntity) => {
     if (!next) {
@@ -737,7 +721,10 @@ export function AdultView({ active }: { active: boolean }) {
     const likedPerfs = new Set(prefs.likedPerformers.map((x) => x.toLowerCase()));
     const likedStudios = new Set(prefs.likedStudios.map((x) => x.toLowerCase()));
     const likedTags = new Set(prefs.likedTags.map((x) => x.toLowerCase()));
-    return graph.scenes
+    const watchedSet = new Set(history.map((h) => h.key));
+    for (const k of Object.keys(resumeMap)) watchedSet.add(k);
+
+    const scoredPool = graph.scenes
       .filter((s) => (s.backdrop || s.poster) && !disliked.has(s.key))
       .map((s) => {
         let score = 0;
@@ -752,9 +739,24 @@ export function AdultView({ active }: { active: boolean }) {
         return { s, score };
       })
       .sort((a, b) => b.score - a.score || (b.s.year ?? 0) - (a.s.year ?? 0))
-      .slice(0, 8)
+      .slice(0, 24)
       .map((x) => x.s);
-  }, [graph.scenes, prefs]);
+
+    const unseen = scoredPool.filter((s) => !watchedSet.has(s.key));
+    const base = unseen.length >= 6 ? unseen : scoredPool;
+    if (base.length <= 1) return base;
+    const day = Math.floor(Date.now() / 86_400_000);
+    const out: AdultScene[] = [];
+    const used = new Set<number>();
+    const target = Math.min(8, base.length);
+    while (out.length < target && used.size < base.length) {
+      let j = (day * 13 + out.length * 17) % base.length;
+      while (used.has(j)) j = (j + 1) % base.length;
+      used.add(j);
+      out.push(base[j]);
+    }
+    return out;
+  }, [graph.scenes, prefs, history, resumeMap]);
 
   const { addonCategories, inputCatalogMap } = useMemo(() => {
     const counts = new Map<string, number>();
@@ -930,7 +932,8 @@ export function AdultView({ active }: { active: boolean }) {
         onSelectScene={(key) => setFocus({ kind: "scene", key })}
         onOpenSource={(src, startTimeSec) => {
           if (src.streamUrl) {
-            const resumeMs = startTimeSec != null ? startTimeSec * 1000 : focusedScene.resumeTimeSec ? focusedScene.resumeTimeSec * 1000 : undefined;
+            const resumeSec = startTimeSec ?? focusedScene.resumeTimeSec ?? resumeMap[focusedScene.key]?.sec;
+            const resumeMs = resumeSec != null ? resumeSec * 1000 : undefined;
             openPlayer({
               meta: src.meta,
               url: src.streamUrl,
@@ -1283,363 +1286,31 @@ export function AdultView({ active }: { active: boolean }) {
             <SceneGrid scenes={focusedTag.scenes} gridKey={`tag:${focusedTag.name}`} onSelect={(key) => setFocus({ kind: "scene", key })} />
           </section>
         ) : tab === "performers" ? (
-          (() => {
-            const getPerfProfile = (p: AdultPerformer) =>
-              performerProfiles[p.name.toLowerCase()] ?? performerProfiles[p.id];
-            const hairSet = new Set<string>();
-            const countrySet = new Set<string>();
-            for (const p of filtered.performers) {
-              const prof = getPerfProfile(p);
-              if (prof?.hairColor?.trim()) hairSet.add(prof.hairColor.trim());
-              if (prof?.country?.trim()) countrySet.add(prof.country.trim());
-            }
-            const hairOptions = [...hairSet].sort((a, b) => a.localeCompare(b));
-            const countryOptions = [...countrySet].sort((a, b) => a.localeCompare(b));
-            const savedPerfSet = new Set(favorites.performers);
-            const followedPerfSet = new Set(collectionsState.followedPerformers);
-            const narrowedPerformers = filtered.performers.filter((p) => {
-              const prof = getPerfProfile(p);
-              if (performerFilter === "saved" && !savedPerfSet.has(p.id)) return false;
-              if (performerFilter === "followed" && !followedPerfSet.has(p.id)) return false;
-              if (
-                performerFilter === "awards" &&
-                !((prof?.awards && prof.awards.length > 0) || (prof?.awardDetails && prof.awardDetails.length > 0))
-              ) {
-                return false;
-              }
-              if (performerHairFilter && (prof?.hairColor ?? "").trim().toLowerCase() !== performerHairFilter.toLowerCase()) {
-                return false;
-              }
-              if (performerCountryFilter && (prof?.country ?? "").trim().toLowerCase() !== performerCountryFilter.toLowerCase()) {
-                return false;
-              }
-              return true;
-            });
-            const sortedPerformers =
-              entitySort === "az"
-                ? [...narrowedPerformers].sort((a, b) => a.name.localeCompare(b.name))
-                : [...narrowedPerformers].sort(
-                    (a, b) => b.sceneCount - a.sceneCount || a.name.localeCompare(b.name),
-                  );
-            const visiblePerformers = sortedPerformers.slice(0, entityLimit);
-            const hasPerfFilters =
-              performerFilter !== "all" || Boolean(performerHairFilter) || Boolean(performerCountryFilter);
-            return (
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <FilterPillGroup
-                      size="sm"
-                      value={performerFilter}
-                      onChange={(id) => {
-                        setPerformerFilter(id);
-                        setEntityLimit(48);
-                      }}
-                      options={[
-                        { id: "all", label: t("All") },
-                        { id: "saved", label: t("Saved") },
-                        { id: "followed", label: t("Following") },
-                        { id: "awards", label: t("Has Awards") },
-                      ]}
-                    />
-                    {hairOptions.length > 0 && (
-                      <select
-                        value={performerHairFilter}
-                        onChange={(e) => {
-                          setPerformerHairFilter(e.target.value);
-                          setEntityLimit(48);
-                        }}
-                        aria-label={t("Hair")}
-                        className="h-8 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
-                      >
-                        <option value="">{t("All hair")}</option>
-                        {hairOptions.map((h) => (
-                          <option key={h} value={h}>
-                            {h}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {countryOptions.length > 0 && (
-                      <select
-                        value={performerCountryFilter}
-                        onChange={(e) => {
-                          setPerformerCountryFilter(e.target.value);
-                          setEntityLimit(48);
-                        }}
-                        aria-label={t("Country")}
-                        className="h-8 rounded-full border border-edge-soft bg-elevated px-3 text-[12px] font-medium text-ink outline-none focus-visible:border-edge"
-                      >
-                        <option value="">{t("All countries")}</option>
-                        {countryOptions.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {hasPerfFilters && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPerformerFilter("all");
-                          setPerformerHairFilter("");
-                          setPerformerCountryFilter("");
-                        }}
-                        className="px-2 font-semibold text-accent hover:underline"
-                      >
-                        {t("Reset")}
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span>{t("Showing {n} of {total} performers", { n: visiblePerformers.length, total: sortedPerformers.length })}</span>
-                    <FilterPillGroup
-                      size="sm"
-                      value={entitySort}
-                      onChange={setEntitySort}
-                      options={[
-                        { id: "scenes", label: t("Most scenes") },
-                        { id: "az", label: t("A–Z") },
-                      ]}
-                    />
-                  </div>
-                </div>
-                {visiblePerformers.length === 0 ? (
-                  <EmptyStateCard
-                    icon={<Users size={26} />}
-                    title={t("No performers matched")}
-                    description={t("Try clearing your search or resetting the performer filters.")}
-                    action={
-                      (hasPerfFilters || query.trim()) ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPerformerFilter("all");
-                            setPerformerHairFilter("");
-                            setPerformerCountryFilter("");
-                            setQuery("");
-                          }}
-                          className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
-                        >
-                          {t("Reset filters")}
-                        </button>
-                      ) : undefined
-                    }
-                  />
-                ) : (
-                <>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                  {visiblePerformers.map((p) => {
-                    const prof = getPerfProfile(p);
-                    const fallbackThumb = p.scenes
-                      .map((sc) => sc.poster ?? sc.backdrop)
-                      .find((u): u is string => Boolean(u));
-                    const isSavedPerf = savedPerfSet.has(p.id);
-                    const isFollowedPerf = followedPerfSet.has(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setFocus({ kind: "performer", id: p.id })}
-                        style={{ contentVisibility: "auto", containIntrinsicSize: "180px 290px" }}
-                        className="group flex flex-col gap-2 text-start"
-                      >
-                        <div
-                          className="relative w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge group-hover:shadow-lg"
-                          style={{ borderRadius: settings.posterRadius }}
-                        >
-                          <div className="transition-transform duration-300 group-hover:scale-[1.03]">
-                            <Poster src={prof?.avatar ?? p.avatar ?? fallbackThumb} seed={p.id} ratio="portrait" />
-                          </div>
-                          {(isSavedPerf || isFollowedPerf) && (
-                            <span className="absolute top-2 end-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
-                              <Check size={12} strokeWidth={3} />
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-col gap-0.5 px-0.5">
-                          <div className="truncate text-[14px] font-semibold text-ink transition-colors group-hover:text-accent">
-                            {p.name}
-                          </div>
-                          <div className="truncate text-[12px] text-ink-muted">
-                            {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
-                            {p.studios[0]?.name ? ` · ${p.studios[0].name}` : ""}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                {sortedPerformers.length > visiblePerformers.length && (
-                  <div className="flex justify-center pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setEntityLimit((n) => n + 48)}
-                      className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                    >
-                      {t("Load more ({n} remaining)", { n: sortedPerformers.length - visiblePerformers.length })}
-                    </button>
-                  </div>
-                )}
-                </>
-                )}
-              </div>
-            );
-          })()
+          <AdultPerformersTab
+            filtered={filtered}
+            favorites={favorites}
+            collectionsState={collectionsState}
+            performerProfiles={performerProfiles}
+            query={query}
+            entitySort={entitySort}
+            entityLimit={entityLimit}
+            onSetEntitySort={setEntitySort}
+            onSetEntityLimit={setEntityLimit}
+            onClearQuery={() => setQuery("")}
+            onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+          />
         ) : tab === "studios" ? (
-          (() => {
-            const followedStudioSet = new Set(collectionsState.followedStudios);
-            const narrowedStudios =
-              studioTabFilter === "followed"
-                ? filtered.studios.filter((s) => followedStudioSet.has(s.id))
-                : filtered.studios;
-            const sortedStudios =
-              entitySort === "az"
-                ? [...narrowedStudios].sort((a, b) => a.name.localeCompare(b.name))
-                : narrowedStudios;
-            const visibleStudios = sortedStudios.slice(0, entityLimit);
-            return (
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-muted">
-                  <FilterPillGroup
-                    size="sm"
-                    value={studioTabFilter}
-                    onChange={(id) => {
-                      setStudioTabFilter(id);
-                      setEntityLimit(48);
-                    }}
-                    options={[
-                      { id: "all", label: t("All") },
-                      { id: "followed", label: t("Following") },
-                    ]}
-                  />
-                  <div className="flex items-center gap-2.5">
-                    <span>{t("Showing {n} of {total} studios", { n: visibleStudios.length, total: sortedStudios.length })}</span>
-                    <FilterPillGroup
-                      size="sm"
-                      value={entitySort}
-                      onChange={setEntitySort}
-                      options={[
-                        { id: "scenes", label: t("Most scenes") },
-                        { id: "az", label: t("A–Z") },
-                      ]}
-                    />
-                  </div>
-                </div>
-                {visibleStudios.length === 0 ? (
-                  <EmptyStateCard
-                    icon={<Building2 size={26} />}
-                    title={t("No studios matched")}
-                    description={t("Try clearing your search or switching back to all studios.")}
-                    action={
-                      (studioTabFilter !== "all" || query.trim()) ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStudioTabFilter("all");
-                            setQuery("");
-                          }}
-                          className="rounded-full bg-ink px-5 py-2 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90"
-                        >
-                          {t("Reset filters")}
-                        </button>
-                      ) : undefined
-                    }
-                  />
-                ) : (
-                <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {visibleStudios.map((s) => {
-              const thumbs = [...new Set(s.scenes.map((sc) => sc.poster ?? sc.backdrop).filter((u): u is string => Boolean(u)))].slice(0, 4);
-              const isFollowedStudio = followedStudioSet.has(s.id);
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setFocus({ kind: "studio", id: s.id })}
-                  style={{ borderRadius: settings.posterRadius, contentVisibility: "auto", containIntrinsicSize: "300px 144px" }}
-                  className="group relative flex h-36 flex-col justify-end overflow-hidden border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-5 text-start transition-all hover:border-edge hover:shadow-lg"
-                >
-                  {thumbs.length >= 2 ? (
-                    <div className="pointer-events-none absolute inset-0 -z-0 grid grid-cols-2 grid-rows-2 gap-px opacity-45 transition-opacity duration-300 group-hover:opacity-65">
-                      {Array.from({ length: 4 }, (_, idx) => {
-                        const src = thumbs[idx % thumbs.length];
-                        return (
-                          <img
-                            key={`${s.id}:${idx}`}
-                            src={src}
-                            alt=""
-                            loading="lazy"
-                            onError={(e) => {
-                              e.currentTarget.style.display = "none";
-                            }}
-                            className="h-full w-full object-cover"
-                          />
-                        );
-                      })}
-                    </div>
-                  ) : thumbs[0] ? (
-                    <img
-                      src={thumbs[0]}
-                      alt=""
-                      loading="lazy"
-                      onLoad={(e) => {
-                        e.currentTarget.style.opacity = "0.45";
-                      }}
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                      style={{ opacity: 0 }}
-                      className="absolute inset-0 -z-0 h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-65"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[36px] font-bold tracking-widest text-ink-subtle/20 select-none"
-                    >
-                      {s.name.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
-                  {isFollowedStudio && (
-                    <span className="absolute top-3 end-3 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
-                      <Check size={12} strokeWidth={3} />
-                    </span>
-                  )}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/20" />
-                  <div className="relative z-10 flex items-end justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate text-[17px] font-semibold text-white">{s.name}</div>
-                      <div className="truncate text-[12.5px] text-white/75">
-                        {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)} ·{" "}
-                        {formatCount(s.performers.length, "{n} performer", "{n} performers", t)}
-                      </div>
-                    </div>
-                    <ChevronRight
-                      size={16}
-                      className="dir-icon shrink-0 text-white/70 transition-transform group-hover:translate-x-0.5 group-hover:text-white rtl:group-hover:-translate-x-0.5"
-                    />
-                  </div>
-                </button>
-              );
-            })}
-                </div>
-                {sortedStudios.length > visibleStudios.length && (
-                  <div className="flex justify-center pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setEntityLimit((n) => n + 48)}
-                      className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                    >
-                      {t("Load more ({n} remaining)", { n: sortedStudios.length - visibleStudios.length })}
-                    </button>
-                  </div>
-                )}
-                </>
-                )}
-              </div>
-            );
-          })()
+          <AdultStudiosTab
+            filtered={filtered}
+            collectionsState={collectionsState}
+            query={query}
+            entitySort={entitySort}
+            entityLimit={entityLimit}
+            onSetEntitySort={setEntitySort}
+            onSetEntityLimit={setEntityLimit}
+            onClearQuery={() => setQuery("")}
+            onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+          />
         ) : tab === "reels" ? (
           <AdultReelsFeed
             scenes={filtered.scenes}
@@ -1661,82 +1332,11 @@ export function AdultView({ active }: { active: boolean }) {
             }
           />
         ) : tab === "tags" ? (
-          (() => {
-            const popularTags = filtered.tags.filter((tg) => tg.count >= 2);
-            const canCollapse = !query.trim() && filtered.tags.length > 60 && popularTags.length > 0 && popularTags.length < filtered.tags.length;
-            const visibleTags = canCollapse && !showAllTags ? popularTags : filtered.tags;
-            const featuredCategories = filtered.tags.slice(0, 12);
-            return (
-              <div className="flex flex-col gap-6">
-                {featuredCategories.length > 0 && (
-                  <section className="flex flex-col gap-3">
-                    <SectionHeader title={t("Category Directory")} />
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                      {featuredCategories.map((tg) => {
-                        const thumb = tg.scenes
-                          .map((sc) => sc.backdrop ?? sc.poster)
-                          .find((u): u is string => Boolean(u));
-                        return (
-                          <button
-                            key={`cat-dir:${tg.name}`}
-                            type="button"
-                            onClick={() => setFocus({ kind: "tag", name: tg.name })}
-                            className="group relative flex h-24 flex-col justify-end overflow-hidden rounded-2xl border border-edge-soft bg-gradient-to-br from-elevated via-surface to-canvas p-3.5 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:shadow-lg"
-                          >
-                            {thumb && (
-                              <img
-                                src={thumb}
-                                alt=""
-                                loading="lazy"
-                                className="absolute inset-0 -z-0 h-full w-full object-cover opacity-40 transition-opacity duration-300 group-hover:opacity-60"
-                              />
-                            )}
-                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/15" />
-                            <div className="relative z-10 min-w-0">
-                              <div className="truncate text-[14px] font-semibold text-white group-hover:text-accent">
-                                #{tg.name}
-                              </div>
-                              <div className="text-[11.5px] text-white/75">
-                                {formatCount(tg.count, "{n} scene", "{n} scenes", t)}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-                {canCollapse && (
-                  <div className="flex items-center justify-between text-[13px] text-ink-muted">
-                    <span>
-                      {showAllTags
-                        ? t("Showing all {n} tags", { n: filtered.tags.length })
-                        : t("Showing {n} popular tags (2+ scenes)", { n: popularTags.length })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAllTags((v) => !v)}
-                      className="rounded-full border border-edge-soft bg-elevated px-3.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-edge hover:bg-raised"
-                    >
-                      {showAllTags ? t("Show popular only") : t("Show all ({n})", { n: filtered.tags.length })}
-                    </button>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {visibleTags.map((tg) => (
-                    <button
-                      key={tg.name}
-                      type="button"
-                      onClick={() => setFocus({ kind: "tag", name: tg.name })}
-                      className="rounded-full border border-edge-soft bg-elevated px-4 py-2 text-[13px] font-medium text-ink-muted transition-colors hover:border-edge hover:bg-raised hover:text-ink"
-                    >
-                      #{tg.name} ({tg.count})
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })()
+          <AdultTagsTab
+            filtered={filtered}
+            query={query}
+            onSelectTag={(name) => setFocus({ kind: "tag", name })}
+          />
         ) : (
           <div className="flex flex-col gap-10">
 
@@ -2167,325 +1767,37 @@ export function AdultView({ active }: { active: boolean }) {
               </div>
             )}
 
-            {/* Smart Playlists (Home only) */}
-            {tab === "home" && collectionsState.smartPlaylists.length > 0 && !query.trim() && (
-              <section className="flex flex-col gap-3">
-                <SectionHeader icon={<ListMusic size={16} />} title={t("Smart Playlists")} />
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                  {collectionsState.smartPlaylists.map((pl) => {
-                    const matchCount = evaluateSmartPlaylist(pl, graph, prefs, history).length;
-                    const subtitleParts = [
-                      pl.query ? `“${pl.query}”` : null,
-                      pl.tag ? `#${pl.tag}` : null,
-                      pl.studioId ? graph.studioById.get(pl.studioId)?.name ?? pl.studioId : null,
-                      pl.minRating ? `${Math.round(pl.minRating / 20)}★+` : null,
-                      pl.minOCount ? `O≥${pl.minOCount}` : null,
-                      pl.unwatchedOnly ? t("Unwatched") : null,
-                    ].filter(Boolean);
-                    return (
-                      <div
-                        key={pl.id}
-                        className="group flex items-center justify-between gap-2 rounded-2xl border border-edge-soft bg-elevated px-4 py-3 transition-colors hover:border-edge hover:bg-raised"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setQuery(pl.query ?? "");
-                            setStudioQuickFilter(pl.studioId ?? null);
-                            setTagQuickFilter(pl.tag ?? null);
-                            setMinRatingFilter(pl.minRating ?? 0);
-                            setMinOCountFilter(pl.minOCount ?? 0);
-                            setUnwatchedOnly(Boolean(pl.unwatchedOnly));
-                            setTab("discover");
-                          }}
-                          className="min-w-0 flex-1 text-start"
-                        >
-                          <div className="truncate text-[14.5px] font-semibold text-ink group-hover:text-accent">
-                            {pl.name}
-                          </div>
-                          <div className="truncate text-[12px] text-ink-muted">
-                            {formatCount(matchCount, "{n} scene", "{n} scenes", t)}
-                            {subtitleParts.length > 0 ? ` · ${subtitleParts.join(" · ")}` : ""}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCollectionsState(deleteSmartPlaylist(pl.id))}
-                          aria-label={t("Delete playlist")}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-surface hover:text-ink"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+            {tab === "home" && !query.trim() && !savedOnly && filtered.scenes.length > 0 && (
+              <AdultHomeTab
+                graph={graph}
+                filtered={filtered}
+                favorites={favorites}
+                prefs={prefs}
+                history={history}
+                resumeMap={resumeMap}
+                heroScenes={heroScenes}
+                performerProfiles={performerProfiles}
+                collectionsState={collectionsState}
+                onSetFavorites={setFavorites}
+                onSetCollectionsState={setCollectionsState}
+                onSelectScene={openSceneFocus}
+                onQuickPlay={quickPlayScene}
+                onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+                onSelectStudio={(id) => setFocus({ kind: "studio", id })}
+                onGoPerformers={() => setTab("performers")}
+                onGoStudios={() => setTab("studios")}
+                onGoDiscover={() => setTab("discover")}
+                onApplySmartPlaylist={(pl) => {
+                  setQuery(pl.query ?? "");
+                  setStudioQuickFilter(pl.studioId ?? null);
+                  setTagQuickFilter(pl.tag ?? null);
+                  setMinRatingFilter(pl.minRating ?? 0);
+                  setMinOCountFilter(pl.minOCount ?? 0);
+                  setUnwatchedOnly(Boolean(pl.unwatchedOnly));
+                  setTab("discover");
+                }}
+              />
             )}
-
-
-
-            {tab === "home" && !query.trim() && !savedOnly && filtered.scenes.length > 0 && (() => {
-              const collectionsState = readAdultCollections();
-              const followedPerformerSet = new Set(collectionsState.followedPerformers);
-              const followedStudioSet = new Set(collectionsState.followedStudios);
-              const continueWatching = filtered.scenes
-                .filter((sc) => (sc.resumeTimeSec ?? 0) > 0)
-                .sort((a, b) => (b.resumeTimeSec ?? 0) - (a.resumeTimeSec ?? 0))
-                .slice(0, 12);
-              const followedFeed = (followedPerformerSet.size > 0 || followedStudioSet.size > 0)
-                ? filtered.scenes
-                    .filter(
-                      (sc) =>
-                        followedStudioSet.has(sc.studioId) ||
-                        sc.performers.some((p) => followedPerformerSet.has(p.toLowerCase().replace(/[^a-z0-9]+/g, "-"))),
-                    )
-                    .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
-                    .slice(0, 12)
-                : [];
-              const recentVideos = [...filtered.scenes]
-                .sort((a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0))
-                .slice(0, 14);
-              const topVideos = [...filtered.scenes]
-                .sort((a, b) => {
-                  const score = (sc: AdultScene) =>
-                    sc.sources.length * 3 + (sc.performers.length > 0 ? 2 : 0) + (sc.studio !== "Independent" ? 1 : 0);
-                  return score(b) - score(a) || (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0);
-                })
-                .slice(0, 14);
-              const top10Today = topVideos.slice(0, 10);
-              const sceneByKey = new Map(filtered.scenes.map((sc) => [sc.key, sc]));
-              const watchedCounts = new Map<string, number>();
-              for (const h of history) {
-                watchedCounts.set(h.key, (watchedCounts.get(h.key) ?? 0) + 1);
-              }
-              const mostWatched = [...watchedCounts.entries()]
-                .sort((a, b) => b[1] - a[1])
-                .map(([k]) => sceneByKey.get(k))
-                .filter((sc): sc is AdultScene => Boolean(sc))
-                .slice(0, 12);
-
-              const dislikedSet = new Set(prefs.dislikedSceneKeys);
-              const likedPerfs = new Set(prefs.likedPerformers.map((x) => x.toLowerCase()));
-              const likedStuds = new Set(prefs.likedStudios.map((x) => x.toLowerCase()));
-              const likedTgs = new Set(prefs.likedTags.map((x) => x.toLowerCase()));
-              for (const sc of filtered.scenes) {
-                const r = prefs.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0;
-                const oc = Math.max(prefs.sceneOCounts?.[sc.key] ?? 0, sc.oCounter ?? 0);
-                if (r >= 80 || oc > 0) {
-                  if (sc.studio !== "Independent") likedStuds.add(sc.studio.toLowerCase());
-                  for (const p of sc.performers) likedPerfs.add(p.toLowerCase());
-                  for (const tg of sc.tags.slice(0, 4)) likedTgs.add(tg.toLowerCase());
-                }
-              }
-              const forYou = (likedPerfs.size > 0 || likedStuds.size > 0 || likedTgs.size > 0)
-                ? filtered.scenes
-                    .filter((sc) => !watchedCounts.has(sc.key) && !dislikedSet.has(sc.key))
-                    .map((sc) => {
-                      let score = likedStuds.has(sc.studio.toLowerCase()) ? 2 : 0;
-                      for (const p of sc.performers) if (likedPerfs.has(p.toLowerCase())) score += 3;
-                      for (const tg of sc.tags) if (likedTgs.has(tg.toLowerCase())) score += 1;
-                      const r = prefs.sceneRatings?.[sc.key] ?? sc.rating100 ?? 0;
-                      if (r >= 80) score += 3;
-                      const oc = Math.max(prefs.sceneOCounts?.[sc.key] ?? 0, sc.oCounter ?? 0);
-                      if (oc > 0) score += Math.min(3, oc);
-                      return { sc, score };
-                    })
-                    .filter((x) => x.score > 0)
-                    .sort((a, b) => b.score - a.score || (b.sc.releaseTimestamp ?? 0) - (a.sc.releaseTimestamp ?? 0))
-                    .slice(0, 12)
-                    .map((x) => x.sc)
-                : [];
-
-              type HomeRailDef = {
-                key: string;
-                title: string;
-                scenes: AdultScene[];
-                showResumeBar?: boolean;
-                ranked?: boolean;
-                onViewAll?: () => void;
-              };
-              const smartPlaylistRails: HomeRailDef[] = collectionsState.smartPlaylists
-                .map((pl) => ({
-                  key: `pl:${pl.id}`,
-                  title: pl.name,
-                  scenes: evaluateSmartPlaylist(pl, graph, prefs, history).slice(0, 18),
-                  onViewAll: () => {
-                    setQuery(pl.query ?? "");
-                    setStudioQuickFilter(pl.studioId ?? null);
-                    setTagQuickFilter(pl.tag ?? null);
-                    setMinRatingFilter(pl.minRating ?? 0);
-                    setMinOCountFilter(pl.minOCount ?? 0);
-                    setUnwatchedOnly(Boolean(pl.unwatchedOnly));
-                    setTab("discover");
-                  },
-                }))
-                .filter((r) => r.scenes.length > 0);
-              const rawHomeRails: HomeRailDef[] = [
-                ...(continueWatching.length > 0
-                  ? [{ key: "continue-watching", title: t("Continue Watching"), scenes: continueWatching, showResumeBar: true }]
-                  : []),
-                ...(top10Today.length >= 4
-                  ? [{ key: "top10", title: t("Top 10 Today"), scenes: top10Today, ranked: true, onViewAll: () => setTab("discover") }]
-                  : []),
-                ...(forYou.length > 0
-                  ? [{ key: "for-you", title: t("For you"), scenes: forYou, onViewAll: () => setTab("discover") }]
-                  : []),
-                ...(followedFeed.length > 0
-                  ? [{ key: "followed", title: t("New from followed"), scenes: followedFeed, onViewAll: () => setTab("discover") }]
-                  : []),
-                ...smartPlaylistRails,
-                ...(mostWatched.length > 0
-                  ? [{ key: "most-watched", title: t("Most watched"), scenes: mostWatched }]
-                  : []),
-                { key: "recent", title: t("Recent videos"), scenes: recentVideos, onViewAll: () => setTab("discover") },
-                { key: "top-videos", title: t("Top videos"), scenes: topVideos, onViewAll: () => setTab("discover") },
-              ];
-              const allKeys = rawHomeRails.map((r) => r.key);
-              const orderKeys = orderedRowKeys(allKeys, pageRows.custom);
-              const shownRails = applyPageRows(rawHomeRails, pageRows.custom, pageRows.editMode);
-              const topHomeStudios = filtered.studios
-                .filter((s) => s.name !== "Independent")
-                .slice(0, 10);
-
-              const trendingPerformers = filtered.performers.slice(0, 12);
-              return (
-                <div className="flex flex-col gap-10">
-                  {topHomeStudios.length > 0 && (
-                    <section className="flex flex-col gap-3">
-                      <SectionHeader
-                        title={t("Top studios")}
-                        onViewAll={() => setTab("studios")}
-                        viewAllLabel={t("See all")}
-                      />
-                      <div className="flex gap-3 overflow-x-auto pb-1">
-                        {topHomeStudios.map((s) => {
-                          const thumb = s.scenes
-                            .map((sc) => sc.poster ?? sc.backdrop)
-                            .find((u): u is string => Boolean(u));
-                          return (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() => setFocus({ kind: "studio", id: s.id })}
-                              className="group relative flex h-16 min-w-[164px] shrink-0 items-center gap-3 overflow-hidden rounded-2xl border border-edge-soft bg-elevated/80 px-3.5 text-start transition-all hover:-translate-y-0.5 hover:border-edge hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            >
-                              {thumb && (
-                                <img
-                                  src={thumb}
-                                  alt=""
-                                  loading="lazy"
-                                  className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
-                                />
-                              )}
-                              {!thumb && (
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface font-display text-[13px] font-bold tracking-wider text-ink-muted ring-1 ring-edge-soft">
-                                  {s.name.slice(0, 2).toUpperCase()}
-                                </span>
-                              )}
-                              <div className="min-w-0">
-                                <div className="truncate text-[13.5px] font-semibold text-ink group-hover:text-accent">
-                                  {s.name}
-                                </div>
-                                <div className="truncate text-[11.5px] text-ink-muted">
-                                  {formatCount(s.sceneCount, "{n} scene", "{n} scenes", t)}
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
-                  {trendingPerformers.length > 0 && (
-                    <section className="flex flex-col gap-3">
-                      <SectionHeader
-                        title={t("Trending performers")}
-                        onViewAll={() => setTab("performers")}
-                        viewAllLabel={t("See all")}
-                      />
-                      <MediaRail>
-                        {trendingPerformers.map((p) => {
-                          const prof = performerProfiles[p.name.toLowerCase()] ?? performerProfiles[p.id];
-                          const fallbackThumb = p.scenes
-                            .map((sc) => sc.poster ?? sc.backdrop)
-                            .find((u): u is string => Boolean(u));
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => setFocus({ kind: "performer", id: p.id })}
-                              className="group flex w-[132px] sm:w-[146px] shrink-0 flex-col gap-2 rounded-2xl text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            >
-                              <div
-                                className="relative w-full overflow-hidden border border-edge-soft bg-elevated transition-all group-hover:border-edge group-hover:shadow-lg"
-                                style={{ borderRadius: settings.posterRadius }}
-                              >
-                                <div className="transition-transform duration-300 group-hover:scale-[1.03]">
-                                  <Poster src={prof?.avatar ?? p.avatar ?? fallbackThumb} seed={p.id} ratio="portrait" />
-                                </div>
-                              </div>
-                              <div className="min-w-0 px-0.5">
-                                <div className="truncate text-[13.5px] font-semibold text-ink transition-colors group-hover:text-accent">
-                                  {p.name}
-                                </div>
-                                <div className="truncate text-[11.5px] text-ink-muted">
-                                  {formatCount(p.sceneCount, "{n} scene", "{n} scenes", t)}
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </MediaRail>
-                    </section>
-                  )}
-                  <div className="flex justify-end">
-                    <CatalogCustomizeBar
-                      editMode={pageRows.editMode}
-                      hasChanges={hasPageRowChanges(pageRows.custom)}
-                      onToggleEdit={() => pageRows.setEditMode((v) => !v)}
-                      onReset={() => pageRows.persist(resetPageRows())}
-                    />
-                  </div>
-                  {shownRails.map((rail) => {
-                    const hidden = pageRows.custom.hidden.includes(rail.key);
-                    const idx = orderKeys.indexOf(rail.key);
-                    return (
-                      <div key={rail.key} className="flex flex-col gap-3">
-                        {pageRows.editMode && (
-                          <RowControls
-                            name={rail.title}
-                            hidden={hidden}
-                            canMoveUp={idx > 0}
-                            canMoveDown={idx >= 0 && idx < orderKeys.length - 1}
-                            onMoveUp={() => pageRows.persist(movePageRow(pageRows.custom, allKeys, rail.key, -1))}
-                            onMoveDown={() => pageRows.persist(movePageRow(pageRows.custom, allKeys, rail.key, 1))}
-                            onToggleHidden={() => pageRows.persist(togglePageRowHidden(pageRows.custom, rail.key))}
-                            onRename={(label) => pageRows.persist(renamePageRow(pageRows.custom, rail.key, label))}
-                            onResetName={() => pageRows.persist(renamePageRow(pageRows.custom, rail.key, ""))}
-                            isRenamed={rail.key in pageRows.custom.renamed}
-                          />
-                        )}
-                        {!hidden && (
-                          <SceneRail
-                            title={rail.title}
-                            scrollKey={`adult:${rail.key}`}
-                            scenes={rail.scenes}
-                            favoriteSceneKeys={favorites.scenes}
-                            showResumeBar={rail.showResumeBar}
-                            ranked={rail.ranked}
-                            onViewAll={rail.onViewAll}
-                            onToggleFavorite={(key) => setFavorites(toggleAdultFavoriteScene(key))}
-                            onQuickPlay={quickPlayScene}
-                            onSelect={openSceneFocus}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
 
             {(tab === "discover" || Boolean(query.trim()) || savedOnly) && (!query.trim() || searchScope === "all" || searchScope === "scenes") && (() => {
               const hasDiscoverFilter =
