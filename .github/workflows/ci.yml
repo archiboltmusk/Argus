@@ -66,16 +66,26 @@ jobs:
           # Everyday pushes & PRs skip heavy 30-minute packaging builds
           echo "bundle=false" >> "$GITHUB_OUTPUT"
 
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "native=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Compare against the merge base so every commit in a multi-commit PR is checked.
+            BASE_SHA="$(git merge-base "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" || echo "${{ github.sha }}^1")"
+          else
+            BASE_SHA="${{ github.event.before }}"
+            if [[ -z "${BASE_SHA:-}" || "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]; then
+              BASE_SHA="$(git rev-list --max-parents=0 "${{ github.sha }}")"
+            fi
           fi
 
-          FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")
-          if echo "$FILES" | grep -qE '^(src-tauri/|argus-core/|\.github/workflows/|package\.json$|pnpm-lock\.yaml$)'; then
-            echo "native=true" >> "$GITHUB_OUTPUT"
-          else
+          if git diff --quiet "$BASE_SHA" "${{ github.sha }}" -- \
+            src-tauri \
+            argus-core \
+            src/lib/generated \
+            .github/workflows/ci.yml \
+            package.json \
+            pnpm-lock.yaml; then
             echo "native=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=true" >> "$GITHUB_OUTPUT"
           fi
 
   core:
@@ -127,11 +137,52 @@ jobs:
         if: github.event_name != 'pull_request'
         run: pnpm run build
 
+  native:
+    name: Native (Linux check & tests)
+    needs: [changes]
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Linux build dependencies
+        run: |
+          # Azure's Ubuntu mirror sometimes stops resolving and stalls apt for hours, so use the main archive.
+          sudo sed -i -E 's#azure\.(archive|ports)\.ubuntu\.com#\1.ubuntu.com#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev \
+            libayatana-appindicator3-dev \
+            libgtk-3-dev \
+            libmpv-dev \
+            libpulse-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libudev-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            pkg-config
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.7.7
+        with:
+          workspaces: |
+            argus-core
+            src-tauri
+      - name: Check Tauri application
+        env:
+          # Cargo checks do not package sidecars or bundled models.
+          TAURI_CONFIG: '{"bundle":{"externalBin":[],"resources":[]}}'
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Test Tauri application
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[],"resources":[]}}'
+        run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+
   macos:
     name: macOS .dmg (${{ matrix.arch }})
     # Runs in parallel with the checks; publish waits for all of them.
     needs: [changes]
-    if: needs.changes.outputs.bundle == 'true' || needs.changes.outputs.native == 'true'
+    if: needs.changes.outputs.bundle == 'true' || (github.event_name == 'pull_request' && needs.changes.outputs.native == 'true')
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -275,7 +326,7 @@ jobs:
     name: Stage verified release
     outputs:
       tag: ${{ steps.rtag.outputs.tag }}
-    needs: [changes, core, ui, macos]
+    needs: [changes, core, ui, native, macos]
     if: needs.changes.outputs.bundle == 'true' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 10
