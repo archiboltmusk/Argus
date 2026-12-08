@@ -1059,6 +1059,42 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
   }, []);
 
   const videoFill = useVideoFill(bridgeRef, src.url, playing);
+  const [videoTransform, setVideoTransform] = useState<{ flipH: boolean; rotate: 0 | 90 | 180 | 270 }>(() => {
+    if (typeof window === "undefined") return { flipH: false, rotate: 0 };
+    try {
+      const raw = window.localStorage.getItem("argus.player.videoTransform.v1");
+      if (!raw) return { flipH: false, rotate: 0 };
+      const map = JSON.parse(raw) as Record<string, { flipH?: boolean; rotate?: 0 | 90 | 180 | 270 }>;
+      const saved = map[src.meta.id];
+      return {
+        flipH: Boolean(saved?.flipH),
+        rotate: saved?.rotate === 90 || saved?.rotate === 180 || saved?.rotate === 270 ? saved.rotate : 0,
+      };
+    } catch {
+      return { flipH: false, rotate: 0 };
+    }
+  });
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem("argus.player.videoTransform.v1");
+      const map = raw ? (JSON.parse(raw) as Record<string, { flipH?: boolean; rotate?: 0 | 90 | 180 | 270 }>) : {};
+      if (!videoTransform.flipH && videoTransform.rotate === 0) {
+        delete map[src.meta.id];
+      } else {
+        map[src.meta.id] = videoTransform;
+      }
+      window.localStorage.setItem("argus.player.videoTransform.v1", JSON.stringify(map));
+    } catch {
+      /* ignore */
+    }
+  }, [src.meta.id, videoTransform]);
+  const videoTransformCss = [
+    videoTransform.flipH ? "scaleX(-1)" : "",
+    videoTransform.rotate ? `rotate(${videoTransform.rotate}deg)` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   useLivePictureEq(bridgeRef, src.url);
   const anime4k = useAnime4k(
     bridgeRef,
@@ -1879,6 +1915,7 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
           paddingRight:
             !shrinkEndScreen && keystoneInsets ? keystoneInsets.paddingRight : undefined,
           filter: projFilter || undefined,
+          transform: videoTransformCss || undefined,
           boxSizing: "border-box",
           transition:
             "left 340ms cubic-bezier(0.22,1,0.36,1), bottom 340ms cubic-bezier(0.22,1,0.36,1), width 340ms cubic-bezier(0.22,1,0.36,1), height 340ms cubic-bezier(0.22,1,0.36,1)",
@@ -2115,6 +2152,35 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
           unlock: unlockScreen,
         }}
       />
+      {showChrome && !screenLocked && !docked && !pipMode && (
+        <div className="pointer-events-auto fixed end-5 top-20 z-[120] flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[11.5px] font-semibold text-white/90 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setVideoTransform((prev) => ({ ...prev, flipH: !prev.flipH }))}
+            title="Mirror / Flip horizontally"
+            className={`rounded-full px-2.5 py-1 transition-colors ${
+              videoTransform.flipH ? "bg-accent text-accent-contrast" : "hover:bg-white/15"
+            }`}
+          >
+            Mirror
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setVideoTransform((prev) => ({
+                ...prev,
+                rotate: ((prev.rotate + 90) % 360) as 0 | 90 | 180 | 270,
+              }))
+            }
+            title="Rotate 90°"
+            className={`rounded-full px-2.5 py-1 transition-colors ${
+              videoTransform.rotate !== 0 ? "bg-accent text-accent-contrast" : "hover:bg-white/15"
+            }`}
+          >
+            {videoTransform.rotate !== 0 ? `${videoTransform.rotate}°` : "Rotate"}
+          </button>
+        </div>
+      )}
     </main>
   );
 }

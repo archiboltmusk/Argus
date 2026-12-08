@@ -8,7 +8,6 @@ import {
   Check,
   ChevronRight,
   Compass,
-  Copy,
   ExternalLink,
   Flame,
   Hash,
@@ -196,9 +195,6 @@ function formatCount(
   return n === 1 ? t(singular, { n }) : t(plural, { n });
 }
 
-const FAILED_ADDON_COOLDOWN_MS = 5 * 60 * 1000;
-const failedAddonTimestamps = new Map<string, number>();
-
 function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -221,7 +217,7 @@ export function AdultView({ active }: { active: boolean }) {
   const { settings, update } = useSettings();
   const { activeProfile, updateProfile } = useProfiles();
   const activeKid = useActiveKid();
-  const { openMeta, openPlayer, openSettings, setView } = useView();
+  const { openPicker, openPlayer, openSettings, setView } = useView();
   const { installedAddons } = useAddonsCatalog(!settings.hideContent.adult);
   const localLibrary = useLocalLibrary();
 
@@ -505,7 +501,7 @@ export function AdultView({ active }: { active: boolean }) {
         suppressCloudSync: true,
       });
     } else {
-      openMeta(primary.meta);
+      openPicker(primary.meta, undefined, { autoPlay: settings.instantPlay, resume: true });
     }
   };
 
@@ -1022,9 +1018,12 @@ export function AdultView({ active }: { active: boolean }) {
               suppressCloudSync: true,
             });
           } else {
-            openMeta(src.meta);
+            openPicker(src.meta, undefined, { autoPlay: settings.instantPlay, resume: true });
           }
         }}
+        onPickSources={() =>
+          openPicker(focusedScene.primaryMeta, undefined, { autoPlay: false, resume: true })
+        }
       />
     );
   }
@@ -3305,6 +3304,7 @@ function SceneDetailView({
   onSelectTag,
   onSelectScene,
   onOpenSource,
+  onPickSources,
 }: {
   scene: AdultScene;
   graph: ReturnType<typeof buildAdultGraph>;
@@ -3316,12 +3316,12 @@ function SceneDetailView({
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
   onOpenSource: (src: AdultSource, startTimeSec?: number) => void;
+  onPickSources?: () => void;
 }) {
   const t = useT();
   const { settings } = useSettings();
   const { installedAddons } = useAddonsCatalog(true);
   const [extraSources, setExtraSources] = useState<AdultSource[]>([]);
-  const [searchingSources, setSearchingSources] = useState(false);
   const [bookmarks, setBookmarks] = useState(() => readAdultCollections().bookmarks[scene.key] ?? []);
   const [bmTime, setBmTime] = useState("");
   const [bmLabel, setBmLabel] = useState("");
@@ -3363,9 +3363,6 @@ function SceneDetailView({
           if (delta.tags && delta.tags.length > 0) setSceneTags(delta.tags);
         });
       }
-    }
-    if (scene.sources.length <= 1 && installedAddons.some((a) => isAdultAddon(a) && a.manifest)) {
-      findMoreSources();
     }
     const needsEnrich = scene.performers.length === 0 || scene.studio === "Independent";
     const hasApis = Boolean(settings.tpdbApiKey?.trim()) || (settings.adultMetadataApis ?? []).some((a) => a.enabled);
@@ -3526,73 +3523,10 @@ function SceneDetailView({
     };
   }, [scene.key, allSources, installedAddons]);
 
-  const findMoreSources = () => {
-    if (searchingSources) return;
-    setSearchingSources(true);
-    const query = scene.code ?? scene.title;
-    const existingIds = new Set(allSources.map((s) => s.addonId));
-    const now = Date.now();
-    const candidates = installedAddons.filter((a) => {
-      const id = a.manifest?.id ?? a.transportUrl;
-      const failedAt = failedAddonTimestamps.get(id);
-      if (failedAt && now - failedAt < FAILED_ADDON_COOLDOWN_MS) return false;
-      return isAdultAddon(a) && a.manifest && !existingIds.has(id);
-    });
-    void Promise.all(
-      candidates.flatMap((addon) => {
-        const addonId = addon.manifest?.id ?? addon.transportUrl;
-        const resolved = { transportUrl: addon.transportUrl, manifest: addon.manifest! };
-        const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
-        const qLower = query.toLowerCase();
-        const catalogs = addon.manifest!.catalogs ?? [];
-        const searchable = catalogs.filter((cat) =>
-          cat.extra?.some((e) => e.name === "search"),
-        );
-        const targets = (searchable.length > 0 ? searchable : catalogs).slice(0, 2);
-        return targets.map((cat) => {
-          const isSearchCat = Boolean(cat.extra?.some((e) => e.name === "search"));
-          const fetcher: Promise<AdultSource["meta"][]> = isSearchCat
-            ? fetch(
-                `${base}/catalog/${encodeURIComponent(cat.type)}/${encodeURIComponent(cat.id)}/search=${encodeURIComponent(query)}.json`,
-                {
-                  headers: { Accept: "application/json" },
-                  signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined,
-                },
-              )
-                .then((r) => (r.ok ? (r.json() as Promise<{ metas?: AdultSource["meta"][] }>) : { metas: [] }))
-                .then((j) => j.metas ?? [])
-            : fetchCatalogRow(resolved, cat).then((res) => res.value?.metas ?? []);
-
-          return fetcher
-            .then((metas) =>
-              metas
-                .filter((meta) => {
-                  const nameLower = (meta.name ?? "").toLowerCase();
-                  return nameLower.includes(qLower) || qLower.includes(nameLower);
-                })
-                .slice(0, 3)
-                .map((meta) => ({
-                  addonId,
-                  addonName: addon.manifest?.name ?? "Add-on",
-                  meta,
-                })),
-            )
-            .catch(() => {
-              failedAddonTimestamps.set(addonId, Date.now());
-              return [] as AdultSource[];
-            });
-        });
-      }),
-    )
-      .then((batches) => setExtraSources(batches.flat()))
-      .finally(() => setSearchingSources(false));
-  };
   const scrollRef = useRef<HTMLElement>(null);
   useScrollMemory(`adult:scene:${scene.key}`, scrollRef, true, true);
   const [mediaTab, setMediaTab] = useState<"all" | "backdrop" | "poster">("all");
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
-  const [copiedStreamId, setCopiedStreamId] = useState<string | null>(null);
-  const [streamFilter, setStreamFilter] = useState<"all" | "direct" | "p2p">("all");
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [profileTick, setProfileTick] = useState(0);
   const [sceneOverride, setSceneOverride] = useState<SceneMatchOverride | null>(() => readSceneOverride(scene.key));
@@ -3617,7 +3551,6 @@ function SceneDetailView({
   useEffect(() => {
     setMediaTab("all");
     setLightboxSrc(null);
-    setStreamFilter("all");
     setBookmarksOpen(false);
     setFixMatchOpen(false);
     setSceneOverride(readSceneOverride(scene.key));
@@ -3795,25 +3728,11 @@ function SceneDetailView({
                 <button
                   type="button"
                   onClick={() => {
-                    const topStream = resolvedStreams.find((s) => Boolean(s.url)) ?? resolvedStreams[0];
-                    if (topStream) {
-                      onOpenSource(
-                        topStream.url
-                          ? {
-                              ...topStream.source,
-                              streamUrl: topStream.url,
-                              streamHeaders: topStream.headers,
-                            }
-                          : topStream.source,
-                      );
-                      return;
-                    }
                     const playableSources = allSources.filter(
                       (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
                     );
                     const best =
                       playableSources.find((s) => Boolean(s.streamUrl)) ??
-                      playableSources.find((s) => /\b(?:hls|4k|2160p|fhd|1080p)\b/i.test(`${s.meta.name ?? ""} ${s.addonName}`)) ??
                       playableSources[0] ??
                       allSources[0];
                     if (best) onOpenSource(best);
@@ -3822,6 +3741,16 @@ function SceneDetailView({
                 >
                   <Play size={15} fill="currentColor" />
                   <span>{t("Play")}</span>
+                </button>
+              )}
+              {onPickSources && (
+                <button
+                  type="button"
+                  onClick={onPickSources}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 text-[13.5px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                >
+                  <ListMusic size={14} />
+                  <span>{t("Sources")}</span>
                 </button>
               )}
               <button
@@ -3938,200 +3867,39 @@ function SceneDetailView({
       </div>
 
       <div className="flex flex-col gap-12 px-5 sm:px-8 lg:px-12 pb-24 pt-6">
-        {/* Overview & Available Sources */}
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-ink-muted">
-              {scene.studio !== "Independent" && (
-                <button
-                  type="button"
-                  onClick={() => onSelectStudio(scene.studioId)}
-                  className="rounded-full border border-edge-soft bg-elevated px-3 py-1 text-ink transition-colors hover:border-edge"
-                >
-                  {scene.studio}
-                </button>
-              )}
-              {(scene.releaseInfo || scene.year) && (
-                <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1">
-                  {scene.releaseInfo ?? scene.year}
-                </span>
-              )}
-              {scene.runtime && (
-                <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1">
-                  {scene.runtime}
-                </span>
-              )}
-              {scene.code && (
-                <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 font-mono text-[11.5px]">
-                  {scene.code}
-                </span>
-              )}
-            </div>
-            <p className="max-w-[70ch] text-[15px] leading-relaxed text-ink-muted">
-              {displayDescription || t("No scene description available from your metadata providers.")}
-            </p>
-          </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
-                {t("Streams & Sources")}
-              </span>
-              <FilterPillGroup
-                size="sm"
-                value={streamFilter}
-                onChange={setStreamFilter}
-                options={[
-                  { id: "all", label: t("All") },
-                  { id: "direct", label: t("Direct") },
-                  { id: "p2p", label: t("P2P") },
-                ]}
-              />
-            </div>
-            {resolvedStreams.length > 0 && (
-              <div className="flex flex-col gap-2">
-                {resolvedStreams
-                  .filter((st) => {
-                    if (streamFilter === "all") return true;
-                    const isP2p = Boolean(st.url?.startsWith("magnet:") || /\btorrent\b/i.test(`${st.title} ${st.addonName}`));
-                    return streamFilter === "p2p" ? isP2p : !isP2p;
-                  })
-                  .slice(0, 6)
-                  .map((st) => {
-                    const isP2p = Boolean(st.url?.startsWith("magnet:") || /\btorrent\b/i.test(`${st.title} ${st.addonName}`));
-                    const codec = /\b(?:hevc|x265|h265)\b/i.test(st.title)
-                      ? "HEVC"
-                      : /\b(?:x264|h264)\b/i.test(st.title)
-                        ? "H.264"
-                        : null;
-                    return (
-                      <div
-                        key={st.id}
-                        className="flex items-center gap-2 rounded-2xl border border-edge-soft bg-elevated/90 p-2.5 transition-colors hover:border-edge hover:bg-raised"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenSource(
-                              st.url
-                                ? {
-                                    ...st.source,
-                                    streamUrl: st.url,
-                                    streamHeaders: st.headers,
-                                  }
-                                : st.source,
-                            )
-                          }
-                          className="flex min-w-0 flex-1 items-center gap-3 text-start"
-                        >
-                          {backdrop && (
-                            <img
-                              src={backdrop}
-                              alt=""
-                              className="hidden h-12 w-20 shrink-0 rounded-xl object-cover ring-1 ring-white/10 sm:block"
-                            />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {st.quality && (
-                                <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent">
-                                  {st.quality}
-                                </span>
-                              )}
-                              {codec && (
-                                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
-                                  {codec}
-                                </span>
-                              )}
-                              <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
-                                {isP2p ? "P2P" : "Direct"}
-                              </span>
-                              <span className="text-[11px] font-medium text-ink-muted">{st.addonName}</span>
-                            </div>
-                            <div className="mt-1 truncate text-[13px] font-semibold text-ink">
-                              {st.title}
-                            </div>
-                          </div>
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-canvas shadow">
-                            <Play size={13} fill="currentColor" />
-                          </span>
-                        </button>
-                        {st.url && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(st.url!);
-                              setCopiedStreamId(st.id);
-                              window.setTimeout(() => setCopiedStreamId((cur) => (cur === st.id ? null : cur)), 1800);
-                            }}
-                            title={t("Copy stream URL")}
-                            aria-label={t("Copy stream URL")}
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-edge-soft bg-surface text-ink-muted transition-colors hover:border-edge hover:text-ink"
-                          >
-                            {copiedStreamId === st.id ? (
-                              <Check size={13} className="text-emerald-400" />
-                            ) : (
-                              <Copy size={13} />
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
+        {/* Clean Overview matching Movies Detail */}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-medium text-ink-muted">
+            {effectiveStudio !== "Independent" && (
+              <button
+                type="button"
+                onClick={() => onSelectStudio(scene.studioId)}
+                className="rounded-full border border-edge-soft bg-elevated px-3 py-1 text-ink transition-colors hover:border-edge"
+              >
+                {effectiveStudio}
+              </button>
             )}
-            {(() => {
-              const resolvedAddonIds = new Set(resolvedStreams.map((r) => r.source.addonId));
-              const playableRaw = allSources.filter(
-                (s) => s.addonId !== "tpdb-catalog" && s.addonId !== "stashdb-catalog",
-              );
-              const sourceList = (playableRaw.length > 0 ? playableRaw : allSources).filter(
-                (s) => !resolvedAddonIds.has(s.addonId),
-              );
-              return (
-                <div className="flex flex-wrap gap-2">
-                  {sourceList.map((src) => {
-                    const raw = `${src.meta.name ?? ""} ${src.meta.description ?? ""}`;
-                    const quality =
-                      /\b(?:4k|2160p|uhd)\b/i.test(raw)
-                        ? "4K"
-                        : /\b1080p\b/i.test(raw)
-                          ? "1080p"
-                          : /\bvr\b/i.test(raw)
-                            ? "VR"
-                            : /\b(?:720p|hd)\b/i.test(raw)
-                              ? "HD"
-                              : null;
-                    return (
-                      <button
-                        key={`${src.addonId}:${src.meta.id}`}
-                        type="button"
-                        onClick={() => onOpenSource(src)}
-                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-edge-soft bg-elevated px-4 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                      >
-                        <Play size={12} fill="currentColor" className="text-accent" />
-                        <span>{src.addonName}</span>
-                        {quality && (
-                          <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-bold text-accent">
-                            {quality}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={findMoreSources}
-                    disabled={searchingSources}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-4 text-[13px] font-semibold text-accent hover:bg-accent/20 disabled:opacity-60"
-                  >
-                    <Search size={12} />
-                    <span>{searchingSources ? t("Searching add-ons...") : t("Find more sources")}</span>
-                  </button>
-                </div>
-              );
-            })()}
-            {(bookmarksOpen || bookmarks.length > 0 || sceneMarkers.length > 0) && (
-            <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5">
+            {effectiveReleaseDate && (
+              <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1">
+                {effectiveReleaseDate}
+              </span>
+            )}
+            {scene.runtime && (
+              <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1">
+                {scene.runtime}
+              </span>
+            )}
+            {scene.code && (
+              <span className="rounded-full border border-edge-soft bg-elevated/60 px-3 py-1 font-mono text-[11.5px]">
+                {scene.code}
+              </span>
+            )}
+          </div>
+          <p className="max-w-[75ch] text-[15px] leading-relaxed text-ink-muted">
+            {(sceneOverride?.description || displayDescription) || t("No scene description available from your metadata providers.")}
+          </p>
+          {(bookmarksOpen || bookmarks.length > 0 || sceneMarkers.length > 0) && (
+            <div className="mt-2 flex max-w-[720px] flex-col gap-2 rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3.5">
               <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-ink-subtle">
                 <Bookmark size={11} className="text-accent" />
                 <span>{t("Bookmarks")}</span>
@@ -4264,7 +4032,6 @@ function SceneDetailView({
               )}
             </div>
             )}
-          </div>
         </div>
 
         {/* Credits & Metadata Grid */}
