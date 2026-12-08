@@ -868,8 +868,11 @@ export function AdultView({ active }: { active: boolean }) {
   );
   const topPerformerKey = topPerformerNames.join("|");
 
+  const prefetchedGraphSigRef = useRef<string>("");
   useEffect(() => {
     if (!active || loading || settings.hideContent.adult || activeKid || topPerformerNames.length === 0) return;
+    if (prefetchedGraphSigRef.current === cacheSignature) return;
+    prefetchedGraphSigRef.current = cacheSignature;
     const controller = new AbortController();
     void prefetchAdultPerformerProfiles(
       topPerformerNames,
@@ -885,6 +888,7 @@ export function AdultView({ active }: { active: boolean }) {
   }, [
     active,
     loading,
+    cacheSignature,
     settings.hideContent.adult,
     activeKid,
     topPerformerKey,
@@ -1028,6 +1032,12 @@ export function AdultView({ active }: { active: boolean }) {
   const focusedTag =
     focus?.kind === "tag" ? graph.tagByName.get(focus.name.toLowerCase()) : undefined;
 
+  useEffect(() => {
+    if (!focus || loading) return;
+    if (focusedScene || focusedPerformer || focusedStudio || focusedTag) return;
+    setFocusStack((prev) => prev.slice(0, -1));
+  }, [focus, loading, focusedScene, focusedPerformer, focusedStudio, focusedTag]);
+
   if (focusedPerformer) {
     return (
       <PerformerDetailView
@@ -1120,6 +1130,7 @@ export function AdultView({ active }: { active: boolean }) {
         graph={graph}
         onBack={() => setFocus(null)}
         onSelectPerformer={(id) => setFocus({ kind: "performer", id })}
+        onSelectStudio={(id) => setFocus({ kind: "studio", id })}
         onSelectTag={(name) => setFocus({ kind: "tag", name })}
         onSelectScene={(key) => setFocus({ kind: "scene", key })}
         onMergeInputs={(extra) => {
@@ -1631,18 +1642,15 @@ export function AdultView({ active }: { active: boolean }) {
                   })}
                 </div>
                 {sortedPerformers.length > visiblePerformers.length && (
-                  <>
-                    <LoadMoreSentinel onVisible={() => setEntityLimit((n) => n + 48)} />
-                    <div className="flex justify-center pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setEntityLimit((n) => n + 48)}
-                        className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                      >
-                        {t("Load more ({n} remaining)", { n: sortedPerformers.length - visiblePerformers.length })}
-                      </button>
-                    </div>
-                  </>
+                  <div className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEntityLimit((n) => n + 48)}
+                      className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                    >
+                      {t("Load more ({n} remaining)", { n: sortedPerformers.length - visiblePerformers.length })}
+                    </button>
+                  </div>
                 )}
                 </>
                 )}
@@ -1787,18 +1795,15 @@ export function AdultView({ active }: { active: boolean }) {
             })}
                 </div>
                 {sortedStudios.length > visibleStudios.length && (
-                  <>
-                    <LoadMoreSentinel onVisible={() => setEntityLimit((n) => n + 48)} />
-                    <div className="flex justify-center pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setEntityLimit((n) => n + 48)}
-                        className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
-                      >
-                        {t("Load more ({n} remaining)", { n: sortedStudios.length - visibleStudios.length })}
-                      </button>
-                    </div>
-                  </>
+                  <div className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEntityLimit((n) => n + 48)}
+                      className="rounded-full border border-edge-soft bg-elevated px-5 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-edge hover:bg-raised"
+                    >
+                      {t("Load more ({n} remaining)", { n: sortedStudios.length - visibleStudios.length })}
+                    </button>
+                  </div>
                 )}
                 </>
                 )}
@@ -4563,6 +4568,7 @@ function PerformerDetailView({
   onSelectPerformer,
   onSelectTag,
   onSelectScene,
+  onMergeInputs,
 }: {
   performer: AdultPerformer;
   graph: ReturnType<typeof buildAdultGraph>;
@@ -4622,6 +4628,7 @@ function PerformerDetailView({
     const batches = await Promise.all(tasks);
     const flat = batches.flat();
     if (flat.length > 0) {
+      onMergeInputs?.(flat);
       const localGraph = buildAdultGraph(flat);
       setRemotePerfScenes((prev) => {
         const seen = new Set([...performer.scenes, ...prev].map((s) => s.key));
@@ -5120,7 +5127,7 @@ function PerformerDetailView({
               />
             </div>
           </div>
-          <SceneGrid scenes={filmography} gridKey={`performer:${performer.id}`} onSelect={onSelectScene} />
+          <SceneGrid scenes={filmography} gridKey={`performer:${performer.id}`} infiniteScroll={false} onSelect={onSelectScene} />
           {hasPerfApis && (hasMorePerf || perfPage === 0) && (
             <div className="flex justify-center pt-2">
               <button
@@ -5212,13 +5219,16 @@ function StudioDetailView({
   graph,
   onBack,
   onSelectPerformer,
+  onSelectStudio,
   onSelectTag,
   onSelectScene,
+  onMergeInputs,
 }: {
   studio: AdultStudio;
   graph: ReturnType<typeof buildAdultGraph>;
   onBack: () => void;
   onSelectPerformer: (id: string) => void;
+  onSelectStudio?: (id: string) => void;
   onSelectTag: (name: string) => void;
   onSelectScene: (key: string) => void;
   onMergeInputs?: (extra: AdultSceneInput[]) => void;
@@ -5267,6 +5277,7 @@ function StudioDetailView({
           (s) => s.studioId === studio.id || s.studio.toLowerCase() === studio.name.toLowerCase(),
         );
         if (matching.length === 0) return;
+        onMergeInputs?.(batch);
         setRemoteStudioScenes((prev) => {
           const seen = new Set([...studio.scenes, ...prev].map((s) => s.key));
           const added = matching.filter((s) => !seen.has(s.key));
@@ -5300,6 +5311,7 @@ function StudioDetailView({
       const batches = await Promise.all(tasks);
       const flat = batches.flat();
       if (flat.length > 0) {
+        onMergeInputs?.(flat);
         const localGraph = buildAdultGraph(flat);
         setRemoteStudioScenes((prev) => {
           const seen = new Set([...studio.scenes, ...prev].map((s) => s.key));
@@ -5415,7 +5427,13 @@ function StudioDetailView({
                     {t("Network")}:{" "}
                     <button
                       type="button"
-                      onClick={() => onSelectScene(studio.scenes[0]?.key ?? "")}
+                      onClick={() => {
+                        if (studio.parentStudio && graph.studioById.has(studio.parentStudio.id)) {
+                          onSelectStudio?.(studio.parentStudio.id);
+                        } else if (studio.scenes[0]?.key) {
+                          onSelectScene(studio.scenes[0].key);
+                        }
+                      }}
                       className="font-semibold text-accent hover:underline"
                     >
                       {studio.parentStudio.name}
@@ -5518,7 +5536,7 @@ function StudioDetailView({
               />
             </div>
           </div>
-          <SceneGrid scenes={filteredScenes} gridKey={`studio:${studio.id}`} onSelect={onSelectScene} />
+          <SceneGrid scenes={filteredScenes} gridKey={`studio:${studio.id}`} infiniteScroll={false} onSelect={onSelectScene} />
           {hasStudioApis && (
             <div className="flex justify-center pt-2">
               <button
