@@ -1,6 +1,11 @@
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
-import { ExperimentalLiquidGlassSurface } from "@/components/ExperimentalLiquidGlassSurface";
+import { lazy, Suspense, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { useSettings } from "@/lib/settings";
+
+const ExperimentalLiquidGlassSurface = lazy(() =>
+  import("@/components/ExperimentalLiquidGlassSurface").then((m) => ({
+    default: m.ExperimentalLiquidGlassSurface,
+  })),
+);
 
 export type LiquidGlassSurfaceProps = HTMLAttributes<HTMLDivElement> & {
   children: ReactNode;
@@ -143,11 +148,13 @@ export function ThreeLiquidGlassSurface({
 
   if (settings.experimentalLiquidGlassEnabled) {
     return (
-      <ExperimentalLiquidGlassSurface
-        {...props}
-        style={{ ...style, ...experimentalStyle }}
-        rendererOpacity={settings.experimentalLiquidGlassOpacity}
-      />
+      <Suspense fallback={null}>
+        <ExperimentalLiquidGlassSurface
+          {...props}
+          style={{ ...style, ...experimentalStyle }}
+          rendererOpacity={settings.experimentalLiquidGlassOpacity}
+        />
+      </Suspense>
     );
   }
 

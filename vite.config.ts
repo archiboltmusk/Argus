@@ -94,8 +94,14 @@ function manualChunks(id: string) {
   if (id.includes("node_modules/@tauri-apps/")) {
     return "tauri-vendor";
   }
-  if (id.includes("node_modules/lucide-react")) {
-    return "lucide-icons";
+  if (id.includes("node_modules/@noble/")) {
+    return "crypto-vendor";
+  }
+  if (id.includes("node_modules/cheerio")) {
+    return "cheerio-vendor";
+  }
+  if (id.includes("node_modules/gifenc") || id.includes("node_modules/gifuct-js")) {
+    return "gif-vendor";
   }
   if (
     id.includes("node_modules/react-markdown") ||

@@ -1,14 +1,20 @@
 import { GAMES_IN_NAV } from "@/chrome/nav-items";
 import { GameAccessProvider } from "@/views/games/game-access-context";
-import { GameLibraryDock } from "@/views/games/game-library-dock";
-import { GameDockWelcome } from "@/views/games/game-dock-welcome";
+const GameLibraryDock = lazy(() =>
+  import("@/views/games/game-library-dock").then((m) => ({ default: m.GameLibraryDock })),
+);
+const GameDockWelcome = lazy(() =>
+  import("@/views/games/game-dock-welcome").then((m) => ({ default: m.GameDockWelcome })),
+);
 import { GameRouteLoading } from "@/views/games/game-route-loading";
 import { hasBackHandlers } from "@/lib/back-intercept";
 import { useSportsEnabled } from "@/lib/sports/enabled";
 import { usePlaylists } from "@/lib/iptv/playlists-store";
 import { SportsAccessGate } from "@/views/sports/access-gate";
 import { SportsEventSkeleton } from "@/views/sports/sports-skeletons";
-import { SportsReminderLoop } from "@/components/sports-reminder-loop";
+const SportsReminderLoop = lazy(() =>
+  import("@/components/sports-reminder-loop").then((m) => ({ default: m.SportsReminderLoop })),
+);
 import {
   memo,
   Suspense,
@@ -83,18 +89,44 @@ import { useThemePreview } from "@/lib/theme-preview";
 import { DevErrorTrigger } from "@/components/dev-error-trigger";
 import { ErrorView } from "@/components/error-view";
 import { ArgusErrorBoundary } from "@/components/error-boundary";
-import { ContextMenu } from "@/components/context-menu";
-import { WatchLocalModal } from "@/components/player/watch-local-modal";
-import { LocalEpisodesModal } from "@/components/player/local-episodes-modal";
-import { LocalVersionsModal } from "@/components/player/local-versions-modal";
-import { CurfewGuard } from "@/components/curfew-guard";
-import { HoverPreview } from "@/components/hover-preview";
+const ContextMenu = lazy(() =>
+  import("@/components/context-menu").then((m) => ({ default: m.ContextMenu })),
+);
+const WatchLocalModal = lazy(() =>
+  import("@/components/player/watch-local-modal").then((m) => ({ default: m.WatchLocalModal })),
+);
+const LocalEpisodesModal = lazy(() =>
+  import("@/components/player/local-episodes-modal").then((m) => ({
+    default: m.LocalEpisodesModal,
+  })),
+);
+const LocalVersionsModal = lazy(() =>
+  import("@/components/player/local-versions-modal").then((m) => ({
+    default: m.LocalVersionsModal,
+  })),
+);
+const CurfewGuard = lazy(() =>
+  import("@/components/curfew-guard").then((m) => ({ default: m.CurfewGuard })),
+);
+const HoverPreview = lazy(() =>
+  import("@/components/hover-preview").then((m) => ({ default: m.HoverPreview })),
+);
 import { CustomHoverCssMount } from "@/components/custom-hover-css-mount";
-import { EmbedViewportRoot } from "@/components/embed-viewport";
-import { InstallerViewportRoot } from "@/components/installer-viewport";
-import { UpdateRoot } from "@/components/update/update-root";
-import { VoyageRoot } from "@/components/voyage/voyage-root";
-import { ScreensaverRoot } from "@/components/screensaver/screensaver-root";
+const EmbedViewportRoot = lazy(() =>
+  import("@/components/embed-viewport").then((m) => ({ default: m.EmbedViewportRoot })),
+);
+const InstallerViewportRoot = lazy(() =>
+  import("@/components/installer-viewport").then((m) => ({ default: m.InstallerViewportRoot })),
+);
+const UpdateRoot = lazy(() =>
+  import("@/components/update/update-root").then((m) => ({ default: m.UpdateRoot })),
+);
+const VoyageRoot = lazy(() =>
+  import("@/components/voyage/voyage-root").then((m) => ({ default: m.VoyageRoot })),
+);
+const ScreensaverRoot = lazy(() =>
+  import("@/components/screensaver/screensaver-root").then((m) => ({ default: m.ScreensaverRoot })),
+);
 import { CustomCodeMount } from "@/components/custom-code-mount";
 import { MemoryHud } from "@/components/memory-hud";
 import { Profiled } from "@/components/profiled";
@@ -104,26 +136,72 @@ import { CustomLayoutSafetyNet } from "@/chrome/custom-layout-safety-net";
 const MobileShell = lazy(() =>
   import("@/views/mobile/mobile-shell").then((m) => ({ default: m.MobileShell })),
 );
-import { WebhookLoopMount } from "@/components/webhook-loop-mount";
-import { ListToastHost } from "@/components/lists/list-toast";
-import { DiagnosticsConsentHost } from "@/components/diagnostics/diagnostics-consent-host";
-import { AnnouncementGlobal } from "@/components/announcement-global";
+const WebhookLoopMount = lazy(() =>
+  import("@/components/webhook-loop-mount").then((m) => ({ default: m.WebhookLoopMount })),
+);
+const ListToastHost = lazy(() =>
+  import("@/components/lists/list-toast").then((m) => ({ default: m.ListToastHost })),
+);
+const DiagnosticsConsentHost = lazy(() =>
+  import("@/components/diagnostics/diagnostics-consent-host").then((m) => ({
+    default: m.DiagnosticsConsentHost,
+  })),
+);
+const AnnouncementGlobal = lazy(() =>
+  import("@/components/announcement-global").then((m) => ({ default: m.AnnouncementGlobal })),
+);
 import { IncognitoPill } from "@/components/incognito-pill";
 import { togglePanic } from "@/lib/incognito/panic";
-import { TogetherChatToast } from "@/components/together-chat-toast";
-import { TogetherCursors } from "@/components/together-cursors";
-import { TogetherHostLeavingPrompt } from "@/components/together-host-leaving-prompt";
-import { TogetherInviteToast } from "@/components/together-invite-toast";
-import { TogetherSummonToast } from "@/components/together-summon-toast";
-import { TogetherParticipantLeftToast } from "@/components/together-participant-left-toast";
-import { AnilistSyncToast } from "@/components/anilist/anilist-sync-toast";
-import { AnilistAvatarSync } from "@/components/anilist/anilist-avatar-sync";
-import { MalAvatarSync } from "@/components/mal/mal-avatar-sync";
-import { MalSyncToast } from "@/components/mal/mal-sync-toast";
-import { MangaSyncToast } from "@/components/manga/manga-sync-toast";
-import { TogetherLeaveForLiveModal } from "@/components/together-leave-for-live-modal";
+const TogetherChatToast = lazy(() =>
+  import("@/components/together-chat-toast").then((m) => ({ default: m.TogetherChatToast })),
+);
+const TogetherCursors = lazy(() =>
+  import("@/components/together-cursors").then((m) => ({ default: m.TogetherCursors })),
+);
+const TogetherHostLeavingPrompt = lazy(() =>
+  import("@/components/together-host-leaving-prompt").then((m) => ({
+    default: m.TogetherHostLeavingPrompt,
+  })),
+);
+const TogetherInviteToast = lazy(() =>
+  import("@/components/together-invite-toast").then((m) => ({ default: m.TogetherInviteToast })),
+);
+const TogetherSummonToast = lazy(() =>
+  import("@/components/together-summon-toast").then((m) => ({ default: m.TogetherSummonToast })),
+);
+const TogetherParticipantLeftToast = lazy(() =>
+  import("@/components/together-participant-left-toast").then((m) => ({
+    default: m.TogetherParticipantLeftToast,
+  })),
+);
+const AnilistSyncToast = lazy(() =>
+  import("@/components/anilist/anilist-sync-toast").then((m) => ({
+    default: m.AnilistSyncToast,
+  })),
+);
+const AnilistAvatarSync = lazy(() =>
+  import("@/components/anilist/anilist-avatar-sync").then((m) => ({
+    default: m.AnilistAvatarSync,
+  })),
+);
+const MalAvatarSync = lazy(() =>
+  import("@/components/mal/mal-avatar-sync").then((m) => ({ default: m.MalAvatarSync })),
+);
+const MalSyncToast = lazy(() =>
+  import("@/components/mal/mal-sync-toast").then((m) => ({ default: m.MalSyncToast })),
+);
+const MangaSyncToast = lazy(() =>
+  import("@/components/manga/manga-sync-toast").then((m) => ({ default: m.MangaSyncToast })),
+);
+const TogetherLeaveForLiveModal = lazy(() =>
+  import("@/components/together-leave-for-live-modal").then((m) => ({
+    default: m.TogetherLeaveForLiveModal,
+  })),
+);
 import { ThemeBackdrop } from "@/components/theme-backdrop";
-import { TopRankModal } from "@/components/top-rank-modal";
+const TopRankModal = lazy(() =>
+  import("@/components/top-rank-modal").then((m) => ({ default: m.TopRankModal })),
+);
 import { AuthProvider, readActiveStremioAuthKey, useAuth } from "@/lib/auth";
 import { listMangaProgress } from "@/lib/manga-progress";
 import { useSafeMode } from "@/lib/self-heal";
@@ -136,33 +214,67 @@ import { useActivitySync } from "@/lib/social/use-activity-sync";
 import { authToken, currentAuthor } from "@/lib/theme-auth";
 import { startSessionRefresh } from "@/lib/account/session-refresh-runner";
 import { useAutoDownloadRunner } from "@/lib/auto-download/runner";
-import { RemindersRunner } from "@/lib/reminders-runner";
-import { GameDownloadNotificationsRunner } from "@/lib/games/download-notifications-runner";
-import { GameSourceAlertsRunner } from "@/lib/games/source-alerts-runner";
-import { MangaTrackingRunner } from "@/lib/manga-tracking";
-import { RemoteHostMount } from "@/lib/remote/host-mount";
-import { RemoteOpenBridge } from "@/lib/remote/remote-open-bridge";
-import { PlayOnModal } from "@/components/play-on-modal";
+const RemindersRunner = lazy(() =>
+  import("@/lib/reminders-runner").then((m) => ({ default: m.RemindersRunner })),
+);
+const GameDownloadNotificationsRunner = lazy(() =>
+  import("@/lib/games/download-notifications-runner").then((m) => ({
+    default: m.GameDownloadNotificationsRunner,
+  })),
+);
+const GameSourceAlertsRunner = lazy(() =>
+  import("@/lib/games/source-alerts-runner").then((m) => ({ default: m.GameSourceAlertsRunner })),
+);
+const MangaTrackingRunner = lazy(() =>
+  import("@/lib/manga-tracking").then((m) => ({ default: m.MangaTrackingRunner })),
+);
+const RemoteHostMount = lazy(() =>
+  import("@/lib/remote/host-mount").then((m) => ({ default: m.RemoteHostMount })),
+);
+const RemoteOpenBridge = lazy(() =>
+  import("@/lib/remote/remote-open-bridge").then((m) => ({ default: m.RemoteOpenBridge })),
+);
+const PlayOnModal = lazy(() =>
+  import("@/components/play-on-modal").then((m) => ({ default: m.PlayOnModal })),
+);
 import { initUnifiedCloudSyncRunner } from "@/lib/cloud-sync/unified-cloud-sync";
-import { ControllerConnectedToast } from "@/components/controller-connected-toast";
-import { GamepadRunner } from "@/components/gamepad-runner";
+const ControllerConnectedToast = lazy(() =>
+  import("@/components/controller-connected-toast").then((m) => ({
+    default: m.ControllerConnectedToast,
+  })),
+);
+const GamepadRunner = lazy(() =>
+  import("@/components/gamepad-runner").then((m) => ({ default: m.GamepadRunner })),
+);
 import { ProfileIdentitySync } from "@/lib/profile-identity-sync";
 import { ArgusAvatarSync } from "@/components/argus-avatar-sync";
 import { ArgusNameSync } from "@/components/argus-name-sync";
 import { SettingsProfileBridge } from "@/lib/settings-profile-bridge";
 import { TrackerProfileBridge } from "@/lib/tracker-profile-bridge";
-import { ProfilePickerModal } from "@/components/profile-picker/picker-modal";
+const ProfilePickerModal = lazy(() =>
+  import("@/components/profile-picker/picker-modal").then((m) => ({
+    default: m.ProfilePickerModal,
+  })),
+);
 import { WatchlistSync } from "@/lib/watchlist-sync";
 import { ContextMenuProvider } from "@/lib/context-menu";
-import { PageContextNavigationDialogs } from "@/chrome/context-page-navigation";
+const PageContextNavigationDialogs = lazy(() =>
+  import("@/chrome/context-page-navigation").then((m) => ({
+    default: m.PageContextNavigationDialogs,
+  })),
+);
 import { TopRankModalProvider } from "@/lib/top-rank-modal";
 import { OnboardingProvider } from "@/lib/onboarding";
 import { RankingsProvider } from "@/lib/rankings";
 import { SettingsProvider } from "@/lib/settings";
 import { SearchProvider, useSearchActions, useSearchOpen } from "@/lib/search-context";
-import { SearchOverlay } from "@/components/search/search-overlay";
+const SearchOverlay = lazy(() =>
+  import("@/components/search/search-overlay").then((m) => ({ default: m.SearchOverlay })),
+);
 import { SearchHotkey } from "@/components/search/search-hotkey";
-import { LinkOutInterstitial } from "@/components/link-out-interstitial";
+const LinkOutInterstitial = lazy(() =>
+  import("@/components/link-out-interstitial").then((m) => ({ default: m.LinkOutInterstitial })),
+);
 import { TogetherProvider, useTogether } from "@/lib/together/provider";
 import { ListenTogetherProvider } from "@/lib/listen-together/provider";
 import { DvrProvider } from "@/lib/dvr/provider";
@@ -201,10 +313,18 @@ import { SpooktoberHome } from "@/views/spooktober/spooktober-home";
 // Memoizing the view stops that from cascading into a full re-render of the home feed, which the
 // profiler measured rendering ~18 times a second while the user was on other tabs.
 const MemoSpooktoberHome = memo(SpooktoberHome);
-import { MusicDock } from "@/components/music/music-dock";
-import { QueueBasket } from "@/components/queue-basket/queue-basket";
+const MusicDock = lazy(() =>
+  import("@/components/music/music-dock").then((m) => ({ default: m.MusicDock })),
+);
+const QueueBasket = lazy(() =>
+  import("@/components/queue-basket/queue-basket").then((m) => ({ default: m.QueueBasket })),
+);
 import { useInstallFeatures } from "@/lib/features/install";
-import { MusicSurprisePrompt } from "@/components/music/music-surprise-prompt";
+const MusicSurprisePrompt = lazy(() =>
+  import("@/components/music/music-surprise-prompt").then((m) => ({
+    default: m.MusicSurprisePrompt,
+  })),
+);
 import { ParentalProvider } from "@/lib/parental";
 import { TraktProvider } from "@/lib/trakt/provider";
 import { AnilistProvider } from "@/lib/anilist/provider";
@@ -528,8 +648,10 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                       <ArgusNameSync />
                                                       <SettingsProfileBridge />
                                                       <TrackerProfileBridge />
-                                                      <AnilistAvatarSync />
-                                                      <MalAvatarSync />
+                                                      <Suspense fallback={null}>
+                                                        <AnilistAvatarSync />
+                                                        <MalAvatarSync />
+                                                      </Suspense>
                                                       <MiddleClickScroll />
                                                       <ThemeBackdrop />
                                                       <Profiled id="startup.watchlist-sync">
@@ -560,25 +682,29 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                           )}
                                                         </Profiled>
                                                       )}
-                                                      <TogetherInviteToast />
-                                                      <TogetherFloater />
-                                                      <TogetherHostLeavingPrompt />
-                                                      <TogetherSummonToast />
-                                                      <TogetherParticipantLeftToast />
-                                                      <AnilistSyncToast />
-                                                      <MalSyncToast />
-                                                      <MangaSyncToast tracker="anilist" />
-                                                      <MangaSyncToast tracker="mal" />
-                                                      <ListToastHost />
-                                                      <DiagnosticsConsentHost />
-                                                      <TogetherLeaveForLiveModal />
+                                                      <Suspense fallback={null}>
+                                                        <TogetherInviteToast />
+                                                        <TogetherFloater />
+                                                        <TogetherHostLeavingPrompt />
+                                                        <TogetherSummonToast />
+                                                        <TogetherParticipantLeftToast />
+                                                        <AnilistSyncToast />
+                                                        <MalSyncToast />
+                                                        <MangaSyncToast tracker="anilist" />
+                                                        <MangaSyncToast tracker="mal" />
+                                                        <ListToastHost />
+                                                        <DiagnosticsConsentHost />
+                                                        <TogetherLeaveForLiveModal />
+                                                      </Suspense>
                                                       <AfterFirstPaint>
                                                         <UnifiedCloudSyncRunner />
                                                         <TogetherLocationPublisher />
                                                         <IdleAwayRunner />
                                                         <SessionRefreshRunner />
-                                                        <RemoteHostMount />
-                                                        <RemoteOpenBridge />
+                                                        <Suspense fallback={null}>
+                                                          <RemoteHostMount />
+                                                          <RemoteOpenBridge />
+                                                        </Suspense>
                                                       </AfterFirstPaint>
                                                       <AfterFirstPaint delayMs={1500}>
                                                         <StatsSyncRunner />
@@ -590,42 +716,58 @@ export function App({ onReady }: { onReady?: () => void }) {
                                                         {!safeMode && <MediaServerSyncRunner />}
                                                         {!safeMode && <AutoDownloadRunner />}
                                                         <SafeModeBanner />
-                                                        <RemindersRunner />
-                                                        <GameDownloadNotificationsRunner />
-                                                        <GameSourceAlertsRunner />
-                                                        <MangaTrackingRunner />
+                                                        <Suspense fallback={null}>
+                                                          <RemindersRunner />
+                                                          <GameDownloadNotificationsRunner />
+                                                          <GameSourceAlertsRunner />
+                                                          <MangaTrackingRunner />
+                                                        </Suspense>
                                                       </AfterFirstPaint>
-                                                      <PlayOnModal />
-                                                      <GamepadRunner />
-                                                      <ControllerConnectedToast />
+                                                      <Suspense fallback={null}>
+                                                        <PlayOnModal />
+                                                        <GamepadRunner />
+                                                        <ControllerConnectedToast />
+                                                      </Suspense>
                                                       <AfterFirstPaint>
                                                         <DiscordPresence />
                                                         <WatchPresenceRunner />
                                                       </AfterFirstPaint>
                                                       <Profiled id="startup.context-menu">
-                                                        <ContextMenu />
+                                                        <Suspense fallback={null}>
+                                                          <ContextMenu />
+                                                        </Suspense>
                                                       </Profiled>
-                                                      <PageContextNavigationDialogs />
-                                                      <AnnouncementGlobal />
+                                                      <Suspense fallback={null}>
+                                                        <PageContextNavigationDialogs />
+                                                        <AnnouncementGlobal />
+                                                      </Suspense>
                                                       <IncognitoPill />
-                                                      <WatchLocalModal />
-                                                      <LocalEpisodesModal />
-                                                      <LocalVersionsModal />
-                                                      <HoverPreview />
+                                                      <Suspense fallback={null}>
+                                                        <WatchLocalModal />
+                                                        <LocalEpisodesModal />
+                                                        <LocalVersionsModal />
+                                                        <HoverPreview />
+                                                      </Suspense>
                                                       <CustomHoverCssMount />
-                                                      <TopRankModal />
-                                                      <ProfilePickerModal />
-                                                      <CurfewGuard />
+                                                      <Suspense fallback={null}>
+                                                        <TopRankModal />
+                                                        <ProfilePickerModal />
+                                                        <CurfewGuard />
+                                                      </Suspense>
                                                       <Profiled id="search.overlay">
-                                                        <SearchOverlay />
+                                                        <Suspense fallback={null}>
+                                                          <SearchOverlay />
+                                                        </Suspense>
                                                       </Profiled>
                                                       <SearchHotkey />
-                                                      <LinkOutInterstitial />
-                                                      <EmbedViewportRoot />
-                                                      <InstallerViewportRoot />
-                                                      <UpdateRoot />
-                                                      <VoyageRoot />
-                                                      <ScreensaverRoot />
+                                                      <Suspense fallback={null}>
+                                                        <LinkOutInterstitial />
+                                                        <EmbedViewportRoot />
+                                                        <InstallerViewportRoot />
+                                                        <UpdateRoot />
+                                                        <VoyageRoot />
+                                                        <ScreensaverRoot />
+                                                      </Suspense>
                                                     </ArgusErrorBoundary>
                                                     <ErrorView />
                                                     <DevErrorTrigger />
@@ -660,10 +802,10 @@ function TogetherFloater() {
   const { chromeHidden } = useView();
   if (chromeHidden) return null;
   return (
-    <>
+    <Suspense fallback={null}>
       <TogetherChatToast />
       <TogetherCursors />
-    </>
+    </Suspense>
   );
 }
 
@@ -2157,8 +2299,10 @@ function Shell({ onReady }: { onReady?: () => void }) {
               <WindowControls />
             </div>
           )}
-          {installFeatures.music && <MusicDock />}
-          <MusicSurprisePrompt />
+          <Suspense fallback={null}>
+            {installFeatures.music && <MusicDock />}
+            <MusicSurprisePrompt />
+          </Suspense>
           {!playerActive && <WindowResizeEdges />}
           <HybridTitleBar suppressed={playerActive || immersive || chromeHidden} />
           <div
@@ -2678,8 +2822,10 @@ function Shell({ onReady }: { onReady?: () => void }) {
             )}
           </div>
         </div>
-        <GameLibraryDock visible={quickLibraryVisible && !gamesTop} />
-        {!playerActive && !pickerTop && !immersive && !chromeHidden && <QueueBasket />}
+        <Suspense fallback={null}>
+          <GameLibraryDock visible={quickLibraryVisible && !gamesTop} />
+          {!playerActive && !pickerTop && !immersive && !chromeHidden && <QueueBasket />}
+        </Suspense>
         {player && (
           <Suspense fallback={null}>
             <PlayerView
@@ -2697,8 +2843,10 @@ function Shell({ onReady }: { onReady?: () => void }) {
         )}
         <CustomCodeMount />
         <ThemeChromeBridge />
-        <WebhookLoopMount />
-        <SportsReminderLoop />
+        <Suspense fallback={null}>
+          <WebhookLoopMount />
+          <SportsReminderLoop />
+        </Suspense>
         <MemoryHud />
         <TabHotkeys />
         {!player && <OfflineBanner />}
