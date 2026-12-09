@@ -57,12 +57,12 @@ export function BottomTabBar({
 
   return (
     <nav
-      className="argus-tabbar-slide pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4"
+      className="argus-tabbar-slide pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3"
       data-hidden={sheetOpen ? "true" : undefined}
-      style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)" }}
+      style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)" }}
     >
       <style>{TAB_BAR_SLIDE_CSS}</style>
-      <div className="pointer-events-auto flex w-[min(400px,100%)] items-center justify-between rounded-xl border border-edge-soft/60 bg-elevated/80 px-2 py-2 shadow-[0_12px_34px_-10px_rgba(0,0,0,0.55)] backdrop-blur-2xl argus-vibrancy-rail">
+      <div className="ios-liquid-glass pointer-events-auto flex w-[min(420px,100%)] items-center justify-between gap-0.5 rounded-full p-1.5">
         {TABS.map((t) => {
           const on = t.id === active;
           const Icon = t.icon;
@@ -73,16 +73,18 @@ export function BottomTabBar({
               aria-label={translate(t.label)}
               aria-current={on ? "page" : undefined}
               onClick={() => onSelect(t.id)}
-              className="flex flex-1 items-center justify-center"
+              className="flex min-w-0 flex-1 items-center justify-center"
             >
               <span
-                className={`flex h-10 w-[44px] items-center justify-center rounded-[13px] transition-[background-color,transform] duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-95 ${
-                  on ? "bg-ink" : "bg-transparent"
+                className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-full py-1.5 transition-[background-color,color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  on
+                    ? "ios-liquid-glass-pill text-white"
+                    : "bg-transparent text-white/65 hover:text-white/90"
                 }`}
               >
                 {t.id === "profile" ? (
                   <span
-                    className="flex h-[23px] w-[23px] items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white ring-1 ring-black/10"
+                    className="flex h-[20px] w-[20px] items-center justify-center overflow-hidden rounded-full text-[9.5px] font-bold text-white ring-1 ring-white/25"
                     style={{ background: avatar ? undefined : color }}
                   >
                     {safeMediaUrl(avatar) ? (
@@ -90,20 +92,15 @@ export function BottomTabBar({
                     ) : pname ? (
                       pname.slice(0, 1).toUpperCase()
                     ) : (
-                      <User
-                        size={15}
-                        strokeWidth={2.1}
-                        className={on ? "text-canvas" : "text-ink-subtle"}
-                      />
+                      <User size={14} strokeWidth={2.1} />
                     )}
                   </span>
                 ) : (
-                  <Icon
-                    size={22}
-                    strokeWidth={2.1}
-                    className={on ? "text-canvas" : "text-ink-subtle"}
-                  />
+                  <Icon size={19} strokeWidth={on ? 2.3 : 1.9} />
                 )}
+                <span className="max-w-full truncate px-1 text-[10px] font-semibold tracking-tight leading-none">
+                  {translate(t.label)}
+                </span>
               </span>
             </button>
           );

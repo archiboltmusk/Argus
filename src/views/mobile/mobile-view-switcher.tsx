@@ -84,19 +84,19 @@ export function MobileViewSwitcher({
         aria-expanded={open}
         aria-label={t("Browsing {section}. Change section", { section: t(current.label) })}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-11 items-center gap-1.5 rounded-lg border border-edge-soft/60 bg-elevated/85 pe-3 ps-2 text-ink shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-transform duration-150 active:scale-[0.96]"
+        className="ios-liquid-glass flex h-10 items-center gap-1.5 rounded-full pe-3.5 ps-2 text-white transition-transform duration-150 active:scale-[0.96]"
       >
-        <span className="flex h-[26px] w-[26px] items-center justify-center">
+        <span className="flex h-[24px] w-[24px] items-center justify-center">
           <CurrentIcon />
         </span>
-        <span className="text-[13.5px] font-semibold">{t(current.label)}</span>
+        <span className="text-[13px] font-semibold">{t(current.label)}</span>
       </button>
 
       {open && (
         <div
           role="menu"
           aria-label={t("Sections")}
-          className="argus-vs-panel absolute right-0 top-[calc(100%+8px)] flex w-[186px] flex-col gap-0.5 rounded-[18px] border border-edge-soft/60 bg-elevated/95 p-1.5 shadow-[0_20px_46px_-16px_rgba(0,0,0,0.62)] backdrop-blur-xl"
+          className="argus-vs-panel ios-liquid-glass absolute right-0 top-[calc(100%+8px)] flex w-[192px] flex-col gap-0.5 rounded-[24px] p-1.5"
         >
           {views.map((v, i) => {
             const on = v.id === view;
@@ -109,18 +109,18 @@ export function MobileViewSwitcher({
                 aria-current={on ? "true" : undefined}
                 onClick={() => pick(v.id)}
                 style={{ animationDelay: `${i * 26}ms` }}
-                className={`argus-vs-row flex h-12 items-center gap-3 rounded-[13px] px-3 text-start transition-colors active:bg-raised/70 ${
-                  on ? "bg-raised/55" : ""
+                className={`argus-vs-row flex h-11 items-center gap-3 rounded-full px-3 text-start transition-colors active:bg-white/[0.14] ${
+                  on ? "ios-liquid-glass-pill" : ""
                 }`}
               >
                 <span
-                  className={`flex h-[26px] w-[26px] items-center justify-center ${
-                    on ? "text-accent" : "text-ink-muted"
+                  className={`flex h-[24px] w-[24px] items-center justify-center ${
+                    on ? "text-accent" : "text-white/70"
                   }`}
                 >
                   <RowIcon active={on} />
                 </span>
-                <span className={`text-[15px] font-semibold ${on ? "text-ink" : "text-ink-muted"}`}>
+                <span className={`text-[14.5px] font-semibold ${on ? "text-white" : "text-white/75"}`}>
                   {t(v.label)}
                 </span>
               </button>

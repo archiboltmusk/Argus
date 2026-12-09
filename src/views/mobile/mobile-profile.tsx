@@ -151,9 +151,12 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   };
 
   return (
-    <div className="flex h-full flex-col gap-6 px-5 pt-4 pb-12 overflow-y-auto">
+    <div
+      className="flex h-full flex-col gap-6 overflow-y-auto px-5 pb-12"
+      style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 14px)" }}
+    >
       <header className="flex items-center justify-center">
-        <h1 className="font-display text-[22px] font-medium text-ink">{t("Profile & Accounts")}</h1>
+        <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink">{t("Profile & Accounts")}</h1>
       </header>
 
       {/* Profile Header Card */}
@@ -886,7 +889,20 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       </section>
 
       {/* Utility Actions */}
-      <section className="overflow-hidden rounded-2xl border border-edge-soft/70 bg-elevated/40">
+      <section className="overflow-hidden rounded-[22px] border border-white/[0.10] bg-white/[0.05] backdrop-blur-xl">
+        {typeof window !== "undefined" &&
+          Boolean((window as unknown as { webkit?: { messageHandlers?: { argusIosConnect?: { postMessage: (v: unknown) => void } } } }).webkit?.messageHandlers?.argusIosConnect) && (
+            <>
+              <Row
+                icon={<Cloud size={20} strokeWidth={2} />}
+                label={t("Argus Connect & LAN Sync")}
+                onClick={() => {
+                  (window as unknown as { webkit?: { messageHandlers?: { argusIosConnect?: { postMessage: (v: unknown) => void } } } }).webkit?.messageHandlers?.argusIosConnect?.postMessage({});
+                }}
+              />
+              <Divider />
+            </>
+          )}
         <Row
           icon={<MonitorSmartphone size={20} strokeWidth={2} />}
           label={t("Remote")}

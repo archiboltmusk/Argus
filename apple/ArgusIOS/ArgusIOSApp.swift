@@ -114,6 +114,10 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
+        if message.name == "argusIosConnect" {
+            showConnectSheet = true
+            return
+        }
         guard message.name == "argusIosPlayer",
               let body = message.body as? [String: Any],
               let url = body["url"] as? String,
@@ -178,6 +182,7 @@ struct ArgusIOSWebView: UIViewRepresentable {
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(store, name: "argusIosPlayer")
+        config.userContentController.add(store, name: "argusIosConnect")
         config.setURLSchemeHandler(ArgusBundleSchemeHandler(), forURLScheme: "argus")
 
         let webView = WKWebView(frame: .zero, configuration: config)
@@ -333,45 +338,29 @@ struct ArgusIOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack(alignment: .topTrailing) {
-                ArgusIOSWebView(store: store)
-                    .ignoresSafeArea()
-
-                Button {
-                    store.showConnectSheet = true
-                } label: {
-                    Image(systemName: store.discovery.peers.isEmpty ? "antenna.radiowaves.left.and.right" : "dot.radiowaves.left.and.right")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(10)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-                }
-                .padding(.top, 8)
-                .padding(.trailing, 14)
-                .accessibilityLabel("Argus Connect & Sync")
-            }
-            .task {
-                configureAudioSession()
-                store.discovery.start()
-            }
-            .sheet(isPresented: $store.showConnectSheet) {
-                ArgusIOSConnectSheet(store: store)
-            }
-            .fullScreenCover(item: $store.activePlayback) { req in
-                ArgusMPVPlayerView(
-                    request: req,
-                    handoffHost: store.serverUrl.isEmpty ? nil : store.serverUrl,
-                    onProgress: { pos, dur in
-                        store.reportProgress(for: req, positionSeconds: pos, durationSeconds: dur)
-                    },
-                    onClose: {
-                        store.activePlayback = nil
-                        store.notifyPlayerClosed()
-                    }
-                )
+            ArgusIOSWebView(store: store)
                 .ignoresSafeArea()
-            }
+                .task {
+                    configureAudioSession()
+                    store.discovery.start()
+                }
+                .sheet(isPresented: $store.showConnectSheet) {
+                    ArgusIOSConnectSheet(store: store)
+                }
+                .fullScreenCover(item: $store.activePlayback) { req in
+                    ArgusMPVPlayerView(
+                        request: req,
+                        handoffHost: store.serverUrl.isEmpty ? nil : store.serverUrl,
+                        onProgress: { pos, dur in
+                            store.reportProgress(for: req, positionSeconds: pos, durationSeconds: dur)
+                        },
+                        onClose: {
+                            store.activePlayback = nil
+                            store.notifyPlayerClosed()
+                        }
+                    )
+                    .ignoresSafeArea()
+                }
         }
     }
 }

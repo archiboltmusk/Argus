@@ -21,13 +21,13 @@ export function MobileDeviceSwitcher() {
         type="button"
         aria-label={t("Playing on {device}. Change device", { device: label })}
         onClick={() => setOpen(true)}
-        className="flex h-11 max-w-full items-center gap-2 rounded-full border border-edge-soft/60 bg-elevated/85 pe-2.5 ps-2 text-ink shadow-[0_8px_24px_-10px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-transform duration-150 active:scale-[0.97]"
+        className="ios-liquid-glass flex h-10 max-w-full items-center gap-2 rounded-full pe-2.5 ps-1.5 text-white transition-transform duration-150 active:scale-[0.97]"
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-raised text-ink-muted">
-          <MonitorSmartphone size={16} strokeWidth={2} />
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.14] text-white/90">
+          <MonitorSmartphone size={15} strokeWidth={2} />
         </span>
-        <span className="min-w-0 truncate text-[13.5px] font-semibold">{label}</span>
-        <span className="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-subtle">
+        <span className="min-w-0 truncate text-[13px] font-semibold">{label}</span>
+        <span className="shrink-0 rounded-full bg-white/[0.12] px-2 py-0.5 text-[10.5px] font-semibold text-white/75">
           {version}
         </span>
       </button>

@@ -135,7 +135,10 @@ function ViewScroll({ children }: { children: ReactNode }) {
       <div
         ref={scrollRef}
         className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
-        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 84px)" }}
+        style={{
+          paddingTop: "calc(env(safe-area-inset-top, 0px) + 60px)",
+          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 92px)",
+        }}
       >
         {children}
       </div>

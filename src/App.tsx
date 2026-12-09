@@ -601,6 +601,7 @@ export function App({ onReady }: { onReady?: () => void }) {
           <WatchlistSync />
         </Profiled>
         {isRemoteRoute() ||
+        detectExtendedPlatform() === "ios" ||
         detectExtendedPlatform() === "android-phone" ||
         (typeof window !== "undefined" &&
           new URLSearchParams(window.location.search).get("mobile") === "1") ? (
