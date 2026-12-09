@@ -253,6 +253,19 @@ export function ErrorView() {
           >
             <ReloadIcon className="h-[15px] w-[15px]" />
           </button>
+          {report.kind === "error" && (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard
+                  .writeText(buildReportBody(error, displayTitle, displayMessage))
+                  .catch(() => {});
+              }}
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-edge-soft bg-elevated/60 px-4 text-[13px] font-medium text-ink transition-colors hover:border-ink-subtle hover:bg-elevated"
+            >
+              {t("Copy report")}
+            </button>
+          )}
         </div>
 
         <p className="text-[11.5px] text-ink-subtle">

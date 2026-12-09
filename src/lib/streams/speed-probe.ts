@@ -69,12 +69,24 @@ export async function probeStreamSpeed(
     let bytes = 0;
     const reader = res.body?.getReader();
     if (reader) {
-      while (bytes < sample) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value?.byteLength ?? 0;
+      try {
+        while (bytes < sample) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value?.byteLength ?? 0;
+        }
+      } finally {
+        try {
+          await reader.cancel().catch(() => {});
+        } catch {
+          /* noop */
+        }
+        try {
+          reader.releaseLock();
+        } catch {
+          /* noop */
+        }
       }
-      void reader.cancel().catch(() => {});
     } else {
       bytes = (await res.arrayBuffer()).byteLength;
     }

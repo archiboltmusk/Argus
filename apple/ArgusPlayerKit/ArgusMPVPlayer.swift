@@ -125,6 +125,8 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var isPaused = false
     @Published public var positionSeconds: Double = 0
     @Published public var durationSeconds: Double = 0
+    @Published public var bufferedSeconds: Double = 0
+    @Published public var cacheSpeedBytesPerSec: Double = 0
     @Published public var isBuffering = true
     @Published public var mediaTitle: String = "Argus"
     @Published public var errorMessage: String?
@@ -147,6 +149,7 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var chapters: [ArgusChapter] = []
     @Published public var upscaleMode: ArgusUpscaleMode = .off
     @Published public var subtitleSyncMessage: String?
+    @Published public var recentSubtitleLines: [String] = []
     @Published public var isPiPRequested = false
 
     public var isAspectFill: Bool { aspectMode == .fill }
@@ -258,8 +261,13 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_option_string(handle, "audio-channels", "auto-safe")
         mpv_set_option_string(handle, "sub-auto", "fuzzy")
         mpv_set_option_string(handle, "keep-open", "yes")
-        mpv_set_option_string(handle, "demuxer-max-bytes", "150MiB")
-        mpv_set_option_string(handle, "demuxer-max-back-bytes", "50MiB")
+        mpv_set_option_string(handle, "cache", "yes")
+        mpv_set_option_string(handle, "cache-secs", "60")
+        mpv_set_option_string(handle, "demuxer-readahead-secs", "60")
+        mpv_set_option_string(handle, "force-seekable", "yes")
+        let physicalGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0
+        mpv_set_option_string(handle, "demuxer-max-bytes", physicalGB >= 7.0 ? "220MiB" : "120MiB")
+        mpv_set_option_string(handle, "demuxer-max-back-bytes", physicalGB >= 7.0 ? "64MiB" : "32MiB")
         mpv_set_option_string(handle, "network-timeout", "30")
         mpv_set_option_string(handle, "tls-verify", "no")
         mpv_set_option_string(
@@ -270,7 +278,7 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_option_string(
             handle,
             "stream-lavf-o",
-            "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"
+            "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,fflags=+fastseek"
         )
 
         if let req = initialRequest ?? pendingRequest {
@@ -289,6 +297,9 @@ public final class ArgusMPVController: ObservableObject {
         mpv_observe_property(handle, 0, "time-pos", MPV_FORMAT_DOUBLE)
         mpv_observe_property(handle, 0, "duration", MPV_FORMAT_DOUBLE)
         mpv_observe_property(handle, 0, "paused-for-cache", MPV_FORMAT_FLAG)
+        mpv_observe_property(handle, 0, "demuxer-cache-duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(handle, 0, "cache-speed", MPV_FORMAT_INT64)
+        mpv_observe_property(handle, 0, "sub-text", MPV_FORMAT_STRING)
 
         self.mpv = handle
         let gen = generationCounter.advance()
@@ -307,8 +318,11 @@ public final class ArgusMPVController: ObservableObject {
         mediaTitle = request.title
         subtitleDelaySeconds = request.subtitleDelaySeconds
         audioDelaySeconds = 0
+        bufferedSeconds = 0
+        cacheSpeedBytesPerSec = 0
         chapters = []
         subtitleSyncMessage = nil
+        recentSubtitleLines = []
         isPiPRequested = false
         loadedExternalSubUrls.removeAll()
         errorMessage = nil
@@ -316,6 +330,7 @@ public final class ArgusMPVController: ObservableObject {
         isBuffering = true
         usingAVFallback = false
         teardownAVFallback()
+        preburstStream(urlString: request.url)
 
         guard let mpv else {
             pendingRequest = request
@@ -956,9 +971,68 @@ public final class ArgusMPVController: ObservableObject {
                     self.updateNowPlayingInfo()
                 }
             }
+        case "demuxer-cache-duration":
+            if prop.format == MPV_FORMAT_DOUBLE, let val = prop.data?.assumingMemoryBound(to: Double.self).pointee {
+                Task { @MainActor [weak self] in
+                    guard let self, !self.usingAVFallback else { return }
+                    self.bufferedSeconds = max(0, val)
+                }
+            }
+        case "cache-speed":
+            if prop.format == MPV_FORMAT_INT64, let val = prop.data?.assumingMemoryBound(to: Int64.self).pointee {
+                Task { @MainActor [weak self] in
+                    guard let self, !self.usingAVFallback else { return }
+                    self.cacheSpeedBytesPerSec = max(0, Double(val))
+                }
+            }
+        case "sub-text":
+            if prop.format == MPV_FORMAT_STRING,
+               let cStr = prop.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee {
+                let cleaned = String(cString: cStr)
+                    .replacingOccurrences(of: "\n", with: " ")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleaned.isEmpty else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, !self.usingAVFallback else { return }
+                    if self.recentSubtitleLines.last != cleaned {
+                        self.recentSubtitleLines.append(cleaned)
+                        if self.recentSubtitleLines.count > 5 {
+                            self.recentSubtitleLines.removeFirst(self.recentSubtitleLines.count - 5)
+                        }
+                    }
+                }
+            }
         default:
             break
         }
+    }
+
+    private func preburstStream(urlString: String) {
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return
+        }
+        var headReq = URLRequest(url: url)
+        headReq.httpMethod = "GET"
+        headReq.setValue("bytes=0-2097151", forHTTPHeaderField: "Range")
+        headReq.timeoutInterval = 4.0
+        URLSession.shared.dataTask(with: headReq) { _, response, _ in
+            guard let http = response as? HTTPURLResponse,
+                  let rangeHeader = http.value(forHTTPHeaderField: "Content-Range"),
+                  let totalStr = rangeHeader.split(separator: "/").last,
+                  let totalBytes = Int64(totalStr.trimmingCharacters(in: .whitespaces)),
+                  totalBytes > 15_000_000 else {
+                return
+            }
+            let tailStart = max(0, totalBytes - 2_097_152)
+            let tailEnd = totalBytes - 1
+            var tailReq = URLRequest(url: url)
+            tailReq.httpMethod = "GET"
+            tailReq.setValue("bytes=\(tailStart)-\(tailEnd)", forHTTPHeaderField: "Range")
+            tailReq.timeoutInterval = 4.0
+            URLSession.shared.dataTask(with: tailReq) { _, _, _ in }.resume()
+        }.resume()
     }
 
     private func configureAudioSession() {
@@ -1062,11 +1136,10 @@ private final class ArgusMetalLayer: CAMetalLayer {
 private final class ArgusMetalHostView: UIView {
     let metalLayer = ArgusMetalLayer()
     var onReadyToAttach: ((CAMetalLayer) -> Void)?
-    var onOrientationChanged: ((CAMetalLayer) -> Void)?
+    var onViewportResized: (() -> Void)?
     private var didAttach = false
     private var lastLayoutSize: CGSize = .zero
     private var lastScale: CGFloat = 0
-    private var orientationDebounceTask: Task<Void, Never>?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1085,13 +1158,10 @@ private final class ArgusMetalHostView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let scale = window?.screen.nativeScale ?? window?.screen.scale ?? UIScreen.main.nativeScale
-        let prevLandscape = lastLayoutSize.width > lastLayoutSize.height
-        let nextLandscape = bounds.width > bounds.height
         let sizeChanged = abs(bounds.width - lastLayoutSize.width) > 0.5 || abs(bounds.height - lastLayoutSize.height) > 0.5
         let scaleChanged = abs(scale - lastScale) > 0.01
 
         if sizeChanged || scaleChanged || metalLayer.frame != bounds {
-            let orientationFlipped = didAttach && lastLayoutSize.width >= 100 && bounds.width >= 100 && prevLandscape != nextLandscape
             lastLayoutSize = bounds.size
             lastScale = scale
             CATransaction.begin()
@@ -1100,15 +1170,8 @@ private final class ArgusMetalHostView: UIView {
             metalLayer.frame = bounds
             metalLayer.contentsScale = scale
             CATransaction.commit()
-            if orientationFlipped {
-                orientationDebounceTask?.cancel()
-                let layer = metalLayer
-                let notify = onOrientationChanged
-                orientationDebounceTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 180_000_000)
-                    guard !Task.isCancelled else { return }
-                    notify?(layer)
-                }
+            if didAttach {
+                onViewportResized?()
             }
         }
 
@@ -1139,6 +1202,7 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
         view.metalLayer.pixelFormat = .rgba16Float
         if #available(iOS 16.0, *) {
             view.metalLayer.wantsExtendedDynamicRangeContent = true
+            view.metalLayer.edrMetadata = CAEDRMetadata.hdr10(minLuminance: 0.0001, maxLuminance: 1000.0, opticalOutputScale: 100.0)
         }
         if let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) {
             view.metalLayer.colorspace = pq
@@ -1147,8 +1211,8 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
         view.onReadyToAttach = { [weak controller] layer in
             controller?.attach(metalLayer: layer, initialRequest: request)
         }
-        view.onOrientationChanged = { [weak controller] layer in
-            controller?.reattachForViewportChange(metalLayer: layer)
+        view.onViewportResized = { [weak controller] in
+            controller?.handleViewportResize()
         }
         return view
     }
@@ -1270,6 +1334,7 @@ public struct ArgusMPVPlayerView: View {
     @State private var skipRippleForward: Bool?
     @State private var showStreamStats = false
     @State private var showInfoSheet = false
+    @AppStorage("argus.player.startInLandscape") private var startInLandscape = true
 
     private let accent = Color.white
 
@@ -1413,16 +1478,19 @@ public struct ArgusMPVPlayerView: View {
                 #endif
 
                 if controller.isBuffering && controller.errorMessage == nil {
-                    VStack(spacing: 12) {
-                        ProgressView().tint(.white).scaleEffect(1.3)
-                        Text("Buffering stream…")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.85))
+                    HStack(spacing: 10) {
+                        ProgressView().tint(.white).scaleEffect(1.0)
+                        Text(bufferingLabel)
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .lineLimit(1)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
+                    .offset(y: showHud ? -92 : 0)
+                    .allowsHitTesting(false)
                 }
 
                 if let forward = skipRippleForward {
@@ -1528,7 +1596,14 @@ public struct ArgusMPVPlayerView: View {
             else if dir == .right { controller.skip(by: 10); flashSeekToast("+10s") }
         }
         #endif
-        .onAppear { scheduleHudAutoHide() }
+        .onAppear {
+            scheduleHudAutoHide()
+            #if os(iOS)
+            if startInLandscape {
+                setOrientation(landscape: true)
+            }
+            #endif
+        }
         .onReceive(controller.$isPaused) { paused in
             if paused { hideTask?.cancel(); showHud = true }
             else { scheduleHudAutoHide() }
@@ -1672,6 +1747,27 @@ public struct ArgusMPVPlayerView: View {
                         }
                     }
 
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Stream Telemetry")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                        HStack(spacing: 8) {
+                            Label(controller.usingAVFallback ? "AVPlayer" : "libmpv · Vulkan", systemImage: "cpu")
+                            Text("•")
+                            Text("Buffer +\(Int(controller.bufferedSeconds.rounded()))s")
+                            if controller.cacheSpeedBytesPerSec > 0 {
+                                Text("•")
+                                Text(formatSpeed(controller.cacheSpeedBytesPerSec))
+                            }
+                        }
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+
                     if let overview = request.overview, !overview.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Overview")
@@ -1694,11 +1790,52 @@ public struct ArgusMPVPlayerView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
                                     ForEach(request.cast, id: \.self) { member in
-                                        Text(member)
-                                            .font(.caption.weight(.semibold))
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 6)
-                                            .background(Color.secondary.opacity(0.14), in: Capsule())
+                                        Button {
+                                            #if os(iOS)
+                                            UIPasteboard.general.string = member
+                                            flashSeekToast("Copied \(member)")
+                                            #endif
+                                        } label: {
+                                            Text(member)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(Color.secondary.opacity(0.14), in: Capsule())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if !controller.recentSubtitleLines.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Recent Dialogue")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .textCase(.uppercase)
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(controller.recentSubtitleLines.reversed().enumerated()), id: \.offset) { _, line in
+                                    Button {
+                                        #if os(iOS)
+                                        UIPasteboard.general.string = line
+                                        flashSeekToast("Copied dialogue")
+                                        #endif
+                                    } label: {
+                                        HStack {
+                                            Text(line)
+                                                .font(.caption)
+                                                .foregroundStyle(.primary)
+                                                .multilineTextAlignment(.leading)
+                                            Spacer()
+                                            Image(systemName: "doc.on.doc")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     }
                                 }
                             }
@@ -1794,10 +1931,12 @@ public struct ArgusMPVPlayerView: View {
                         }
                         if !request.badges.isEmpty || controller.usingAVFallback || controller.playbackSpeed != 1.0 || controller.upscaleMode != .off || sleepMinutesRemaining != nil {
                             HStack(spacing: 5) {
-                                ForEach(Array(request.badges.prefix(4)), id: \.self) { badge in
+                                ForEach(Array(request.badges.prefix(isLandscapeLayout ? 4 : 3)), id: \.self) { badge in
                                     Text(badge)
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(.white.opacity(0.88))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(.white.opacity(0.14), in: Capsule())
@@ -1806,6 +1945,8 @@ public struct ArgusMPVPlayerView: View {
                                     Text(controller.upscaleMode.rawValue)
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(.cyan)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(.cyan.opacity(0.18), in: Capsule())
@@ -1814,6 +1955,8 @@ public struct ArgusMPVPlayerView: View {
                                     Text("AVPlayer")
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(accent)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(.white.opacity(0.16), in: Capsule())
@@ -1822,11 +1965,15 @@ public struct ArgusMPVPlayerView: View {
                                     Text(String(format: "%.2gx", controller.playbackSpeed))
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(accent)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 }
                                 if let mins = sleepMinutesRemaining {
                                     Text("Sleep \(mins)m")
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(.orange)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 }
                             }
                         }
@@ -2009,6 +2156,16 @@ public struct ArgusMPVPlayerView: View {
                                 }
                             }
                             #endif
+                            #if os(iOS)
+                            Section("Orientation") {
+                                Button {
+                                    startInLandscape.toggle()
+                                    flashSeekToast(startInLandscape ? "Auto-Landscape On" : "Auto-Landscape Off")
+                                } label: {
+                                    Label("Start Movies in Landscape", systemImage: startInLandscape ? "checkmark" : "rectangle.landscape.rotate")
+                                }
+                            }
+                            #endif
                             Section("Sleep Timer") {
                                 Button("Off") { setSleepTimer(minutes: nil) }
                                 ForEach([15, 30, 45, 60], id: \.self) { m in
@@ -2185,10 +2342,18 @@ public struct ArgusMPVPlayerView: View {
                                     .foregroundStyle(.white.opacity(0.9))
 
                                 ZStack {
-                                    if !controller.chapters.isEmpty {
-                                        GeometryReader { sliderGeo in
+                                    GeometryReader { sliderGeo in
+                                        let dur = max(controller.durationSeconds, 1)
+                                        let bufferedRatio = min(1, max(0, (activePos + controller.bufferedSeconds) / dur))
+                                        if bufferedRatio > 0.005 {
+                                            Capsule()
+                                                .fill(.white.opacity(0.28))
+                                                .frame(width: sliderGeo.size.width * bufferedRatio, height: 4)
+                                                .position(x: (sliderGeo.size.width * bufferedRatio) / 2, y: sliderGeo.size.height / 2)
+                                        }
+                                        if !controller.chapters.isEmpty {
                                             ForEach(controller.chapters) { ch in
-                                                let ratio = min(1, max(0, ch.timeSeconds / max(controller.durationSeconds, 1)))
+                                                let ratio = min(1, max(0, ch.timeSeconds / dur))
                                                 if ratio > 0.01 && ratio < 0.99 {
                                                     Rectangle()
                                                         .fill(.white.opacity(0.65))
@@ -2197,8 +2362,8 @@ public struct ArgusMPVPlayerView: View {
                                                 }
                                             }
                                         }
-                                        .allowsHitTesting(false)
                                     }
+                                    .allowsHitTesting(false)
 
                                     Slider(
                                         value: Binding(
@@ -2381,6 +2546,8 @@ public struct ArgusMPVPlayerView: View {
                                         systemImage: "sparkles"
                                     )
                                     .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .foregroundStyle(controller.upscaleMode == .off ? .white : .cyan)
                                     .padding(.horizontal, isLandscapeLayout ? 10 : 11)
                                     .padding(.vertical, isLandscapeLayout ? 6 : 7)
@@ -2397,6 +2564,8 @@ public struct ArgusMPVPlayerView: View {
                                 } label: {
                                     Label("+85s", systemImage: "forward.end.fill")
                                         .font(.caption.weight(.bold))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
                                         .background(.white.opacity(0.14), in: Capsule())
@@ -2404,12 +2573,6 @@ public struct ArgusMPVPlayerView: View {
                             }
 
                             Spacer()
-
-                            if isLandscapeLayout, let endsAt = endsAtLabel(position: activePos, duration: controller.durationSeconds) {
-                                Text(endsAt)
-                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.55))
-                            }
 
                             // Speed Picker
                             Menu {
@@ -2559,6 +2722,21 @@ public struct ArgusMPVPlayerView: View {
         onProgress?(controller.positionSeconds, controller.durationSeconds)
         controller.stop()
         onClose()
+    }
+
+    private var bufferingLabel: String {
+        if controller.cacheSpeedBytesPerSec > 0 {
+            return "Buffering • \(formatSpeed(controller.cacheSpeedBytesPerSec))"
+        }
+        return "Buffering stream…"
+    }
+
+    private func formatSpeed(_ bytesPerSec: Double) -> String {
+        let mb = bytesPerSec / 1_048_576.0
+        if mb >= 1.0 {
+            return String(format: "%.1f MB/s", mb)
+        }
+        return String(format: "%.0f KB/s", bytesPerSec / 1024.0)
     }
 
     private func formatTime(_ totalSeconds: Double) -> String {

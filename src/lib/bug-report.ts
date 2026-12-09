@@ -127,6 +127,24 @@ export async function collectDiagnostics(opts: {
   };
 }
 
+async function postReportForm(fd: FormData): Promise<Response> {
+  const url = `${ENDPOINT}/v1/reports`;
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    try {
+      const modName = "@tauri-apps/plugin-http";
+      const httpMod = (await import(/* @vite-ignore */ modName)) as {
+        fetch?: typeof fetch;
+      };
+      if (typeof httpMod.fetch === "function") {
+        return await httpMod.fetch(url, { method: "POST", body: fd });
+      }
+    } catch {
+      // Fall back to WebView fetch if plugin-http is unavailable
+    }
+  }
+  return await fetch(url, { method: "POST", body: fd });
+}
+
 export async function submitErrorReport(args: {
   code: string;
   title: string;
@@ -178,7 +196,7 @@ export async function submitErrorReport(args: {
       recentErrors: getRecentErrors().slice(-20),
     }),
   );
-  const res = await fetch(`${ENDPOINT}/v1/reports`, { method: "POST", body: fd });
+  const res = await postReportForm(fd);
   if (!res.ok) {
     const j = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     throw new Error(j.error || `HTTP ${res.status}`);
@@ -216,7 +234,7 @@ export async function submitBugReport(
   );
   for (const f of input.files) fd.append("files", f, f.name);
 
-  const res = await fetch(`${ENDPOINT}/v1/reports`, { method: "POST", body: fd });
+  const res = await postReportForm(fd);
   if (!res.ok) {
     const j = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     throw new Error(j.error || `HTTP ${res.status}`);

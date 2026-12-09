@@ -67,8 +67,22 @@ export async function preburstStreamHeader(
     // Force network socket drain into memory
     const reader = headRes.body?.getReader();
     if (reader) {
-      await reader.read();
-      reader.cancel().catch(() => {});
+      try {
+        await reader.read();
+      } catch {
+        /* noop */
+      } finally {
+        try {
+          await reader.cancel().catch(() => {});
+        } catch {
+          /* noop */
+        }
+        try {
+          reader.releaseLock();
+        } catch {
+          /* noop */
+        }
+      }
     }
 
     // 2. Discover total file length directly from Content-Range without extra HEAD roundtrip
@@ -94,8 +108,22 @@ export async function preburstStreamHeader(
         if (tailRes && (tailRes.ok || tailRes.status === 206)) {
           const tailReader = tailRes.body?.getReader();
           if (tailReader) {
-            await tailReader.read();
-            tailReader.cancel().catch(() => {});
+            try {
+              await tailReader.read();
+            } catch {
+              /* noop */
+            } finally {
+              try {
+                await tailReader.cancel().catch(() => {});
+              } catch {
+                /* noop */
+              }
+              try {
+                tailReader.releaseLock();
+              } catch {
+                /* noop */
+              }
+            }
           }
         }
       }).catch(() => {});
