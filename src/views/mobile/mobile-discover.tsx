@@ -127,6 +127,14 @@ export function MobileDiscover() {
   const shownRows = useHideAnimeRows(rows);
   const shownFeatured = useHideAnimeMetas(featured);
 
+  const allMetas = useMemo(() => {
+    return shownRows.flatMap((r) => r.metas);
+  }, [shownRows]);
+
+  const dailyMixes = useMemo(() => {
+    return generateDailyMixes([], allMetas, 4);
+  }, [allMetas]);
+
   if (loading && rawRows.length === 0 && featured.length === 0) {
     return <DiscoverSkeleton />;
   }
@@ -150,14 +158,6 @@ export function MobileDiscover() {
       </div>
     );
   }
-
-  const allMetas = useMemo(() => {
-    return shownRows.flatMap((r) => r.metas);
-  }, [shownRows]);
-
-  const dailyMixes = useMemo(() => {
-    return generateDailyMixes([], allMetas, 4);
-  }, [allMetas]);
 
   return (
     <div className="flex flex-col gap-7 pt-3 motion-safe:[animation:argus-step-in_420ms_var(--ease-out)_both]">
