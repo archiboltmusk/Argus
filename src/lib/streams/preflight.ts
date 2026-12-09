@@ -142,7 +142,11 @@ async function readPrefixUpTo(res: Response, limit: number): Promise<Uint8Array>
       total += take;
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    try {
+      await reader.cancel().catch(() => {});
+    } catch {
+      /* WebKit may throw synchronously if stream is already locked/aborted */
+    }
     try {
       reader.releaseLock();
     } catch {
@@ -229,7 +233,7 @@ async function probe(url: string, signal?: AbortSignal): Promise<PreflightResult
     signal?.removeEventListener("abort", onAbort);
     try {
       if (rangeRes?.body && !rangeRes.body.locked) {
-        void rangeRes.body.cancel().catch(() => {});
+        await rangeRes.body.cancel().catch(() => {});
       }
     } catch {
       /* noop */

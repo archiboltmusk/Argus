@@ -262,6 +262,8 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_option_string(handle, "hwdec", "videotoolbox")
         #endif
         mpv_set_option_string(handle, "target-colorspace-hint", "yes")
+        mpv_set_option_string(handle, "tone-mapping", "st2094-40")
+        mpv_set_option_string(handle, "tone-mapping-mode", "auto")
         mpv_set_option_string(handle, "audio-channels", "auto-safe")
         mpv_set_option_string(handle, "sub-auto", "fuzzy")
         mpv_set_option_string(handle, "keep-open", "yes")
@@ -1514,7 +1516,7 @@ public struct ArgusMPVPlayerView: View {
                     .padding(.vertical, 10)
                     .background(.ultraThinMaterial, in: Capsule())
                     .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
-                    .offset(y: showHud ? -92 : 0)
+                    .offset(y: showHud ? (geo.size.width > geo.size.height ? -92 : -132) : 0)
                     .allowsHitTesting(false)
                 }
 
@@ -1974,6 +1976,7 @@ public struct ArgusMPVPlayerView: View {
                                 .lineLimit(1)
                         }
                         if !request.badges.isEmpty || controller.usingAVFallback || controller.playbackSpeed != 1.0 || controller.upscaleMode != .off || sleepMinutesRemaining != nil {
+                            ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 5) {
                                 ForEach(Array(request.badges.prefix(isLandscapeLayout ? 4 : 3)), id: \.self) { badge in
                                     Text(badge)
@@ -2020,6 +2023,8 @@ public struct ArgusMPVPlayerView: View {
                                         .fixedSize(horizontal: true, vertical: false)
                                 }
                             }
+                            }
+                            .frame(maxWidth: isLandscapeLayout ? 360 : 180)
                         }
                     }
                 }
@@ -2586,7 +2591,7 @@ public struct ArgusMPVPlayerView: View {
                                     }
                                 } label: {
                                     Label(
-                                        controller.upscaleMode == .off ? "Upscale" : controller.upscaleMode.rawValue,
+                                        controller.upscaleMode == .off ? (isLandscapeLayout ? "Upscale" : "AI") : controller.upscaleMode.rawValue,
                                         systemImage: "sparkles"
                                     )
                                     .font(.caption.weight(.semibold))

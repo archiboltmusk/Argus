@@ -129,20 +129,32 @@ export async function collectDiagnostics(opts: {
 
 async function postReportForm(fd: FormData): Promise<Response> {
   const url = `${ENDPOINT}/v1/reports`;
-  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-    try {
-      const modName = "@tauri-apps/plugin-http";
-      const httpMod = (await import(/* @vite-ignore */ modName)) as {
-        fetch?: typeof fetch;
-      };
-      if (typeof httpMod.fetch === "function") {
-        return await httpMod.fetch(url, { method: "POST", body: fd });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      try {
+        const modName = "@tauri-apps/plugin-http";
+        const httpMod = (await import(/* @vite-ignore */ modName)) as {
+          fetch?: typeof fetch;
+        };
+        if (typeof httpMod.fetch === "function") {
+          return await httpMod.fetch(url, { method: "POST", body: fd, signal: ctrl.signal });
+        }
+      } catch {
+        // Fall back to WebView fetch if plugin-http is unavailable
       }
-    } catch {
-      // Fall back to WebView fetch if plugin-http is unavailable
     }
+    return await fetch(url, { method: "POST", body: fd, signal: ctrl.signal });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/load failed|failed to fetch|abort|network/i.test(msg)) {
+      throw new Error("Report server unreachable. Use 'Report on GitHub' or 'Copy report'.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return await fetch(url, { method: "POST", body: fd });
 }
 
 export async function submitErrorReport(args: {

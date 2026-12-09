@@ -36,6 +36,7 @@ function isNoisyError(reason: unknown, message?: string): boolean {
   if (m.includes("failed to fetch")) return true;
   if (m.includes("could not be decoded") || m.includes("cannot be decoded")) return true;
   if (m.includes("load failed") && m.length < 30) return true;
+  if (m.includes("readablestream is locked")) return true;
   if (m.includes("request cancelled") || m.includes("request canceled")) return true;
   if (r?.name === "AbortError" || r?.name === "TimeoutError") return true;
   if (r?.name === "NetworkError") return true;
@@ -257,7 +258,10 @@ export function ErrorView() {
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(buildReportBody(error, displayTitle, displayMessage))
+                .catch(() => {});
               openUrl(
                 buildGitHubErrorIssueUrl({
                   code: error.code,
@@ -265,8 +269,8 @@ export function ErrorView() {
                   message: displayMessage,
                   detail: error.detail,
                 }),
-              )
-            }
+              );
+            }}
             className="inline-flex h-11 items-center gap-2 rounded-full border border-edge-soft bg-elevated/60 px-4 text-[13px] font-medium text-ink transition-colors hover:border-ink-subtle hover:bg-elevated"
           >
             <GitHubIcon className="h-[15px] w-[15px]" />

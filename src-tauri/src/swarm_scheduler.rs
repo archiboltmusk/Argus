@@ -377,6 +377,120 @@ pub async fn swarm_race_mirrors(
     Ok(rank_race_results(results))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SwarmChunkedRangeResult {
+    pub bytes_base64: String,
+    pub total_bytes: usize,
+    pub elapsed_ms: u64,
+    pub mirror_id: String,
+}
+
+pub fn plan_range_segments(byte_start: u64, byte_end: u64, parts: usize) -> Vec<(u64, u64)> {
+    if byte_end < byte_start || parts == 0 {
+        return Vec::new();
+    }
+    let total = byte_end - byte_start + 1;
+    let count = (parts as u64).min(total).max(1);
+    let step = total / count;
+    let rem = total % count;
+    let mut out = Vec::with_capacity(count as usize);
+    let mut cur = byte_start;
+    for idx in 0..count {
+        let len = step + if idx < rem { 1 } else { 0 };
+        let end = cur + len - 1;
+        out.push((cur, end));
+        cur = end + 1;
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn swarm_fetch_chunked_range(
+    mirrors: Vec<SwarmMirror>,
+    byte_start: u64,
+    byte_end: u64,
+    concurrency: Option<usize>,
+    timeout_ms: Option<u64>,
+) -> Result<SwarmChunkedRangeResult, String> {
+    use base64::Engine;
+    if mirrors.is_empty() {
+        return Err("No mirrors provided".to_string());
+    }
+    if byte_end < byte_start {
+        return Err("Invalid byte range".to_string());
+    }
+    let total_len = byte_end - byte_start + 1;
+    if total_len > 16 * 1024 * 1024 {
+        return Err("Range exceeds 16 MiB per batch".to_string());
+    }
+
+    let timeout = timeout_ms.unwrap_or(8000).clamp(500, 30000);
+    let parts = concurrency.unwrap_or(4).clamp(1, 8);
+    let segments = plan_range_segments(byte_start, byte_end, parts);
+
+    let ranked = swarm_race_mirrors(mirrors.clone(), Some(timeout.min(3500))).await?;
+    let ordered_mirrors: Vec<SwarmMirror> = ranked
+        .into_iter()
+        .filter(|r| r.reachable)
+        .filter_map(|r| mirrors.iter().find(|m| m.id == r.id).cloned())
+        .collect();
+    let candidates = if ordered_mirrors.is_empty() {
+        mirrors
+    } else {
+        ordered_mirrors
+    };
+
+    let primary_id = candidates
+        .first()
+        .map(|m| m.id.clone())
+        .unwrap_or_else(|| "unknown".to_string());
+
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let started = std::time::Instant::now();
+    let futs = segments.into_iter().map(|(s, e)| {
+        let client = client.clone();
+        let candidates = candidates.clone();
+        async move {
+            for mirror in candidates {
+                let res = client
+                    .get(&mirror.url)
+                    .header(reqwest::header::RANGE, format!("bytes={s}-{e}"))
+                    .timeout(std::time::Duration::from_millis(timeout))
+                    .send()
+                    .await;
+                if let Ok(resp) = res {
+                    if resp.status().is_success() || resp.status().as_u16() == 206 {
+                        if let Ok(bytes) = resp.bytes().await {
+                            return Ok(bytes.to_vec());
+                        }
+                    }
+                }
+            }
+            Err(format!("All mirrors failed for range {s}-{e}"))
+        }
+    });
+
+    let chunks = futures_util::future::try_join_all(futs).await?;
+    let mut combined = Vec::with_capacity(total_len as usize);
+    for chunk in chunks {
+        combined.extend_from_slice(&chunk);
+    }
+    let total_bytes = combined.len();
+    let bytes_base64 = base64::engine::general_purpose::STANDARD.encode(&combined);
+
+    Ok(SwarmChunkedRangeResult {
+        bytes_base64,
+        total_bytes,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        mirror_id: primary_id,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,5 +550,13 @@ mod tests {
         let ranked = rank_race_results(input);
         let ids: Vec<&str> = ranked.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, vec!["fast-high-prio", "fast-low-prio", "slow", "dead"]);
+    }
+
+    #[test]
+    fn plan_range_segments_partitions_contiguously() {
+        let segs = plan_range_segments(0, 99, 4);
+        assert_eq!(segs, vec![(0, 24), (25, 49), (50, 74), (75, 99)]);
+        let odd = plan_range_segments(10, 19, 3);
+        assert_eq!(odd, vec![(10, 13), (14, 16), (17, 19)]);
     }
 }

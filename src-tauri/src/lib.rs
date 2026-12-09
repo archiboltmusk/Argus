@@ -1769,6 +1769,7 @@ pub fn run() {
             swarm_scheduler::swarm_get_manifest,
             swarm_scheduler::swarm_verify_chunk,
             swarm_scheduler::swarm_race_mirrors,
+            swarm_scheduler::swarm_fetch_chunked_range,
             stream_proxy::swarm_register_session,
             cf_relay::cf_list_accounts,
             cf_relay::cf_deploy_relay,
