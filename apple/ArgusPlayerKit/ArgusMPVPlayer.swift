@@ -796,7 +796,10 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
         if let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) {
             view.metalLayer.colorspace = pq
         }
-        controller.attach(metalLayer: view.metalLayer, initialRequest: request)
+        let metalLayer = view.metalLayer
+        Task { @MainActor in
+            controller.attach(metalLayer: metalLayer, initialRequest: request)
+        }
         return view
     }
 
