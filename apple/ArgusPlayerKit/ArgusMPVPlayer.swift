@@ -112,8 +112,13 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var subtitleTracks: [ArgusTrackOption] = []
     @Published public var playbackSpeed: Double = 1.0
     @Published public var subtitleDelaySeconds: Double = 0
+    @Published public var audioDelaySeconds: Double = 0
     @Published public var subtitleScale: Double = 1.0
     @Published public var subtitlePosition: Int = 100
+    @Published public var subtitleColorName: String = "White"
+    @Published public var subtitleBoxEnabled = false
+    @Published public var hardwareDecodeEnabled = true
+    @Published public var deinterlaceEnabled = false
     @Published public var aspectMode: ArgusAspectMode = .fit
     @Published public var volumePercent: Double = 100
     @Published public var isMuted = false
@@ -126,6 +131,7 @@ public final class ArgusMPVController: ObservableObject {
     private let stopSignal = MPVStopSignal()
     private var pendingRequest: ArgusPlaybackRequest?
     private var lastRequest: ArgusPlaybackRequest?
+    private var loadedExternalSubUrls: Set<String> = []
     private weak var attachedMetalLayer: CAMetalLayer?
 
     // AVPlayer fallback state
@@ -210,6 +216,8 @@ public final class ArgusMPVController: ObservableObject {
         lastRequest = request
         mediaTitle = request.title
         subtitleDelaySeconds = request.subtitleDelaySeconds
+        audioDelaySeconds = 0
+        loadedExternalSubUrls.removeAll()
         errorMessage = nil
         errorCode = nil
         isBuffering = true
@@ -223,7 +231,8 @@ public final class ArgusMPVController: ObservableObject {
 
         applyPreInitOptions(handle: mpv, request: request)
         command(mpv, ["loadfile", request.url, "replace"])
-        if let sub = request.subtitleUrl, !sub.isEmpty {
+        if let sub = request.subtitleUrl, !sub.isEmpty, !loadedExternalSubUrls.contains(sub) {
+            loadedExternalSubUrls.insert(sub)
             command(mpv, ["sub-add", sub, "select"])
         }
         updateNowPlayingInfo()
@@ -455,6 +464,18 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_property_string(mpv, "sub-delay", "0")
     }
 
+    public func adjustAudioDelay(by delta: Double) {
+        guard let mpv else { return }
+        audioDelaySeconds += delta
+        mpv_set_property_string(mpv, "audio-delay", String(format: "%.3f", audioDelaySeconds))
+    }
+
+    public func resetAudioDelay() {
+        guard let mpv else { return }
+        audioDelaySeconds = 0
+        mpv_set_property_string(mpv, "audio-delay", "0")
+    }
+
     public func setSubtitleScale(_ scale: Double) {
         subtitleScale = scale
         guard let mpv else { return }
@@ -465,6 +486,51 @@ public final class ArgusMPVController: ObservableObject {
         subtitlePosition = pos
         guard let mpv else { return }
         mpv_set_property_string(mpv, "sub-pos", "\(pos)")
+    }
+
+    public func setSubtitleColor(_ name: String) {
+        subtitleColorName = name
+        guard let mpv else { return }
+        let hex: String
+        switch name {
+        case "Yellow": hex = "#FFE66D"
+        case "Cyan": hex = "#7CE8FF"
+        default: hex = "#FFFFFF"
+        }
+        mpv_set_property_string(mpv, "sub-color", hex)
+    }
+
+    public func toggleSubtitleBox() {
+        subtitleBoxEnabled.toggle()
+        guard let mpv else { return }
+        if subtitleBoxEnabled {
+            mpv_set_property_string(mpv, "sub-back-color", "#99000000")
+            mpv_set_property_string(mpv, "sub-border-size", "1.5")
+        } else {
+            mpv_set_property_string(mpv, "sub-back-color", "#00000000")
+            mpv_set_property_string(mpv, "sub-border-size", "3.0")
+        }
+    }
+
+    public func toggleHardwareDecode() {
+        hardwareDecodeEnabled.toggle()
+        guard let mpv else { return }
+        #if targetEnvironment(simulator)
+        mpv_set_property_string(mpv, "hwdec", hardwareDecodeEnabled ? "auto-safe" : "no")
+        #else
+        mpv_set_property_string(mpv, "hwdec", hardwareDecodeEnabled ? "videotoolbox" : "no")
+        #endif
+    }
+
+    public func toggleDeinterlace() {
+        deinterlaceEnabled.toggle()
+        guard let mpv else { return }
+        mpv_set_property_string(mpv, "deinterlace", deinterlaceEnabled ? "yes" : "no")
+    }
+
+    public func handleViewportResize() {
+        guard let mpv else { return }
+        setAspectMode(aspectMode)
     }
 
     public func setAspectMode(_ mode: ArgusAspectMode) {
@@ -790,24 +856,54 @@ public final class ArgusMPVController: ObservableObject {
 
 #if canImport(UIKit)
 private final class ArgusMetalHostView: UIView {
-    override class var layerClass: AnyClass { CAMetalLayer.self }
-    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    let metalLayer = CAMetalLayer()
     var onReadyToAttach: ((CAMetalLayer) -> Void)?
+    var onBoundsChanged: (() -> Void)?
     private var didAttach = false
+    private var lastLayoutSize: CGSize = .zero
+    private var lastScale: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        clipsToBounds = true
+        metalLayer.backgroundColor = UIColor.black.cgColor
+        metalLayer.isOpaque = true
+        layer.addSublayer(metalLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let scale = window?.screen.scale ?? UIScreen.main.scale
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentScaleFactor = scale
-        metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(
-            width: max(1, (bounds.width * scale).rounded()),
-            height: max(1, (bounds.height * scale).rounded())
-        )
-        CATransaction.commit()
-        if !didAttach && bounds.width > 10 && bounds.height > 10 {
+        let sizeChanged = abs(bounds.width - lastLayoutSize.width) > 0.5 || abs(bounds.height - lastLayoutSize.height) > 0.5
+        let scaleChanged = abs(scale - lastScale) > 0.01
+
+        if sizeChanged || scaleChanged || metalLayer.frame != bounds {
+            lastLayoutSize = bounds.size
+            lastScale = scale
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            contentScaleFactor = scale
+            metalLayer.frame = bounds
+            metalLayer.contentsScale = scale
+            metalLayer.drawableSize = CGSize(
+                width: max(1, (bounds.width * scale).rounded()),
+                height: max(1, (bounds.height * scale).rounded())
+            )
+            CATransaction.commit()
+            if didAttach && sizeChanged {
+                let notify = onBoundsChanged
+                Task { @MainActor in
+                    notify?()
+                }
+            }
+        }
+
+        if !didAttach && window != nil && bounds.width >= 100 && bounds.height >= 100 {
             didAttach = true
             let layer = metalLayer
             let attach = onReadyToAttach
@@ -824,7 +920,6 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
 
     public func makeUIView(context: Context) -> UIView {
         let view = ArgusMetalHostView()
-        view.backgroundColor = .black
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.metalLayer.contentsScale = UIScreen.main.scale
         #if targetEnvironment(simulator)
@@ -841,6 +936,9 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
         #endif
         view.onReadyToAttach = { [weak controller] layer in
             controller?.attach(metalLayer: layer, initialRequest: request)
+        }
+        view.onBoundsChanged = { [weak controller] in
+            controller?.handleViewportResize()
         }
         return view
     }
@@ -923,6 +1021,8 @@ public struct ArgusMPVPlayerView: View {
     @State private var gestureOverlay: (icon: String, label: String, progress: Double)?
     @State private var dragStartBrightness: CGFloat?
     @State private var dragStartVolume: Double?
+    @State private var dragStartSeekPos: Double?
+    @State private var dragSeekTarget: Double?
     @State private var pinchApplied = false
     @State private var copiedUrl = false
     @State private var skipRippleForward: Bool?
@@ -991,26 +1091,47 @@ public struct ArgusMPVPlayerView: View {
                             .onChanged { value in
                                 guard !isLocked else { return }
                                 let vertical = abs(value.translation.height) > abs(value.translation.width)
-                                guard vertical else { return }
-                                let isLeft = value.startLocation.x < (geo.size.width / 2.0)
-                                let delta = -value.translation.height / max(220, geo.size.height * 0.65)
-                                if isLeft {
-                                    let base = dragStartBrightness ?? UIScreen.main.brightness
-                                    if dragStartBrightness == nil { dragStartBrightness = base }
-                                    let next = min(1.0, max(0.05, base + delta))
-                                    UIScreen.main.brightness = next
-                                    gestureOverlay = ("sun.max.fill", "\(Int((next * 100).rounded()))%", Double(next))
-                                } else {
-                                    let base = dragStartVolume ?? controller.volumePercent
-                                    if dragStartVolume == nil { dragStartVolume = base }
-                                    let next = min(130, max(0, base + (delta * 100)))
-                                    controller.setVolume(next)
-                                    gestureOverlay = ("speaker.wave.2.fill", "\(Int(next.rounded()))%", min(1.0, next / 100.0))
+                                if vertical {
+                                    let isLeft = value.startLocation.x < (geo.size.width / 2.0)
+                                    let delta = -value.translation.height / max(220, geo.size.height * 0.65)
+                                    if isLeft {
+                                        let base = dragStartBrightness ?? UIScreen.main.brightness
+                                        if dragStartBrightness == nil { dragStartBrightness = base }
+                                        let next = min(1.0, max(0.05, base + delta))
+                                        UIScreen.main.brightness = next
+                                        gestureOverlay = ("sun.max.fill", "\(Int((next * 100).rounded()))%", Double(next))
+                                    } else {
+                                        let base = dragStartVolume ?? controller.volumePercent
+                                        if dragStartVolume == nil { dragStartVolume = base }
+                                        let next = min(130, max(0, base + (delta * 100)))
+                                        controller.setVolume(next)
+                                        gestureOverlay = ("speaker.wave.2.fill", "\(Int(next.rounded()))%", min(1.0, next / 100.0))
+                                    }
+                                } else if controller.durationSeconds > 0 {
+                                    let base = dragStartSeekPos ?? controller.positionSeconds
+                                    if dragStartSeekPos == nil { dragStartSeekPos = base }
+                                    let seekDelta = (value.translation.width / max(240, geo.size.width * 0.7)) * 90.0
+                                    let target = min(controller.durationSeconds, max(0, base + seekDelta))
+                                    dragSeekTarget = target
+                                    let sign = seekDelta >= 0 ? "+" : "-"
+                                    let progress = controller.durationSeconds > 0 ? target / controller.durationSeconds : 0
+                                    gestureOverlay = (
+                                        seekDelta >= 0 ? "goforward" : "gobackward",
+                                        "\(formatTime(target)) (\(sign)\(Int(abs(seekDelta).rounded()))s)",
+                                        progress
+                                    )
                                 }
                             }
                             .onEnded { _ in
+                                if let target = dragSeekTarget {
+                                    controller.seek(to: target)
+                                    triggerHaptic()
+                                    revealHud()
+                                }
                                 dragStartBrightness = nil
                                 dragStartVolume = nil
+                                dragStartSeekPos = nil
+                                dragSeekTarget = nil
                                 withAnimation(.easeOut(duration: 0.25)) {
                                     gestureOverlay = nil
                                 }
@@ -1256,8 +1377,12 @@ public struct ArgusMPVPlayerView: View {
         let activePos = isScrubbing ? scrubPosition : controller.positionSeconds
         let winInsets = realWindowSafeAreaInsets
         let isLandscapeLayout = geo.size.width > geo.size.height
-        let topSafeInset = max(winInsets.top, geo.safeAreaInsets.top, isLandscapeLayout ? 12 : 56) + 6
-        let bottomSafeInset = max(winInsets.bottom, geo.safeAreaInsets.bottom, isLandscapeLayout ? 12 : 20) + 4
+        let topSafeInset = isLandscapeLayout
+            ? max(winInsets.top, geo.safeAreaInsets.top, 8) + 2
+            : max(winInsets.top, geo.safeAreaInsets.top, 56) + 6
+        let bottomSafeInset = isLandscapeLayout
+            ? max(winInsets.bottom, geo.safeAreaInsets.bottom, 6) + 2
+            : max(winInsets.bottom, geo.safeAreaInsets.bottom, 20) + 4
         let leadingInset = max(winInsets.leading, geo.safeAreaInsets.leading, 14)
         let trailingInset = max(winInsets.trailing, geo.safeAreaInsets.trailing, 14)
 
@@ -1341,14 +1466,14 @@ public struct ArgusMPVPlayerView: View {
                     if !isLocked {
                         #if os(iOS)
                         Button {
-                            isLandscape.toggle()
+                            isLandscape = !isLandscapeLayout
                             setOrientation(landscape: isLandscape)
                             triggerHaptic()
                             revealHud()
                         } label: {
-                            Image(systemName: isLandscape ? "rectangle.portrait" : "rectangle.landscape.rotate")
+                            Image(systemName: isLandscapeLayout ? "rectangle.portrait" : "rectangle.landscape.rotate")
                                 .font(.callout.weight(.semibold))
-                                .foregroundStyle(isLandscape ? accent : .white.opacity(0.9))
+                                .foregroundStyle(isLandscapeLayout ? accent : .white.opacity(0.9))
                                 .frame(width: 32, height: 32)
                                 .background(.white.opacity(0.10), in: Circle())
                         }
@@ -1396,6 +1521,24 @@ public struct ArgusMPVPlayerView: View {
                                     )
                                 }
                             }
+                            if !controller.usingAVFallback {
+                                Section("Video & Decoder") {
+                                    Button {
+                                        controller.toggleHardwareDecode()
+                                        flashSeekToast(controller.hardwareDecodeEnabled ? "HW Decode On" : "SW Decode On")
+                                        revealHud()
+                                    } label: {
+                                        Label("Hardware Decoding", systemImage: controller.hardwareDecodeEnabled ? "checkmark" : "cpu")
+                                    }
+                                    Button {
+                                        controller.toggleDeinterlace()
+                                        flashSeekToast(controller.deinterlaceEnabled ? "Deinterlace On" : "Deinterlace Off")
+                                        revealHud()
+                                    } label: {
+                                        Label("Deinterlace", systemImage: controller.deinterlaceEnabled ? "checkmark" : "line.3.horizontal")
+                                    }
+                                }
+                            }
                             Section("Aspect Ratio") {
                                 ForEach(ArgusAspectMode.allCases) { mode in
                                     Button {
@@ -1407,6 +1550,27 @@ public struct ArgusMPVPlayerView: View {
                                     }
                                 }
                             }
+                            #if os(iOS)
+                            Section("Open in External Player") {
+                                if let encoded = request.url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                                    Button { openExternalPlayer("infuse://x-callback-url/play?url=\(encoded)") } label: {
+                                        Label("Infuse", systemImage: "play.rectangle.on.rectangle")
+                                    }
+                                    Button { openExternalPlayer("outplayer://\(request.url)") } label: {
+                                        Label("Outplayer", systemImage: "play.circle")
+                                    }
+                                    Button { openExternalPlayer("vlc-x-callback://x-callback-url/stream?url=\(encoded)") } label: {
+                                        Label("VLC", systemImage: "film")
+                                    }
+                                }
+                                Button {
+                                    UIPasteboard.general.string = request.url
+                                    flashSeekToast("Stream URL Copied")
+                                } label: {
+                                    Label("Copy Stream URL", systemImage: "doc.on.doc")
+                                }
+                            }
+                            #endif
                             Section("Sleep Timer") {
                                 Button("Off") { setSleepTimer(minutes: nil) }
                                 ForEach([15, 30, 45, 60], id: \.self) { m in
@@ -1464,7 +1628,9 @@ public struct ArgusMPVPlayerView: View {
 
             // Center Mac-inspired Liquid Glass Transport Controls
             if !isLocked {
-                HStack(spacing: 36) {
+                let sideBtnSize: CGFloat = isLandscapeLayout ? 46 : 54
+                let playBtnSize: CGFloat = isLandscapeLayout ? 62 : 74
+                HStack(spacing: isLandscapeLayout ? 28 : 36) {
                     Button {
                         controller.skip(by: -10)
                         triggerHaptic()
@@ -1474,7 +1640,7 @@ public struct ArgusMPVPlayerView: View {
                         Image(systemName: "gobackward.10")
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 54, height: 54)
+                            .frame(width: sideBtnSize, height: sideBtnSize)
                             .background(.ultraThinMaterial, in: Circle())
                             .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
                     }
@@ -1485,9 +1651,9 @@ public struct ArgusMPVPlayerView: View {
                         revealHud()
                     } label: {
                         Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 30, weight: .bold))
+                            .font(.system(size: isLandscapeLayout ? 26 : 30, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 74, height: 74)
+                            .frame(width: playBtnSize, height: playBtnSize)
                             .background(.ultraThinMaterial, in: Circle())
                             .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.75))
                             .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
@@ -1502,7 +1668,7 @@ public struct ArgusMPVPlayerView: View {
                         Image(systemName: "goforward.10")
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 54, height: 54)
+                            .frame(width: sideBtnSize, height: sideBtnSize)
                             .background(.ultraThinMaterial, in: Circle())
                             .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
                     }
@@ -1513,23 +1679,24 @@ public struct ArgusMPVPlayerView: View {
 
             // Bottom Liquid Glass Dock
             if !isLocked {
-                VStack(spacing: 10) {
-                    // Quick Skip Intro (+85s) pill above dock
-                    HStack {
-                        Spacer()
-                        Button {
-                            controller.skip(by: 85)
-                            triggerHaptic()
-                            flashSeekToast("Skipped +85s")
-                            revealHud()
-                        } label: {
-                            Label("Skip +85s", systemImage: "forward.end.fill")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                VStack(spacing: isLandscapeLayout ? 6 : 10) {
+                    if !isLandscapeLayout {
+                        HStack {
+                            Spacer()
+                            Button {
+                                controller.skip(by: 85)
+                                triggerHaptic()
+                                flashSeekToast("Skipped +85s")
+                                revealHud()
+                            } label: {
+                                Label("Skip +85s", systemImage: "forward.end.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                            }
                         }
                     }
 
@@ -1545,7 +1712,7 @@ public struct ArgusMPVPlayerView: View {
                             .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.5))
                     }
 
-                    VStack(spacing: 10) {
+                    VStack(spacing: isLandscapeLayout ? 6 : 10) {
                         if controller.durationSeconds > 0 {
                             #if !os(tvOS)
                             HStack(spacing: 10) {
@@ -1584,7 +1751,7 @@ public struct ArgusMPVPlayerView: View {
                                     .foregroundStyle(.white.opacity(0.8))
                                 }
                             }
-                            if let endsAt = endsAtLabel(position: activePos, duration: controller.durationSeconds) {
+                            if !isLandscapeLayout, let endsAt = endsAtLabel(position: activePos, duration: controller.durationSeconds) {
                                 HStack {
                                     Spacer()
                                     Text(endsAt)
@@ -1597,8 +1764,8 @@ public struct ArgusMPVPlayerView: View {
                             #endif
                         }
 
-                        HStack(spacing: 10) {
-                            // Audio Track & Boost Picker
+                        HStack(spacing: isLandscapeLayout ? 8 : 10) {
+                            // Audio Track, Boost & Sync Picker
                             Menu {
                                 Section("Audio Tracks") {
                                     if controller.audioTracks.isEmpty {
@@ -1622,11 +1789,20 @@ public struct ArgusMPVPlayerView: View {
                                     Button("Dialogue Boost (115%)") { controller.setVolume(115); flashSeekToast("Boost 115%") }
                                     Button("Max Boost (130%)") { controller.setVolume(130); flashSeekToast("Boost 130%") }
                                 }
+                                if !controller.usingAVFallback {
+                                    Section("Audio Sync") {
+                                        Button("Audio Delay -0.1s") { controller.adjustAudioDelay(by: -0.1); flashSeekToast("Audio \(String(format: "%.1fs", controller.audioDelaySeconds))") }
+                                        Button("Audio Delay +0.1s") { controller.adjustAudioDelay(by: 0.1); flashSeekToast("Audio \(String(format: "%.1fs", controller.audioDelaySeconds))") }
+                                        if controller.audioDelaySeconds != 0 {
+                                            Button("Reset Audio Delay") { controller.resetAudioDelay(); flashSeekToast("Audio Delay Reset") }
+                                        }
+                                    }
+                                }
                             } label: {
                                 Label("Audio", systemImage: "waveform")
                                     .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
+                                    .padding(.horizontal, isLandscapeLayout ? 10 : 11)
+                                    .padding(.vertical, isLandscapeLayout ? 6 : 7)
                                     .background(.white.opacity(0.12), in: Capsule())
                             }
 
@@ -1658,18 +1834,54 @@ public struct ArgusMPVPlayerView: View {
                                 Button("Size Large") { controller.setSubtitleScale(1.25) }
                                 Button("Size XL") { controller.setSubtitleScale(1.5) }
                                 Divider()
+                                ForEach(["White", "Yellow", "Cyan"], id: \.self) { colorName in
+                                    Button {
+                                        controller.setSubtitleColor(colorName)
+                                        flashSeekToast("Subtitles: \(colorName)")
+                                    } label: {
+                                        Label("Color: \(colorName)", systemImage: controller.subtitleColorName == colorName ? "checkmark" : "paintpalette")
+                                    }
+                                }
+                                Button {
+                                    controller.toggleSubtitleBox()
+                                    flashSeekToast(controller.subtitleBoxEnabled ? "Subtitle Box On" : "Subtitle Box Off")
+                                } label: {
+                                    Label("Background Box", systemImage: controller.subtitleBoxEnabled ? "checkmark" : "rectangle.fill")
+                                }
+                                Divider()
                                 Button("Position Normal") { controller.setSubtitlePosition(100) }
                                 Button("Position Raised") { controller.setSubtitlePosition(92) }
                                 Button("Position High") { controller.setSubtitlePosition(84) }
                             } label: {
                                 Label("Subtitles", systemImage: "captions.bubble")
                                     .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
+                                    .padding(.horizontal, isLandscapeLayout ? 10 : 11)
+                                    .padding(.vertical, isLandscapeLayout ? 6 : 7)
                                     .background(.white.opacity(0.12), in: Capsule())
                             }
 
+                            if isLandscapeLayout {
+                                Button {
+                                    controller.skip(by: 85)
+                                    triggerHaptic()
+                                    flashSeekToast("Skipped +85s")
+                                    revealHud()
+                                } label: {
+                                    Label("+85s", systemImage: "forward.end.fill")
+                                        .font(.caption.weight(.bold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(.white.opacity(0.14), in: Capsule())
+                                }
+                            }
+
                             Spacer()
+
+                            if isLandscapeLayout, let endsAt = endsAtLabel(position: activePos, duration: controller.durationSeconds) {
+                                Text(endsAt)
+                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.55))
+                            }
 
                             // Speed Picker
                             Menu {
@@ -1684,8 +1896,8 @@ public struct ArgusMPVPlayerView: View {
                             } label: {
                                 Text(String(format: "%.2gx", controller.playbackSpeed))
                                     .font(.caption.monospacedDigit().weight(.bold))
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
+                                    .padding(.horizontal, isLandscapeLayout ? 10 : 11)
+                                    .padding(.vertical, isLandscapeLayout ? 6 : 7)
                                     .background(.white.opacity(0.12), in: Capsule())
                             }
 
@@ -1698,16 +1910,16 @@ public struct ArgusMPVPlayerView: View {
                             } label: {
                                 Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                                     .font(.caption.weight(.semibold))
-                                    .padding(8)
+                                    .padding(isLandscapeLayout ? 7 : 8)
                                     .background(.white.opacity(controller.isAspectFill ? 0.22 : 0.12), in: Circle())
                             }
                         }
                         .foregroundStyle(.white)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
+                    .padding(.horizontal, isLandscapeLayout ? 14 : 16)
+                    .padding(.vertical, isLandscapeLayout ? 9 : 14)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: isLandscapeLayout ? 20 : 24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: isLandscapeLayout ? 20 : 24, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 }
                 .padding(.leading, leadingInset)
@@ -1723,6 +1935,18 @@ public struct ArgusMPVPlayerView: View {
         if #available(iOS 16.0, *) {
             let mask: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        }
+    }
+
+    private func openExternalPlayer(_ schemeUrl: String) {
+        guard let url = URL(string: schemeUrl) else { return }
+        controller.pause()
+        UIApplication.shared.open(url) { success in
+            if !success {
+                Task { @MainActor in
+                    flashSeekToast("Player app not installed")
+                }
+            }
         }
     }
     #endif
