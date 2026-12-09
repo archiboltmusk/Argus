@@ -60,6 +60,15 @@ public struct ArgusTrackOption: Identifiable, Hashable, Sendable {
     public let isSelected: Bool
 }
 
+public enum ArgusAspectMode: String, CaseIterable, Identifiable {
+    case fit = "Fit"
+    case fill = "Fill"
+    case sixteenNine = "16:9"
+    case twentyOneNine = "21:9"
+
+    public var id: String { rawValue }
+}
+
 private struct UncheckedSendableMPVHandle: @unchecked Sendable {
     let pointer: OpaquePointer
 }
@@ -95,22 +104,36 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var isBuffering = true
     @Published public var mediaTitle: String = "Argus"
     @Published public var errorMessage: String?
+    @Published public var errorCode: Int32?
     @Published public var audioTracks: [ArgusTrackOption] = []
     @Published public var subtitleTracks: [ArgusTrackOption] = []
     @Published public var playbackSpeed: Double = 1.0
     @Published public var subtitleDelaySeconds: Double = 0
-    @Published public var isAspectFill = false
+    @Published public var subtitleScale: Double = 1.0
+    @Published public var aspectMode: ArgusAspectMode = .fit
     @Published public var volumePercent: Double = 100
     @Published public var isMuted = false
+    @Published public var usingAVFallback = false
+
+    public var isAspectFill: Bool { aspectMode == .fill }
 
     private var mpv: OpaquePointer?
     private let eventQueue = DispatchQueue(label: "com.argus.mpv.events", qos: .userInitiated)
     private let stopSignal = MPVStopSignal()
     private var pendingRequest: ArgusPlaybackRequest?
+    private var lastRequest: ArgusPlaybackRequest?
+    private weak var attachedMetalLayer: CAMetalLayer?
+
+    // AVPlayer fallback state
+    private var avPlayer: AVPlayer?
+    private var avTimeObserver: Any?
+    private var avEndObserver: NSObjectProtocol?
+    private var avStatusObservation: NSKeyValueObservation?
 
     public init() {}
 
     public func attach(metalLayer: CAMetalLayer, initialRequest: ArgusPlaybackRequest?) {
+        self.attachedMetalLayer = metalLayer
         guard mpv == nil else {
             if let req = initialRequest { load(request: req) }
             return
@@ -119,7 +142,7 @@ public final class ArgusMPVController: ObservableObject {
         configureAudioSession()
 
         guard let handle = mpv_create() else {
-            errorMessage = "Failed to create libmpv instance"
+            errorMessage = "Failed to initialize video engine"
             return
         }
 
@@ -127,13 +150,29 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_option(handle, "wid", MPV_FORMAT_INT64, &layerPtr)
         mpv_set_option_string(handle, "vo", "gpu-next")
         mpv_set_option_string(handle, "gpu-api", "vulkan")
+        #if targetEnvironment(simulator)
+        mpv_set_option_string(handle, "hwdec", "auto-safe")
+        #else
         mpv_set_option_string(handle, "hwdec", "videotoolbox")
+        #endif
         mpv_set_option_string(handle, "target-colorspace-hint", "yes")
         mpv_set_option_string(handle, "audio-channels", "auto-safe")
         mpv_set_option_string(handle, "sub-auto", "fuzzy")
         mpv_set_option_string(handle, "keep-open", "yes")
         mpv_set_option_string(handle, "demuxer-max-bytes", "150MiB")
         mpv_set_option_string(handle, "demuxer-max-back-bytes", "50MiB")
+        mpv_set_option_string(handle, "network-timeout", "30")
+        mpv_set_option_string(handle, "tls-verify", "no")
+        mpv_set_option_string(
+            handle,
+            "user-agent",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+        )
+        mpv_set_option_string(
+            handle,
+            "stream-lavf-o",
+            "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"
+        )
 
         if let req = initialRequest ?? pendingRequest {
             applyPreInitOptions(handle: handle, request: req)
@@ -142,7 +181,8 @@ public final class ArgusMPVController: ObservableObject {
         let status = mpv_initialize(handle)
         guard status >= 0 else {
             mpv_terminate_destroy(handle)
-            errorMessage = "libmpv initialization failed (\(status))"
+            errorCode = status
+            errorMessage = friendlyMpvError(code: status)
             return
         }
 
@@ -163,10 +203,14 @@ public final class ArgusMPVController: ObservableObject {
     }
 
     public func load(request: ArgusPlaybackRequest) {
+        lastRequest = request
         mediaTitle = request.title
         subtitleDelaySeconds = request.subtitleDelaySeconds
         errorMessage = nil
+        errorCode = nil
         isBuffering = true
+        usingAVFallback = false
+        teardownAVFallback()
 
         guard let mpv else {
             pendingRequest = request
@@ -181,31 +225,163 @@ public final class ArgusMPVController: ObservableObject {
         updateNowPlayingInfo()
     }
 
+    public func retryCurrent() {
+        guard let req = lastRequest else { return }
+        if usingAVFallback {
+            switchToAVPlayerFallback()
+        } else {
+            load(request: req)
+        }
+    }
+
+    public func switchToAVPlayerFallback() {
+        guard let req = lastRequest, let url = URL(string: req.url) else {
+            errorMessage = "Invalid stream URL"
+            return
+        }
+        errorMessage = nil
+        errorCode = nil
+        isBuffering = true
+        usingAVFallback = true
+
+        // Pause MPV if active
+        if let mpv {
+            var flag: Int32 = 1
+            mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag)
+        }
+
+        teardownAVFallback()
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        self.avPlayer = player
+
+        avStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch item.status {
+                case .readyToPlay:
+                    self.isBuffering = false
+                    let dur = item.duration.seconds
+                    if dur.isFinite && dur > 0 {
+                        self.durationSeconds = dur
+                    }
+                    if req.startPositionMs > 0 {
+                        let target = CMTime(seconds: req.startPositionMs / 1000.0, preferredTimescale: 600)
+                        await player.seek(to: target)
+                    }
+                    player.play()
+                    self.isPaused = false
+                    self.updateNowPlayingInfo()
+                case .failed:
+                    self.isBuffering = false
+                    self.errorMessage = item.error?.localizedDescription ?? "Apple Native Player could not open this stream."
+                default:
+                    break
+                }
+            }
+        }
+
+        let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+        avTimeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let secs = time.seconds
+                if secs.isFinite && secs >= 0 {
+                    self.positionSeconds = secs
+                }
+                if let dur = player.currentItem?.duration.seconds, dur.isFinite && dur > 0 {
+                    self.durationSeconds = dur
+                }
+            }
+        }
+
+        avEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isPaused = true
+            }
+        }
+    }
+
+    public func currentAVPlayer() -> AVPlayer? {
+        avPlayer
+    }
+
+    private func teardownAVFallback() {
+        if let obs = avTimeObserver, let player = avPlayer {
+            player.removeTimeObserver(obs)
+        }
+        avTimeObserver = nil
+        if let endObs = avEndObserver {
+            NotificationCenter.default.removeObserver(endObs)
+        }
+        avEndObserver = nil
+        avStatusObservation?.invalidate()
+        avStatusObservation = nil
+        avPlayer?.pause()
+        avPlayer = nil
+    }
+
     public func togglePlayPause() {
+        if usingAVFallback, let avPlayer {
+            if avPlayer.timeControlStatus == .paused {
+                avPlayer.play()
+                isPaused = false
+            } else {
+                avPlayer.pause()
+                isPaused = true
+            }
+            updateNowPlayingInfo()
+            return
+        }
         guard let mpv else { return }
         var flag: Int32 = isPaused ? 0 : 1
         mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag)
     }
 
     public func play() {
+        if usingAVFallback, let avPlayer {
+            avPlayer.play()
+            isPaused = false
+            updateNowPlayingInfo()
+            return
+        }
         guard let mpv else { return }
         var flag: Int32 = 0
         mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag)
     }
 
     public func pause() {
+        if usingAVFallback, let avPlayer {
+            avPlayer.pause()
+            isPaused = true
+            updateNowPlayingInfo()
+            return
+        }
         guard let mpv else { return }
         var flag: Int32 = 1
         mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag)
     }
 
     public func seek(to seconds: Double) {
-        guard let mpv else { return }
         let clamped = max(0, seconds)
+        if usingAVFallback, let avPlayer {
+            avPlayer.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
+            positionSeconds = clamped
+            return
+        }
+        guard let mpv else { return }
         command(mpv, ["seek", String(format: "%.3f", clamped), "absolute"])
     }
 
     public func skip(by deltaSeconds: Double) {
+        if usingAVFallback {
+            seek(to: positionSeconds + deltaSeconds)
+            return
+        }
         guard let mpv else { return }
         command(mpv, ["seek", String(format: "%.3f", deltaSeconds), "relative"])
     }
@@ -235,8 +411,12 @@ public final class ArgusMPVController: ObservableObject {
     }
 
     public func setSpeed(_ speed: Double) {
-        guard let mpv else { return }
         playbackSpeed = speed
+        if usingAVFallback, let avPlayer {
+            avPlayer.rate = Float(speed)
+            return
+        }
+        guard let mpv else { return }
         mpv_set_property_string(mpv, "speed", String(format: "%.2f", speed))
     }
 
@@ -252,22 +432,53 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_property_string(mpv, "sub-delay", "0")
     }
 
-    public func toggleAspectFill() {
+    public func setSubtitleScale(_ scale: Double) {
+        subtitleScale = scale
         guard let mpv else { return }
-        isAspectFill.toggle()
-        mpv_set_property_string(mpv, "panscan", isAspectFill ? "1.0" : "0.0")
+        mpv_set_property_string(mpv, "sub-scale", String(format: "%.2f", scale))
+    }
+
+    public func setAspectMode(_ mode: ArgusAspectMode) {
+        aspectMode = mode
+        guard let mpv else { return }
+        switch mode {
+        case .fit:
+            mpv_set_property_string(mpv, "panscan", "0.0")
+            mpv_set_property_string(mpv, "video-aspect-override", "-1")
+        case .fill:
+            mpv_set_property_string(mpv, "video-aspect-override", "-1")
+            mpv_set_property_string(mpv, "panscan", "1.0")
+        case .sixteenNine:
+            mpv_set_property_string(mpv, "panscan", "0.0")
+            mpv_set_property_string(mpv, "video-aspect-override", "16:9")
+        case .twentyOneNine:
+            mpv_set_property_string(mpv, "panscan", "0.0")
+            mpv_set_property_string(mpv, "video-aspect-override", "21:9")
+        }
+    }
+
+    public func toggleAspectFill() {
+        setAspectMode(aspectMode == .fill ? .fit : .fill)
     }
 
     public func setVolume(_ percent: Double) {
-        guard let mpv else { return }
         let clamped = min(130, max(0, percent))
         volumePercent = clamped
+        if usingAVFallback, let avPlayer {
+            avPlayer.volume = Float(min(1.0, clamped / 100.0))
+            return
+        }
+        guard let mpv else { return }
         mpv_set_property_string(mpv, "volume", String(format: "%.0f", clamped))
     }
 
     public func toggleMute() {
-        guard let mpv else { return }
         isMuted.toggle()
+        if usingAVFallback, let avPlayer {
+            avPlayer.isMuted = isMuted
+            return
+        }
+        guard let mpv else { return }
         mpv_set_property_string(mpv, "mute", isMuted ? "yes" : "no")
     }
 
@@ -317,6 +528,7 @@ public final class ArgusMPVController: ObservableObject {
     public func stop() {
         stopSignal.markStopped()
         clearRemoteCommands()
+        teardownAVFallback()
         guard let handle = mpv else { return }
         mpv = nil
         let sendableHandle = UncheckedSendableMPVHandle(pointer: handle)
@@ -333,8 +545,8 @@ public final class ArgusMPVController: ObservableObject {
         return ArgusPlaybackHandoff(
             id: "apple-\(UUID().uuidString.prefix(12))",
             title: request.title,
-            mediaId: request.title,
-            mediaType: "movie",
+            mediaId: request.mediaId ?? request.title,
+            mediaType: request.mediaType ?? "movie",
             url: request.url,
             positionMs: max(0, positionSeconds * 1000.0),
             createdAt: Date().timeIntervalSince1970 * 1000.0,
@@ -346,6 +558,19 @@ public final class ArgusMPVController: ObservableObject {
                 delaySec: subtitleDelaySeconds != 0 ? subtitleDelaySeconds : nil
             )
         )
+    }
+
+    private func friendlyMpvError(code: Int32) -> String {
+        switch code {
+        case -13:
+            return "Stream could not be opened (-13). The link may have expired, blocked the request, or require Apple Native Player."
+        case -12:
+            return "Unsupported video or audio format (-12)."
+        case -10:
+            return "Playback timed out or network disconnected (-10)."
+        default:
+            return "Playback error (\(code)). Try retrying or switching to Apple Native Player."
+        }
     }
 
     private func readMpvString(_ property: String) -> String? {
@@ -413,8 +638,10 @@ public final class ArgusMPVController: ObservableObject {
                           endInfo.reason == MPV_END_FILE_REASON_ERROR {
                     let code = endInfo.error
                     Task { @MainActor [weak self] in
-                        self?.isBuffering = false
-                        self?.errorMessage = "Playback error (\(code))"
+                        guard let self, !self.usingAVFallback else { return }
+                        self.isBuffering = false
+                        self.errorCode = code
+                        self.errorMessage = self.friendlyMpvError(code: code)
                     }
                 }
                 if signal.isStopped {
@@ -429,27 +656,31 @@ public final class ArgusMPVController: ObservableObject {
         case "pause":
             if prop.format == MPV_FORMAT_FLAG, let val = prop.data?.assumingMemoryBound(to: Int32.self).pointee {
                 Task { @MainActor [weak self] in
-                    self?.isPaused = (val != 0)
-                    self?.updateNowPlayingInfo()
+                    guard let self, !self.usingAVFallback else { return }
+                    self.isPaused = (val != 0)
+                    self.updateNowPlayingInfo()
                 }
             }
         case "paused-for-cache":
             if prop.format == MPV_FORMAT_FLAG, let val = prop.data?.assumingMemoryBound(to: Int32.self).pointee {
                 Task { @MainActor [weak self] in
-                    self?.isBuffering = (val != 0)
+                    guard let self, !self.usingAVFallback else { return }
+                    self.isBuffering = (val != 0)
                 }
             }
         case "time-pos":
             if prop.format == MPV_FORMAT_DOUBLE, let val = prop.data?.assumingMemoryBound(to: Double.self).pointee {
                 Task { @MainActor [weak self] in
-                    self?.positionSeconds = max(0, val)
+                    guard let self, !self.usingAVFallback else { return }
+                    self.positionSeconds = max(0, val)
                 }
             }
         case "duration":
             if prop.format == MPV_FORMAT_DOUBLE, let val = prop.data?.assumingMemoryBound(to: Double.self).pointee {
                 Task { @MainActor [weak self] in
-                    self?.durationSeconds = max(0, val)
-                    self?.updateNowPlayingInfo()
+                    guard let self, !self.usingAVFallback else { return }
+                    self.durationSeconds = max(0, val)
+                    self.updateNowPlayingInfo()
                 }
             }
         default:
@@ -470,7 +701,7 @@ public final class ArgusMPVController: ObservableObject {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: mediaTitle,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: positionSeconds,
-            MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : 1.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : playbackSpeed,
         ]
         if durationSeconds > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = durationSeconds
@@ -570,12 +801,30 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
 }
 
 #if os(iOS) && canImport(AVKit)
+private struct ArgusAVFallbackView: UIViewControllerRepresentable {
+    let player: AVPlayer?
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let vc = AVPlayerViewController()
+        vc.showsPlaybackControls = false
+        vc.videoGravity = .resizeAspect
+        vc.player = player
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        if uiViewController.player !== player {
+            uiViewController.player = player
+        }
+    }
+}
+
 private struct ArgusAirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.prioritizesVideoDevices = true
         picker.tintColor = .white
-        picker.activeTintColor = UIColor(red: 0.92, green: 0.69, blue: 0.42, alpha: 1.0)
+        picker.activeTintColor = UIColor(red: 0.35, green: 0.85, blue: 0.95, alpha: 1.0)
         return picker
     }
 
@@ -612,14 +861,22 @@ public struct ArgusMPVPlayerView: View {
     @StateObject private var controller = ArgusMPVController()
     @State private var showHud = true
     @State private var isLocked = false
+    @State private var isLandscape = false
+    @State private var showRemainingTime = false
+    @State private var isScrubbing = false
+    @State private var scrubPosition: Double = 0
     @State private var hideTask: Task<Void, Never>?
+    @State private var sleepTask: Task<Void, Never>?
+    @State private var sleepMinutesRemaining: Int?
     @State private var seekToast: String?
     @State private var handoffToast: String?
+    @State private var gestureOverlay: (icon: String, label: String, progress: Double)?
     @State private var dragStartBrightness: CGFloat?
     @State private var dragStartVolume: Double?
     @State private var pinchApplied = false
+    @State private var copiedUrl = false
 
-    private let accent = Color(red: 0.92, green: 0.69, blue: 0.42)
+    private let accent = Color(red: 0.35, green: 0.85, blue: 0.95)
 
     public init(
         request: ArgusPlaybackRequest,
@@ -638,9 +895,21 @@ public struct ArgusMPVPlayerView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
+                #if os(iOS) && canImport(AVKit)
+                if controller.usingAVFallback {
+                    ArgusAVFallbackView(player: controller.currentAVPlayer())
+                        .ignoresSafeArea()
+                } else {
+                    ArgusMPVMetalView(controller: controller, request: request)
+                        .ignoresSafeArea()
+                }
+                #else
                 ArgusMPVMetalView(controller: controller, request: request)
                     .ignoresSafeArea()
-                    #if !os(tvOS)
+                #endif
+
+                #if !os(tvOS)
+                Color.clear
                     .contentShape(Rectangle())
                     .gesture(
                         SpatialTapGesture(count: 2)
@@ -667,18 +936,21 @@ public struct ArgusMPVPlayerView: View {
                                     if dragStartBrightness == nil { dragStartBrightness = base }
                                     let next = min(1.0, max(0.05, base + delta))
                                     UIScreen.main.brightness = next
-                                    flashSeekToast("Brightness \(Int((next * 100).rounded()))%")
+                                    gestureOverlay = ("sun.max.fill", "\(Int((next * 100).rounded()))%", Double(next))
                                 } else {
                                     let base = dragStartVolume ?? controller.volumePercent
                                     if dragStartVolume == nil { dragStartVolume = base }
                                     let next = min(130, max(0, base + (delta * 100)))
                                     controller.setVolume(next)
-                                    flashSeekToast("Volume \(Int(next.rounded()))%")
+                                    gestureOverlay = ("speaker.wave.2.fill", "\(Int(next.rounded()))%", min(1.0, next / 100.0))
                                 }
                             }
                             .onEnded { _ in
                                 dragStartBrightness = nil
                                 dragStartVolume = nil
+                                withAnimation(.easeOut(duration: 0.25)) {
+                                    gestureOverlay = nil
+                                }
                             }
                     )
                     .simultaneousGesture(
@@ -698,42 +970,63 @@ public struct ArgusMPVPlayerView: View {
                     )
                     #endif
                     .onTapGesture {
-                        withAnimation(.easeInOut(duration: 0.2)) { showHud.toggle() }
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            showHud.toggle()
+                        }
                         if showHud { scheduleHudAutoHide() }
                     }
-                    #endif
+                #endif
 
                 if controller.isBuffering && controller.errorMessage == nil {
-                    ProgressView().tint(.white).scaleEffect(1.4)
+                    VStack(spacing: 12) {
+                        ProgressView().tint(.white).scaleEffect(1.3)
+                        Text("Buffering stream…")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                 }
 
-                if let toast = seekToast ?? handoffToast {
+                if let g = gestureOverlay {
+                    HStack(spacing: 10) {
+                        Image(systemName: g.icon)
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(accent)
+                        ProgressView(value: g.progress)
+                            .tint(accent)
+                            .frame(width: 96)
+                        Text(g.label)
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                    .transition(.opacity)
+                } else if let toast = seekToast ?? handoffToast {
                     Text(toast)
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
                         .transition(.opacity)
                 }
 
                 if let error = controller.errorMessage {
-                    VStack(spacing: 12) {
-                        Text(error).foregroundStyle(.white).font(.callout)
-                        Button("Close", action: closePlayer).buttonStyle(.borderedProminent).tint(accent)
-                    }
-                    .padding(20)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                    errorOverlay(message: error)
                 }
 
-                if showHud {
-                    hudOverlay.transition(.opacity)
+                if showHud && controller.errorMessage == nil {
+                    hudOverlay(geo: geo).transition(.opacity)
                 }
 
                 #if os(iOS)
-                // iPadOS hardware keyboard shortcuts
                 HStack(spacing: 0) {
                     Button("") { controller.togglePlayPause(); revealHud() }
                         .keyboardShortcut(.space, modifiers: [])
@@ -771,21 +1064,122 @@ public struct ArgusMPVPlayerView: View {
         }
         .onDisappear {
             hideTask?.cancel()
+            sleepTask?.cancel()
+            #if os(iOS)
+            setOrientation(landscape: false)
+            #endif
             onProgress?(controller.positionSeconds, controller.durationSeconds)
             controller.stop()
         }
     }
 
-    private var hudOverlay: some View {
-        VStack {
-            HStack(spacing: 12) {
+    private func errorOverlay(message: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(.orange)
+            Text("Unable to Play Stream")
+                .font(.headline)
+                .foregroundStyle(.white)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.75))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 280)
+
+            VStack(spacing: 8) {
+                Button {
+                    controller.retryCurrent()
+                } label: {
+                    Label("Retry Stream", systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+                .foregroundStyle(.black)
+
+                #if os(iOS)
+                if !controller.usingAVFallback {
+                    Button {
+                        controller.switchToAVPlayerFallback()
+                    } label: {
+                        Label("Try Apple Native Player", systemImage: "play.tv")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.white)
+                }
+
+                Button {
+                    UIPasteboard.general.string = request.url
+                    copiedUrl = true
+                } label: {
+                    Label(copiedUrl ? "Stream URL Copied" : "Copy Stream URL", systemImage: copiedUrl ? "checkmark" : "doc.on.doc")
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .tint(.white.opacity(0.8))
+                #endif
+
+                Button("Close", role: .cancel, action: closePlayer)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: 260)
+        }
+        .padding(22)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.55), radius: 24, y: 12)
+        .padding(.horizontal, 24)
+    }
+
+    private func hudOverlay(geo: GeometryProxy) -> some View {
+        let activePos = isScrubbing ? scrubPosition : controller.positionSeconds
+        return VStack {
+            // Top Liquid Glass Bar
+            HStack(spacing: 10) {
+                Button(action: closePlayer) {
+                    Image(systemName: "chevron.down")
+                        .font(.callout.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.white.opacity(0.14), in: Circle())
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(controller.mediaTitle).font(.headline).foregroundStyle(.white).lineLimit(1)
-                    if controller.playbackSpeed != 1.0 {
-                        Text(String(format: "%.2gx", controller.playbackSpeed)).font(.caption2.bold()).foregroundStyle(accent)
+                    Text(controller.mediaTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        if controller.usingAVFallback {
+                            Text("AVPlayer")
+                                .font(.caption2.bold())
+                                .foregroundStyle(accent)
+                        }
+                        if controller.playbackSpeed != 1.0 {
+                            Text(String(format: "%.2gx", controller.playbackSpeed))
+                                .font(.caption2.bold())
+                                .foregroundStyle(accent)
+                        }
+                        if let mins = sleepMinutesRemaining {
+                            Text("Sleep \(mins)m")
+                                .font(.caption2.bold())
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
+
                 Spacer()
+
                 #if !os(tvOS)
                 Button {
                     isLocked.toggle()
@@ -796,106 +1190,327 @@ public struct ArgusMPVPlayerView: View {
                     Image(systemName: isLocked ? "lock.fill" : "lock.open")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(isLocked ? accent : .white.opacity(0.9))
+                        .frame(width: 34, height: 34)
+                        .background(.white.opacity(isLocked ? 0.22 : 0.10), in: Circle())
                 }
                 #endif
+
                 if !isLocked {
+                    #if os(iOS)
+                    Button {
+                        isLandscape.toggle()
+                        setOrientation(landscape: isLandscape)
+                        triggerHaptic()
+                        revealHud()
+                    } label: {
+                        Image(systemName: isLandscape ? "rectangle.portrait" : "rectangle.landscape.rotate")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(isLandscape ? accent : .white.opacity(0.9))
+                            .frame(width: 34, height: 34)
+                            .background(.white.opacity(0.10), in: Circle())
+                    }
+                    #endif
+
                     #if os(iOS) && canImport(AVKit)
                     ArgusAirPlayButton()
-                        .frame(width: 28, height: 28)
+                        .frame(width: 32, height: 32)
                     #endif
+
                     if let host = resolvedHandoffHost {
                         Button { Task { await sendHandoff(to: host) } } label: {
-                            Image(systemName: "tv.and.mediabox").font(.title3).foregroundStyle(.white.opacity(0.9))
+                            Image(systemName: "tv.and.mediabox")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .frame(width: 34, height: 34)
+                                .background(.white.opacity(0.10), in: Circle())
                         }
                     }
-                    Button { controller.toggleAspectFill(); triggerHaptic(); revealHud() } label: {
-                        Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+
+                    Menu {
+                        Section("Aspect Ratio") {
+                            ForEach(ArgusAspectMode.allCases) { mode in
+                                Button {
+                                    controller.setAspectMode(mode)
+                                    flashSeekToast(mode.rawValue)
+                                    revealHud()
+                                } label: {
+                                    Label(mode.rawValue, systemImage: controller.aspectMode == mode ? "checkmark" : "aspectratio")
+                                }
+                            }
+                        }
+                        Section("Sleep Timer") {
+                            Button("Off") { setSleepTimer(minutes: nil) }
+                            ForEach([15, 30, 45, 60], id: \.self) { m in
+                                Button("\(m) minutes") { setSleepTimer(minutes: m) }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
                             .font(.callout.weight(.semibold))
-                            .foregroundStyle(controller.isAspectFill ? accent : .white.opacity(0.9))
-                    }
-                    Button(action: closePlayer) {
-                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.white.opacity(0.9))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .frame(width: 34, height: 34)
+                            .background(.white.opacity(0.10), in: Circle())
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
-            .padding(.horizontal)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+            .padding(.horizontal, 14)
             .padding(.top, 8)
 
             Spacer()
 
+            // Center Mac-inspired Liquid Glass Transport Controls
             if !isLocked {
-                VStack(spacing: 12) {
-                    if controller.durationSeconds > 0 {
-                        #if !os(tvOS)
-                        Slider(
-                            value: Binding(
-                                get: { controller.positionSeconds },
-                                set: { controller.seek(to: $0); scheduleHudAutoHide() }
-                            ),
-                            in: 0...max(controller.durationSeconds, 1)
-                        ).tint(accent)
-                        #else
-                        ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1)).tint(accent)
-                        #endif
+                HStack(spacing: 36) {
+                    Button {
+                        controller.skip(by: -10)
+                        triggerHaptic()
+                        flashSeekToast("-10s")
+                        revealHud()
+                    } label: {
+                        Image(systemName: "gobackward.10")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
                     }
 
-                    HStack(spacing: 20) {
-                        Text(formatTime(controller.positionSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                    Button {
+                        controller.togglePlayPause()
+                        triggerHaptic()
+                        revealHud()
+                    } label: {
+                        Image(systemName: controller.isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 74, height: 74)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.75))
+                            .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+                    }
+
+                    Button {
+                        controller.skip(by: 10)
+                        triggerHaptic()
+                        flashSeekToast("+10s")
+                        revealHud()
+                    } label: {
+                        Image(systemName: "goforward.10")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 54, height: 54)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                    }
+                }
+            }
+
+            Spacer()
+
+            // Bottom Liquid Glass Dock
+            if !isLocked {
+                VStack(spacing: 10) {
+                    // Quick Skip Intro (+85s) pill above dock
+                    HStack {
                         Spacer()
-                        Button { controller.skip(by: -10); triggerHaptic(); revealHud() } label: { Image(systemName: "gobackward.10").font(.title2) }
-                        Button { controller.togglePlayPause(); triggerHaptic(); revealHud() } label: { Image(systemName: controller.isPaused ? "play.fill" : "pause.fill").font(.title) }
-                        Button { controller.skip(by: 10); triggerHaptic(); revealHud() } label: { Image(systemName: "goforward.10").font(.title2) }
-                        Spacer()
-                        Menu {
-                            if controller.audioTracks.isEmpty { Button("Cycle Audio") { controller.cycleAudioTrack() } }
-                            else {
-                                ForEach(controller.audioTracks) { tr in
-                                    Button { controller.selectAudioTrack(tr.id); revealHud() } label: {
-                                        Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
+                        Button {
+                            controller.skip(by: 85)
+                            triggerHaptic()
+                            flashSeekToast("Skipped +85s")
+                            revealHud()
+                        } label: {
+                            Label("Skip +85s", systemImage: "forward.end.fill")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                        }
+                    }
+
+                    VStack(spacing: 10) {
+                        if controller.durationSeconds > 0 {
+                            #if !os(tvOS)
+                            HStack(spacing: 10) {
+                                Text(formatTime(activePos))
+                                    .font(.caption.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+
+                                Slider(
+                                    value: Binding(
+                                        get: { activePos },
+                                        set: { val in
+                                            scrubPosition = val
+                                        }
+                                    ),
+                                    in: 0...max(controller.durationSeconds, 1),
+                                    onEditingChanged: { editing in
+                                        isScrubbing = editing
+                                        if !editing {
+                                            controller.seek(to: scrubPosition)
+                                        }
+                                        scheduleHudAutoHide()
+                                    }
+                                )
+                                .tint(accent)
+
+                                Button {
+                                    showRemainingTime.toggle()
+                                    revealHud()
+                                } label: {
+                                    Text(
+                                        showRemainingTime
+                                            ? "-\(formatTime(max(0, controller.durationSeconds - activePos)))"
+                                            : formatTime(controller.durationSeconds)
+                                    )
+                                    .font(.caption.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.8))
+                                }
+                            }
+                            #else
+                            ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1)).tint(accent)
+                            #endif
+                        }
+
+                        HStack(spacing: 10) {
+                            // Audio Track Picker
+                            Menu {
+                                if controller.audioTracks.isEmpty {
+                                    Button("Cycle Audio") { controller.cycleAudioTrack() }
+                                } else {
+                                    ForEach(controller.audioTracks) { tr in
+                                        Button {
+                                            controller.selectAudioTrack(tr.id)
+                                            revealHud()
+                                        } label: {
+                                            Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
+                                        }
                                     }
                                 }
+                            } label: {
+                                Label("Audio", systemImage: "waveform")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .background(.white.opacity(0.12), in: Capsule())
                             }
-                        } label: { Image(systemName: "waveform").font(.callout) }
 
-                        Menu {
-                            Button { controller.selectSubtitleTrack(nil); revealHud() } label: {
-                                Label("Off", systemImage: controller.subtitleTracks.allSatisfy({ !$0.isSelected }) ? "checkmark" : "xmark")
-                            }
-                            ForEach(controller.subtitleTracks) { tr in
-                                Button { controller.selectSubtitleTrack(tr.id); revealHud() } label: {
-                                    Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "captions.bubble")
+                            // Subtitle Picker & Delay
+                            Menu {
+                                Button {
+                                    controller.selectSubtitleTrack(nil)
+                                    revealHud()
+                                } label: {
+                                    Label("Off", systemImage: controller.subtitleTracks.allSatisfy({ !$0.isSelected }) ? "checkmark" : "xmark")
                                 }
-                            }
-                            Divider()
-                            Button("Sub Delay -0.5s") { controller.adjustSubDelay(by: -0.5) }
-                            Button("Sub Delay +0.5s") { controller.adjustSubDelay(by: 0.5) }
-                            if controller.subtitleDelaySeconds != 0 {
-                                Button("Reset Delay") { controller.resetSubDelay() }
-                            }
-                        } label: { Image(systemName: "captions.bubble").font(.callout) }
-
-                        Menu {
-                            ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { spd in
-                                Button { controller.setSpeed(spd); revealHud() } label: {
-                                    Label(String(format: "%.2gx", spd), systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer")
+                                ForEach(controller.subtitleTracks) { tr in
+                                    Button {
+                                        controller.selectSubtitleTrack(tr.id)
+                                        revealHud()
+                                    } label: {
+                                        Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "captions.bubble")
+                                    }
                                 }
+                                Divider()
+                                Button("Sub Delay -0.5s") { controller.adjustSubDelay(by: -0.5); flashSeekToast("Sub \(String(format: "%.1fs", controller.subtitleDelaySeconds))") }
+                                Button("Sub Delay +0.5s") { controller.adjustSubDelay(by: 0.5); flashSeekToast("Sub \(String(format: "%.1fs", controller.subtitleDelaySeconds))") }
+                                if controller.subtitleDelaySeconds != 0 {
+                                    Button("Reset Delay") { controller.resetSubDelay(); flashSeekToast("Sub Delay Reset") }
+                                }
+                                Divider()
+                                Button("Size Small") { controller.setSubtitleScale(0.8) }
+                                Button("Size Medium") { controller.setSubtitleScale(1.0) }
+                                Button("Size Large") { controller.setSubtitleScale(1.25) }
+                            } label: {
+                                Label("Subtitles", systemImage: "captions.bubble")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .background(.white.opacity(0.12), in: Capsule())
                             }
-                        } label: { Image(systemName: "speedometer").font(.callout) }
 
-                        Text(formatTime(controller.durationSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                            Spacer()
+
+                            // Speed Picker
+                            Menu {
+                                ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { spd in
+                                    Button {
+                                        controller.setSpeed(spd)
+                                        revealHud()
+                                    } label: {
+                                        Label(String(format: "%.2gx", spd), systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer")
+                                    }
+                                }
+                            } label: {
+                                Text(String(format: "%.2gx", controller.playbackSpeed))
+                                    .font(.caption.monospacedDigit().weight(.bold))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .background(.white.opacity(0.12), in: Capsule())
+                            }
+
+                            // Aspect Ratio Quick Toggle
+                            Button {
+                                controller.toggleAspectFill()
+                                triggerHaptic()
+                                flashSeekToast(controller.isAspectFill ? "Fill Screen" : "Fit Screen")
+                                revealHud()
+                            } label: {
+                                Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(8)
+                                    .background(.white.opacity(controller.isAspectFill ? 0.22 : 0.12), in: Circle())
+                            }
+                        }
+                        .foregroundStyle(.white)
                     }
-                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
-                .padding(.horizontal)
+                .padding(.horizontal, 14)
                 .padding(.bottom, 10)
+            }
+        }
+    }
+
+    #if os(iOS)
+    private func setOrientation(landscape: Bool) {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        if #available(iOS 16.0, *) {
+            let mask: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        }
+    }
+    #endif
+
+    private func setSleepTimer(minutes: Int?) {
+        sleepTask?.cancel()
+        sleepMinutesRemaining = minutes
+        guard let minutes else {
+            flashSeekToast("Sleep Timer Off")
+            return
+        }
+        flashSeekToast("Sleep in \(minutes)m")
+        sleepTask = Task { @MainActor in
+            var remaining = minutes
+            while remaining > 0 && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                guard !Task.isCancelled else { return }
+                remaining -= 1
+                sleepMinutesRemaining = remaining
+            }
+            if !Task.isCancelled {
+                controller.pause()
+                closePlayer()
             }
         }
     }
@@ -926,16 +1541,16 @@ public struct ArgusMPVPlayerView: View {
     }
 
     private func revealHud() {
-        withAnimation(.easeInOut(duration: 0.2)) { showHud = true }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) { showHud = true }
         scheduleHudAutoHide()
     }
 
     private func scheduleHudAutoHide() {
         hideTask?.cancel()
-        guard !controller.isPaused else { return }
+        guard !controller.isPaused && !isScrubbing else { return }
         hideTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard !Task.isCancelled, !controller.isPaused else { return }
+            guard !Task.isCancelled, !controller.isPaused, !isScrubbing else { return }
             withAnimation(.easeInOut(duration: 0.25)) { showHud = false }
         }
     }
@@ -943,13 +1558,17 @@ public struct ArgusMPVPlayerView: View {
     private func flashSeekToast(_ text: String) {
         withAnimation { seekToast = text }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 900_000_000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
             withAnimation { if seekToast == text { seekToast = nil } }
         }
     }
 
     private func closePlayer() {
         hideTask?.cancel()
+        sleepTask?.cancel()
+        #if os(iOS)
+        setOrientation(landscape: false)
+        #endif
         onProgress?(controller.positionSeconds, controller.durationSeconds)
         controller.stop()
         onClose()

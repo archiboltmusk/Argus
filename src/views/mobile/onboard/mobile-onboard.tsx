@@ -12,9 +12,11 @@ import {
 } from "./setup-states";
 import { SetupStremio } from "./setup-stremio";
 import { SetupTmdb } from "./setup-tmdb";
+import { StandaloneOnboard } from "./standalone-onboard";
 import { STEP_ORDER, clearSetupToken, setupToken, type SetupStepId } from "./setup-wire";
 import type { SetupChrome } from "./setup-shell";
 import { useSetupLink } from "./use-setup-link";
+import { isIOS, isIPadOS } from "@/lib/platform";
 
 type Pending = { code: string; session: ArgusSession };
 
@@ -30,6 +32,9 @@ export function MobileOnboard({ onExit }: { onExit: () => void }) {
   }, [onExit]);
 
   if (!token) {
+    if (isIOS() || isIPadOS()) {
+      return <StandaloneOnboard onComplete={leave} />;
+    }
     return (
       <SetupNoToken
         chrome={{ status: "unreachable", stepIndex: 0, stepCount: 0, built: 0 }}
@@ -45,10 +50,6 @@ function OnboardFlow({ token, onExit }: { token: string; onExit: () => void }) {
   const [passed, setPassed] = useState<SetupStepId[]>([]);
   const [recovery, setRecovery] = useState<Pending | null>(null);
 
-  // Releases the binding so a second phone, or this one after a reload, is not
-  // refused with boundElsewhere for the rest of the offer's life. Not done in an
-  // unmount cleanup: the client's own effect was registered first, so by the
-  // time this component tears down the socket is already closed.
   const abandonRef = useRef(link.abandon);
   abandonRef.current = link.abandon;
   useEffect(() => {
@@ -62,9 +63,6 @@ function OnboardFlow({ token, onExit }: { token: string; onExit: () => void }) {
     onExit();
   }, [onExit]);
 
-  // The TV drops a step out of `pending` the moment it lands. Recomputing the
-  // queue from every offer would advance the phone off the success screen the
-  // user is still reading, so the queue is taken once and held.
   const lockedQueue = useRef<SetupStepId[] | null>(null);
   const pending = link.offer?.pending;
   if (!lockedQueue.current && pending) {
@@ -76,9 +74,6 @@ function OnboardFlow({ token, onExit }: { token: string; onExit: () => void }) {
   const stepCount = queue.length;
   const stepIndex = active ? queue.indexOf(active) : Math.max(stepCount - 1, 0);
 
-  // Taken from this run's own confirmations, not from `passed`. A skipped step
-  // must never build a piece of the eye, or the finish screen hands back a
-  // whole one to somebody who set nothing up.
   const landed = queue.filter((s) => link.deliveryOf(s) === "confirmed").length;
   const chrome: SetupChrome = {
     status: link.status,
@@ -96,8 +91,6 @@ function OnboardFlow({ token, onExit }: { token: string; onExit: () => void }) {
   if (link.status === "unreachable" && !link.armed) {
     return <SetupUnreachable chrome={chrome} onRetry={link.reconnect} onExit={leave} />;
   }
-  // Checked after the finish screen on purpose. A user who completed every step
-  // and then sat still used to watch success flip to "that code has expired".
   if (link.expired && !finished) return <SetupExpired chrome={chrome} onExit={leave} />;
   if (!link.armed) {
     return link.idleHost ? (

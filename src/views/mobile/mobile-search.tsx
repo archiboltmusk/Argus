@@ -196,22 +196,38 @@ export function MobileSearch() {
             }}
           />
         </div>
-        {hasAiKey && (
-          <AiModeButton
-            active={aiMode}
-            currentModel={settings.aiSearchModel}
-            onToggle={() => setAiMode((v) => !v)}
-            onSelectModel={(id) => {
-              update({ aiSearchModel: id, aiSearchProvider: providerTabFor(id) });
-              setAiMode(true);
-            }}
-          />
-        )}
+        <AiModeButton
+          active={aiMode}
+          currentModel={settings.aiSearchModel}
+          onToggle={() => setAiMode((v) => !v)}
+          onSelectModel={(id) => {
+            update({ aiSearchModel: id, aiSearchProvider: providerTabFor(id) });
+            setAiMode(true);
+          }}
+        />
       </div>
+
+      {aiMode && !hasAiKey && (
+        <div className="ios-liquid-glass-card flex flex-col gap-2.5 rounded-2xl p-3.5 text-[12.5px] text-ink-muted">
+          <p className="font-medium text-ink">
+            {t("AI Search needs a free Groq or OpenRouter API key")}
+          </p>
+          <input
+            type="password"
+            placeholder={settings.aiSearchProvider === "groq" ? "Paste Groq API key" : "Paste OpenRouter API key"}
+            onChange={(e) => {
+              const val = e.target.value.trim();
+              if (!val) return;
+              update(settings.aiSearchProvider === "groq" ? { aiGroqKey: val } : { aiSearchKey: val });
+            }}
+            className="ios-liquid-glass-input w-full rounded-xl px-3 py-2 text-xs text-ink focus:outline-none"
+          />
+        </div>
+      )}
 
       <div key={viewKey} className="ms-view-in">
         {searching ? (
-          aiMode && hasAiKey ? (
+          aiMode ? (
             <AiSearchSection
               query={query}
               aiMode
@@ -270,15 +286,15 @@ function SearchBar({
   const [focused, setFocused] = useState(false);
   return (
     <div
-      className={`flex h-[54px] items-center gap-3 rounded-full bg-ink px-5 shadow-[0_10px_28px_-16px_rgba(0,0,0,0.6)] ring-accent/70 transition-[transform,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
-        focused ? "scale-[1.015] ring-2" : "ring-0"
+      className={`ios-liquid-glass-input flex h-[52px] items-center gap-3 rounded-full px-4 transition-[transform,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
+        focused ? "scale-[1.01] ring-2 ring-accent/70" : ""
       }`}
       onClick={() => ref.current?.focus()}
     >
       <SearchIcon
-        size={20}
+        size={19}
         strokeWidth={2.4}
-        className={`shrink-0 transition-colors duration-200 ${focused ? "text-accent" : "text-canvas/55"}`}
+        className={`shrink-0 transition-colors duration-200 ${focused ? "text-accent" : "text-ink-subtle"}`}
       />
       <input
         ref={ref}
@@ -297,7 +313,7 @@ function SearchBar({
         autoComplete="off"
         spellCheck={false}
         placeholder={t("Actor, title, genre")}
-        className="min-w-0 flex-1 bg-transparent text-[16px] font-medium text-canvas placeholder:text-canvas/45 focus:outline-none"
+        className="min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink placeholder:text-ink-subtle focus:outline-none"
       />
       {value && (
         <button
@@ -308,7 +324,7 @@ function SearchBar({
             onClear();
             ref.current?.focus();
           }}
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-canvas/12 text-canvas/70 transition-transform active:scale-90 motion-reduce:transition-none"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/15 text-ink-muted transition-transform active:scale-90 motion-reduce:transition-none"
         >
           <X size={14} strokeWidth={2.6} />
         </button>
@@ -344,7 +360,7 @@ function Landing({
             {recent.map((r) => (
               <span
                 key={r}
-                className="flex items-center gap-1.5 rounded-full bg-surface py-2 ps-3.5 pe-2 text-[13.5px] font-medium text-ink ring-1 ring-edge-soft"
+                className="ios-liquid-glass-pill flex items-center gap-1.5 rounded-full py-2 ps-3.5 pe-2 text-[13.5px] font-medium text-ink"
               >
                 <button type="button" onClick={() => onRecent(r)} className="max-w-[42vw] truncate">
                   {r}
@@ -370,7 +386,7 @@ function Landing({
 
       <section className="flex flex-col gap-3.5">
         <SectionTitle>{t("More to explore")}</SectionTitle>
-        <div className="overflow-hidden rounded-[18px] bg-surface ring-1 ring-edge-soft">
+        <div className="ios-liquid-glass-card overflow-hidden rounded-[22px]">
           {EXPLORE.map((e, i) => (
             <button
               key={e.label}
@@ -428,7 +444,7 @@ function FeatureCardShell({
     <button
       type="button"
       onClick={onClick}
-      className="group relative flex min-h-[132px] flex-col justify-between overflow-hidden rounded-xl bg-surface p-4 text-start ring-1 ring-edge-soft transition-transform duration-150 active:scale-[0.98] motion-reduce:transition-none"
+      className="ios-liquid-glass-card group relative flex min-h-[132px] flex-col justify-between overflow-hidden rounded-2xl p-4 text-start transition-transform duration-150 active:scale-[0.98] motion-reduce:transition-none"
     >
       {backdrop}
       <span

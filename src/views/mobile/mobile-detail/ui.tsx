@@ -9,7 +9,7 @@ export function SectionTitle({ children }: { children: React.ReactNode }) {
 
 export function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full bg-surface/90 px-2.5 py-1 text-[12.5px] font-medium text-ink-muted ring-1 ring-edge-soft/70 backdrop-blur-sm">
+    <span className="ios-liquid-glass-pill rounded-full px-2.5 py-1 text-[12px] font-medium text-white/90">
       {children}
     </span>
   );

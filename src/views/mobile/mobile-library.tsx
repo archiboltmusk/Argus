@@ -201,8 +201,8 @@ function TabStrip({ tab, onTab }: { tab: SectionId; onTab: (t: SectionId) => voi
             type="button"
             onClick={() => onTab(s.id)}
             aria-current={on ? "page" : undefined}
-            className={`flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-200 active:scale-[0.97] motion-reduce:transition-none ${
-              on ? "bg-ink text-canvas" : "bg-surface text-ink-muted ring-1 ring-edge-soft"
+            className={`flex shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-[13.5px] font-semibold transition-all duration-200 active:scale-[0.97] motion-reduce:transition-none ${
+              on ? "bg-ink text-canvas shadow-[0_6px_18px_-8px_rgba(255,255,255,0.45)]" : "ios-liquid-glass-pill text-ink-muted"
             }`}
           >
             <Icon size={15} strokeWidth={2.3} />
@@ -415,7 +415,7 @@ function DownloadsSection({
   const smart = readSmartDownloadsConfig();
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between rounded-xl border border-edge-soft/60 bg-surface/60 px-3 py-2 text-[11.5px] text-ink-muted">
+      <div className="ios-liquid-glass-card flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-[11.5px] text-ink-muted">
         <span>
           {smart.wifiOnly ? "Wi-Fi only" : "All networks"} ·{" "}
           {smart.autoDeleteWatched ? "Auto-clean on" : "Manual clean"}
@@ -436,7 +436,7 @@ function DownloadsSection({
         return (
           <div
             key={item.id}
-            className="flex items-center gap-3 rounded-2xl border border-edge-soft/70 bg-elevated/40 p-3"
+            className="ios-liquid-glass-card flex items-center gap-3 rounded-2xl p-3.5"
           >
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-semibold text-ink">{item.title}</p>

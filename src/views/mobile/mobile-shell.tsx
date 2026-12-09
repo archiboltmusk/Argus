@@ -1,8 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { isMangaReaderRoute } from "@/lib/platform";
-import { isSetupRoute } from "@/lib/platform";
+import { isIOS, isIPadOS, isMangaReaderRoute, isSetupRoute } from "@/lib/platform";
 import { hasSetupToken } from "./onboard/setup-wire";
+import { applyGlassStyle, isIosOnboarded, readGlassStyle } from "./onboard/standalone-onboard";
 import { ArgusLoader } from "@/components/argus-loader";
 import { MobileBrowse } from "./mobile-browse";
 import { MobileLive } from "./mobile-live";
@@ -24,13 +24,20 @@ const MangaLocalReader = lazy(() => import("./manga-read/manga-local-reader").th
 const MobileOnboard = lazy(() => import("./onboard").then((m) => ({ default: m.MobileOnboard })));
 
 export function MobileShell() {
-  // Held in state rather than re-read per render. Leaving setup strips the
-  // query parameter, and a page that decided what to render straight from the
-  // URL would have no way to tell "user finished" from "URL still says setup".
-  // /setup is the onboarding surface and /remote is the bridge. The token is
-  // still honoured so an already-issued QR keeps working, but the path is what
-  // decides, so onboarding can never take over the remote again.
-  const [setup, setSetup] = useState(() => isSetupRoute() || hasSetupToken());
+  const [setup, setSetup] = useState(
+    () =>
+      isSetupRoute() ||
+      hasSetupToken() ||
+      ((isIOS() || isIPadOS()) && !isIosOnboarded()),
+  );
+
+  useEffect(() => {
+    applyGlassStyle(readGlassStyle());
+    const openOnboard = () => setSetup(true);
+    window.addEventListener("argus:open-onboard", openOnboard);
+    return () => window.removeEventListener("argus:open-onboard", openOnboard);
+  }, []);
+
   return (
     <MobileRemoteProvider>
       <SheetLockProvider>
@@ -268,7 +275,7 @@ function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
         <button
           type="button"
           onClick={onExpand}
-          className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border border-edge-soft/60 bg-elevated/80 p-2 pe-4 text-start shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)] backdrop-blur-2xl argus-vibrancy-rail transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-[0.99]"
+          className="ios-liquid-glass pointer-events-auto flex w-full items-center gap-3 rounded-2xl p-2 pe-4 text-start transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-[0.99]"
         >
           <span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-surface">
             {safeMediaUrl(snap.posterUrl) && (

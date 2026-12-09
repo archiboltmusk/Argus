@@ -1,5 +1,18 @@
 import { useState, useMemo, type MouseEvent } from "react";
-import { X, Play, ExternalLink, Copy, Check, Sparkles, AlertCircle, Loader2, Download, Search, Zap } from "lucide-react";
+import {
+  X,
+  Play,
+  ExternalLink,
+  Copy,
+  Check,
+  Sparkles,
+  AlertCircle,
+  Loader2,
+  Download,
+  Search,
+  Zap,
+  KeyRound,
+} from "lucide-react";
 import type { Meta } from "@/lib/cinemeta";
 import { useSettings, type Settings } from "@/lib/settings";
 import { useAuth } from "@/lib/auth";
@@ -20,6 +33,7 @@ import {
   type AndroidPlayerId,
 } from "@/lib/player/android-external-players";
 import {
+  hasNativeIosPlayerBridge,
   IOS_PLAYER_OPTIONS,
   launchIosExternalPlayer,
   type IosPlayerId,
@@ -53,11 +67,17 @@ export function MobileStreamPicker({
   const [copied, setCopied] = useState(false);
   const [rememberChoice, setRememberChoice] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
+  const [needsDebridPrompt, setNeedsDebridPrompt] = useState(false);
+  const [showQuickDebrid, setShowQuickDebrid] = useState(false);
+  const [quickRdKey, setQuickRdKey] = useState(settings.rdKey || "");
+  const [quickTbKey, setQuickTbKey] = useState(settings.tbKey || "");
   const [downloadingIdx, setDownloadingIdx] = useState<number | null>(null);
   const [downloadedIdx, setDownloadedIdx] = useState<number | null>(null);
+
   const android = isAndroid();
   const canDownload = android && typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const nativeAndroid = isAndroidNativePlayerAvailable();
+  const nativeIos = !android && hasNativeIosPlayerBridge();
 
   const streamIds = useMemo(
     () => buildStreamIds(meta.id, episode, imdb.id),
@@ -91,7 +111,13 @@ export function MobileStreamPicker({
     if (filterQuality === "4k") list = list.filter((s: ScoredStream) => s.resolution === "4K");
     else if (filterQuality === "1080p") list = list.filter((s: ScoredStream) => s.resolution === "1080p");
     else if (filterQuality === "720p") list = list.filter((s: ScoredStream) => s.resolution === "720p");
-    else if (filterQuality === "debrid") list = list.filter((s: ScoredStream) => Object.values(s.cached ?? {}).some(Boolean));
+    else if (filterQuality === "debrid") {
+      list = list.filter(
+        (s: ScoredStream) =>
+          Object.values(s.cached ?? {}).some(Boolean) ||
+          (!!s.url && s.url !== "#" && !s.infoHash),
+      );
+    }
 
     const terms = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (terms.length > 0) {
@@ -134,11 +160,16 @@ export function MobileStreamPicker({
         ? Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1)
         : 1920;
     const prefer4k = maxPx >= 2200;
+    const hasDebrid = debrids.length > 0;
     let best: ScoredStream = filteredStreams[0];
     let bestScore = -Infinity;
     for (const s of filteredStreams) {
       let score = 0;
-      if (Object.values(s.cached ?? {}).some(Boolean)) score += 1000;
+      const isDirectHttp = !!s.url && s.url !== "#" && !s.infoHash;
+      const isCached = Object.values(s.cached ?? {}).some(Boolean);
+      if (isDirectHttp) score += 1200;
+      if (isCached) score += 1000;
+      if (!hasDebrid && s.infoHash && !isDirectHttp) score -= 2000;
       if (s.resolution === "1080p") score += prefer4k ? 190 : 240;
       else if (s.resolution === "4K") score += prefer4k ? 240 : 120;
       else if (s.resolution === "720p") score += 90;
@@ -155,7 +186,7 @@ export function MobileStreamPicker({
       }
     }
     return best;
-  }, [filteredStreams, downlinkMbps]);
+  }, [filteredStreams, downlinkMbps, debrids.length]);
 
   const titleText = useMemo(() => {
     if (!episode) return meta.name;
@@ -166,6 +197,7 @@ export function MobileStreamPicker({
   const handleSelectStream = async (stream: ScoredStream) => {
     setResolvingStream(stream);
     setResolveError(null);
+    setNeedsDebridPrompt(false);
 
     try {
       const res = await resolveStream(
@@ -178,7 +210,18 @@ export function MobileStreamPicker({
       );
 
       if (!res.ok) {
-        setResolveError(`Failed to resolve stream: ${res.code || "Source unavailable"}`);
+        if (
+          res.code === "web-needs-desktop" ||
+          res.code === "no-debrid-configured" ||
+          res.code === "engine-not-ready"
+        ) {
+          setNeedsDebridPrompt(true);
+          setResolveError(
+            "This is a raw P2P torrent stream. On iPhone, add a Debrid key (Real-Debrid, TorBox, AllDebrid, or Premiumize) to stream cached links instantly—or pick a Direct HTTP stream.",
+          );
+        } else {
+          setResolveError(`Unable to prepare stream (${res.code || "Source unavailable"}).`);
+        }
         setResolvingStream(null);
         return;
       }
@@ -186,9 +229,8 @@ export function MobileStreamPicker({
       const streamUrl = res.data.url;
       const defaultChoice = android
         ? (settings.androidExternalPlayer ?? (nativeAndroid ? "in-app" : "ask"))
-        : settings.iosExternalPlayer;
+        : (settings.iosExternalPlayer ?? (nativeIos ? "in-app" : "ask"));
 
-      // If user has a set preference and it's not "ask", execute directly
       if (defaultChoice && defaultChoice !== "ask") {
         if (defaultChoice === "in-app") {
           onPlayInApp({
@@ -216,7 +258,6 @@ export function MobileStreamPicker({
         return;
       }
 
-      // If format is not web safe (.mkv / AC3) or preference is "ask", show player choice sheet
       setResolvedLink({ url: streamUrl, stream });
       setShowPlayerChoice(true);
       setResolvingStream(null);
@@ -308,18 +349,18 @@ export function MobileStreamPicker({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/65 backdrop-blur-md animate-in fade-in duration-200">
       <div
-        className="flex max-h-[88vh] w-full flex-col rounded-t-3xl bg-zinc-900 border-t border-white/10 shadow-2xl overflow-hidden"
+        className="ios-liquid-glass-sheet flex max-h-[88vh] w-full flex-col rounded-t-[28px] overflow-hidden"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-white/10">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-white/10">
           <div className="min-w-0 pr-4">
-            <h2 className="text-lg font-bold text-white truncate tracking-tight">
+            <h2 className="text-[17px] font-bold text-white truncate tracking-tight">
               {titleText}
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5 flex items-center gap-1.5">
+            <p className="text-xs text-white/60 mt-0.5 flex items-center gap-1.5">
               <span>{loading ? "Searching streams..." : `${streams.length} stream${streams.length === 1 ? "" : "s"} found`}</span>
               {loading && <Loader2 className="w-3 h-3 animate-spin text-cyan-400" />}
             </p>
@@ -327,22 +368,22 @@ export function MobileStreamPicker({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-zinc-300 hover:bg-white/20 active:scale-95 transition-all"
+            className="ios-liquid-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white/85 active:scale-95 transition-transform"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Quality Filter Pills & Search */}
-        <div className="flex flex-col gap-2 px-6 py-2.5 border-b border-white/5 bg-zinc-950/40">
+        <div className="flex flex-col gap-2.5 px-5 py-3 border-b border-white/10">
           <div className="relative flex items-center">
-            <Search size={14} className="absolute left-3 text-zinc-400 pointer-events-none" />
+            <Search size={14} className="absolute left-3.5 text-white/45 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search streams (e.g. 1080 hevc multi)..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400"
+              className="ios-liquid-glass-input w-full pl-9 pr-3.5 py-2 rounded-full text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-cyan-400"
             />
           </div>
           <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
@@ -351,16 +392,16 @@ export function MobileStreamPicker({
               { id: "4k", label: "4K UHD" },
               { id: "1080p", label: "1080p" },
               { id: "720p", label: "720p" },
-              { id: "debrid", label: "⚡ Cached" },
+              { id: "debrid", label: "⚡ Instant / Cached" },
             ].map((pill) => (
               <button
                 key={pill.id}
                 type="button"
                 onClick={() => setFilterQuality(pill.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                   filterQuality === pill.id
-                    ? "bg-cyan-500 text-black shadow-[0_0_12px_rgba(6,182,212,0.5)]"
-                    : "bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700/80"
+                    ? "bg-cyan-400 text-black shadow-[0_0_16px_rgba(34,211,238,0.45)]"
+                    : "ios-liquid-glass-pill text-white/75"
                 }`}
               >
                 {pill.label}
@@ -369,10 +410,10 @@ export function MobileStreamPicker({
             <button
               type="button"
               onClick={() => setHideLowQuality((v) => !v)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                 hideLowQuality
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                  : "bg-zinc-800/80 text-zinc-400 hover:bg-zinc-700/80"
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                  : "ios-liquid-glass-pill text-white/60"
               }`}
             >
               {hideLowQuality ? "No CAM/TS" : "Show CAM/TS"}
@@ -383,7 +424,7 @@ export function MobileStreamPicker({
               type="button"
               disabled={!!resolvingStream}
               onClick={() => void handleSelectStream(bestStream)}
-              className="flex items-center justify-between gap-2 w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-400 text-black font-bold text-xs shadow-lg shadow-cyan-500/20 active:scale-[0.99] transition-all"
+              className="flex items-center justify-between gap-2 w-full px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 text-black font-bold text-xs shadow-lg shadow-cyan-500/25 active:scale-[0.99] transition-all"
             >
               <span className="flex items-center gap-1.5">
                 <Zap size={14} fill="currentColor" />
@@ -399,21 +440,68 @@ export function MobileStreamPicker({
 
         {/* Error notification if resolution failed */}
         {resolveError && (
-          <div className="mx-6 mt-3 p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs flex items-center gap-2">
-            <AlertCircle size={15} className="text-red-400 shrink-0" />
-            <span>{resolveError}</span>
+          <div className="ios-liquid-glass-card mx-5 mt-3 p-3.5 rounded-2xl border-amber-400/35 bg-amber-500/10 text-amber-100 text-xs flex flex-col gap-2.5">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle size={16} className="text-amber-300 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{resolveError}</span>
+            </div>
+            {needsDebridPrompt && (
+              <div className="flex flex-col gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickDebrid((v) => !v)}
+                  className="self-start flex items-center gap-1.5 rounded-full bg-cyan-400 px-3.5 py-1.5 text-[11.5px] font-bold text-black active:scale-95 transition-transform"
+                >
+                  <KeyRound size={13} />
+                  <span>{showQuickDebrid ? "Hide Debrid Setup" : "Add Debrid Key Now"}</span>
+                </button>
+                {showQuickDebrid && (
+                  <div className="flex flex-col gap-2 rounded-xl bg-black/35 p-3 border border-white/10">
+                    <input
+                      type="password"
+                      value={quickRdKey}
+                      onChange={(e) => setQuickRdKey(e.target.value)}
+                      placeholder="Real-Debrid API Key"
+                      className="ios-liquid-glass-input w-full rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                    />
+                    <input
+                      type="password"
+                      value={quickTbKey}
+                      onChange={(e) => setQuickTbKey(e.target.value)}
+                      placeholder="TorBox API Key (optional)"
+                      className="ios-liquid-glass-input w-full rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        update({
+                          rdKey: quickRdKey.trim(),
+                          tbKey: quickTbKey.trim(),
+                        });
+                        setShowQuickDebrid(false);
+                        setResolveError(null);
+                        setNeedsDebridPrompt(false);
+                      }}
+                      className="rounded-xl bg-cyan-400 py-2 text-xs font-bold text-black active:scale-95"
+                    >
+                      Save &amp; Retry
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {/* Stream List */}
-        <div className="flex-1 overflow-y-auto px-6 py-3 space-y-2.5 min-h-[220px]">
+        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2.5 min-h-[220px]">
           {loading && streams.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-3 text-zinc-400">
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-white/60">
               <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
               <p className="text-sm font-medium">Querying fast streams from your addons...</p>
             </div>
           ) : filteredStreams.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-2 text-zinc-400">
+            <div className="flex flex-col items-center justify-center py-16 gap-2 text-white/60">
               <p className="text-sm font-medium">No streams found for this filter.</p>
               <button
                 type="button"
@@ -430,6 +518,7 @@ export function MobileStreamPicker({
               const is4k = res === "4K";
               const is1080p = res === "1080p";
               const isCached = Object.values(stream.cached ?? {}).some(Boolean);
+              const isDirectHttp = !!stream.url && stream.url !== "#" && !stream.infoHash;
               const size = stream.size ? `${(stream.size / (1024 * 1024 * 1024)).toFixed(1)} GB` : null;
               const tags: string[] = [
                 stream.hdrFormat,
@@ -452,7 +541,7 @@ export function MobileStreamPicker({
                       void handleSelectStream(stream);
                     }
                   }}
-                  className="w-full text-left p-3.5 rounded-2xl bg-zinc-800/60 hover:bg-zinc-800/90 active:scale-[0.99] border border-white/5 hover:border-cyan-500/40 transition-all flex flex-col gap-2 group relative overflow-hidden cursor-pointer"
+                  className="ios-liquid-glass-card w-full text-left p-3.5 rounded-2xl hover:border-cyan-400/45 active:scale-[0.99] transition-all flex flex-col gap-2 group relative overflow-hidden cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -462,7 +551,7 @@ export function MobileStreamPicker({
                             ? "bg-amber-400 text-black"
                             : is1080p
                             ? "bg-cyan-400 text-black"
-                            : "bg-zinc-700 text-zinc-200"
+                            : "bg-white/15 text-white"
                         }`}
                       >
                         {res.toUpperCase()}
@@ -471,25 +560,25 @@ export function MobileStreamPicker({
                       {tags.map((tag: string) => (
                         <span
                           key={tag}
-                          className="px-1.5 py-0.5 rounded bg-zinc-700/80 text-[10px] font-bold text-zinc-300"
+                          className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold text-white/80"
                         >
                           {tag.toUpperCase()}
                         </span>
                       ))}
 
-                      {isCached ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-[10px] font-bold text-emerald-300 flex items-center gap-1">
+                      {isCached || isDirectHttp ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-bold text-emerald-300 flex items-center gap-1">
                           <Sparkles size={10} />
-                          Cached
+                          {isDirectHttp ? "Direct" : "Cached"}
                         </span>
                       ) : stream.seeders != null ? (
-                        <span className="px-2 py-0.5 rounded-full bg-zinc-700/80 text-[10px] font-medium text-zinc-300">
-                          {stream.seeders} seeds
+                        <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-medium text-white/70">
+                          {stream.seeders} seeds · P2P
                         </span>
                       ) : null}
 
                       {size && (
-                        <span className="text-[11px] font-medium text-zinc-400">
+                        <span className="text-[11px] font-medium text-white/60">
                           {size}
                         </span>
                       )}
@@ -502,7 +591,7 @@ export function MobileStreamPicker({
                           aria-label="Download for offline playback"
                           disabled={downloadingIdx !== null}
                           onClick={(e) => handleDownloadStream(e, stream, idx)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-zinc-900/80 border border-white/10 text-zinc-300 hover:text-cyan-300 hover:border-cyan-500/40 active:scale-95 transition-all"
+                          className="ios-liquid-glass-pill flex h-7 w-7 items-center justify-center rounded-lg text-white/80 hover:text-cyan-300 active:scale-95 transition-all"
                         >
                           {downloadingIdx === idx ? (
                             <Loader2 size={13} className="animate-spin text-cyan-400" />
@@ -513,18 +602,18 @@ export function MobileStreamPicker({
                           )}
                         </button>
                       )}
-                      <span className="text-[11px] font-semibold text-zinc-400 px-2 py-0.5 rounded bg-zinc-900/60 border border-white/5">
+                      <span className="text-[11px] font-semibold text-white/75 px-2 py-0.5 rounded-full bg-white/10">
                         {stream.addonName || stream.name || "Stream"}
                       </span>
                     </div>
                   </div>
 
-                  <p className="text-xs text-zinc-200 line-clamp-2 leading-relaxed font-mono">
+                  <p className="text-xs text-white/85 line-clamp-2 leading-relaxed font-mono">
                     {stream.title || stream.parsedTitle || stream.name || "Video Stream"}
                   </p>
 
                   {isResolvingThis && (
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center gap-2 text-cyan-300 text-xs font-semibold">
+                    <div className="absolute inset-0 bg-black/65 backdrop-blur-md flex items-center justify-center gap-2 text-cyan-300 text-xs font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>Preparing playback link...</span>
                     </div>
@@ -538,35 +627,35 @@ export function MobileStreamPicker({
 
       {/* External / Native Player Choice Modal Sheet */}
       {showPlayerChoice && resolvedLink && (
-        <div className="fixed inset-0 z-60 flex flex-col justify-end bg-black/80 backdrop-blur-lg animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-60 flex flex-col justify-end bg-black/75 backdrop-blur-lg animate-in fade-in duration-150">
           <div
-            className="w-full rounded-t-3xl bg-zinc-900 border-t border-white/10 p-6 flex flex-col gap-4 shadow-2xl"
+            className="ios-liquid-glass-sheet w-full rounded-t-[28px] p-6 flex flex-col gap-4"
             style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}
           >
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <div>
                 <h3 className="text-lg font-bold text-white">
-                  {android ? "Watch on Android" : "Watch on iOS"}
+                  {android ? "Watch on Android" : "Choose Player"}
                 </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Select your preferred media player for instant hardware playback.
+                <p className="text-xs text-white/60 mt-0.5">
+                  Select your preferred player for hardware playback.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPlayerChoice(false)}
-                className="p-2 rounded-full bg-white/10 text-zinc-300 hover:bg-white/20"
+                className="ios-liquid-glass-pill p-2 rounded-full text-white/80"
               >
                 <X size={16} />
               </button>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 max-h-[50vh] overflow-y-auto">
-              {android && nativeAndroid && (
+              {((android && nativeAndroid) || nativeIos) && (
                 <button
                   type="button"
                   onClick={() => handleLaunchChoice("in-app")}
-                  className="flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all bg-cyan-950/40 border-cyan-500/50 hover:bg-cyan-900/50"
+                  className="ios-liquid-glass-card flex items-center justify-between p-3.5 rounded-2xl border-cyan-400/50 bg-cyan-500/15 text-left transition-all active:scale-[0.99]"
                 >
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2">
@@ -575,8 +664,10 @@ export function MobileStreamPicker({
                         Recommended
                       </span>
                     </div>
-                    <p className="text-xs text-zinc-400 mt-0.5">
-                      Built-in Media3 ExoPlayer &amp; LibVLC · MKV, HEVC, AC3/DTS &amp; ASS subtitles
+                    <p className="text-xs text-white/70 mt-0.5">
+                      {nativeIos
+                        ? "Built-in libmpv + Metal HDR + AVPlayer fallback · MKV, HEVC & ASS subtitles"
+                        : "Built-in Media3 ExoPlayer & LibVLC · MKV, HEVC, AC3/DTS & ASS subtitles"}
                     </p>
                   </div>
                   <Play size={16} className="text-cyan-400 shrink-0" />
@@ -588,69 +679,60 @@ export function MobileStreamPicker({
                   key={opt.id}
                   type="button"
                   onClick={() => handleLaunchChoice(opt.id)}
-                  className={`flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all ${
-                    !nativeAndroid && opt.recommended
-                      ? "bg-cyan-950/40 border-cyan-500/50 hover:bg-cyan-900/50"
-                      : "bg-zinc-800/70 border-white/5 hover:bg-zinc-800"
-                  }`}
+                  className="ios-liquid-glass-card flex items-center justify-between p-3.5 rounded-2xl text-left transition-all active:scale-[0.99]"
                 >
                   <div className="min-w-0 pr-3">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-white">{opt.name}</span>
-                      {!nativeAndroid && opt.recommended && (
+                      {!nativeAndroid && !nativeIos && opt.recommended && (
                         <span className="px-2 py-0.5 rounded-full bg-cyan-400 text-black text-[10px] font-black uppercase">
                           Recommended
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-400 mt-0.5">{opt.tagline}</p>
+                    <p className="text-xs text-white/60 mt-0.5">{opt.tagline}</p>
                   </div>
                   <ExternalLink size={16} className="text-cyan-400 shrink-0" />
                 </button>
               ))}
 
-              {/* In-app WebView / WebKit Player (when not already shown as Android native) */}
-              {!(android && nativeAndroid) && (
+              {!nativeAndroid && !nativeIos && (
                 <button
                   type="button"
                   onClick={() => handleLaunchChoice("in-app")}
-                  className="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-800/70 border border-white/5 hover:bg-zinc-800 text-left transition-all"
+                  className="ios-liquid-glass-card flex items-center justify-between p-3.5 rounded-2xl text-left transition-all"
                 >
                   <div>
-                    <span className="text-sm font-bold text-white">Play in App</span>
-                    <p className="text-xs text-zinc-400 mt-0.5">
-                      {android
-                        ? "Inline WebView player (.mkv / DTS require VLC or Just Player)"
-                        : "Inline player (Note: .mkv files require Outplayer or Infuse)"}
+                    <span className="text-sm font-bold text-white">Play in Browser</span>
+                    <p className="text-xs text-white/60 mt-0.5">
+                      Inline WebKit player (.mkv files require Outplayer or Infuse)
                     </p>
                   </div>
-                  <Play size={16} className="text-zinc-300 shrink-0" />
+                  <Play size={16} className="text-white/80 shrink-0" />
                 </button>
               )}
 
-              {/* Copy stream link */}
               <button
                 type="button"
                 onClick={() => handleLaunchChoice("copy")}
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-800/40 border border-white/5 hover:bg-zinc-800/70 text-left transition-all"
+                className="ios-liquid-glass-card flex items-center justify-between p-3.5 rounded-2xl text-left transition-all"
               >
                 <div>
-                  <span className="text-sm font-semibold text-zinc-300">Copy Stream Link</span>
-                  <p className="text-xs text-zinc-400 mt-0.5">
+                  <span className="text-sm font-semibold text-white/90">Copy Stream Link</span>
+                  <p className="text-xs text-white/55 mt-0.5">
                     {copied ? "Link copied to clipboard!" : "Paste into any media player manually"}
                   </p>
                 </div>
-                {copied ? <Check size={16} className="text-emerald-400 shrink-0" /> : <Copy size={16} className="text-zinc-400 shrink-0" />}
+                {copied ? <Check size={16} className="text-emerald-400 shrink-0" /> : <Copy size={16} className="text-white/60 shrink-0" />}
               </button>
             </div>
 
-            {/* Remember Choice Checkbox */}
-            <label className="flex items-center gap-2.5 pt-2 text-xs text-zinc-300 cursor-pointer">
+            <label className="flex items-center gap-2.5 pt-2 text-xs text-white/75 cursor-pointer">
               <input
                 type="checkbox"
                 checked={rememberChoice}
                 onChange={(e) => setRememberChoice(e.target.checked)}
-                className="rounded border-zinc-700 bg-zinc-800 text-cyan-500 focus:ring-cyan-500 h-4 w-4"
+                className="rounded border-white/25 bg-white/10 text-cyan-400 focus:ring-cyan-400 h-4 w-4"
               />
               <span>Remember as my default player on this device</span>
             </label>

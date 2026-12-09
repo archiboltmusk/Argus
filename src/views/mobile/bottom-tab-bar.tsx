@@ -9,16 +9,28 @@ import { useSheetLock } from "./mobile-sheet-lock";
 
 export type MobileTab = "remote" | "live" | "search" | "home" | "mystuff" | "profile";
 
-const TABS: Array<{
+const STANDALONE_TABS: Array<{
   id: MobileTab;
   label: string;
   icon: ComponentType<{ size?: number | string; className?: string; strokeWidth?: number }>;
 }> = [
-  { id: "remote", label: "Remote", icon: MonitorSmartphone },
-  { id: "live", label: "Live", icon: Tv },
-  { id: "search", label: "Search", icon: Search },
   { id: "home", label: "Home", icon: Home },
+  { id: "search", label: "Search", icon: Search },
+  { id: "live", label: "Live", icon: Tv },
   { id: "mystuff", label: "My Stuff", icon: Bookmark },
+  { id: "profile", label: "Profile", icon: User },
+];
+
+const CONNECTED_TABS: Array<{
+  id: MobileTab;
+  label: string;
+  icon: ComponentType<{ size?: number | string; className?: string; strokeWidth?: number }>;
+}> = [
+  { id: "home", label: "Home", icon: Home },
+  { id: "search", label: "Search", icon: Search },
+  { id: "live", label: "Live", icon: Tv },
+  { id: "mystuff", label: "My Stuff", icon: Bookmark },
+  { id: "remote", label: "Remote", icon: MonitorSmartphone },
   { id: "profile", label: "Profile", icon: User },
 ];
 
@@ -48,12 +60,13 @@ export function BottomTabBar({
   onSelect: (tab: MobileTab) => void;
 }) {
   const translate = useT();
-  const { snapshot } = useMobileRemote();
+  const { connected, snapshot } = useMobileRemote();
   const { activeProfile } = useProfiles();
   const { sheetOpen } = useSheetLock();
   const avatar = snapshot.profile?.avatar ?? activeProfile?.avatar ?? null;
   const color = snapshot.profile?.color ?? activeProfile?.color ?? "oklch(0.78 0.13 60)";
   const pname = snapshot.profile?.name ?? activeProfile?.name ?? "";
+  const tabs = connected ? CONNECTED_TABS : STANDALONE_TABS;
 
   return (
     <nav
@@ -63,7 +76,7 @@ export function BottomTabBar({
     >
       <style>{TAB_BAR_SLIDE_CSS}</style>
       <div className="ios-liquid-glass pointer-events-auto flex w-[min(420px,100%)] items-center justify-between gap-0.5 rounded-full p-1.5">
-        {TABS.map((t) => {
+        {tabs.map((t) => {
           const on = t.id === active;
           const Icon = t.icon;
           return (
