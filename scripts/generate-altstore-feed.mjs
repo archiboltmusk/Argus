@@ -20,8 +20,9 @@ const ICON_URL = `${REPO_URL}/raw/main/src-tauri/icons/icon.png`;
 function buildSource({ beta }) {
   const channelLabel = beta ? "Argus (Beta)" : "Argus";
   const channelId = beta ? "app.argus.mobile.ios.beta.source" : "app.argus.mobile.ios.source";
-  const ipaName = beta ? `Argus-iOS-${tag}-beta.ipa` : `Argus-iOS-${tag}.ipa`;
-  const downloadURL = `${REPO_URL}/releases/download/${tag}/${ipaName}`;
+  const downloadURL = beta
+    ? `${REPO_URL}/releases/download/beta/Argus-iOS-iPadOS.ipa`
+    : `${REPO_URL}/releases/download/${tag}/Argus-iOS-iPadOS.ipa`;
 
   return {
     name: channelLabel,

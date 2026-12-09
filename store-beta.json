@@ -21,7 +21,7 @@
           "version": "3.18.4",
           "date": "2026-12-09",
           "localizedDescription": "- **fix(ci,android,apple)**: fix memory_only new_session call/test and build tvOS/visionOS via xcodebuild",
-          "downloadURL": "https://github.com/archiboltmusk/Argus/releases/download/v3.18.4/Argus-iOS-v3.18.4-beta.ipa",
+          "downloadURL": "https://github.com/archiboltmusk/Argus/releases/download/beta/Argus-iOS-iPadOS.ipa",
           "size": 48000000,
           "minOSVersion": "16.0"
         }

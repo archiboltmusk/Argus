@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
     paths:
+      - "apple/**"
       - "src/**"
       - "src-tauri/**"
       - "index-tv.html"
