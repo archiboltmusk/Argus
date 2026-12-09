@@ -1,6 +1,18 @@
 import { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { Cloud, Tv, Play, Plus, SlidersHorizontal, Grid, Home } from "lucide-react";
+import QRCode from "qrcode";
+import {
+  Cloud,
+  Tv,
+  Play,
+  Plus,
+  SlidersHorizontal,
+  Grid,
+  Home,
+  Moon,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
 import { SFX } from "@/lib/sfx";
 import { useSettings } from "@/lib/settings";
 import { useCloudSync } from "@/lib/cloud-sync/unified-cloud-sync";
@@ -10,6 +22,7 @@ import { isAndroid } from "@/lib/platform";
 import {
   PROJECTOR_INPUT_SOURCES,
   DEFAULT_PROJECTOR_APPS,
+  QUICK_ADD_PROJECTOR_APPS,
   AMBIANCE_SCENES,
   WALL_COLOR_PRESETS,
   PICTURE_PROFILES,
@@ -19,6 +32,13 @@ import {
   type ProjectorAppItem,
   type AmbianceScene,
 } from "@/lib/projector/projector-launcher";
+import {
+  useProjectorSleepTimer,
+  formatSleepCountdown,
+  activateDarkCurtain,
+  dismissDarkCurtain,
+  setProjectorSleepTimer,
+} from "@/lib/projector/projector-sleep-timer";
 import { ProjectorTestPattern } from "./projector-test-pattern";
 import { ProjectorCalibrationModal } from "./projector-calibration-modal";
 import { BpCloudLinkModal } from "../bp-cloud-link-modal";
@@ -47,10 +67,14 @@ export function BpProjectorLauncher() {
   const cwReady = useMobileCwReady();
   const { timeStr, dateStr } = useLauncherClock();
   const cloudSync = useCloudSync();
+  const sleepState = useProjectorSleepTimer();
 
   const [showCalibration, setShowCalibration] = useState(false);
   const [showTestPattern, setShowTestPattern] = useState(false);
   const [showCloudLink, setShowCloudLink] = useState(false);
+  const [showRemoteQr, setShowRemoteQr] = useState(false);
+  const [remoteUrl, setRemoteUrl] = useState<string>("");
+  const [remoteQrDataUrl, setRemoteQrDataUrl] = useState<string>("");
   const [activeSourceToast, setActiveSourceToast] = useState<string | null>(null);
   const [apps, setApps] = useState<ProjectorAppItem[]>(() => {
     try {
@@ -78,6 +102,71 @@ export function BpProjectorLauncher() {
     [settings.projectorPictureProfile],
   );
 
+  // Close Add App or Remote QR modal on Escape / Backspace
+  useEffect(() => {
+    if (!showAddApp && !showRemoteQr) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Backspace") {
+        const tag = (document.activeElement as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") {
+          if (e.key === "Backspace") return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        SFX.close();
+        setShowAddApp(false);
+        setShowRemoteQr(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [showAddApp, showRemoteQr]);
+
+  // Wake Dark Curtain on any key press
+  useEffect(() => {
+    if (!sleepState.curtainActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissDarkCurtain();
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [sleepState.curtainActive]);
+
+  // Resolve LAN IP & QR code when opening Phone Remote modal
+  useEffect(() => {
+    if (!showRemoteQr) return;
+    let cancelled = false;
+    (async () => {
+      let host = window.location.hostname || "192.168.1.100";
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        const ip = await invoke<string | null>("lan_ip").catch(() => null);
+        if (ip) host = ip;
+      } catch {}
+      const url = `http://${host}:11470/remote`;
+      if (cancelled) return;
+      setRemoteUrl(url);
+      try {
+        const dataUrl = await QRCode.toDataURL(url, {
+          width: 240,
+          margin: 2,
+          color: { dark: "#000000", light: "#FFFFFF" },
+        });
+        if (!cancelled) setRemoteQrDataUrl(dataUrl);
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showRemoteQr]);
+
+  const showToast = (msg: string, durationMs = 3500) => {
+    setActiveSourceToast(msg);
+    setTimeout(() => setActiveSourceToast(null), durationMs);
+  };
+
   const handleSelectSource = async (source: ProjectorInputSource) => {
     SFX.click();
     if (source.id === "argus") {
@@ -89,17 +178,16 @@ export function BpProjectorLauncher() {
       return;
     }
     if (source.id === "cast") {
-      setActiveSourceToast("Argus Screen Mirroring & Cast receiver is online and ready");
-      setTimeout(() => setActiveSourceToast(null), 4000);
+      setShowRemoteQr(true);
       return;
     }
 
     const switched = await switchProjectorInput(source);
     if (!switched) {
-      setActiveSourceToast(
+      showToast(
         `Switched to ${source.label}. If your projector has an optical input button, select ${source.label}.`,
+        5000,
       );
-      setTimeout(() => setActiveSourceToast(null), 5000);
     }
   };
 
@@ -107,30 +195,47 @@ export function BpProjectorLauncher() {
     SFX.open();
     const launched = await launchProjectorApp(app);
     if (!launched && !isAndroid()) {
-      setActiveSourceToast(`Opening ${app.name} (${app.packageName})`);
-      setTimeout(() => setActiveSourceToast(null), 3000);
+      showToast(`Opening ${app.name} (${app.packageName})`, 3000);
     }
   };
 
-  const handleAddCustomApp = () => {
-    if (!newAppName.trim() || !newAppPkg.trim()) return;
-    const newApp: ProjectorAppItem = {
-      id: `custom-${Date.now()}`,
-      name: newAppName.trim(),
-      packageName: newAppPkg.trim(),
-      color: "#6366F1",
-      category: "tools",
-      isCustom: true,
-    };
-    const updated = [...apps, newApp];
-    setApps(updated);
+  const persistApps = (next: ProjectorAppItem[]) => {
+    setApps(next);
     try {
-      localStorage.setItem("argus.projector.apps", JSON.stringify(updated));
+      localStorage.setItem("argus.projector.apps", JSON.stringify(next));
     } catch {}
-    setNewAppName("");
-    setNewAppPkg("");
+  };
+
+  const handleAddCustomApp = (preset?: ProjectorAppItem) => {
+    const name = preset ? preset.name : newAppName.trim();
+    const pkg = preset ? preset.packageName : newAppPkg.trim();
+    if (!name || !pkg) return;
+    if (apps.some((a) => a.packageName === pkg)) {
+      showToast(`${name} is already on your launcher`);
+      return;
+    }
+    const newApp: ProjectorAppItem = preset
+      ? { ...preset, isCustom: true }
+      : {
+          id: `custom-${Date.now()}`,
+          name,
+          packageName: pkg,
+          color: "#6366F1",
+          category: "tools",
+          isCustom: true,
+        };
+    persistApps([...apps, newApp]);
+    if (!preset) {
+      setNewAppName("");
+      setNewAppPkg("");
+    }
     setShowAddApp(false);
     SFX.click();
+  };
+
+  const handleRemoveApp = (id: string) => {
+    SFX.click();
+    persistApps(apps.filter((a) => a.id !== id));
   };
 
   const handleSelectAmbiance = (scene: AmbianceScene) => {
@@ -141,12 +246,33 @@ export function BpProjectorLauncher() {
         projectorModeEnabled: true,
         projectorPictureProfile: "cinema",
         projectorHighContrastSubs: true,
+        projectorContrastBoost: 10,
+        projectorGammaLift: 1,
       });
+      showToast("Cinema Night: Rec.709 profile & high-contrast subtitles active");
+    } else if (scene.id === "ambient-fireplace") {
+      update({
+        projectorModeEnabled: true,
+        projectorPictureProfile: "night",
+        projectorWallColorTint: "peach",
+        projectorContrastBoost: 4,
+        projectorGammaLift: 2,
+      });
+      showToast("Cozy Hearth: Warm midnight ambient glow active");
     } else if (scene.id === "vocal-clarity") {
       update({
         neuralVoiceClarifier: true,
         voiceClarifierProfileId: "projector-beem",
       });
+      showToast("Speech Isolation: +6 dB dialogue boost active");
+    } else if (scene.id === "game-low-latency") {
+      update({
+        projectorPictureProfile: "daylight",
+        projectorKeystoneOverscan: 0,
+        projectorContrastBoost: 18,
+        projectorGammaLift: 5,
+      });
+      showToast("Ultra Low Latency: Peak lumens & 0% overscan edge-to-edge");
     }
   };
 
@@ -154,6 +280,9 @@ export function BpProjectorLauncher() {
     SFX.open();
     pushBigPicture({ kind: "detail", metaId: item._id });
   };
+
+  const sleepCountdown =
+    sleepState.remainingSec !== null ? formatSleepCountdown(sleepState.remainingSec) : null;
 
   const chipCls =
     "px-4 py-2.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 text-white/90 text-[13px] font-semibold tracking-tight flex items-center gap-2 argus-vibrancy-rail transition-all duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] hover:scale-[1.03] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-white/90 focus:bg-white/[0.16]";
@@ -168,6 +297,23 @@ export function BpProjectorLauncher() {
         filter: activeWallPreset.filter !== "none" ? activeWallPreset.filter : undefined,
       }}
     >
+      {/* Sleep Timer <= 60s Warning Banner */}
+      {sleepState.remainingSec !== null && sleepState.remainingSec > 0 && sleepState.remainingSec <= 60 && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[9955] px-6 py-3 rounded-full bg-amber-950/95 border border-amber-400 text-amber-200 text-[13px] font-semibold shadow-2xl backdrop-blur-xl flex items-center gap-3">
+          <span>Projector Sleep Timer: {sleepState.remainingSec}s until lamp-off</span>
+          <button
+            type="button"
+            onClick={() => {
+              SFX.click();
+              setProjectorSleepTimer(null);
+            }}
+            className="px-3 py-1 rounded-full bg-amber-400 text-black text-xs font-bold"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
       {/* Source Switch Toast Notification */}
       {activeSourceToast && (
         <div className="fixed top-8 left-1/2 -translate-x-1/2 z-[9950] px-6 py-3 rounded-full bg-black/85 border border-white/20 text-white text-[13px] font-medium shadow-2xl backdrop-blur-xl">
@@ -201,6 +347,11 @@ export function BpProjectorLauncher() {
             <span className="px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08]">
               {settings.projectorKeystoneOverscan ?? 5}% Inset
             </span>
+            {sleepCountdown && (
+              <span className="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-200 font-mono font-semibold">
+                Sleep · {sleepCountdown}
+              </span>
+            )}
           </div>
         </div>
 
@@ -216,6 +367,21 @@ export function BpProjectorLauncher() {
           >
             <Home size={15} strokeWidth={2.3} />
             <span>Argus Home</span>
+          </button>
+
+          <button
+            type="button"
+            data-bp-focusable
+            data-bp-chip
+            data-bp-restore-key="proj-phone-remote"
+            onClick={() => {
+              SFX.open();
+              setShowRemoteQr(true);
+            }}
+            className={chipCls}
+          >
+            <Smartphone size={15} className="text-white/75 shrink-0" />
+            <span>Phone Remote</span>
           </button>
 
           <button
@@ -265,6 +431,21 @@ export function BpProjectorLauncher() {
           >
             <Grid size={15} className="text-white/75 shrink-0" />
             <span>Focus Grid</span>
+          </button>
+
+          <button
+            type="button"
+            data-bp-focusable
+            data-bp-chip
+            data-bp-restore-key="proj-lamp-off"
+            onClick={() => {
+              SFX.click();
+              activateDarkCurtain();
+            }}
+            className={chipCls}
+          >
+            <Moon size={15} className="text-white/75 shrink-0" />
+            <span>Lamp Off</span>
           </button>
         </div>
       </header>
@@ -407,30 +588,41 @@ export function BpProjectorLauncher() {
 
         <div data-bp-grid className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3.5">
           {apps.map((app) => (
-            <button
-              key={app.id}
-              type="button"
-              data-bp-focusable
-              data-bp-tile
-              data-bp-restore-key={`proj-app-${app.id}`}
-              onClick={() => handleLaunchApp(app)}
-              className="group flex flex-col items-center justify-center p-5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] hover:border-white/30 backdrop-blur-xl text-center transition-all duration-200 hover:scale-[1.03] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-white/90"
-            >
-              <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 shadow-lg ring-1 ring-white/15 group-hover:scale-105 transition-transform"
-                style={{ backgroundColor: app.color }}
+            <div key={app.id} className="relative group">
+              <button
+                type="button"
+                data-bp-focusable
+                data-bp-tile
+                data-bp-restore-key={`proj-app-${app.id}`}
+                onClick={() => handleLaunchApp(app)}
+                className="w-full flex flex-col items-center justify-center p-5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] hover:border-white/30 backdrop-blur-xl text-center transition-all duration-200 hover:scale-[1.03] active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-white/90"
               >
-                <span className="text-[17px] font-bold text-white">
-                  {app.name.slice(0, 2).toUpperCase()}
+                <div
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 shadow-lg ring-1 ring-white/15 group-hover:scale-105 transition-transform"
+                  style={{ backgroundColor: app.color }}
+                >
+                  <span className="text-[17px] font-bold text-white">
+                    {app.name.slice(0, 2).toUpperCase()}
+                  </span>
+                </div>
+                <span className="text-[13.5px] font-semibold text-white line-clamp-1 tracking-tight">
+                  {app.name}
                 </span>
-              </div>
-              <span className="text-[13.5px] font-semibold text-white line-clamp-1 tracking-tight">
-                {app.name}
-              </span>
-              <span className="text-[11px] text-white/45 mt-0.5 capitalize">
-                {app.category}
-              </span>
-            </button>
+                <span className="text-[11px] text-white/45 mt-0.5 capitalize">
+                  {app.category}
+                </span>
+              </button>
+              {app.isCustom && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${app.name}`}
+                  onClick={() => handleRemoveApp(app.id)}
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 text-white/60 hover:text-red-400 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </section>
@@ -498,15 +690,57 @@ export function BpProjectorLauncher() {
           onClick={() => setShowAddApp(false)}
         >
           <div
-            className="w-full max-w-md bg-[#0e1017] border border-white/15 rounded-3xl p-6 shadow-2xl flex flex-col gap-4"
+            data-bp-dialog
+            className="w-full max-w-lg bg-[#0e1017] border border-white/15 rounded-3xl p-6 shadow-2xl flex flex-col gap-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-bold text-white">Add Custom App</h3>
-            <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Add Projector App</h3>
+              <button
+                type="button"
+                data-bp-focusable
+                data-bp-chip
+                onClick={() => setShowAddApp(false)}
+                className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white/80 focus:ring-2 focus:ring-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <div data-bp-row data-bp-row-key="proj-quick-add" className="flex flex-col gap-2">
+              <span className="text-xs font-semibold text-white/55 uppercase tracking-wider">
+                1-Click Popular Apps
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_ADD_PROJECTOR_APPS.map((preset) => {
+                  const installed = apps.some((a) => a.packageName === preset.packageName);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-bp-focusable
+                      data-bp-chip
+                      disabled={installed}
+                      onClick={() => handleAddCustomApp(preset)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all focus:ring-2 focus:ring-white ${
+                        installed
+                          ? "bg-white/5 border-white/5 text-white/30 cursor-default"
+                          : "bg-white/10 hover:bg-white/20 border-white/15 text-white"
+                      }`}
+                    >
+                      {installed ? `✓ ${preset.name}` : `+ ${preset.name}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 pt-2 border-t border-white/10">
               <div>
-                <label className="text-xs font-semibold text-white/55">App Name</label>
+                <label className="text-xs font-semibold text-white/55">Custom App Name</label>
                 <input
                   type="text"
+                  data-bp-focusable
                   placeholder="e.g. VLC Player"
                   value={newAppName}
                   onChange={(e) => setNewAppName(e.target.value)}
@@ -519,6 +753,7 @@ export function BpProjectorLauncher() {
                 </label>
                 <input
                   type="text"
+                  data-bp-focusable
                   placeholder="e.g. org.videolan.vlc"
                   value={newAppPkg}
                   onChange={(e) => setNewAppPkg(e.target.value)}
@@ -527,23 +762,83 @@ export function BpProjectorLauncher() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 mt-4">
+            <div className="flex justify-end gap-2 mt-2">
               <button
                 type="button"
+                data-bp-focusable
+                data-bp-chip
                 onClick={() => setShowAddApp(false)}
-                className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white/80"
+                className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white/80 focus:ring-2 focus:ring-white"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleAddCustomApp}
-                className="px-5 py-2 rounded-full bg-[#f4f4f6] hover:bg-white text-xs font-bold text-[#07080c]"
+                data-bp-focusable
+                data-bp-chip
+                onClick={() => handleAddCustomApp()}
+                className="px-5 py-2 rounded-full bg-[#f4f4f6] hover:bg-white text-xs font-bold text-[#07080c] focus:ring-2 focus:ring-cyan-400"
               >
                 Add App
               </button>
             </div>
           </div>
+        </div>,
+        document.body,
+      )}
+
+      {showRemoteQr && createPortal(
+        <div
+          className="fixed inset-0 z-[9930] bg-black/85 backdrop-blur-md flex items-center justify-center p-6 select-none"
+          onClick={() => setShowRemoteQr(false)}
+        >
+          <div
+            data-bp-dialog
+            className="w-full max-w-md bg-[#0e1017] border border-white/15 rounded-3xl p-7 shadow-2xl flex flex-col items-center text-center gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-xl font-bold text-white">Phone Remote &amp; Beam</h3>
+            <p className="text-xs text-white/60 leading-relaxed">
+              Scan with your phone camera on the same Wi-Fi to type searches, control playback, or beam streams straight to this projector.
+            </p>
+            {remoteQrDataUrl ? (
+              <img
+                src={remoteQrDataUrl}
+                alt="Phone Remote QR Code"
+                className="w-52 h-52 rounded-2xl bg-white p-2 shadow-xl"
+              />
+            ) : (
+              <div className="w-52 h-52 rounded-2xl bg-white/10 animate-pulse" />
+            )}
+            <span className="px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-xs text-cyan-300">
+              {remoteUrl || "Resolving LAN address..."}
+            </span>
+            <button
+              type="button"
+              data-bp-focusable
+              data-bp-chip
+              data-bp-autofocus="true"
+              onClick={() => setShowRemoteQr(false)}
+              className="mt-1 px-6 py-2 rounded-full bg-white text-black text-xs font-bold focus:ring-2 focus:ring-cyan-400"
+            >
+              Done
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {sleepState.curtainActive && createPortal(
+        <div
+          className="fixed inset-0 z-[99999] bg-black flex flex-col items-center justify-center cursor-pointer select-none"
+          onClick={() => dismissDarkCurtain()}
+          role="button"
+          tabIndex={0}
+          aria-label="Lamp-Saver Dark Curtain Active"
+        >
+          <span className="text-[11px] font-mono text-white/15 tracking-widest uppercase">
+            Lamp-Saver Mode · Press any key or tap to wake
+          </span>
         </div>,
         document.body,
       )}

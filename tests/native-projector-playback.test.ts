@@ -139,7 +139,10 @@ test("Phase 2 Native Android Player: Kotlin Media3 ExoPlayer + LibVLC activity a
     "utf8",
   );
   assert.ok(ktActivity.includes("ExoPlayer") && ktActivity.includes("LibVLC"));
+  assert.ok(ktActivity.includes("currentVideoTrack") && ktActivity.includes("applyPreferredDisplayMode"));
+  assert.ok(ktActivity.includes("--video-filter=adjust") && ktActivity.includes("preferredDisplayModeId = 0"));
   assert.ok(ktBridge.includes("@JavascriptInterface"));
+  assert.ok(ktBridge.includes("keystoneOverscanPct") && ktBridge.includes("highContrastSubs"));
   assert.ok(patchScript.includes("media3-exoplayer:1.5.1"));
   assert.ok(patchScript.includes("libvlc-all:3.6.0"));
 
@@ -197,6 +200,10 @@ test("Phase 2 Native Android Player: Kotlin Media3 ExoPlayer + LibVLC activity a
     assert.equal(playCall.url, "http://127.0.0.1:11470/movie.mkv");
     assert.equal(playCall.startPositionMs, 30000);
     assert.equal(playCall.projectorMode, true);
+    assert.equal(typeof playCall.keystoneOverscanPct, "number");
+    assert.equal(typeof playCall.contrastBoost, "number");
+    assert.equal(typeof playCall.gammaLift, "number");
+    assert.equal(typeof playCall.highContrastSubs, "boolean");
     assert.ok(calls.some((c) => c.method === "seekTo" && c.arg === 120000));
     assert.ok(calls.some((c) => c.method === "pause"));
     assert.ok(calls.some((c) => c.method === "stop"));

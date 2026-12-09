@@ -153,6 +153,53 @@ export const DEFAULT_PROJECTOR_APPS: ProjectorAppItem[] = [
   },
 ];
 
+export const QUICK_ADD_PROJECTOR_APPS: ProjectorAppItem[] = [
+  {
+    id: "vlc",
+    name: "VLC Player",
+    packageName: "org.videolan.vlc",
+    scheme: "vlc://",
+    color: "#F97316",
+    category: "tools",
+  },
+  {
+    id: "jellyfin",
+    name: "Jellyfin TV",
+    packageName: "org.jellyfin.androidtv",
+    color: "#8B5CF6",
+    category: "streaming",
+  },
+  {
+    id: "nova",
+    name: "Nova Video",
+    packageName: "org.courville.nova",
+    color: "#0EA5E9",
+    category: "tools",
+  },
+  {
+    id: "mx-player",
+    name: "MX Player",
+    packageName: "com.mxtech.videoplayer.ad",
+    color: "#2563EB",
+    category: "tools",
+  },
+  {
+    id: "stremio",
+    name: "Stremio",
+    packageName: "com.stremio.one",
+    scheme: "stremio://",
+    color: "#7C3AED",
+    category: "streaming",
+  },
+  {
+    id: "cx-file-explorer",
+    name: "Cx File Explorer",
+    packageName: "com.cxinventor.file.explorer",
+    color: "#10B981",
+    category: "tools",
+  },
+];
+
 export interface WallColorPreset {
   id: "white" | "ivory" | "cool-grey" | "peach" | "green";
   label: string;

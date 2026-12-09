@@ -48,6 +48,11 @@ class ArgusNativePlayerBridge(
         val preferredAudioLang = opts.optString("preferredAudioLang", "")
         val preferredSubLang = opts.optString("preferredSubLang", "")
         val passthrough = opts.optBoolean("passthrough", false)
+        val keystoneOverscanPct = opts.optInt("keystoneOverscanPct", 5)
+        val wallColorTint = opts.optString("wallColorTint", "white")
+        val contrastBoost = opts.optInt("contrastBoost", 8)
+        val gammaLift = opts.optInt("gammaLift", 2)
+        val highContrastSubs = opts.optBoolean("highContrastSubs", true)
 
         val intent = ArgusNativePlayerActivity.createIntent(
             context = hostActivity,
@@ -65,7 +70,12 @@ class ArgusNativePlayerBridge(
             dvFallback = dvFallback,
             preferredAudioLang = preferredAudioLang,
             preferredSubLang = preferredSubLang,
-            passthrough = passthrough
+            passthrough = passthrough,
+            keystoneOverscanPct = keystoneOverscanPct,
+            wallColorTint = wallColorTint,
+            contrastBoost = contrastBoost,
+            gammaLift = gammaLift,
+            highContrastSubs = highContrastSubs
         )
         hostActivity.runOnUiThread {
             hostActivity.startActivity(intent)

@@ -3,11 +3,19 @@ import assert from "node:assert/strict";
 import {
   PROJECTOR_INPUT_SOURCES,
   DEFAULT_PROJECTOR_APPS,
+  QUICK_ADD_PROJECTOR_APPS,
   WALL_COLOR_PRESETS,
   PICTURE_PROFILES,
   AMBIANCE_SCENES,
   getWallColorFilter,
 } from "../src/lib/projector/projector-launcher";
+import {
+  setProjectorSleepTimer,
+  getProjectorSleepState,
+  activateDarkCurtain,
+  dismissDarkCurtain,
+  formatSleepCountdown,
+} from "../src/lib/projector/projector-sleep-timer";
 import { isLauncherRoute, isSmartProjector } from "../src/lib/platform";
 
 test("projector launcher defines essential physical and media input sources", () => {
@@ -23,13 +31,18 @@ test("projector launcher defines essential physical and media input sources", ()
   assert.equal(hdmi1?.intentAction, "android.media.tv.action.VIEW_INPUTS");
 });
 
-test("projector launcher pre-registers popular Android TV streaming apps and system settings", () => {
+test("projector launcher pre-registers popular Android TV streaming apps and quick-add presets", () => {
   const pkgs = DEFAULT_PROJECTOR_APPS.map((a) => a.packageName);
   assert.ok(pkgs.includes("com.google.android.youtube.tv"), "Includes YouTube TV");
   assert.ok(pkgs.includes("com.netflix.ninja"), "Includes Netflix");
   assert.ok(pkgs.includes("com.amazon.amazonvideo.livingroom"), "Includes Prime Video");
   assert.ok(pkgs.includes("org.xbmc.kodi"), "Includes Kodi");
   assert.ok(pkgs.includes("com.android.tv.settings"), "Includes Projector Settings");
+
+  const quickPkgs = QUICK_ADD_PROJECTOR_APPS.map((a) => a.packageName);
+  assert.ok(quickPkgs.includes("org.videolan.vlc"), "Quick-add includes VLC");
+  assert.ok(quickPkgs.includes("org.jellyfin.androidtv"), "Quick-add includes Jellyfin TV");
+  assert.ok(quickPkgs.includes("com.cxinventor.file.explorer"), "Quick-add includes Cx File Explorer");
 });
 
 test("wall color tint compensation presets provide corrective filters for painted walls", () => {
@@ -64,6 +77,32 @@ test("ambiance scenes provide audio and optical quick actions", () => {
   assert.ok(ids.includes("game-low-latency"));
 });
 
-test("smart projector user-agent detection identifies various budget and laser projectors", () => {
+test("smart projector user-agent detection and index-tv.html boot regex cover budget projector brands", async () => {
   assert.equal(isSmartProjector(), false); // node test runner
+  const fs = await import("node:fs");
+  const platformCode = fs.readFileSync(new URL("../src/lib/platform.ts", import.meta.url), "utf8").toLowerCase();
+  const bootHtml = fs.readFileSync(new URL("../index-tv.html", import.meta.url), "utf8").toLowerCase();
+  for (const brand of ["magcubic", "hy300", "toptro", "wimius", "aurzen", "zebronics", "jmgo", "alpd"]) {
+    assert.ok(platformCode.includes(brand), `platform.ts must match ${brand}`);
+    assert.ok(bootHtml.includes(brand), `index-tv.html must match ${brand}`);
+  }
+});
+
+test("projector sleep timer and lamp-saver dark curtain manage countdown and curtain state", () => {
+  setProjectorSleepTimer(30);
+  const active = getProjectorSleepState();
+  assert.equal(active.minutes, 30);
+  assert.ok(active.remainingSec !== null && active.remainingSec > 29 * 60 && active.remainingSec <= 30 * 60);
+  assert.equal(formatSleepCountdown(125), "02:05");
+  assert.equal(formatSleepCountdown(3665), "1:01:05");
+
+  activateDarkCurtain();
+  assert.equal(getProjectorSleepState().curtainActive, true);
+
+  dismissDarkCurtain();
+  assert.equal(getProjectorSleepState().curtainActive, false);
+
+  setProjectorSleepTimer(null);
+  assert.equal(getProjectorSleepState().minutes, null);
+  assert.equal(getProjectorSleepState().remainingSec, null);
 });

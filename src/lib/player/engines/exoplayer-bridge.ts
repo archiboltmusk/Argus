@@ -203,6 +203,11 @@ export function createExoPlayerBridge(options?: { isProjector?: boolean; isTv?: 
             preferredAudioLang: s.preferredAudioLangs?.[0] || "",
             preferredSubLang: s.preferredSubLangs?.[0] || "",
             passthrough: Boolean(s.mpvPassthrough),
+            keystoneOverscanPct: s.projectorKeystoneOverscan ?? 5,
+            wallColorTint: s.projectorWallColorTint || "white",
+            contrastBoost: s.projectorContrastBoost ?? 8,
+            gammaLift: s.projectorGammaLift ?? 2,
+            highContrastSubs: s.projectorHighContrastSubs !== false,
           }),
         );
         if (!started) {

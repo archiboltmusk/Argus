@@ -67,7 +67,7 @@ export function isAndroid(): boolean {
 // Every other platform answers from plugin-os, which reports only "android" for
 // a phone and a television alike. Leanback is not an OS, so the panel can only
 // be told apart by the strings the WebView carries.
-const TV_UA = /\b(tv|leanback|androidtv|aft[a-z]*|bravia|firetv|googletv|shield|projector|portronics|beem|wanbo|egate|xgimi|nebula|dangbei|formovie)\b/;
+const TV_UA = /\b(tv|leanback|androidtv|aft[a-z]*|bravia|firetv|googletv|shield|projector|portronics|beem|wanbo|egate|xgimi|nebula|dangbei|formovie|jmgo|alpd|zebronics|magcubic|hy300|hy320|toptro|wimius|aurzen|vankyo|groview|happrun|nexigo|sovmoi|salange)\b/;
 
 let cachedTv: boolean | null = null;
 
@@ -200,7 +200,7 @@ export type ExtendedPlatform =
 
 export type PlatformFamily = "apple" | "android" | "windows" | "smarttv" | "linux" | "web";
 
-const PROJECTOR_UA = /\b(xgimi|nebula|dangbei|formovie|jmgo|projector|alpd|portronics|beem|wanbo|egate|zebronics)\b/i;
+const PROJECTOR_UA = /\b(xgimi|nebula|dangbei|formovie|jmgo|projector|alpd|portronics|beem|wanbo|egate|zebronics|magcubic|hy300|hy320|toptro|wimius|aurzen|vankyo|groview|happrun|nexigo|sovmoi|salange)\b/i;
 const TIZEN_UA = /\b(tizen|smart-tv.*samsung|samsung.*smart-tv)\b/i;
 const WEBOS_UA = /\b(webos|web0s|netcast|smarttv.*lg|lg.*smarttv)\b/i;
 const CHROMEOS_UA = /\b(cros|chromebook)\b/i;

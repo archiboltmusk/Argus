@@ -93,7 +93,7 @@ export async function discoverProjectorHosts(
     if (remote) candidates.add(remote.trim());
   } catch {}
 
-  for (const subnet of ["192.168.1", "192.168.0", "192.168.29"]) {
+  for (const subnet of ["192.168.1", "192.168.0", "192.168.29", "192.168.43", "172.20.10", "10.0.0"]) {
     for (let i = 2; i <= 40; i++) {
       candidates.add(`${subnet}.${i}`);
     }

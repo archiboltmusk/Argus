@@ -93,6 +93,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         const val EXTRA_PREFERRED_AUDIO_LANG = "preferredAudioLang"
         const val EXTRA_PREFERRED_SUB_LANG = "preferredSubLang"
         const val EXTRA_PASSTHROUGH = "passthrough"
+        const val EXTRA_KEYSTONE_OVERSCAN_PCT = "keystoneOverscanPct"
+        const val EXTRA_WALL_COLOR_TINT = "wallColorTint"
+        const val EXTRA_CONTRAST_BOOST = "contrastBoost"
+        const val EXTRA_GAMMA_LIFT = "gammaLift"
+        const val EXTRA_HIGH_CONTRAST_SUBS = "highContrastSubs"
 
         fun createIntent(
             context: Context,
@@ -110,7 +115,12 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             dvFallback: Boolean = false,
             preferredAudioLang: String = "",
             preferredSubLang: String = "",
-            passthrough: Boolean = false
+            passthrough: Boolean = false,
+            keystoneOverscanPct: Int = 5,
+            wallColorTint: String = "white",
+            contrastBoost: Int = 8,
+            gammaLift: Int = 2,
+            highContrastSubs: Boolean = true
         ): Intent {
             return Intent(context, ArgusNativePlayerActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
@@ -128,6 +138,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_PREFERRED_AUDIO_LANG, preferredAudioLang)
                 putExtra(EXTRA_PREFERRED_SUB_LANG, preferredSubLang)
                 putExtra(EXTRA_PASSTHROUGH, passthrough)
+                putExtra(EXTRA_KEYSTONE_OVERSCAN_PCT, keystoneOverscanPct)
+                putExtra(EXTRA_WALL_COLOR_TINT, wallColorTint)
+                putExtra(EXTRA_CONTRAST_BOOST, contrastBoost)
+                putExtra(EXTRA_GAMMA_LIFT, gammaLift)
+                putExtra(EXTRA_HIGH_CONTRAST_SUBS, highContrastSubs)
             }
         }
     }
@@ -179,6 +194,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var preferredAudioLang: String = ""
     private var preferredSubLang: String = ""
     private var passthroughEnabled: Boolean = false
+    private var keystoneOverscanPct: Int = 5
+    private var wallColorTint: String = "white"
+    private var contrastBoost: Int = 8
+    private var gammaLift: Int = 2
+    private var highContrastSubs: Boolean = true
+    private var vlcVideoWidth: Int = 0
+    private var vlcVideoHeight: Int = 0
+    private var vlcVideoFps: Float = 0f
     private var customSubFontPath: String? = null
     private var customSubTypeface: Typeface? = null
     private var activeEngine: String = "exoplayer"
@@ -249,6 +272,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         preferredAudioLang = srcIntent.getStringExtra(EXTRA_PREFERRED_AUDIO_LANG) ?: ""
         preferredSubLang = srcIntent.getStringExtra(EXTRA_PREFERRED_SUB_LANG) ?: ""
         passthroughEnabled = srcIntent.getBooleanExtra(EXTRA_PASSTHROUGH, false)
+        keystoneOverscanPct = srcIntent.getIntExtra(EXTRA_KEYSTONE_OVERSCAN_PCT, 5).coerceIn(0, 12)
+        wallColorTint = srcIntent.getStringExtra(EXTRA_WALL_COLOR_TINT) ?: "white"
+        contrastBoost = srcIntent.getIntExtra(EXTRA_CONTRAST_BOOST, 8).coerceIn(-20, 40)
+        gammaLift = srcIntent.getIntExtra(EXTRA_GAMMA_LIFT, 2).coerceIn(-10, 20)
+        highContrastSubs = srcIntent.getBooleanExtra(EXTRA_HIGH_CONTRAST_SUBS, true)
+        vlcVideoWidth = 0
+        vlcVideoHeight = 0
+        vlcVideoFps = 0f
         resolveCustomSubFont()
         boostEnabled = projectorMode
         ArgusNativePlayerState.volumeBoostEnabled = boostEnabled
@@ -303,11 +334,14 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
         }
 
+        val insetH = if (projectorMode) dp(keystoneOverscanPct * 6) else 0
+        val insetV = if (projectorMode) dp(keystoneOverscanPct * 4) else 0
+
         exoView = PlayerView(this).apply {
             useController = false
             setBackgroundColor(Color.BLACK)
-            val fg = if (projectorMode) Color.parseColor("#FFF8E7") else Color.WHITE
-            val bg = if (projectorMode) Color.argb(185, 0, 0, 0) else Color.argb(120, 0, 0, 0)
+            val fg = if (projectorMode && highContrastSubs) Color.parseColor("#FFF8E7") else Color.WHITE
+            val bg = if (projectorMode && highContrastSubs) Color.argb(185, 0, 0, 0) else Color.argb(120, 0, 0, 0)
             subtitleView?.setStyle(
                 CaptionStyleCompat(
                     fg,
@@ -319,6 +353,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 )
             )
             subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, (subFontSize * 0.45f).coerceIn(14f, 34f))
+            if (insetH > 0 || insetV > 0) {
+                subtitleView?.setPadding(insetH, 0, insetH, insetV)
+            }
         }
 
         vlcView = VLCVideoLayout(this).apply {
@@ -340,7 +377,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.argb(185, 10, 12, 16))
             if (projectorMode) {
-                setPadding(dp(36), dp(18), dp(36), dp(14))
+                setPadding(dp(24) + insetH, dp(14) + insetV, dp(24) + insetH, dp(12))
             } else {
                 setPadding(dp(16), dp(14), dp(16), dp(12))
             }
@@ -386,7 +423,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.argb(195, 10, 12, 16))
             if (projectorMode) {
-                setPadding(dp(42), dp(16), dp(42), dp(26))
+                setPadding(dp(28) + insetH, dp(14), dp(28) + insetH, dp(18) + insetV)
             } else {
                 setPadding(dp(16), dp(12), dp(16), dp(16))
             }
@@ -847,13 +884,20 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             add("--avcodec-hw=any")
             if (passthroughEnabled) add("--spdif")
             add("--network-caching=" + if (lowRamMode) "2000" else "3000")
-            if (projectorMode) {
+            if (projectorMode && highContrastSubs) {
                 add("--freetype-color=16775399") // Warm amber #FFF8E7
                 add("--freetype-outline-thickness=4")
                 add("--sub-text-scale=110")
             } else {
                 val scalePct = ((subFontSize / 46f) * 100f).toInt().coerceIn(70, 160)
                 add("--sub-text-scale=$scalePct")
+            }
+            if (projectorMode && (contrastBoost != 0 || gammaLift != 0)) {
+                val cVal = (1.0f + contrastBoost / 50f).coerceIn(0.75f, 1.6f)
+                val gVal = (1.0f + gammaLift / 20f).coerceIn(0.8f, 1.8f)
+                add("--video-filter=adjust")
+                add(String.format(Locale.US, "--contrast=%.2f", cVal))
+                add(String.format(Locale.US, "--gamma=%.2f", gVal))
             }
             val fontArg = customSubFontPath ?: subFontFamily.takeIf { it.isNotBlank() }
             if (!fontArg.isNullOrBlank()) {
@@ -894,6 +938,18 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                         btnPlayPause.text = "Pause"
                         ArgusNativePlayerState.status = "playing"
                         syncVlcTracks(mp)
+                        val vt = mp.currentVideoTrack
+                        if (vt != null) {
+                            vlcVideoWidth = vt.width
+                            vlcVideoHeight = vt.height
+                            if (vt.frameRateDen > 0 && vt.frameRateNum > 0) {
+                                val fps = vt.frameRateNum.toFloat() / vt.frameRateDen.toFloat()
+                                if (fps in 10f..120f) {
+                                    vlcVideoFps = fps
+                                    if (autoFrameRateEnabled) applyPreferredDisplayMode(fps)
+                                }
+                            }
+                        }
                         ArgusNativePlayerState.notifyWebView()
                     }
                     MediaPlayer.Event.Paused -> {
@@ -1254,19 +1310,24 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         val engineLabel = if (activeEngine == "libvlc") "LibVLC Native" else "Media3 ExoPlayer"
         val vf = exoPlayer?.videoFormat
         val af = exoPlayer?.audioFormat
-        val fps = vf?.frameRate?.takeIf { it > 1f }
+        val fps = vf?.frameRate?.takeIf { it > 1f } ?: vlcVideoFps.takeIf { it > 1f }
         val info = buildString {
             appendLine("Title: $streamTitle")
             appendLine("Engine: $engineLabel")
             appendLine("Speed: ${speed}x · Aspect: $aspect")
             if (vf != null && vf.width > 0 && vf.height > 0) {
                 appendLine("Video: ${vf.width}x${vf.height} (${vf.sampleMimeType ?: "unknown"})")
+            } else if (vlcVideoWidth > 0 && vlcVideoHeight > 0) {
+                appendLine("Video: ${vlcVideoWidth}x${vlcVideoHeight} (LibVLC)")
             }
             if (af != null) {
                 appendLine("Audio: ${af.sampleMimeType ?: "unknown"} · ${af.channelCount}ch ${if (passthroughEnabled) "(Passthrough)" else ""}")
             }
             if (fps != null) {
                 appendLine("Video FPS: ${String.format(Locale.US, "%.3f", fps)} Hz (Auto-FPS)")
+            }
+            if (projectorMode) {
+                appendLine("Projector: Wall=$wallColorTint · Inset=${keystoneOverscanPct}% · Contrast=+$contrastBoost · Gamma=+$gammaLift")
             }
             appendLine("Buffer: ${ArgusNativePlayerState.bufferedMs / 1000L}s · Cache: ${seekBufferMb}MB")
             appendLine("Night Mode: Level $nightModeLevel · Boost: ${if (boostEnabled) "On" else "Off"}")
@@ -1611,6 +1672,16 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         ArgusNativePlayerState.durationMs = currentDurationMs()
         if (ArgusNativePlayerState.status == "playing" || ArgusNativePlayerState.status == "loading") {
             ArgusNativePlayerState.status = "paused"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val lp = window.attributes
+                if (lp.preferredDisplayModeId != 0) {
+                    lp.preferredDisplayModeId = 0
+                    window.attributes = lp
+                }
+            } catch (_: Throwable) {
+            }
         }
         ArgusNativePlayerState.notifyWebView()
         finish()

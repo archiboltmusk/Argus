@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useSettings } from "@/lib/settings";
 import { SFX } from "@/lib/sfx";
@@ -8,6 +8,12 @@ import {
   type WallColorPreset,
   type PictureProfilePreset,
 } from "@/lib/projector/projector-launcher";
+import {
+  useProjectorSleepTimer,
+  setProjectorSleepTimer,
+  formatSleepCountdown,
+  activateDarkCurtain,
+} from "@/lib/projector/projector-sleep-timer";
 
 interface ProjectorCalibrationModalProps {
   onClose: () => void;
@@ -19,10 +25,25 @@ export function ProjectorCalibrationModal({
   onOpenTestPattern,
 }: ProjectorCalibrationModalProps) {
   const { settings, update } = useSettings();
-  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
+  const sleepState = useProjectorSleepTimer();
 
   const activeWallColor = settings.projectorWallColorTint || "white";
   const activeProfile = settings.projectorPictureProfile || "cinema";
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Backspace") {
+        const tag = (document.activeElement as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        e.preventDefault();
+        e.stopPropagation();
+        SFX.close();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [onClose]);
 
   const handleSelectWallColor = (id: WallColorPreset["id"]) => {
     SFX.click();
@@ -42,8 +63,12 @@ export function ProjectorCalibrationModal({
   };
 
   const handleOverscanChange = (val: number) => {
+    SFX.click();
     update({ projectorKeystoneOverscan: Math.max(0, Math.min(12, val)) });
   };
+
+  const countdownLabel =
+    sleepState.remainingSec !== null ? formatSleepCountdown(sleepState.remainingSec) : null;
 
   return createPortal(
     <div
@@ -67,6 +92,7 @@ export function ProjectorCalibrationModal({
             type="button"
             data-bp-focusable
             data-bp-chip
+            data-bp-autofocus="true"
             data-bp-restore-key="proj-calib-done"
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold text-zinc-300 transition-colors focus:ring-2 focus:ring-white"
@@ -168,7 +194,11 @@ export function ProjectorCalibrationModal({
         </div>
 
         {/* Section 3: Keystone Safe Area & Focus Test Pattern */}
-        <div data-bp-row data-bp-row-key="proj-keystone-test" className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/10">
+        <div
+          data-bp-row
+          data-bp-row-key="proj-keystone-test"
+          className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/10"
+        >
           {/* Overscan Slider */}
           <div className="flex flex-col gap-2 p-4 rounded-2xl bg-zinc-800/50 border border-white/10">
             <div className="flex items-center justify-between">
@@ -180,7 +210,7 @@ export function ProjectorCalibrationModal({
               </span>
             </div>
             <p className="text-xs text-zinc-400">
-              Pulls UI inward to avoid physical wall corner cuts and trapezoid distortion.
+              Pulls UI &amp; subtitles inward to avoid physical wall corner cuts and trapezoid distortion.
             </p>
             <div className="flex items-center gap-2">
               {[0, 3, 5, 8, 10].map((inset) => (
@@ -207,10 +237,10 @@ export function ProjectorCalibrationModal({
           <div className="flex flex-col justify-between p-4 rounded-2xl bg-zinc-800/50 border border-white/10">
             <div>
               <span className="text-sm font-semibold text-zinc-200">
-                Optical Focus &amp; Alignment Pattern
+                Optical Focus &amp; Alignment Suite
               </span>
               <p className="text-xs text-zinc-400 mt-1">
-                Display high-contrast geometry grid and concentric rings to dial in projector focus.
+                Crosshatch grid, corner sharpness text, color bars &amp; uniformity check.
               </p>
             </div>
             <button
@@ -228,25 +258,39 @@ export function ProjectorCalibrationModal({
                 <circle cx="12" cy="12" r="9" strokeWidth="2" />
                 <path d="M12 3v18M3 12h18" strokeWidth="2" />
               </svg>
-              Show Test Crosshatch Pattern
+              Open Optical Test Suite
             </button>
           </div>
         </div>
 
-        {/* Section 4: Projector Sleep Timer */}
-        <div data-bp-row data-bp-row-key="proj-sleep-timer" className="flex items-center justify-between p-4 rounded-2xl bg-zinc-800/40 border border-white/10">
+        {/* Section 4: Persistent Projector Bulb Sleep Timer & Lamp-Saver Curtain */}
+        <div
+          data-bp-row
+          data-bp-row-key="proj-sleep-timer"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-zinc-800/40 border border-white/10"
+        >
           <div className="flex flex-col">
-            <span className="text-sm font-semibold text-zinc-200">
-              Projector Bulb Sleep Timer
-            </span>
-            <span className="text-xs text-zinc-400">
-              Automatically turns off display to save lamp hours if you fall asleep
+            <div className="flex items-center gap-2.5">
+              <span className="text-sm font-semibold text-zinc-200">
+                Projector Bulb Sleep Timer
+              </span>
+              {countdownLabel && (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-mono font-bold">
+                  {countdownLabel} left
+                </span>
+              )}
+            </div>
+            <span className="text-xs text-zinc-400 mt-0.5">
+              Pauses playback &amp; engages pure-black lamp-saver curtain automatically
             </span>
           </div>
 
-          <div data-bp-scroll-x className="flex items-center gap-2">
+          <div data-bp-scroll-x className="flex flex-wrap items-center gap-2">
             {[null, 15, 30, 60, 120].map((mins) => {
-              const active = sleepTimerMinutes === mins;
+              const active =
+                mins === null
+                  ? sleepState.remainingSec === null
+                  : sleepState.minutes === mins && sleepState.remainingSec !== null;
               return (
                 <button
                   key={String(mins)}
@@ -256,7 +300,7 @@ export function ProjectorCalibrationModal({
                   data-bp-restore-key={`proj-sleep-${mins ?? "off"}`}
                   onClick={() => {
                     SFX.click();
-                    setSleepTimerMinutes(mins);
+                    setProjectorSleepTimer(mins);
                   }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                     active
@@ -268,6 +312,20 @@ export function ProjectorCalibrationModal({
                 </button>
               );
             })}
+            <button
+              type="button"
+              data-bp-focusable
+              data-bp-chip
+              data-bp-restore-key="proj-lamp-curtain-now"
+              onClick={() => {
+                SFX.click();
+                onClose();
+                activateDarkCurtain();
+              }}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-white/20 text-zinc-200 hover:bg-black focus:ring-2 focus:ring-white"
+            >
+              Lamp Off Now
+            </button>
           </div>
         </div>
       </div>

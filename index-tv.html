@@ -140,13 +140,13 @@
           var ua = navigator.userAgent || "";
           var tv =
             /\bAFT[A-Z0-9]+\b/.test(ua) ||
-            /Android ?TV|Google ?TV|SMART-?TV|Tizen|Web ?0S|WebOS|NetCast|BRAVIA|HbbTV|CrKey|VIDAA|Titan|Panasonic|Viera|HomeOS|Roku|Projector|Portronics|Beem|Wanbo|Egate/i.test(
+            /Android ?TV|Google ?TV|SMART-?TV|Tizen|Web ?0S|WebOS|NetCast|BRAVIA|HbbTV|CrKey|VIDAA|Titan|Panasonic|Viera|HomeOS|Roku|Projector|Portronics|Beem|Wanbo|Egate|XGIMI|Nebula|Dangbei|Formovie|JMGO|ALPD|Zebronics|Magcubic|HY300|HY320|Toptro|WiMiUS|Aurzen|Vankyo|Groview|Happrun|NexiGo|Sovmoi|Salange/i.test(
               ua,
             );
           /* Phones boot directly in vertical portrait using MobileShell by default,
              and only apply the legacy 960px landscape canvas if androidPhoneLayout is
              explicitly enabled. Keep data-projector / data-android-phone for hooks. */
-          if (tv && /Projector|Portronics|Beem|Wanbo|Egate|XGIMI|Nebula|Dangbei|Formovie|JMGO|HY300|HY320/i.test(ua)) {
+          if (tv && /Projector|Portronics|Beem|Wanbo|Egate|XGIMI|Nebula|Dangbei|Formovie|JMGO|ALPD|Zebronics|Magcubic|HY300|HY320|Toptro|WiMiUS|Aurzen|Vankyo|Groview|Happrun|NexiGo|Sovmoi|Salange/i.test(ua)) {
             document.documentElement.setAttribute("data-projector", "true");
           }
           if (
