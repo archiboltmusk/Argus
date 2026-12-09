@@ -1,0 +1,37 @@
+{
+  "name": "Argus",
+  "identifier": "app.argus.mobile.ios.source",
+  "subtitle": "Multi-domain media center with native libmpv & Vulkan",
+  "description": "Stream movies, series, anime, live TV, and music with dual-engine libmpv/AVPlayer playback, HDR10 tone-mapping, X-Ray Scene AI, and LAN Handoff.",
+  "iconURL": "https://github.com/archiboltmusk/Argus/raw/main/src-tauri/icons/icon.png",
+  "website": "https://github.com/archiboltmusk/Argus",
+  "tintColor": "#E50914",
+  "apps": [
+    {
+      "name": "Argus",
+      "bundleIdentifier": "app.argus.mobile.ios",
+      "developerName": "Anupam Mahato",
+      "subtitle": "Cinema-grade streaming & media hub",
+      "localizedDescription": "Argus pairs a Rust-powered media engine with a native SwiftUI Liquid Glass player featuring libmpv Vulkan rendering, AVPlayer PiP fallback, HDR10, and AirPlay.",
+      "iconURL": "https://github.com/archiboltmusk/Argus/raw/main/src-tauri/icons/icon.png",
+      "tintColor": "#E50914",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "3.18.4",
+          "date": "2026-12-09",
+          "localizedDescription": "- **fix(ci,android,apple)**: fix memory_only new_session call/test and build tvOS/visionOS via xcodebuild",
+          "downloadURL": "https://github.com/archiboltmusk/Argus/releases/download/v3.18.4/Argus-iOS-v3.18.4.ipa",
+          "size": 48000000,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Argus uses your local network to discover AirPlay, DLNA, and local media servers."
+        }
+      }
+    }
+  ]
+}

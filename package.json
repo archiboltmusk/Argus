@@ -38,6 +38,7 @@
     "build:ecosystem": "node scripts/build-cross-ecosystem.mjs",
     "shipyard": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-shipyard.ps1",
     "release:prep": "node scripts/release-prep.mjs",
+    "release:altstore": "node scripts/generate-altstore-feed.mjs",
     "release:beta": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-beta.ps1",
     "release:stable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-beta.ps1 -Channel stable",
     "build:web": "vite build --mode web",

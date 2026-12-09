@@ -85,22 +85,32 @@ writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
 tauriConf.version = cleanVersion;
 writeFileSync(tauriConfPath, JSON.stringify(tauriConf, null, 2) + "\n", "utf8");
 
-// 4. Run typecheck if not skipped
+// 4. Run typecheck & invariant gates if not skipped
 if (!skipCheck) {
-  console.log(`\nRunning TypeScript typecheck...`);
+  console.log(`\nRunning TypeScript typecheck and invariant gates...`);
   try {
     run("pnpm run typecheck");
-    console.log(`Typecheck passed successfully.`);
+    run("pnpm run check:ipc");
+    run("pnpm run check:web-shim");
+    run("pnpm run check:settings");
+    console.log(`All release gates passed successfully.`);
   } catch (err) {
-    console.error(`Typecheck failed. Fix errors before creating release.`);
+    console.error(`Release gate failed. Fix errors before creating release.`);
     process.exit(1);
   }
+}
+
+// 4b. Refresh AltStore/SideStore source feeds
+try {
+  run("node scripts/generate-altstore-feed.mjs");
+} catch (err) {
+  console.warn("AltStore feed generation failed:", err?.message || err);
 }
 
 // 5. Commit and tag
 if (shouldCommit) {
   console.log(`\nStaging files and committing release...`);
-  run(`git add package.json src-tauri/tauri.conf.json docs/releases/${cleanTag}.md`);
+  run(`git add package.json src-tauri/tauri.conf.json docs/releases/${cleanTag}.md store.json store-beta.json`);
   const commitMsg = `chore(release): prepare ${cleanTag} [release]`;
   try {
     run(`git commit -m "${commitMsg}"`);

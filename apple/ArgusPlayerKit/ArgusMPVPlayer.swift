@@ -128,6 +128,8 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var bufferedSeconds: Double = 0
     @Published public var cacheSpeedBytesPerSec: Double = 0
     @Published public var isBuffering = true
+    @Published public var timeToFirstFrameMs: Int?
+    @Published public var rebufferCount: Int = 0
     @Published public var mediaTitle: String = "Argus"
     @Published public var errorMessage: String?
     @Published public var errorCode: Int32?
@@ -161,6 +163,8 @@ public final class ArgusMPVController: ObservableObject {
     private var lastRequest: ArgusPlaybackRequest?
     private var loadedExternalSubUrls: Set<String> = []
     private weak var attachedMetalLayer: CAMetalLayer?
+    private var loadStartedAt: Date?
+    private var hasLoadedFirstFrame = false
 
     // AVPlayer fallback state
     private var avPlayer: AVPlayer?
@@ -328,6 +332,10 @@ public final class ArgusMPVController: ObservableObject {
         errorMessage = nil
         errorCode = nil
         isBuffering = true
+        timeToFirstFrameMs = nil
+        rebufferCount = 0
+        hasLoadedFirstFrame = false
+        loadStartedAt = Date()
         usingAVFallback = false
         teardownAVFallback()
         preburstStream(urlString: request.url)
@@ -382,6 +390,12 @@ public final class ArgusMPVController: ObservableObject {
                 switch item.status {
                 case .readyToPlay:
                     self.isBuffering = false
+                    if !self.hasLoadedFirstFrame {
+                        self.hasLoadedFirstFrame = true
+                        if let started = self.loadStartedAt {
+                            self.timeToFirstFrameMs = max(0, Int(Date().timeIntervalSince(started) * 1000.0))
+                        }
+                    }
                     let dur = item.duration.seconds
                     if dur.isFinite && dur > 0 {
                         self.durationSeconds = dur
@@ -915,10 +929,17 @@ public final class ArgusMPVController: ObservableObject {
                 }
                 if event.event_id == MPV_EVENT_FILE_LOADED {
                     Task { @MainActor [weak self] in
-                        self?.isBuffering = false
-                        self?.refreshTracks()
-                        self?.refreshChapters()
-                        self?.updateNowPlayingInfo()
+                        guard let self else { return }
+                        self.isBuffering = false
+                        if !self.hasLoadedFirstFrame {
+                            self.hasLoadedFirstFrame = true
+                            if let started = self.loadStartedAt {
+                                self.timeToFirstFrameMs = max(0, Int(Date().timeIntervalSince(started) * 1000.0))
+                            }
+                        }
+                        self.refreshTracks()
+                        self.refreshChapters()
+                        self.updateNowPlayingInfo()
                     }
                 } else if event.event_id == MPV_EVENT_PROPERTY_CHANGE,
                           let prop = event.data?.assumingMemoryBound(to: mpv_event_property.self).pointee,
@@ -953,7 +974,11 @@ public final class ArgusMPVController: ObservableObject {
             if prop.format == MPV_FORMAT_FLAG, let val = prop.data?.assumingMemoryBound(to: Int32.self).pointee {
                 Task { @MainActor [weak self] in
                     guard let self, !self.usingAVFallback else { return }
-                    self.isBuffering = (val != 0)
+                    let buffering = (val != 0)
+                    if buffering && !self.isBuffering && self.hasLoadedFirstFrame {
+                        self.rebufferCount += 1
+                    }
+                    self.isBuffering = buffering
                 }
             }
         case "time-pos":
@@ -1767,6 +1792,14 @@ public struct ArgusMPVPlayerView: View {
                             Label(controller.usingAVFallback ? "AVPlayer" : "libmpv · Vulkan", systemImage: "cpu")
                             Text("•")
                             Text("Buffer +\(Int(controller.bufferedSeconds.rounded()))s")
+                            if let ttff = controller.timeToFirstFrameMs {
+                                Text("•")
+                                Text("TTFF \(ttff)ms")
+                            }
+                            if controller.rebufferCount > 0 {
+                                Text("•")
+                                Text("Rebuffers \(controller.rebufferCount)")
+                            }
                             if controller.cacheSpeedBytesPerSec > 0 {
                                 Text("•")
                                 Text(formatSpeed(controller.cacheSpeedBytesPerSec))
@@ -2657,6 +2690,7 @@ public struct ArgusMPVPlayerView: View {
         components?.path = "/archiboltmusk/Argus/issues/new"
         let engine = controller.usingAVFallback ? "AVPlayer" : "libmpv (Vulkan)"
         let iosVer = UIDevice.current.systemVersion
+        let ttffLine = controller.timeToFirstFrameMs.map { "\($0) ms" } ?? "N/A"
         let title = "[Bug][iOS] Playback error on \(request.title)"
         let body = """
         ### Summary
@@ -2665,6 +2699,8 @@ public struct ArgusMPVPlayerView: View {
         - **Platform:** iOS \(iosVer)
         - **Engine:** \(engine)
         - **Title:** \(request.title)
+        - **TTFF:** \(ttffLine)
+        - **Rebuffers:** \(controller.rebufferCount)
         - **Error:** \(errorMessage)
         """
         components?.queryItems = [
