@@ -13,6 +13,10 @@ import MediaPlayer
 #endif
 #if canImport(UIKit)
 import UIKit
+#if os(iOS)
+import GLKit
+import OpenGLES
+#endif
 #elseif canImport(AppKit)
 import AppKit
 #endif
@@ -133,6 +137,11 @@ public final class ArgusMPVController: ObservableObject {
     private var lastRequest: ArgusPlaybackRequest?
     private var loadedExternalSubUrls: Set<String> = []
     private weak var attachedMetalLayer: CAMetalLayer?
+    #if os(iOS)
+    private var mpvGL: OpaquePointer?
+    private var glContext: EAGLContext?
+    private weak var attachedGLKView: GLKView?
+    #endif
 
     // AVPlayer fallback state
     private var avPlayer: AVPlayer?
@@ -141,6 +150,153 @@ public final class ArgusMPVController: ObservableObject {
     private var avStatusObservation: NSKeyValueObservation?
 
     public init() {}
+
+    #if os(iOS)
+    public func attach(glkView: GLKView, initialRequest: ArgusPlaybackRequest?) {
+        self.attachedGLKView = glkView
+        guard mpv == nil else {
+            if let req = initialRequest { load(request: req) }
+            return
+        }
+
+        configureAudioSession()
+
+        guard let ctx = EAGLContext(api: .openGLES3) ?? EAGLContext(api: .openGLES2) else {
+            errorMessage = "Failed to initialize OpenGL ES context"
+            return
+        }
+        self.glContext = ctx
+        glkView.context = ctx
+        glkView.drawableColorFormat = .RGBA8888
+        glkView.drawableDepthFormat = .formatNone
+        glkView.enableSetNeedsDisplay = true
+        EAGLContext.setCurrent(ctx)
+
+        guard let handle = mpv_create() else {
+            errorMessage = "Failed to initialize video engine"
+            return
+        }
+
+        mpv_set_option_string(handle, "vo", "libmpv")
+        #if targetEnvironment(simulator)
+        mpv_set_option_string(handle, "hwdec", "no")
+        #else
+        mpv_set_option_string(handle, "hwdec", "videotoolbox")
+        #endif
+        mpv_set_option_string(handle, "audio-channels", "auto-safe")
+        mpv_set_option_string(handle, "sub-auto", "fuzzy")
+        mpv_set_option_string(handle, "keep-open", "yes")
+        mpv_set_option_string(handle, "demuxer-max-bytes", "150MiB")
+        mpv_set_option_string(handle, "demuxer-max-back-bytes", "50MiB")
+        mpv_set_option_string(handle, "network-timeout", "30")
+        mpv_set_option_string(handle, "tls-verify", "no")
+        mpv_set_option_string(
+            handle,
+            "user-agent",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+        )
+        mpv_set_option_string(
+            handle,
+            "stream-lavf-o",
+            "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"
+        )
+
+        if let req = initialRequest ?? pendingRequest {
+            applyPreInitOptions(handle: handle, request: req)
+        }
+
+        let status = mpv_initialize(handle)
+        guard status >= 0 else {
+            mpv_terminate_destroy(handle)
+            errorCode = status
+            errorMessage = friendlyMpvError(code: status)
+            return
+        }
+
+        let apiPtr = UnsafeMutableRawPointer(mutating: (MPV_RENDER_API_TYPE_OPENGL as NSString).utf8String)
+        var initParams = mpv_opengl_init_params(
+            get_proc_address: Self.glGetProcAddress,
+            get_proc_address_ctx: nil
+        )
+        var renderCtx: OpaquePointer?
+        let glStatus: Int32 = withUnsafeMutablePointer(to: &initParams) { initPtr in
+            var params = [
+                mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: apiPtr),
+                mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, data: initPtr),
+                mpv_render_param()
+            ]
+            return mpv_render_context_create(&renderCtx, handle, &params)
+        }
+        guard glStatus >= 0, let renderCtx else {
+            mpv_terminate_destroy(handle)
+            errorCode = glStatus
+            errorMessage = friendlyMpvError(code: glStatus)
+            return
+        }
+        self.mpvGL = renderCtx
+        mpv_render_context_set_update_callback(
+            renderCtx,
+            Self.glUpdateCallback,
+            Unmanaged.passUnretained(glkView).toOpaque()
+        )
+
+        mpv_observe_property(handle, 0, "pause", MPV_FORMAT_FLAG)
+        mpv_observe_property(handle, 0, "time-pos", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(handle, 0, "duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(handle, 0, "paused-for-cache", MPV_FORMAT_FLAG)
+
+        self.mpv = handle
+        stopSignal.reset()
+        startEventLoop(handle: handle)
+        configureRemoteCommands()
+
+        if let req = initialRequest ?? pendingRequest {
+            pendingRequest = nil
+            load(request: req)
+        }
+    }
+
+    public func renderGL(view: GLKView) {
+        guard let mpvGL else { return }
+        EAGLContext.setCurrent(view.context)
+        glClearColor(0, 0, 0, 1)
+        glClear(UInt32(GL_COLOR_BUFFER_BIT))
+        var defaultFBO: GLint = 0
+        glGetIntegerv(UInt32(GL_FRAMEBUFFER_BINDING), &defaultFBO)
+        let w = Int32(view.drawableWidth)
+        let h = Int32(view.drawableHeight)
+        guard w > 0, h > 0 else { return }
+        var fbo = mpv_opengl_fbo(fbo: Int32(defaultFBO), w: w, h: h, internal_format: 0)
+        var flip: CInt = 1
+        withUnsafeMutablePointer(to: &flip) { flipPtr in
+            withUnsafeMutablePointer(to: &fbo) { fboPtr in
+                var params = [
+                    mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: fboPtr),
+                    mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: flipPtr),
+                    mpv_render_param()
+                ]
+                mpv_render_context_render(mpvGL, &params)
+            }
+        }
+    }
+
+    private static let glGetProcAddress: @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer? = { _, name in
+        guard let name else { return nil }
+        let symbolName = CFStringCreateWithCString(kCFAllocatorDefault, name, CFStringBuiltInEncodings.ASCII.rawValue)
+        let identifier = CFBundleGetBundleWithIdentifier("com.apple.opengles" as CFString)
+        return CFBundleGetFunctionPointerForName(identifier, symbolName)
+    }
+
+    private static let glUpdateCallback: @convention(c) (UnsafeMutableRawPointer?) -> Void = { ctx in
+        guard let ctx else { return }
+        let view = Unmanaged<GLKView>.fromOpaque(ctx).takeUnretainedValue()
+        DispatchQueue.main.async {
+            if view.window != nil {
+                view.display()
+            }
+        }
+    }
+    #endif
 
     public func attach(metalLayer: CAMetalLayer, initialRequest: ArgusPlaybackRequest?) {
         self.attachedMetalLayer = metalLayer
@@ -624,6 +780,17 @@ public final class ArgusMPVController: ObservableObject {
         stopSignal.markStopped()
         clearRemoteCommands()
         teardownAVFallback()
+        #if os(iOS)
+        if let renderCtx = mpvGL {
+            mpvGL = nil
+            if let glContext {
+                EAGLContext.setCurrent(glContext)
+            }
+            mpv_render_context_set_update_callback(renderCtx, nil, nil)
+            mpv_render_context_free(renderCtx)
+        }
+        glContext = nil
+        #endif
         guard let handle = mpv else { return }
         mpv = nil
         let sendableHandle = UncheckedSendableMPVHandle(pointer: handle)
@@ -914,6 +1081,45 @@ private final class ArgusMetalHostView: UIView {
     }
 }
 
+#if os(iOS)
+public struct ArgusMPVMetalView: UIViewRepresentable {
+    @ObservedObject var controller: ArgusMPVController
+    let request: ArgusPlaybackRequest
+
+    public final class Coordinator: NSObject, GLKViewDelegate {
+        let controller: ArgusMPVController
+        init(controller: ArgusMPVController) {
+            self.controller = controller
+        }
+        public func glkView(_ view: GLKView, drawIn rect: CGRect) {
+            MainActor.assumeIsolated {
+                controller.renderGL(view: view)
+            }
+        }
+    }
+
+    public func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller)
+    }
+
+    public func makeUIView(context: Context) -> GLKView {
+        let view = GLKView(frame: .zero)
+        view.backgroundColor = .black
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.contentScaleFactor = UIScreen.main.scale
+        view.delegate = context.coordinator
+        Task { @MainActor in
+            controller.attach(glkView: view, initialRequest: request)
+        }
+        return view
+    }
+
+    public func updateUIView(_ uiView: GLKView, context: Context) {
+        uiView.contentScaleFactor = uiView.window?.screen.scale ?? UIScreen.main.scale
+        uiView.setNeedsDisplay()
+    }
+}
+#else
 public struct ArgusMPVMetalView: UIViewRepresentable {
     @ObservedObject var controller: ArgusMPVController
     let request: ArgusPlaybackRequest
@@ -947,6 +1153,7 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
         uiView.setNeedsLayout()
     }
 }
+#endif
 
 #if os(iOS) && canImport(AVKit)
 private struct ArgusAVFallbackView: UIViewControllerRepresentable {
