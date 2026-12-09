@@ -1,6 +1,7 @@
 import { backingTrackVersion } from "./source-version";
 import { artistCreditParts } from "./search-artists";
 import { musicTrackIdentity } from "./track-identity";
+import { artistTop } from "./catalog";
 import type { ListeningAffinity } from "./listening-affinity";
 import type { MusicPlaylist, MusicTrack } from "./types";
 
@@ -181,7 +182,6 @@ export async function loadDailyMixTracks(
     if (coherent.length) return coherent.filter((track) => !heard.has(musicTrackIdentity(track)));
   }
   const { resolveArtist } = await import("./artist-authority");
-  const { artistTop } = await import("./catalog");
   const pages = await Promise.all(
     mix.artists.map(async (name) => {
       const ref = (await resolveArtist(name).catch(() => null))?.canonical;

@@ -5,6 +5,7 @@ import { ModalShell, useModalExit } from "@/components/modal-shell";
 import { useSectionBack } from "@/lib/section-back";
 import { useT } from "@/lib/i18n";
 import { openUrl } from "@/lib/window";
+import { getMusicState, toggleMusicPlayback } from "@/lib/music/player";
 import type { HackVideo } from "@/lib/games/hack-editorial";
 
 const Watch = createContext<(video: HackVideo) => void>(video => { void openUrl(`https://www.youtube.com/watch?v=${video.id}`); });
@@ -15,7 +16,7 @@ export function HackVideoProvider({ active, children }: { active: boolean; child
   const watch = (next: HackVideo) => {
     if (!active) return;
     for (const other of document.querySelectorAll<HTMLMediaElement>('.games-view audio,.games-view video')) if (!other.paused) other.pause();
-    void import('@/lib/music/player').then(({ getMusicState, toggleMusicPlayback }) => { if (getMusicState().phase === 'playing') toggleMusicPlayback(); }).catch(() => {});
+    if (getMusicState().phase === 'playing') toggleMusicPlayback();
     setVideo(next);
   };
   return <Watch.Provider value={watch}>{children}{active && video && <HackVideoDialog key={video.id} video={video} close={() => setVideo(null)}/>}</Watch.Provider>;

@@ -304,6 +304,8 @@ jobs:
           echo "ARGUS_MACOS_LIB_DIR=$FRAMEWORKS_DIR/link" >> "$GITHUB_ENV"
           echo "config=--config $CONFIG_PATH" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
+      - name: Swift Syntax Check
+        run: swiftc -parse apple/ArgusPlayerKit/ArgusMPVPlayer.swift apple/ArgusIOS/ArgusIOSApp.swift
       # Bundled fonts (CJK subset) are fetched with pinned checksums, not committed.
       - run: pnpm run setup:fonts
       # yt-dlp / ffmpeg / ffprobe sidecars declared as externalBin.

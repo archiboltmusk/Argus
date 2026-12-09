@@ -178,6 +178,7 @@ function manualChunks(id: string) {
 
 export default defineConfig(({ mode }) => {
   const android = mode === "android" || process.env.ARGUS_TARGET === "android";
+  const mobile = mode === "mobile" || process.env.ARGUS_TARGET === "mobile";
   // Static browser build: main entry only, no Tauri windows. The base path is
   // set for hosting under a subpath such as GitHub Pages.
   const web = mode === "web";
@@ -230,10 +231,12 @@ export default defineConfig(({ mode }) => {
             },
           },
         }
-      : web
+      : mobile
         ? {
             build: {
-              outDir: "dist-web",
+              outDir: "dist",
+              target: ["es2020", "safari16"],
+              cssTarget: "safari16",
               modulePreload: false,
               rollupOptions: {
                 input: { main: "index.html" } as Record<string, string>,
@@ -241,6 +244,17 @@ export default defineConfig(({ mode }) => {
               },
             },
           }
+        : web
+          ? {
+              build: {
+                outDir: "dist-web",
+                modulePreload: false,
+                rollupOptions: {
+                  input: { main: "index.html" } as Record<string, string>,
+                  output: { manualChunks },
+                },
+              },
+            }
         : {
             build: {
               target: ["es2020", "chrome87"],

@@ -2,6 +2,7 @@ import { Play } from "@/components/icons/play-filled";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Maximize, Minimize, Pause, RotateCcw, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { getMusicState, toggleMusicPlayback } from "@/lib/music/player";
 import "./game-detail-media.css";
 
 const VOLUME_KEY = "argus.games.trailer-volume.v1";
@@ -69,7 +70,7 @@ export function GameTrailer({url,poster,active,onError,intentional=false,suspend
   useEffect(()=>{const change=()=>setFullscreen(document.fullscreenElement===root.current);document.addEventListener("fullscreenchange",change);return()=>document.removeEventListener("fullscreenchange",change);},[]);
   const claimSound=()=>{
     for(const other of document.querySelectorAll<HTMLMediaElement>('.games-view audio,.games-view video'))if(other!==video.current&&!other.paused)other.pause();
-    void import("@/lib/music/player").then(({getMusicState,toggleMusicPlayback})=>{if(getMusicState().phase==="playing")toggleMusicPlayback();}).catch(()=>{});
+    if(getMusicState().phase==="playing")toggleMusicPlayback();
   };
   const changeVolume=(value:number)=>{const next=clamp(value);setVolume(next);volumeRef.current=next;setMuted(next===0);if(next>0)claimSound();try{localStorage.setItem(VOLUME_KEY,String(next));}catch{/* Session volume still works if storage is unavailable. */}};
   const changeVolumeRef=useRef(changeVolume);changeVolumeRef.current=changeVolume;

@@ -291,6 +291,92 @@ pub fn swarm_verify_chunk(merkle_root: String, gop_index: u32, chunk_base64: Str
     Ok(verify_chunk_digest(&bytes, &gop.blake3))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SwarmMirrorRaceResult {
+    pub id: String,
+    pub url: String,
+    pub ttfb_ms: Option<u64>,
+    pub status: Option<u16>,
+    pub priority: i32,
+    pub reachable: bool,
+}
+
+pub fn rank_race_results(mut results: Vec<SwarmMirrorRaceResult>) -> Vec<SwarmMirrorRaceResult> {
+    results.sort_by(|a, b| {
+        b.reachable
+            .cmp(&a.reachable)
+            .then_with(|| {
+                a.ttfb_ms
+                    .unwrap_or(u64::MAX)
+                    .cmp(&b.ttfb_ms.unwrap_or(u64::MAX))
+            })
+            .then_with(|| a.priority.cmp(&b.priority))
+    });
+    results
+}
+
+async fn probe_mirror_ttfb(
+    client: &reqwest::Client,
+    mirror: SwarmMirror,
+    timeout_ms: u64,
+) -> SwarmMirrorRaceResult {
+    let start = std::time::Instant::now();
+    let req = client
+        .get(&mirror.url)
+        .header(reqwest::header::RANGE, "bytes=0-65535")
+        .timeout(std::time::Duration::from_millis(timeout_ms));
+
+    match req.send().await {
+        Ok(resp) => {
+            let status = resp.status().as_u16();
+            let reachable = resp.status().is_success() || status == 206;
+            let ttfb_ms = if reachable {
+                Some(start.elapsed().as_millis() as u64)
+            } else {
+                None
+            };
+            SwarmMirrorRaceResult {
+                id: mirror.id,
+                url: mirror.url,
+                ttfb_ms,
+                status: Some(status),
+                priority: mirror.priority,
+                reachable,
+            }
+        }
+        Err(_) => SwarmMirrorRaceResult {
+            id: mirror.id,
+            url: mirror.url,
+            ttfb_ms: None,
+            status: None,
+            priority: mirror.priority,
+            reachable: false,
+        },
+    }
+}
+
+#[tauri::command]
+pub async fn swarm_race_mirrors(
+    mirrors: Vec<SwarmMirror>,
+    timeout_ms: Option<u64>,
+) -> Result<Vec<SwarmMirrorRaceResult>, String> {
+    if mirrors.is_empty() {
+        return Ok(Vec::new());
+    }
+    let timeout = timeout_ms.unwrap_or(3500).clamp(300, 15000);
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .build()
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+
+    let futs = mirrors
+        .into_iter()
+        .map(|m| probe_mirror_ttfb(&client, m, timeout));
+    let results = futures_util::future::join_all(futs).await;
+    Ok(rank_race_results(results))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,5 +395,46 @@ mod tests {
             blake3_hash_hex(b"hello world"),
             "d74981efa70a0c880b8d8c1985d075dbcbf679b99a5f9914e5aaf96b831a9e24"
         );
+    }
+
+    #[test]
+    fn rank_race_results_orders_by_ttfb_then_priority() {
+        let input = vec![
+            SwarmMirrorRaceResult {
+                id: "dead".into(),
+                url: "https://dead.example/video.mp4".into(),
+                ttfb_ms: None,
+                status: None,
+                priority: 0,
+                reachable: false,
+            },
+            SwarmMirrorRaceResult {
+                id: "slow".into(),
+                url: "https://slow.example/video.mp4".into(),
+                ttfb_ms: Some(210),
+                status: Some(206),
+                priority: 1,
+                reachable: true,
+            },
+            SwarmMirrorRaceResult {
+                id: "fast-low-prio".into(),
+                url: "https://fast2.example/video.mp4".into(),
+                ttfb_ms: Some(45),
+                status: Some(206),
+                priority: 5,
+                reachable: true,
+            },
+            SwarmMirrorRaceResult {
+                id: "fast-high-prio".into(),
+                url: "https://fast1.example/video.mp4".into(),
+                ttfb_ms: Some(45),
+                status: Some(206),
+                priority: 1,
+                reachable: true,
+            },
+        ];
+        let ranked = rank_race_results(input);
+        let ids: Vec<&str> = ranked.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["fast-high-prio", "fast-low-prio", "slow", "dead"]);
     }
 }

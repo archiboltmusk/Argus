@@ -76,8 +76,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run setup:fonts
+      - name: Swift Syntax Check
+        run: swiftc -parse apple/ArgusPlayerKit/ArgusMPVPlayer.swift apple/ArgusIOS/ArgusIOSApp.swift
       - name: Build Mobile Frontend
-        run: pnpm build
+        run: pnpm run build:mobile
       - name: Initialize iOS Scaffolding
         run: |
           pnpm tauri ios init --ci --skip-targets-install --config '{"bundle":{"iOS":{"developmentTeam":"${{ secrets.APPLE_DEVELOPMENT_TEAM || 'ARGUS00000' }}"}}}' || true
@@ -360,6 +362,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
@@ -409,9 +415,22 @@ jobs:
             fi
           done
           IOS_IPA="Argus-iOS-iPadOS.ipa"
+          if [ -f "$IOS_IPA" ]; then
+            node scripts/generate-altstore-feed.mjs --ipa-path "$IOS_IPA"
+          else
+            node scripts/generate-altstore-feed.mjs
+          fi
+          for feed in store.json store-beta.json; do
+            if [ -f "$feed" ]; then
+              gh release upload "$TAG" "$feed" --repo "$GITHUB_REPOSITORY" --clobber || true
+            fi
+          done
           if [ -f "$IOS_IPA" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             CONTENTS=$(unzip -Z1 "$IOS_IPA") || exit 1
             if ! grep -Fx 'Payload/Argus.app/ArgusWebOnly' <<< "$CONTENTS" > /dev/null; then
               gh release upload "$GITHUB_REF_NAME" "$IOS_IPA#Argus iOS & iPadOS IPA" --repo "$GITHUB_REPOSITORY" --clobber || true
+              for feed in store.json store-beta.json; do
+                [ -f "$feed" ] && gh release upload "$GITHUB_REF_NAME" "$feed" --repo "$GITHUB_REPOSITORY" --clobber || true
+              done
             fi
           fi

@@ -86,6 +86,7 @@ import { releaseBigPictureFullscreen } from "@/views/big-picture/use-bp-fullscre
 import { getNavFocusTarget } from "@/lib/keyboard-navigation/geometry";
 import { SFX } from "@/lib/sfx";
 import { startMusicTaskbarButtons, syncMusicTaskbarArtwork } from "@/lib/music/taskbar-buttons";
+import { getMusicState, resetMusicForProfile, toggleMusicPlayback } from "@/lib/music/player";
 import { writePlayerPrefs } from "@/lib/player-prefs";
 import { useCourseShareSync } from "@/lib/local-library/course-share";
 import { startMediaSessionWindowTracking } from "@/lib/media-session";
@@ -943,12 +944,8 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
           )
         )
           return;
-        if (!e.repeat) {
-          void import("@/lib/music/player").then(({ getMusicState, toggleMusicPlayback }) => {
-            if (getMusicState().current !== null) {
-              toggleMusicPlayback();
-            }
-          });
+        if (!e.repeat && getMusicState().current !== null) {
+          toggleMusicPlayback();
         }
       }
     };
@@ -1408,9 +1405,7 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
     return syncMusicTaskbarArtwork();
   }, [settings.musicArtworkAppIcon]);
   useEffect(() => {
-    void import("@/lib/music/player").then(({ resetMusicForProfile }) => {
-      resetMusicForProfile();
-    });
+    resetMusicForProfile();
   }, [activeProfileForMusic]);
 
   const overlayPinned = useOverlayPinned();

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const ROOT = process.cwd();
@@ -7,6 +7,23 @@ const pkg = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8"));
 const version = pkg.version || "3.18.4";
 const tag = `v${version}`;
 const today = new Date().toISOString().slice(0, 10);
+
+const args = process.argv.slice(2);
+const argValue = (flag) => {
+  const idx = args.indexOf(flag);
+  return idx !== -1 && args[idx + 1] ? args[idx + 1] : null;
+};
+
+let ipaSize = 48000000;
+const explicitSize = Number(argValue("--ipa-size"));
+const explicitPath = argValue("--ipa-path");
+if (Number.isFinite(explicitSize) && explicitSize > 0) {
+  ipaSize = Math.round(explicitSize);
+} else if (explicitPath && existsSync(resolve(ROOT, explicitPath))) {
+  ipaSize = statSync(resolve(ROOT, explicitPath)).size;
+} else if (existsSync(resolve(ROOT, "Argus-iOS-iPadOS.ipa"))) {
+  ipaSize = statSync(resolve(ROOT, "Argus-iOS-iPadOS.ipa")).size;
+}
 
 const releaseNotesPath = resolve(ROOT, `docs/releases/${tag}.md`);
 let releaseNotes = `Argus ${tag} for iOS — upgraded libmpv Vulkan playback, Liquid Glass HUD, HDR10 tone-mapping, and direct GitHub diagnostics.`;
@@ -50,7 +67,7 @@ function buildSource({ beta }) {
             date: today,
             localizedDescription: releaseNotes,
             downloadURL,
-            size: 48000000,
+            size: ipaSize,
             minOSVersion: "16.0",
           },
         ],

@@ -8,6 +8,7 @@ import { useSectionBack } from "@/lib/section-back";
 import { openUrl } from "@/lib/window";
 import { speedrunTime, type SpeedrunRecord } from "@/lib/games/speedrun-data";
 import { speedrunVideoEmbed } from "@/lib/games/speedrun-videos";
+import { getMusicState, toggleMusicPlayback } from "@/lib/music/player";
 
 export function GameSpeedrunVideo({ game, category, record, close }: { game: string; category: string; record: SpeedrunRecord; close: () => void }) {
   const t = useT(), title = useId(), root = useRef<HTMLDivElement>(null), [selected, setSelected] = useState("0");
@@ -19,8 +20,7 @@ export function GameSpeedrunVideo({ game, category, record, close }: { game: str
     const first = dialog?.querySelector<HTMLButtonElement>("button");
     first?.focus({ preventScroll: true });
     for (const media of document.querySelectorAll<HTMLMediaElement>('.games-view audio,.games-view video')) if (!media.paused) media.pause();
-    let current = true;
-    void import("@/lib/music/player").then(({ getMusicState, toggleMusicPlayback }) => { if (current && getMusicState().phase === "playing") toggleMusicPlayback(); }).catch(() => {});
+    if (getMusicState().phase === "playing") toggleMusicPlayback();
     const trap = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !dialog || (event.target as Element)?.closest("[data-dropdown-menu]")) return;
       const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], iframe')], last = items.at(-1);
@@ -29,7 +29,7 @@ export function GameSpeedrunVideo({ game, category, record, close }: { game: str
     };
     const retain = () => { if (dialog && !dialog.contains(document.activeElement) && !(document.activeElement as Element)?.closest("[data-dropdown-menu]")) first?.focus({ preventScroll: true }); };
     document.addEventListener("keydown", trap); document.addEventListener("focusin", retain);
-    return () => { current = false; document.removeEventListener("keydown", trap); document.removeEventListener("focusin", retain); if (previous?.isConnected && !previous.closest("[hidden], [inert]")) previous.focus({ preventScroll: true }); };
+    return () => { document.removeEventListener("keydown", trap); document.removeEventListener("focusin", retain); if (previous?.isConnected && !previous.closest("[hidden], [inert]")) previous.focus({ preventScroll: true }); };
   }, []);
   return <ModalShell closing={closing} onDismiss={dismiss} width={980} labelledBy={title} backdropClassName="games-speedrun-backdrop">
     <div className="games-speedrun-video" ref={root}>

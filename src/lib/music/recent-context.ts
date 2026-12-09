@@ -408,7 +408,7 @@ export async function reopenMusicMix(
   const named = context.id.startsWith("mix:artist:");
   const mix = named
     ? await (await import("./personal-mixes")).reloadPersonalMix(context.id, seed)
-    : await (await import("./player")).musicSimilarTracks(seed);
+    : await (await import("./radio")).loadSimilarTracks(seed);
   if (named && !mix.length) throw new Error("Music mix unavailable");
   const queue = mix.length > 0 ? mix : [seed];
   rememberMusicContextTracks("similar", context.id, queue);

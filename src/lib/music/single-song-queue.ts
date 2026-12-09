@@ -1,5 +1,6 @@
 import { freshContinuationTracks } from "./queue-continuation";
 import { queueTrackKey } from "./queue-order";
+import { stationTracks } from "./catalog";
 import type { MusicTrack } from "./types";
 
 type Snapshot = {
@@ -72,7 +73,6 @@ export async function singleSongRecommendations(seed: MusicTrack): Promise<Music
   );
   // The provider's seed-specific radio is a single metadata request, not a stream extraction.
   if (seed.connectorId === "youtube" && id && musicSourceAllowed("youtube")) {
-    const { stationTracks } = await import("./catalog");
     try {
       const tracks = await stationTracks({
         id: "RDAMVM" + id,

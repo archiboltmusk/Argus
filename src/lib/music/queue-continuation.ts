@@ -1,5 +1,13 @@
 import { queueTrackKey } from "./queue-order";
 import { musicTrackIdentity } from "./track-identity";
+import { listMusicPlaylists } from "./library";
+import {
+  albumTracks,
+  artistTop,
+  catalogPlaylistTracks,
+  searchTyped,
+  stationTracks,
+} from "./catalog";
 import type { MusicPlaybackOrigin } from "./playback-origin";
 import type { MusicCatalogItem, MusicTrack } from "./types";
 
@@ -19,26 +27,23 @@ export type ContinuationDependencies = {
 
 const dependencies: ContinuationDependencies = {
   playlist: async (id) => {
-    const { listMusicPlaylists } = await import("./library");
     const playlist = (await listMusicPlaylists()).find((entry) => entry.id === id);
     if (!playlist) throw new Error("Playlist unavailable");
     return playlist.tracks;
   },
   catalog: async (item) => {
-    const api = await import("./catalog");
     return item.kind === "album"
-      ? api.albumTracks(item)
+      ? albumTracks(item)
       : item.kind === "playlist"
-        ? api.catalogPlaylistTracks(item)
+        ? catalogPlaylistTracks(item)
         : item.kind === "artist"
-          ? api.artistTop(item)
-          : api.stationTracks(item);
+          ? artistTop(item)
+          : stationTracks(item);
   },
   spotify: async (kind, offset, id) =>
     (await import("./spotify-library")).loadSpotifyLibraryPage(kind, offset, id),
   discover: async (seed, excluded) => (await import("./radio")).loadUnheardMusic(seed, excluded),
-  source: async (seed, connector) =>
-    (await (await import("./catalog")).searchTyped(seed.artist, 40, connector)).tracks,
+  source: async (seed, connector) => (await searchTyped(seed.artist, 40, connector)).tracks,
 };
 
 /** Compare both provider identity (including resolved tracks) and recording identity. */

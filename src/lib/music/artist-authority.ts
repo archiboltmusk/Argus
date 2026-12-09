@@ -9,6 +9,7 @@ import {
   parseAudience,
   rankArtistCandidates,
 } from "./artist-popularity";
+import { artistTop } from "./catalog";
 import type { ArtistCandidate, ArtistRanking } from "./artist-popularity";
 import type { MusicArtistRef, MusicTrack } from "./types";
 
@@ -262,8 +263,7 @@ export async function identityForRef(ref: MusicArtistRef): Promise<MusicArtistRe
   if (held) return held;
   const checked = (async () => {
     // Search may arrive after a dock lookup cached a ranking without this provider's ref.
-    const [{ artistTop }, { sharesArtistRecordings }, { withTimeout }] = await Promise.all([
-      import("./catalog"),
+    const [{ sharesArtistRecordings }, { withTimeout }] = await Promise.all([
       import("./artist-recording-match"),
       import("@/lib/progressive-rows"),
     ]);

@@ -18,6 +18,7 @@ import "flag-icons/css/flag-icons.min.css";
 import { startTaskbarProgress } from "@/lib/download/taskbar-progress";
 import { completeBetaReturnPreferences } from "@/lib/updater/beta-return";
 import { markBootStage } from "@/lib/boot-timings";
+import { initializeMusic } from "@/lib/music/player";
 
 markBootStage("start");
 
@@ -113,7 +114,7 @@ const isHdrOverlay = detectHdrOverlay();
 const isCaptions = detectCaptions();
 const isDjDeck = detectDjDeck();
 if (isDjDeck) {
-  void import("@/lib/music/player").then(({ initializeMusic }) => initializeMusic()).catch(() => {});
+  void initializeMusic().catch(() => {});
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" || (event.ctrlKey && event.key.toLowerCase() === "w")) {
       void import("@tauri-apps/api/window")
@@ -194,7 +195,7 @@ function MainRoot() {
     const p = detectExtendedPlatform();
     if (p === "ios" || p === "android-phone") return;
     const timer = window.setTimeout(() => {
-      void import("@/lib/music/player").then(({ initializeMusic }) => initializeMusic()).catch(() => {});
+      void initializeMusic().catch(() => {});
     }, 0);
     return () => window.clearTimeout(timer);
   }, [appReady]);
