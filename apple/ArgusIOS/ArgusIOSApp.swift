@@ -3,10 +3,98 @@ import ArgusPlayerKit
 #if os(iOS)
 import AVFoundation
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 #endif
 
 #if os(iOS)
+private final class ArgusBundleSchemeHandler: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url else {
+            urlSchemeTask.didFailWithError(URLError(.badURL))
+            return
+        }
+        var relPath = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if relPath.isEmpty {
+            relPath = "index.html"
+        }
+
+        let fileUrl = resolveBundleFile(relPath: relPath)
+        guard let fileUrl, let data = try? Data(contentsOf: fileUrl) else {
+            let notFound = HTTPURLResponse(
+                url: url,
+                statusCode: 404,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "text/plain"]
+            )!
+            urlSchemeTask.didReceive(notFound)
+            urlSchemeTask.didFinish()
+            return
+        }
+
+        let mime = mimeType(for: fileUrl.pathExtension)
+        let headers: [String: String] = [
+            "Content-Type": mime,
+            "Content-Length": "\(data.count)",
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "no-cache",
+        ]
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: headers
+        )!
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
+    private func resolveBundleFile(relPath: String) -> URL? {
+        guard let root = Bundle.main.resourceURL else { return nil }
+        for folder in ["dist-web", "dist"] {
+            let candidate = root.appendingPathComponent(folder).appendingPathComponent(relPath)
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        if !relPath.contains(".") {
+            for folder in ["dist-web", "dist"] {
+                let fallback = root.appendingPathComponent(folder).appendingPathComponent("index.html")
+                if FileManager.default.fileExists(atPath: fallback.path) {
+                    return fallback
+                }
+            }
+        }
+        return nil
+    }
+
+    private func mimeType(for ext: String) -> String {
+        switch ext.lowercased() {
+        case "html", "htm": return "text/html; charset=utf-8"
+        case "js", "mjs": return "application/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "json": return "application/json; charset=utf-8"
+        case "svg": return "image/svg+xml"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "webp": return "image/webp"
+        case "woff2": return "font/woff2"
+        case "woff": return "font/woff"
+        case "otf": return "font/otf"
+        case "ttf": return "font/ttf"
+        case "wasm": return "application/wasm"
+        default:
+            if let ut = UTType(filenameExtension: ext), let preferred = ut.preferredMIMEType {
+                return preferred
+            }
+            return "application/octet-stream"
+        }
+    }
+}
+
 @MainActor
 final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHandler {
     @Published var activePlayback: ArgusPlaybackRequest?
@@ -75,8 +163,8 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
         guard let webView else { return }
         if !trimmed.isEmpty, let remote = URL(string: trimmed) {
             webView.load(URLRequest(url: remote))
-        } else if let indexUrl = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "dist") {
-            webView.loadFileURL(indexUrl, allowingReadAccessTo: indexUrl.deletingLastPathComponent())
+        } else if let appUrl = URL(string: "argus://app/index.html") {
+            webView.load(URLRequest(url: appUrl))
         }
     }
 }
@@ -90,6 +178,7 @@ struct ArgusIOSWebView: UIViewRepresentable {
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(store, name: "argusIosPlayer")
+        config.setURLSchemeHandler(ArgusBundleSchemeHandler(), forURLScheme: "argus")
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
@@ -101,8 +190,8 @@ struct ArgusIOSWebView: UIViewRepresentable {
 
         if !store.serverUrl.isEmpty, let remote = URL(string: store.serverUrl) {
             webView.load(URLRequest(url: remote))
-        } else if let indexUrl = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "dist") {
-            webView.loadFileURL(indexUrl, allowingReadAccessTo: indexUrl.deletingLastPathComponent())
+        } else if let appUrl = URL(string: "argus://app/index.html") {
+            webView.load(URLRequest(url: appUrl))
         }
         return webView
     }
