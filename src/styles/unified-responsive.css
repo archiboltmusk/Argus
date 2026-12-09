@@ -89,13 +89,13 @@ body,
 }
 
 :root[data-glass-style="tinted"] .ios-liquid-glass {
-  background: rgba(16, 22, 30, 0.74);
-  border-color: rgba(110, 231, 245, 0.24);
+  background: rgba(12, 12, 16, 0.84);
+  border-color: rgba(255, 255, 255, 0.20);
 }
 
 :root[data-glass-style="tinted"] .ios-liquid-glass-card {
-  background: rgba(18, 24, 34, 0.72);
-  border-color: rgba(110, 231, 245, 0.18);
+  background: rgba(16, 16, 20, 0.80);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 @supports (-webkit-touch-callout: none) {

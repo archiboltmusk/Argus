@@ -2,6 +2,8 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
+  BarChart3,
+  Calendar,
   Check,
   ChevronRight,
   Cloud,
@@ -23,6 +25,7 @@ import {
   Sparkles,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { isAndroid } from "@/lib/platform";
 import { useEffect, useState, type ReactNode } from "react";
@@ -50,6 +53,10 @@ import { readSmartDownloadsConfig, writeSmartDownloadsConfig } from "./mobile-do
 import { discoverProjectorHosts } from "@/lib/player/beam-to-projector";
 import { THEME_PRESETS, type ThemePresetId } from "@/lib/theme";
 import { invoke } from "@tauri-apps/api/core";
+import { readDynamicTab, writeDynamicTab, type DynamicTabOption } from "./bottom-tab-bar";
+import { MobileAddonStore } from "./mobile-addon-store";
+import { MobileCalendar } from "./mobile-calendar";
+import { MobileWrapped } from "./mobile-wrapped";
 
 const GLASS_STYLE_KEY = "argus.ios.glassStyle.v1";
 
@@ -64,8 +71,8 @@ const LANG_OPTIONS = [
 ];
 
 const THEME_IDS: ThemePresetId[] = [
-  "cool-grey",
   "noir",
+  "cool-grey",
   "tokyo-night",
   "nord",
   "dracula",
@@ -97,11 +104,13 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
     user?.email?.split("@")[0] ||
     t("Guest");
   const avatar = remote?.avatar ?? activeProfile?.avatar ?? null;
-  const color = remote?.color ?? activeProfile?.color ?? "oklch(0.78 0.13 60)";
+  const color = remote?.color ?? activeProfile?.color ?? "rgba(255,255,255,0.16)";
 
   const [switching, setSwitching] = useState(false);
   const [showNuvioAuth, setShowNuvioAuth] = useState(false);
   const [showStremioAuth, setShowStremioAuth] = useState(false);
+  const [openHub, setOpenHub] = useState<"addons" | "calendar" | "wrapped" | null>(null);
+  const [dynamicTab, setDynamicTab] = useState<DynamicTabOption>(readDynamicTab);
 
   const [glassStyle, setGlassStyle] = useState<"clear" | "tinted">(() => {
     try {
@@ -194,6 +203,11 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
     } catch {}
   };
 
+  const handleDynamicTabChange = (next: DynamicTabOption) => {
+    setDynamicTab(next);
+    writeDynamicTab(next);
+  };
+
   const handleSyncClick = async () => {
     setSyncFeedback(null);
     const res = await syncNow();
@@ -252,16 +266,56 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
         </span>
         <div className="flex flex-col items-center gap-1">
           <span className="text-[18px] font-semibold text-ink">{name}</span>
-          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-accent">
+          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-white/75">
             <Users size={14} strokeWidth={2.4} />
             {t("Switch profile")}
           </span>
         </div>
       </button>
 
-      {/* SECTION: Appearance & Liquid Glass */}
+      {/* Feature Hubs: Addon Store, Release Calendar, Watch Stats */}
+      <section className="grid grid-cols-3 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setOpenHub("addons")}
+          className="ios-liquid-glass-card flex flex-col items-center justify-center gap-2 rounded-[20px] px-2 py-3.5 text-center active:scale-95 transition-transform"
+        >
+          <span className="ios-liquid-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white">
+            <Puzzle size={17} />
+          </span>
+          <span className="text-[12px] font-semibold text-white leading-tight">
+            {t("Addon Store")}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpenHub("calendar")}
+          className="ios-liquid-glass-card flex flex-col items-center justify-center gap-2 rounded-[20px] px-2 py-3.5 text-center active:scale-95 transition-transform"
+        >
+          <span className="ios-liquid-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white">
+            <Calendar size={17} />
+          </span>
+          <span className="text-[12px] font-semibold text-white leading-tight">
+            {t("Calendar")}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpenHub("wrapped")}
+          className="ios-liquid-glass-card flex flex-col items-center justify-center gap-2 rounded-[20px] px-2 py-3.5 text-center active:scale-95 transition-transform"
+        >
+          <span className="ios-liquid-glass-pill flex h-9 w-9 items-center justify-center rounded-full text-white">
+            <BarChart3 size={17} />
+          </span>
+          <span className="text-[12px] font-semibold text-white leading-tight">
+            {t("Watch Stats")}
+          </span>
+        </button>
+      </section>
+
+      {/* SECTION: Appearance, Dynamic Tab & Liquid Glass */}
       <section className="flex flex-col gap-3">
-        <SectionHeader icon={<Palette size={14} className="text-accent" />} title={t("Appearance & Liquid Glass")} />
+        <SectionHeader icon={<Palette size={14} className="text-white/65" />} title={t("Appearance & Liquid Glass")} />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col">
@@ -278,13 +332,45 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                   onClick={() => applyGlassStyle(mode)}
                   className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold capitalize transition-all ${
                     glassStyle === mode
-                      ? "bg-ink text-canvas"
+                      ? "bg-white text-black"
                       : "ios-liquid-glass-pill text-ink-muted"
                   }`}
                 >
                   {mode}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink">{t("Dynamic Tab")}</span>
+              <span className="text-[11px] text-ink-subtle">{t("Pin a Mac hub to the tab bar")}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: "addons", label: "Addon Store" },
+                  { id: "calendar", label: "Calendar" },
+                  { id: "none", label: "Off" },
+                ] as const
+              ).map((opt) => {
+                const active = dynamicTab === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleDynamicTabChange(opt.id)}
+                    className={`rounded-full py-1.5 text-[11.5px] font-semibold transition-all ${
+                      active
+                        ? "bg-white text-black"
+                        : "ios-liquid-glass-pill text-ink-muted"
+                    }`}
+                  >
+                    {t(opt.label)}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -301,7 +387,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                     onClick={() => update({ theme: { ...settings.theme, preset: id } })}
                     className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
                       active
-                        ? "bg-ink text-canvas"
+                        ? "bg-white text-black"
                         : "ios-liquid-glass-pill text-ink-muted"
                     }`}
                   >
@@ -338,12 +424,12 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center gap-1.5">
-            <Cloud size={14} className="text-cyan-400" />
+            <Cloud size={14} className="text-white/65" />
             <span>{t("Cloud Account & Sync")}</span>
           </h2>
           {isConnected && (
-            <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-white/80">
+              <span className="h-2 w-2 rounded-full bg-[#34C759]" />
               {provider === "nuvio" ? "Nuvio Cloud" : "Stremio Cloud"}
             </span>
           )}
@@ -371,7 +457,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 type="button"
                 onClick={handleSyncClick}
                 disabled={isSyncing}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/30 active:scale-95 transition-all"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-black text-xs font-bold active:scale-95 transition-all"
               >
                 <RefreshCw size={13} className={isSyncing ? "animate-spin" : ""} />
                 <span>{isSyncing ? t("Syncing...") : syncFeedback || t("Sync Now")}</span>
@@ -390,9 +476,9 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
             </div>
           </div>
         ) : (
-          <div className="ios-liquid-glass-card rounded-[22px] border-cyan-500/30 bg-gradient-to-br from-cyan-950/30 via-transparent to-transparent p-4 flex flex-col gap-3.5">
+          <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3.5">
             <div className="flex items-start gap-2.5">
-              <Sparkles size={18} className="text-cyan-400 shrink-0 mt-0.5" />
+              <Sparkles size={18} className="text-white/80 shrink-0 mt-0.5" />
               <div className="flex flex-col">
                 <h3 className="text-[14px] font-semibold text-ink">
                   {t("Sync Across All Your Devices")}
@@ -411,7 +497,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
               <button
                 type="button"
                 onClick={() => setShowNuvioAuth(true)}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold transition-all active:scale-95 shadow-md shadow-cyan-500/20"
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white text-black text-xs font-bold transition-all active:scale-95"
               >
                 <LogIn size={14} />
                 <span>{t("Nuvio Sign In")}</span>
@@ -468,7 +554,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                   setSelfHostStatus("Saved (offline)");
                 }
               }}
-              className="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold shrink-0 active:scale-95"
+              className="px-3 py-2 rounded-xl bg-white text-black text-xs font-bold shrink-0 active:scale-95"
             >
               Connect
             </button>
@@ -480,8 +566,8 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       {/* SECTION: Media Player & Playback */}
       <section className="flex flex-col gap-3">
         <SectionHeader
-          icon={<PlayCircle size={14} className="text-accent" />}
-          title={t(isAndroid() ? "Media Player & Playback" : "Media Player & Playback")}
+          icon={<PlayCircle size={14} className="text-white/65" />}
+          title={t("Media Player & Playback")}
         />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3.5">
           <div className="grid grid-cols-3 gap-2">
@@ -517,7 +603,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                   }
                   className={`py-2.5 px-2 rounded-xl border text-xs font-semibold text-center transition-all ${
                     active
-                      ? "bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-[0_0_12px_rgba(6,182,212,0.25)]"
+                      ? "bg-white border-white text-black"
                       : "ios-liquid-glass-pill text-ink-muted hover:text-ink"
                   }`}
                 >
@@ -612,7 +698,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                     type="button"
                     onClick={() => update({ subFontSize: opt.size })}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
-                      active ? "bg-cyan-500 text-black" : "ios-liquid-glass-pill text-ink-muted"
+                      active ? "bg-white text-black" : "ios-liquid-glass-pill text-ink-muted"
                     }`}
                   >
                     {opt.label}
@@ -627,8 +713,8 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
             <div className="flex items-center gap-1.5">
               {[
                 { label: "White", color: "#ffffff" },
-                { label: "Warm", color: "#fde047" },
-                { label: "Cyan", color: "#38bdf8" },
+                { label: "Silver", color: "#d4d4d8" },
+                { label: "Cream", color: "#f5f5dc" },
               ].map((opt) => {
                 const active = (settings.subFontColor || "#ffffff").toLowerCase() === opt.color;
                 return (
@@ -637,7 +723,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                     type="button"
                     onClick={() => update({ subFontColor: opt.color })}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
-                      active ? "bg-cyan-500 text-black" : "ios-liquid-glass-pill text-ink-muted"
+                      active ? "bg-white text-black" : "ios-liquid-glass-pill text-ink-muted"
                     }`}
                   >
                     <span
@@ -663,7 +749,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                   Reset
                 </button>
               )}
-              <label className="cursor-pointer px-2.5 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-semibold text-cyan-200 active:scale-95">
+              <label className="ios-liquid-glass-pill cursor-pointer px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white active:scale-95">
                 <span className="max-w-[110px] truncate inline-block align-bottom">
                   {settings.subFontFamily || "Upload Font"}
                 </span>
@@ -704,7 +790,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       {/* SECTION: Content Filters & Metadata Keys */}
       <section className="flex flex-col gap-3">
         <SectionHeader
-          icon={<EyeOff size={14} className="text-accent" />}
+          icon={<EyeOff size={14} className="text-white/65" />}
           title={t("Content Filters & Metadata")}
         />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
@@ -777,7 +863,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 setKeysSaved(true);
                 setTimeout(() => setKeysSaved(false), 2500);
               }}
-              className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold active:scale-95"
+              className="px-3.5 py-1.5 rounded-xl bg-white text-black text-xs font-bold active:scale-95"
             >
               {keysSaved ? "Saved!" : "Save Metadata Keys"}
             </button>
@@ -787,7 +873,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
 
       {/* SECTION: AI Search */}
       <section className="flex flex-col gap-3">
-        <SectionHeader icon={<Sparkles size={14} className="text-accent" />} title={t("AI Search")} />
+        <SectionHeader icon={<Sparkles size={14} className="text-white/65" />} title={t("AI Search")} />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-ink">{t("Provider")}</span>
@@ -806,7 +892,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                       setAiSaved(false);
                     }}
                     className={`px-3 py-1 rounded-full text-[11.5px] font-semibold capitalize transition-all ${
-                      active ? "bg-ink text-canvas" : "ios-liquid-glass-pill text-ink-muted"
+                      active ? "bg-white text-black" : "ios-liquid-glass-pill text-ink-muted"
                     }`}
                   >
                     {p === "groq" ? "Groq" : "OpenRouter"}
@@ -838,7 +924,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 setAiSaved(true);
                 setTimeout(() => setAiSaved(false), 2500);
               }}
-              className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold shrink-0 active:scale-95"
+              className="px-3.5 py-2 rounded-xl bg-white text-black text-xs font-bold shrink-0 active:scale-95"
             >
               {aiSaved ? "Saved!" : "Save"}
             </button>
@@ -849,13 +935,13 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       {/* SECTION: Trackers & Scrobbling */}
       <section className="flex flex-col gap-3">
         <SectionHeader
-          icon={<Activity size={14} className="text-emerald-400" />}
+          icon={<Activity size={14} className="text-white/65" />}
           title={t("Trackers & Scrobbling")}
         />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-ink">Trakt</span>
-            <span className={settings.traktAccessToken ? "text-emerald-400 font-semibold" : "text-ink-subtle"}>
+            <span className={settings.traktAccessToken ? "text-[#34C759] font-semibold" : "text-ink-subtle"}>
               {settings.traktAccessToken
                 ? `@${settings.traktUsername || "Connected"}`
                 : "Not connected"}
@@ -883,7 +969,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       <section className="flex flex-col gap-3">
         <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center justify-between">
           <span>{t("Debrid & Streaming Accounts")}</span>
-          <span className="text-[10px] text-cyan-400 font-normal">RD / TorBox / AD / PM</span>
+          <span className="text-[10px] text-white/50 font-normal">RD / TorBox / AD / PM</span>
         </h2>
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
           {[
@@ -924,7 +1010,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                 setDebridSaved(true);
                 setTimeout(() => setDebridSaved(false), 2500);
               }}
-              className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
+              className="px-3.5 py-2 rounded-xl bg-white text-black text-xs font-bold transition-all shrink-0 active:scale-95"
             >
               {debridSaved ? "Saved!" : "Save Keys"}
             </button>
@@ -936,10 +1022,16 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       <section className="flex flex-col gap-3">
         <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center justify-between">
           <span className="flex items-center gap-1.5">
-            <Puzzle size={14} className="text-cyan-400" />
+            <Puzzle size={14} className="text-white/65" />
             {t("Addons Manager")}
           </span>
-          <span className="text-[10px] text-ink-subtle font-normal">{addons.length} installed</span>
+          <button
+            type="button"
+            onClick={() => setOpenHub("addons")}
+            className="text-[11px] font-semibold text-white/80 underline underline-offset-2"
+          >
+            {t("Open Store")}
+          </button>
         </h2>
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
           <div className="flex items-center gap-2">
@@ -969,7 +1061,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                   setAddonBusy(false);
                 }
               }}
-              className="flex items-center gap-1 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
+              className="flex items-center gap-1 px-3 py-2 rounded-xl bg-white disabled:opacity-40 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
             >
               <Plus size={14} />
               <span>{addonBusy ? "..." : "Install"}</span>
@@ -978,7 +1070,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
           {addonError && <p className="text-[11px] text-danger">{addonError}</p>}
           {addons.length === 0 ? (
             <p className="text-[11px] text-ink-subtle">
-              {t("No standalone addons installed yet. Paste a manifest URL or sign in to sync.")}
+              {t("No standalone addons installed yet. Open Addon Store or paste a manifest URL.")}
             </p>
           ) : (
             <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
@@ -1041,7 +1133,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
 
       {/* SECTION: Downloads & Storage */}
       <section className="flex flex-col gap-3">
-        <SectionHeader icon={<Film size={14} className="text-cyan-400" />} title={t("Downloads & Storage")} />
+        <SectionHeader icon={<Film size={14} className="text-white/65" />} title={t("Downloads & Storage")} />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
           <ToggleRow
             label={t("Wi-Fi Only Downloads")}
@@ -1087,7 +1179,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       <section className="flex flex-col gap-3">
         <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.16em] text-ink-subtle flex items-center justify-between">
           <span>{t("Usenet (NNTP) Server")}</span>
-          <span className="text-[10px] text-cyan-400 font-normal">Optional</span>
+          <span className="text-[10px] text-white/50 font-normal">Optional</span>
         </h2>
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-2.5">
           <div className="grid grid-cols-3 gap-2">
@@ -1166,7 +1258,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                     setTimeout(() => setNntpStatus(null), 2500);
                   } catch {}
                 }}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold active:scale-95"
+                className="px-3 py-1.5 rounded-xl bg-white text-black text-xs font-bold active:scale-95"
               >
                 Save
               </button>
@@ -1178,7 +1270,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       {/* SECTION: Optional External Devices (Projector & Remote) */}
       <section className="flex flex-col gap-3">
         <SectionHeader
-          icon={<Projector size={14} className="text-amber-400" />}
+          icon={<Projector size={14} className="text-white/65" />}
           title={t("External Devices & Remote (Optional)")}
         />
         <div className="ios-liquid-glass-card rounded-[22px] p-4 flex flex-col gap-3">
@@ -1229,7 +1321,7 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
                   setProjectorHostSaved(true);
                   setTimeout(() => setProjectorHostSaved(false), 2500);
                 }}
-                className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition-all shrink-0 active:scale-95"
+                className="px-3 py-2 rounded-xl bg-white text-black text-xs font-bold transition-all shrink-0 active:scale-95"
               >
                 {projectorHostSaved ? "Saved!" : "Save"}
               </button>
@@ -1304,6 +1396,19 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
         )}
       </section>
 
+      {/* Fullscreen Hub Modals */}
+      {openHub === "addons" && (
+        <HubModal title={t("Addon Store")} onClose={() => { setOpenHub(null); reloadAddons(); }}>
+          <MobileAddonStore />
+        </HubModal>
+      )}
+      {openHub === "calendar" && (
+        <HubModal title={t("Release Calendar")} onClose={() => setOpenHub(null)}>
+          <MobileCalendar />
+        </HubModal>
+      )}
+      {openHub === "wrapped" && <MobileWrapped onClose={() => setOpenHub(null)} />}
+
       {switching && <MobileWhosWatching onClose={() => setSwitching(false)} />}
       {showNuvioAuth && (
         <NuvioAuthModal
@@ -1312,6 +1417,40 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
         />
       )}
       {showStremioAuth && <AuthModal onClose={() => setShowStremioAuth(false)} />}
+    </div>
+  );
+}
+
+function HubModal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-canvas">
+      <div
+        className="flex items-center justify-between px-5 pb-2 border-b border-white/10"
+        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)" }}
+      >
+        <span className="text-xs font-bold uppercase tracking-[0.16em] text-white/55">{title}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ios-liquid-glass-pill flex h-8 w-8 items-center justify-center rounded-full text-white active:scale-95"
+        >
+          <X size={16} />
+        </button>
+      </div>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -1341,7 +1480,7 @@ function ToggleRow({
         type="button"
         onClick={onToggle}
         className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all shrink-0 ${
-          value ? "bg-cyan-500 text-black" : "ios-liquid-glass-pill text-ink-muted"
+          value ? "bg-[#34C759] text-white" : "ios-liquid-glass-pill text-ink-muted"
         }`}
       >
         {value ? "On" : "Off"}
@@ -1358,12 +1497,12 @@ function StylePreview({ kind, label }: { kind: MobileRemoteStyle; label: string 
       onClick={() => setMobileRemoteStyle(kind)}
       className={`relative flex flex-col items-center gap-3 rounded-2xl border p-4 transition-colors ${
         active
-          ? "border-accent bg-white/[0.08] ring-1 ring-accent"
+          ? "border-white bg-white/[0.10] ring-1 ring-white"
           : "ios-liquid-glass-pill border-white/10"
       }`}
     >
       {active && (
-        <span className="absolute end-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-canvas">
+        <span className="absolute end-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-black">
           <Check size={12} strokeWidth={3} />
         </span>
       )}

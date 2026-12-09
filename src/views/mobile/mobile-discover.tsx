@@ -165,7 +165,7 @@ export function MobileDiscover() {
         <button
           type="button"
           onClick={() => setShowBlendModal(true)}
-          className="flex items-center gap-2 rounded-full bg-pink-500/20 px-4 py-2 text-xs font-bold text-pink-400 border border-pink-500/30 hover:bg-pink-500/30 transition active:scale-95"
+          className="ios-liquid-glass-pill flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white/90 hover:text-white transition active:scale-95"
         >
           <Heart size={14} className="fill-current" />
           <span>Movie Night Taste Blend</span>

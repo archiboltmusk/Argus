@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useSettings, type Settings } from "@/lib/settings";
 import { installFromUrl } from "@/lib/addon-store";
+import { CURATED_COMMUNITY_DIRECTORY } from "@/lib/community-addons-directory";
 import { useT } from "@/lib/i18n";
 
 export const IOS_ONBOARDED_KEY = "argus.ios.onboarded.v1";
@@ -52,6 +53,10 @@ export function readGlassStyle(): "clear" | "tinted" {
 
 const TOTAL_STEPS = 4;
 
+const STARTER_ADDONS = CURATED_COMMUNITY_DIRECTORY.filter((a) =>
+  ["tmdb-addon", "opensubtitles-v3", "cyberflix", "anime-kitsu"].includes(a.id),
+).slice(0, 4);
+
 export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
   const t = useT();
   const { settings, update } = useSettings();
@@ -62,6 +67,8 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
   const [addonUrl, setAddonUrl] = useState("");
   const [addonStatus, setAddonStatus] = useState<string | null>(null);
   const [addonBusy, setAddonBusy] = useState(false);
+  const [installedStarterIds, setInstalledStarterIds] = useState<Record<string, boolean>>({});
+  const [starterBusyId, setStarterBusyId] = useState<string | null>(null);
 
   const finish = () => {
     if (rdKey.trim() || tbKey.trim()) {
@@ -89,21 +96,34 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
     }
   };
 
+  const handleInstallStarter = async (id: string, url: string) => {
+    if (starterBusyId || installedStarterIds[id]) return;
+    setStarterBusyId(id);
+    try {
+      await installFromUrl(url);
+      setInstalledStarterIds((prev) => ({ ...prev, [id]: true }));
+    } catch {
+      // ignore
+    } finally {
+      setStarterBusyId(null);
+    }
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-canvas px-6"
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-[#000000] px-6"
       style={{
         paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)",
         paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 24px)",
       }}
     >
-      {/* Ambient Liquid Glass glow */}
+      {/* Subtle Monochrome Studio Glow */}
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
-        <div className="absolute -top-24 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-cyan-500/20 blur-[90px]" />
-        <div className="absolute bottom-12 -right-16 h-64 w-64 rounded-full bg-indigo-500/15 blur-[90px]" />
+        <div className="absolute -top-28 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-white/[0.06] blur-[100px]" />
+        <div className="absolute bottom-10 -right-16 h-64 w-64 rounded-full bg-white/[0.03] blur-[100px]" />
       </div>
 
       {/* Top Bar: Step Dots + Skip */}
@@ -114,10 +134,10 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
               key={i}
               className={`h-1.5 rounded-full transition-all duration-300 ${
                 i === step
-                  ? "w-6 bg-cyan-400"
+                  ? "w-6 bg-white"
                   : i < step
-                    ? "w-2.5 bg-cyan-400/50"
-                    : "w-2 bg-white/20"
+                    ? "w-2.5 bg-white/45"
+                    : "w-2 bg-white/15"
               }`}
             />
           ))}
@@ -135,17 +155,17 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
       <div className="relative z-10 my-auto flex flex-col gap-6 py-6">
         {step === 0 && (
           <div className="flex flex-col items-center text-center gap-5">
-            <div className="ios-liquid-glass flex h-24 w-24 items-center justify-center rounded-[28px] shadow-2xl">
-              <Eye size={44} className="text-cyan-400" strokeWidth={1.8} />
+            <div className="ios-liquid-glass flex h-24 w-24 items-center justify-center rounded-[28px] shadow-2xl border border-white/15">
+              <Eye size={42} className="text-white" strokeWidth={1.75} />
             </div>
             <div className="flex flex-col gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-400">
+              <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/55">
                 Argus for iPhone
               </span>
               <h1 className="font-display text-[32px] font-semibold leading-tight tracking-tight text-white">
                 Your Cinema, Standalone
               </h1>
-              <p className="mx-auto max-w-[300px] text-[14.5px] leading-relaxed text-white/70">
+              <p className="mx-auto max-w-[300px] text-[14.5px] leading-relaxed text-white/65">
                 Stream movies, series, anime, and live TV directly on your iPhone—no Mac or TV required.
               </p>
             </div>
@@ -160,12 +180,12 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                 {
                   icon: Sparkles,
                   title: "iOS 27 Liquid Glass",
-                  desc: "Translucent surfaces, floating capsules, and smooth native physics",
+                  desc: "Monochrome optical glass surfaces, floating capsules, and native physics",
                 },
                 {
                   icon: Puzzle,
                   title: "Addons, Debrid & Sync",
-                  desc: "Bring your Stremio addons, Real-Debrid, TorBox, or Nuvio Cloud",
+                  desc: "Built-in Addon Store, Real-Debrid, TorBox, and Nuvio Cloud",
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -174,12 +194,12 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                     key={item.title}
                     className="ios-liquid-glass-card flex items-center gap-3.5 rounded-2xl p-3.5"
                   >
-                    <span className="ios-liquid-glass-pill flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-cyan-300">
+                    <span className="ios-liquid-glass-pill flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white">
                       <Icon size={18} />
                     </span>
                     <div className="min-w-0">
                       <p className="text-[14px] font-semibold text-white">{item.title}</p>
-                      <p className="text-[12px] text-white/65 leading-snug">{item.desc}</p>
+                      <p className="text-[12px] text-white/60 leading-snug">{item.desc}</p>
                     </div>
                   </div>
                 );
@@ -191,14 +211,14 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
         {step === 1 && (
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-cyan-400">
-                <Palette size={18} />
+              <div className="flex items-center gap-2 text-white/70">
+                <Palette size={17} />
                 <span className="text-[11px] font-bold uppercase tracking-[0.2em]">Appearance</span>
               </div>
               <h2 className="font-display text-[26px] font-semibold text-white">
                 Liquid Glass &amp; Look
               </h2>
-              <p className="text-[13.5px] text-white/65">
+              <p className="text-[13.5px] text-white/60">
                 Choose how translucent glass surfaces look across tabs, sheets, and player HUD.
               </p>
             </div>
@@ -213,7 +233,7 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                 {
                   id: "tinted" as const,
                   title: "Tinted Glass",
-                  desc: "Higher contrast cyan-dark frost",
+                  desc: "Deeper noir frost for high contrast",
                 },
               ].map((opt) => {
                 const active = glassStyle === opt.id;
@@ -226,32 +246,32 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                       applyGlassStyle(opt.id);
                     }}
                     className={`ios-liquid-glass-card relative flex flex-col gap-2 rounded-2xl p-4 text-left transition-all ${
-                      active ? "ring-2 ring-cyan-400" : ""
+                      active ? "ring-2 ring-white" : ""
                     }`}
                   >
                     {active && (
-                      <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400 text-black">
+                      <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-white text-black">
                         <Check size={12} strokeWidth={3} />
                       </span>
                     )}
                     <span className="text-[15px] font-semibold text-white">{opt.title}</span>
-                    <span className="text-[12px] text-white/65 leading-snug">{opt.desc}</span>
+                    <span className="text-[12px] text-white/60 leading-snug">{opt.desc}</span>
                   </button>
                 );
               })}
             </div>
 
             <div className="ios-liquid-glass-card flex flex-col gap-3 rounded-2xl p-4">
-              <span className="text-[12px] font-semibold uppercase tracking-wider text-white/60">
+              <span className="text-[12px] font-semibold uppercase tracking-wider text-white/55">
                 Theme Preset
               </span>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: "cool-grey", label: "Argus Studio" },
                   { id: "noir", label: "Noir" },
-                  { id: "tokyo-night", label: "Royal" },
+                  { id: "cool-grey", label: "Studio" },
+                  { id: "tokyo-night", label: "Midnight" },
                 ].map((th) => {
-                  const active = (settings.theme?.preset || "cool-grey") === th.id;
+                  const active = (settings.theme?.preset || "noir") === th.id;
                   return (
                     <button
                       key={th.id}
@@ -266,8 +286,8 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                       }
                       className={`rounded-xl py-2.5 text-xs font-semibold transition-all ${
                         active
-                          ? "bg-cyan-400 text-black font-bold"
-                          : "bg-white/[0.08] text-white/80"
+                          ? "bg-white text-black font-bold"
+                          : "bg-white/[0.08] text-white/75"
                       }`}
                     >
                       {th.label}
@@ -280,21 +300,56 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
         )}
 
         {step === 2 && (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-cyan-400">
-                <KeyRound size={18} />
+              <div className="flex items-center gap-2 text-white/70">
+                <KeyRound size={17} />
                 <span className="text-[11px] font-bold uppercase tracking-[0.2em]">
-                  Sources (Optional)
+                  Sources &amp; Addons
                 </span>
               </div>
               <h2 className="font-display text-[26px] font-semibold text-white">
-                Debrid &amp; Addons
+                Starter Addons &amp; Debrid
               </h2>
-              <p className="text-[13.5px] text-white/65">
-                On iPhone, Debrid unlocks instant 4K/1080p cached streams without needing a PC. You can also add these later in Profile.
+              <p className="text-[13.5px] text-white/60">
+                Tap to add starter catalogs &amp; subtitles, or paste your Debrid key for instant 4K playback.
               </p>
             </div>
+
+            {STARTER_ADDONS.length > 0 && (
+              <div className="ios-liquid-glass-card flex flex-col gap-2.5 rounded-2xl p-4">
+                <span className="text-[11.5px] font-semibold uppercase tracking-wider text-white/55">
+                  Starter Addon Pack
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {STARTER_ADDONS.map((addon) => {
+                    const added = !!installedStarterIds[addon.id];
+                    const busy = starterBusyId === addon.id;
+                    return (
+                      <button
+                        key={addon.id}
+                        type="button"
+                        disabled={added || !!starterBusyId}
+                        onClick={() => void handleInstallStarter(addon.id, addon.manifestUrl)}
+                        className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-all active:scale-95 ${
+                          added
+                            ? "bg-white text-black"
+                            : "bg-white/[0.08] text-white/90 hover:bg-white/[0.12]"
+                        }`}
+                      >
+                        <span className="truncate">{addon.name}</span>
+                        {added ? (
+                          <Check size={13} strokeWidth={3} className="shrink-0" />
+                        ) : (
+                          <Plus size={13} className="shrink-0 opacity-75" />
+                        )}
+                        {busy && <span className="sr-only">Installing</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="ios-liquid-glass-card flex flex-col gap-3 rounded-2xl p-4">
               <div className="flex flex-col gap-1">
@@ -306,7 +361,7 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                   value={rdKey}
                   onChange={(e) => setRdKey(e.target.value)}
                   placeholder="Optional · Paste Real-Debrid key"
-                  className="ios-liquid-glass-input w-full rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                  className="ios-liquid-glass-input w-full rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/60"
                 />
               </div>
               <div className="flex flex-col gap-1">
@@ -316,14 +371,14 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                   value={tbKey}
                   onChange={(e) => setTbKey(e.target.value)}
                   placeholder="Optional · Paste TorBox key"
-                  className="ios-liquid-glass-input w-full rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                  className="ios-liquid-glass-input w-full rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/60"
                 />
               </div>
             </div>
 
-            <div className="ios-liquid-glass-card flex flex-col gap-2.5 rounded-2xl p-4">
+            <div className="ios-liquid-glass-card flex flex-col gap-2 rounded-2xl p-4">
               <label className="text-[11.5px] font-medium text-white/75">
-                Install Addon (Manifest URL)
+                Custom Addon (Manifest URL)
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -331,19 +386,19 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
                   value={addonUrl}
                   onChange={(e) => setAddonUrl(e.target.value)}
                   placeholder="https://.../manifest.json"
-                  className="ios-liquid-glass-input flex-1 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+                  className="ios-liquid-glass-input flex-1 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/60"
                 />
                 <button
                   type="button"
                   disabled={addonBusy || !addonUrl.trim()}
                   onClick={() => void handleInstallAddon()}
-                  className="flex items-center gap-1 rounded-xl bg-cyan-400 px-3.5 py-2.5 text-xs font-bold text-black disabled:opacity-45 active:scale-95"
+                  className="flex items-center gap-1 rounded-xl bg-white px-3.5 py-2.5 text-xs font-bold text-black disabled:opacity-40 active:scale-95"
                 >
                   <Plus size={14} />
                   <span>{addonBusy ? "..." : "Add"}</span>
                 </button>
               </div>
-              {addonStatus && <p className="text-[11.5px] text-cyan-300">{addonStatus}</p>}
+              {addonStatus && <p className="text-[11.5px] text-white/80">{addonStatus}</p>}
             </div>
           </div>
         )}
@@ -351,14 +406,14 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
         {step === 3 && (
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-cyan-400">
-                <Shield size={18} />
+              <div className="flex items-center gap-2 text-white/70">
+                <Shield size={17} />
                 <span className="text-[11px] font-bold uppercase tracking-[0.2em]">Preferences</span>
               </div>
               <h2 className="font-display text-[26px] font-semibold text-white">
                 Playback &amp; Filters
               </h2>
-              <p className="text-[13.5px] text-white/65">
+              <p className="text-[13.5px] text-white/60">
                 Tailor your default iPhone player and catalog filters.
               </p>
             </div>
@@ -367,7 +422,7 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[14px] font-semibold text-white">Default Player</p>
-                  <p className="text-[11.5px] text-white/60">
+                  <p className="text-[11.5px] text-white/55">
                     Argus Native plays MKV, HDR &amp; ASS subs in-app
                   </p>
                 </div>
@@ -427,9 +482,9 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
             </div>
 
             <div className="ios-liquid-glass-card flex items-center gap-3 rounded-2xl p-3.5 text-xs text-white/70">
-              <Film size={16} className="shrink-0 text-cyan-400" />
+              <Film size={16} className="shrink-0 text-white/80" />
               <span>
-                You can connect a Mac/TV Remote or sign in to Nuvio/Stremio Cloud anytime in Profile.
+                You can browse the full Addon Store, Release Calendar, or sign in to Nuvio/Stremio Cloud anytime in Profile.
               </span>
             </div>
           </div>
@@ -453,7 +508,7 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
             if (step < TOTAL_STEPS - 1) setStep((s) => s + 1);
             else finish();
           }}
-          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-cyan-400 py-3.5 text-[15px] font-bold text-black shadow-[0_8px_28px_-6px_rgba(34,211,238,0.55)] active:scale-[0.98] transition-transform"
+          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-white py-3.5 text-[15px] font-bold text-black shadow-[0_10px_28px_-6px_rgba(255,255,255,0.28)] active:scale-[0.98] transition-transform"
         >
           <span>{step < TOTAL_STEPS - 1 ? t("Continue") : t("Start Watching")}</span>
           <ChevronRight size={18} strokeWidth={2.5} />
@@ -479,7 +534,7 @@ function ToggleRow({
         type="button"
         onClick={onToggle}
         className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
-          value ? "bg-cyan-400 text-black" : "bg-white/10 text-white/70"
+          value ? "bg-white text-black" : "bg-white/10 text-white/65"
         }`}
       >
         {value ? "On" : "Off"}

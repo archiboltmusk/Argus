@@ -1,37 +1,43 @@
-import { Bookmark, Home, MonitorSmartphone, Tv, User } from "lucide-react";
+import { useEffect, useState, type ComponentType } from "react";
+import { Bookmark, Calendar, Home, MonitorSmartphone, Puzzle, Tv, User } from "lucide-react";
 import { Search } from "@/components/icons/search-icon";
-import type { ComponentType } from "react";
 import { useProfiles } from "@/lib/profiles";
 import { useT } from "@/lib/i18n";
 import { safeMediaUrl } from "@/lib/security/url";
 import { useMobileRemote } from "./mobile-remote";
 import { useSheetLock } from "./mobile-sheet-lock";
 
-export type MobileTab = "remote" | "live" | "search" | "home" | "mystuff" | "profile";
+export type MobileTab = "remote" | "live" | "search" | "home" | "mystuff" | "addons" | "calendar" | "profile";
+export type DynamicTabOption = "addons" | "calendar" | "none";
 
-const STANDALONE_TABS: Array<{
+export const DYNAMIC_TAB_KEY = "argus.mobile.dynamicTab";
+
+export function readDynamicTab(): DynamicTabOption {
+  try {
+    const v = localStorage.getItem(DYNAMIC_TAB_KEY);
+    if (v === "calendar" || v === "none") return v;
+  } catch {}
+  return "addons";
+}
+
+export function writeDynamicTab(next: DynamicTabOption) {
+  try {
+    localStorage.setItem(DYNAMIC_TAB_KEY, next);
+    window.dispatchEvent(new CustomEvent("argus:dynamic-tab-change", { detail: next }));
+  } catch {}
+}
+
+type TabDef = {
   id: MobileTab;
   label: string;
   icon: ComponentType<{ size?: number | string; className?: string; strokeWidth?: number }>;
-}> = [
+};
+
+const BASE_TABS: TabDef[] = [
   { id: "home", label: "Home", icon: Home },
   { id: "search", label: "Search", icon: Search },
   { id: "live", label: "Live", icon: Tv },
   { id: "mystuff", label: "My Stuff", icon: Bookmark },
-  { id: "profile", label: "Profile", icon: User },
-];
-
-const CONNECTED_TABS: Array<{
-  id: MobileTab;
-  label: string;
-  icon: ComponentType<{ size?: number | string; className?: string; strokeWidth?: number }>;
-}> = [
-  { id: "home", label: "Home", icon: Home },
-  { id: "search", label: "Search", icon: Search },
-  { id: "live", label: "Live", icon: Tv },
-  { id: "mystuff", label: "My Stuff", icon: Bookmark },
-  { id: "remote", label: "Remote", icon: MonitorSmartphone },
-  { id: "profile", label: "Profile", icon: User },
 ];
 
 const TAB_BAR_SLIDE_CSS = `
@@ -64,9 +70,30 @@ export function BottomTabBar({
   const { activeProfile } = useProfiles();
   const { sheetOpen } = useSheetLock();
   const avatar = snapshot.profile?.avatar ?? activeProfile?.avatar ?? null;
-  const color = snapshot.profile?.color ?? activeProfile?.color ?? "oklch(0.78 0.13 60)";
+  const color = snapshot.profile?.color ?? activeProfile?.color ?? "rgba(255, 255, 255, 0.16)";
   const pname = snapshot.profile?.name ?? activeProfile?.name ?? "";
-  const tabs = connected ? CONNECTED_TABS : STANDALONE_TABS;
+  const [dynamicTab, setDynamicTab] = useState<DynamicTabOption>(readDynamicTab);
+
+  useEffect(() => {
+    const onUpdate = () => setDynamicTab(readDynamicTab());
+    window.addEventListener("argus:dynamic-tab-change", onUpdate);
+    window.addEventListener("storage", onUpdate);
+    return () => {
+      window.removeEventListener("argus:dynamic-tab-change", onUpdate);
+      window.removeEventListener("storage", onUpdate);
+    };
+  }, []);
+
+  const tabs: TabDef[] = [...BASE_TABS];
+  if (dynamicTab === "addons") {
+    tabs.push({ id: "addons", label: "Addons", icon: Puzzle });
+  } else if (dynamicTab === "calendar") {
+    tabs.push({ id: "calendar", label: "Calendar", icon: Calendar });
+  }
+  if (connected) {
+    tabs.push({ id: "remote", label: "Remote", icon: MonitorSmartphone });
+  }
+  tabs.push({ id: "profile", label: "Profile", icon: User });
 
   return (
     <nav

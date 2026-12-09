@@ -824,7 +824,7 @@ private struct ArgusAirPlayButton: UIViewRepresentable {
         let picker = AVRoutePickerView()
         picker.prioritizesVideoDevices = true
         picker.tintColor = .white
-        picker.activeTintColor = UIColor(red: 0.35, green: 0.85, blue: 0.95, alpha: 1.0)
+        picker.activeTintColor = .white
         return picker
     }
 
@@ -876,7 +876,7 @@ public struct ArgusMPVPlayerView: View {
     @State private var pinchApplied = false
     @State private var copiedUrl = false
 
-    private let accent = Color(red: 0.35, green: 0.85, blue: 0.95)
+    private let accent = Color.white
 
     public init(
         request: ArgusPlaybackRequest,
@@ -1258,8 +1258,9 @@ public struct ArgusMPVPlayerView: View {
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
+            .padding(.leading, max(geo.safeAreaInsets.leading, 14))
+            .padding(.trailing, max(geo.safeAreaInsets.trailing, 14))
+            .padding(.top, max(geo.safeAreaInsets.top + 8, 16))
 
             Spacer()
 
@@ -1476,8 +1477,9 @@ public struct ArgusMPVPlayerView: View {
                     .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 10)
+                .padding(.leading, max(geo.safeAreaInsets.leading, 14))
+                .padding(.trailing, max(geo.safeAreaInsets.trailing, 14))
+                .padding(.bottom, max(geo.safeAreaInsets.bottom + 8, 16))
             }
         }
     }

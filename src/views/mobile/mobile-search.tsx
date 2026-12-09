@@ -496,12 +496,9 @@ function AwardsCard({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title={t("Awards")}
       caption={t("Oscar, SAG, BAFTA winners")}
-      wash="from-[oklch(0.83_0.10_85_/_0.14)]"
+      wash="from-white/[0.08]"
       art={
-        <span
-          className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.25)]"
-          style={{ color: "oklch(0.83 0.10 85)" }}
-        >
+        <span className="text-white/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
           <Laurel size={48}>
             <AwardMarkCycle />
           </Laurel>
@@ -639,47 +636,29 @@ function PosterCard({ src, className }: { src: string; className: string }) {
   );
 }
 
+const NOIR_GENRE_CARD = {
+  from: "oklch(0.22 0 0)",
+  to: "oklch(0.10 0 0)",
+  ink: "#f5f5f7",
+};
+
 const GENRE_PALETTE: Record<string, { from: string; to: string; ink: string }> = {
-  Action: { from: "oklch(0.40 0.18 25)", to: "oklch(0.18 0.10 20)", ink: "oklch(0.96 0.02 25)" },
-  Adventure: {
-    from: "oklch(0.45 0.14 145)",
-    to: "oklch(0.20 0.10 155)",
-    ink: "oklch(0.96 0.02 145)",
-  },
-  Animation: {
-    from: "oklch(0.50 0.16 200)",
-    to: "oklch(0.20 0.10 195)",
-    ink: "oklch(0.96 0.02 200)",
-  },
-  Comedy: { from: "oklch(0.55 0.16 75)", to: "oklch(0.22 0.08 60)", ink: "oklch(0.96 0.02 80)" },
-  Crime: { from: "oklch(0.32 0.10 50)", to: "oklch(0.14 0.04 30)", ink: "oklch(0.95 0.04 60)" },
-  Documentary: {
-    from: "oklch(0.36 0.10 145)",
-    to: "oklch(0.18 0.06 150)",
-    ink: "oklch(0.96 0.02 145)",
-  },
-  Drama: { from: "oklch(0.36 0.12 240)", to: "oklch(0.18 0.06 230)", ink: "oklch(0.96 0.02 240)" },
-  Family: { from: "oklch(0.50 0.13 100)", to: "oklch(0.20 0.08 110)", ink: "oklch(0.96 0.02 100)" },
-  Fantasy: {
-    from: "oklch(0.42 0.14 320)",
-    to: "oklch(0.18 0.08 305)",
-    ink: "oklch(0.96 0.02 320)",
-  },
-  Horror: { from: "oklch(0.30 0.10 15)", to: "oklch(0.10 0.04 20)", ink: "oklch(0.94 0.02 20)" },
-  Mystery: { from: "oklch(0.32 0.10 95)", to: "oklch(0.14 0.06 80)", ink: "oklch(0.95 0.04 90)" },
-  Romance: { from: "oklch(0.45 0.15 0)", to: "oklch(0.20 0.08 350)", ink: "oklch(0.96 0.02 0)" },
-  "Sci-Fi": {
-    from: "oklch(0.38 0.16 285)",
-    to: "oklch(0.18 0.10 280)",
-    ink: "oklch(0.96 0.02 285)",
-  },
-  Thriller: {
-    from: "oklch(0.32 0.10 200)",
-    to: "oklch(0.14 0.04 220)",
-    ink: "oklch(0.96 0.02 220)",
-  },
-  War: { from: "oklch(0.32 0.06 70)", to: "oklch(0.14 0.04 60)", ink: "oklch(0.95 0.02 75)" },
-  Western: { from: "oklch(0.45 0.12 55)", to: "oklch(0.18 0.08 35)", ink: "oklch(0.96 0.04 60)" },
+  Action: NOIR_GENRE_CARD,
+  Adventure: NOIR_GENRE_CARD,
+  Animation: NOIR_GENRE_CARD,
+  Comedy: NOIR_GENRE_CARD,
+  Crime: NOIR_GENRE_CARD,
+  Documentary: NOIR_GENRE_CARD,
+  Drama: NOIR_GENRE_CARD,
+  Family: NOIR_GENRE_CARD,
+  Fantasy: NOIR_GENRE_CARD,
+  Horror: NOIR_GENRE_CARD,
+  Mystery: NOIR_GENRE_CARD,
+  Romance: NOIR_GENRE_CARD,
+  "Sci-Fi": NOIR_GENRE_CARD,
+  Thriller: NOIR_GENRE_CARD,
+  War: NOIR_GENRE_CARD,
+  Western: NOIR_GENRE_CARD,
 };
 
 function GenreTile({

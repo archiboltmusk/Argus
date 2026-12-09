@@ -9,6 +9,8 @@ import { MobileLive } from "./mobile-live";
 import { MobileProfile } from "./mobile-profile";
 import { MobileSearch } from "./mobile-search";
 import { MobileLibrary } from "./mobile-library";
+import { MobileAddonStore } from "./mobile-addon-store";
+import { MobileCalendar } from "./mobile-calendar";
 import { DpadRemote } from "./dpad-remote";
 import { BottomTabBar, type MobileTab } from "./bottom-tab-bar";
 import { MobileRemoteProvider, useMobileRemote } from "./mobile-remote";
@@ -127,6 +129,20 @@ function ShellBody() {
           {seen.has("mystuff") && (
             <BrowseScroll>
               <MobileLibrary />
+            </BrowseScroll>
+          )}
+        </TabLayer>
+        <TabLayer active={tab === "addons"}>
+          {seen.has("addons") && (
+            <BrowseScroll>
+              <MobileAddonStore />
+            </BrowseScroll>
+          )}
+        </TabLayer>
+        <TabLayer active={tab === "calendar"}>
+          {seen.has("calendar") && (
+            <BrowseScroll>
+              <MobileCalendar />
             </BrowseScroll>
           )}
         </TabLayer>
