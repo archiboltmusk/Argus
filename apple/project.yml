@@ -14,6 +14,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: ArgusIOS/ArgusIOSApp.swift
+      - path: ArgusIOS/Assets.xcassets
       - path: ../dist-web
         type: folder
         buildPhase: resources

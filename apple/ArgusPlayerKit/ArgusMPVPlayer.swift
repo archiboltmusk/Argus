@@ -113,6 +113,7 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var playbackSpeed: Double = 1.0
     @Published public var subtitleDelaySeconds: Double = 0
     @Published public var subtitleScale: Double = 1.0
+    @Published public var subtitlePosition: Int = 100
     @Published public var aspectMode: ArgusAspectMode = .fit
     @Published public var volumePercent: Double = 100
     @Published public var isMuted = false
@@ -268,8 +269,9 @@ public final class ArgusMPVController: ObservableObject {
                     if dur.isFinite && dur > 0 {
                         self.durationSeconds = dur
                     }
-                    if req.startPositionMs > 0 {
-                        let target = CMTime(seconds: req.startPositionMs / 1000.0, preferredTimescale: 600)
+                    let resumeSec = self.positionSeconds > 1 ? self.positionSeconds : (req.startPositionMs / 1000.0)
+                    if resumeSec > 0 {
+                        let target = CMTime(seconds: resumeSec, preferredTimescale: 600)
                         await player.seek(to: target)
                     }
                     player.play()
@@ -311,6 +313,24 @@ public final class ArgusMPVController: ObservableObject {
 
     public func currentAVPlayer() -> AVPlayer? {
         avPlayer
+    }
+
+    public func switchToMPVEngine() {
+        guard let req = lastRequest else { return }
+        let resumeMs = max(req.startPositionMs, positionSeconds * 1000.0)
+        let updated = ArgusPlaybackRequest(
+            url: req.url,
+            title: req.title,
+            mediaType: req.mediaType,
+            mediaId: req.mediaId,
+            subtitleUrl: req.subtitleUrl,
+            startPositionMs: resumeMs,
+            preferredAudioLang: req.preferredAudioLang,
+            preferredSubLang: req.preferredSubLang,
+            subtitleDelaySeconds: subtitleDelaySeconds,
+            badges: req.badges
+        )
+        load(request: updated)
     }
 
     private func teardownAVFallback() {
@@ -439,6 +459,12 @@ public final class ArgusMPVController: ObservableObject {
         subtitleScale = scale
         guard let mpv else { return }
         mpv_set_property_string(mpv, "sub-scale", String(format: "%.2f", scale))
+    }
+
+    public func setSubtitlePosition(_ pos: Int) {
+        subtitlePosition = pos
+        guard let mpv else { return }
+        mpv_set_property_string(mpv, "sub-pos", "\(pos)")
     }
 
     public func setAspectMode(_ mode: ArgusAspectMode) {
@@ -766,16 +792,29 @@ public final class ArgusMPVController: ObservableObject {
 private final class ArgusMetalHostView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    var onReadyToAttach: ((CAMetalLayer) -> Void)?
+    private var didAttach = false
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let scale = window?.screen.scale ?? UIScreen.main.scale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentScaleFactor = scale
         metalLayer.contentsScale = scale
-        metalLayer.frame = bounds
         metalLayer.drawableSize = CGSize(
-            width: max(1, bounds.width * scale),
-            height: max(1, bounds.height * scale)
+            width: max(1, (bounds.width * scale).rounded()),
+            height: max(1, (bounds.height * scale).rounded())
         )
+        CATransaction.commit()
+        if !didAttach && bounds.width > 10 && bounds.height > 10 {
+            didAttach = true
+            let layer = metalLayer
+            let attach = onReadyToAttach
+            Task { @MainActor in
+                attach?(layer)
+            }
+        }
     }
 }
 
@@ -786,24 +825,29 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
     public func makeUIView(context: Context) -> UIView {
         let view = ArgusMetalHostView()
         view.backgroundColor = .black
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.metalLayer.contentsScale = UIScreen.main.scale
+        #if targetEnvironment(simulator)
+        view.metalLayer.pixelFormat = .bgra8Unorm
+        view.metalLayer.colorspace = CGColorSpaceCreateDeviceRGB()
+        #else
         view.metalLayer.pixelFormat = .rgba16Float
-        #if os(iOS)
         if #available(iOS 16.0, *) {
             view.metalLayer.wantsExtendedDynamicRangeContent = true
         }
-        #endif
         if let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) {
             view.metalLayer.colorspace = pq
         }
-        let metalLayer = view.metalLayer
-        Task { @MainActor in
-            controller.attach(metalLayer: metalLayer, initialRequest: request)
+        #endif
+        view.onReadyToAttach = { [weak controller] layer in
+            controller?.attach(metalLayer: layer, initialRequest: request)
         }
         return view
     }
 
-    public func updateUIView(_ uiView: UIView, context: Context) {}
+    public func updateUIView(_ uiView: UIView, context: Context) {
+        uiView.setNeedsLayout()
+    }
 }
 
 #if os(iOS) && canImport(AVKit)
@@ -882,6 +926,7 @@ public struct ArgusMPVPlayerView: View {
     @State private var pinchApplied = false
     @State private var copiedUrl = false
     @State private var skipRippleForward: Bool?
+    @State private var showStreamStats = false
 
     private let accent = Color.white
 
@@ -1325,6 +1370,32 @@ public struct ArgusMPVPlayerView: View {
                         }
 
                         Menu {
+                            Section("Player Engine") {
+                                Button {
+                                    if controller.usingAVFallback {
+                                        controller.switchToMPVEngine()
+                                        flashSeekToast("Switched to libmpv")
+                                    } else {
+                                        controller.switchToAVPlayerFallback()
+                                        flashSeekToast("Switched to Apple Native")
+                                    }
+                                    revealHud()
+                                } label: {
+                                    Label(
+                                        controller.usingAVFallback ? "Switch to libmpv (MKV/HDR)" : "Switch to Apple Native (AVPlayer)",
+                                        systemImage: "arrow.triangle.2.circlepath"
+                                    )
+                                }
+                                Button {
+                                    showStreamStats.toggle()
+                                    revealHud()
+                                } label: {
+                                    Label(
+                                        showStreamStats ? "Hide Stream Info" : "Show Stream Info",
+                                        systemImage: showStreamStats ? "info.circle.fill" : "info.circle"
+                                    )
+                                }
+                            }
                             Section("Aspect Ratio") {
                                 ForEach(ArgusAspectMode.allCases) { mode in
                                     Button {
@@ -1360,6 +1431,34 @@ public struct ArgusMPVPlayerView: View {
             .padding(.leading, leadingInset)
             .padding(.trailing, trailingInset)
             .padding(.top, topSafeInset)
+
+            if showStreamStats && !isLocked {
+                HStack {
+                    HStack(spacing: 10) {
+                        Text(controller.usingAVFallback ? "AVPlayer" : "libmpv · Vulkan")
+                            .font(.system(size: 10, weight: .bold).monospaced())
+                        Text("•")
+                        Text(controller.aspectMode.rawValue)
+                            .font(.system(size: 10, weight: .semibold).monospaced())
+                        Text("•")
+                        Text("Vol \(Int(controller.volumePercent.rounded()))%")
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        if controller.subtitleDelaySeconds != 0 {
+                            Text("•")
+                            Text(String(format: "Sub %+.1fs", controller.subtitleDelaySeconds))
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(0.88))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                    Spacer()
+                }
+                .padding(.leading, leadingInset)
+                .padding(.top, 4)
+            }
 
             Spacer()
 
@@ -1434,6 +1533,18 @@ public struct ArgusMPVPlayerView: View {
                         }
                     }
 
+                    if isScrubbing {
+                        let delta = scrubPosition - controller.positionSeconds
+                        let sign = delta >= 0 ? "+" : "-"
+                        Text("\(formatTime(scrubPosition))  (\(sign)\(formatTime(abs(delta))))")
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.5))
+                    }
+
                     VStack(spacing: 10) {
                         if controller.durationSeconds > 0 {
                             #if !os(tvOS)
@@ -1487,19 +1598,29 @@ public struct ArgusMPVPlayerView: View {
                         }
 
                         HStack(spacing: 10) {
-                            // Audio Track Picker
+                            // Audio Track & Boost Picker
                             Menu {
-                                if controller.audioTracks.isEmpty {
-                                    Button("Cycle Audio") { controller.cycleAudioTrack() }
-                                } else {
-                                    ForEach(controller.audioTracks) { tr in
-                                        Button {
-                                            controller.selectAudioTrack(tr.id)
-                                            revealHud()
-                                        } label: {
-                                            Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
+                                Section("Audio Tracks") {
+                                    if controller.audioTracks.isEmpty {
+                                        Button("Cycle Audio") { controller.cycleAudioTrack() }
+                                    } else {
+                                        ForEach(controller.audioTracks) { tr in
+                                            Button {
+                                                controller.selectAudioTrack(tr.id)
+                                                revealHud()
+                                            } label: {
+                                                Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
+                                            }
                                         }
                                     }
+                                }
+                                Section("Volume & Boost") {
+                                    Button { controller.toggleMute(); revealHud() } label: {
+                                        Label(controller.isMuted ? "Unmute" : "Mute", systemImage: controller.isMuted ? "speaker.slash.fill" : "speaker.wave.2")
+                                    }
+                                    Button("Normal (100%)") { controller.setVolume(100); flashSeekToast("Volume 100%") }
+                                    Button("Dialogue Boost (115%)") { controller.setVolume(115); flashSeekToast("Boost 115%") }
+                                    Button("Max Boost (130%)") { controller.setVolume(130); flashSeekToast("Boost 130%") }
                                 }
                             } label: {
                                 Label("Audio", systemImage: "waveform")
@@ -1509,7 +1630,7 @@ public struct ArgusMPVPlayerView: View {
                                     .background(.white.opacity(0.12), in: Capsule())
                             }
 
-                            // Subtitle Picker & Delay
+                            // Subtitle Picker, Sync & Appearance
                             Menu {
                                 Button {
                                     controller.selectSubtitleTrack(nil)
@@ -1535,6 +1656,11 @@ public struct ArgusMPVPlayerView: View {
                                 Button("Size Small") { controller.setSubtitleScale(0.8) }
                                 Button("Size Medium") { controller.setSubtitleScale(1.0) }
                                 Button("Size Large") { controller.setSubtitleScale(1.25) }
+                                Button("Size XL") { controller.setSubtitleScale(1.5) }
+                                Divider()
+                                Button("Position Normal") { controller.setSubtitlePosition(100) }
+                                Button("Position Raised") { controller.setSubtitlePosition(92) }
+                                Button("Position High") { controller.setSubtitlePosition(84) }
                             } label: {
                                 Label("Subtitles", systemImage: "captions.bubble")
                                     .font(.caption.weight(.semibold))

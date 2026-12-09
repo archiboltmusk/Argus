@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { ArgusEyeLogo } from "@/components/argus-eye-logo";
 import {
   Check,
   ChevronRight,
-  Eye,
   Film,
   KeyRound,
   Palette,
@@ -156,7 +156,7 @@ export function StandaloneOnboard({ onComplete }: { onComplete: () => void }) {
         {step === 0 && (
           <div className="flex flex-col items-center text-center gap-5">
             <div className="ios-liquid-glass flex h-24 w-24 items-center justify-center rounded-[28px] shadow-2xl border border-white/15">
-              <Eye size={42} className="text-white" strokeWidth={1.75} />
+              <ArgusEyeLogo size={56} className="text-white" />
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-white/55">

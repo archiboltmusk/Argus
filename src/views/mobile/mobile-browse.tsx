@@ -80,6 +80,13 @@ export function MobileBrowse() {
         )}
       </ViewLayer>
 
+      {/* Top safe-area Liquid Glass gradient scrim */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/90 via-black/55 to-transparent"
+        style={{ height: "calc(env(safe-area-inset-top, 0px) + 72px)" }}
+      />
+
       <div
         className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-3 px-3"
         style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)" }}

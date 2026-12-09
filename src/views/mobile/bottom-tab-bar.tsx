@@ -84,16 +84,21 @@ export function BottomTabBar({
     };
   }, []);
 
-  const tabs: TabDef[] = [...BASE_TABS];
-  if (dynamicTab === "addons") {
-    tabs.push({ id: "addons", label: "Addons", icon: Puzzle });
-  } else if (dynamicTab === "calendar") {
-    tabs.push({ id: "calendar", label: "Calendar", icon: Calendar });
-  }
-  tabs.push({ id: "profile", label: "Profile", icon: User });
+  const middleTab: TabDef =
+    dynamicTab === "addons"
+      ? { id: "addons", label: "Addons", icon: Puzzle }
+      : dynamicTab === "calendar"
+        ? { id: "calendar", label: "Calendar", icon: Calendar }
+        : { id: "live", label: "Live", icon: Tv };
 
-  // Strictly cap the iOS Liquid Glass dock at 5 tabs for generous hit targets
-  const cappedTabs = tabs.slice(0, 5);
+  // Keep dock at 5 balanced tabs and always include Profile
+  const cappedTabs: TabDef[] = [
+    BASE_TABS[0],
+    BASE_TABS[1],
+    middleTab,
+    BASE_TABS[3],
+    { id: "profile", label: "Profile", icon: User },
+  ];
 
   return (
     <nav
@@ -101,6 +106,10 @@ export function BottomTabBar({
       data-hidden={sheetOpen ? "true" : undefined}
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)" }}
     >
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-x-0 bottom-0 -z-10 h-24 bg-gradient-to-t from-black/90 via-black/45 to-transparent"
+      />
       <style>{TAB_BAR_SLIDE_CSS}</style>
       <div className="ios-liquid-glass pointer-events-auto flex w-[min(420px,100%)] items-center justify-between gap-0.5 rounded-full p-1.5 ring-1 ring-white/15 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_16px_36px_-12px_rgba(0,0,0,0.85)]">
         {cappedTabs.map((t) => {

@@ -33,6 +33,7 @@ import { useAuth } from "@/lib/auth";
 import { useProfiles } from "@/lib/profiles";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
+import { ArgusEyeLogo } from "@/components/argus-eye-logo";
 import { useCloudSync } from "@/lib/cloud-sync/unified-cloud-sync";
 import { NuvioAuthModal } from "@/components/nuvio-auth-modal";
 import { AuthModal } from "@/components/auth-modal";
@@ -235,7 +236,9 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
       style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 14px)" }}
     >
       <header className="flex items-center justify-between">
-        <div className="w-10" />
+        <div className="flex w-10 items-center justify-start">
+          <ArgusEyeLogo size={26} className="text-white/90" />
+        </div>
         <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink">
           {t("Profile & Settings")}
         </h1>
