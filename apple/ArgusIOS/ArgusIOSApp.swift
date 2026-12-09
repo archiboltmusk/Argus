@@ -1,6 +1,7 @@
 import SwiftUI
 import ArgusPlayerKit
 #if os(iOS)
+import AVFoundation
 import UIKit
 import WebKit
 #endif
@@ -58,6 +59,8 @@ struct ArgusIOSWebView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
+        webView.allowsLinkPreview = true
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.03, green: 0.035, blue: 0.04, alpha: 1)
 
@@ -80,7 +83,10 @@ struct ArgusIOSApp: App {
         WindowGroup {
             ArgusIOSWebView(store: store)
                 .ignoresSafeArea()
-                .task { store.discovery.start() }
+                .task {
+                    configureAudioSession()
+                    store.discovery.start()
+                }
                 .fullScreenCover(item: $store.activePlayback) { req in
                     ArgusMPVPlayerView(request: req) {
                         store.activePlayback = nil
@@ -89,6 +95,12 @@ struct ArgusIOSApp: App {
                 }
         }
     }
+}
+
+private func configureAudioSession() {
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+    try? session.setActive(true)
 }
 #else
 @main
