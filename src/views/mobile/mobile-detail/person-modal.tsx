@@ -1,6 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Calendar, Film, MapPin, Tv, User, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  Calendar,
+  Check,
+  Film,
+  LayoutGrid,
+  List,
+  MapPin,
+  Plus,
+  Share2,
+  Star,
+  Tv,
+  User,
+  X,
+} from "lucide-react";
 import type { Meta } from "@/lib/cinemeta";
 import {
   creditToMeta,
@@ -24,6 +38,19 @@ interface MobilePersonModalProps {
 }
 
 type CreditFilter = "all" | "movie" | "tv" | "crew";
+type CreditSort = "popularity" | "date";
+type ViewMode = "grid" | "list";
+
+const FOLLOWED_PEOPLE_KEY = "argus.followedPeople.v1";
+
+function readFollowedPeople(): string[] {
+  try {
+    const raw = localStorage.getItem(FOLLOWED_PEOPLE_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function MobilePersonModal({
   personId,
@@ -43,6 +70,29 @@ export function MobilePersonModal({
   );
   const [bioExpanded, setBioExpanded] = useState(false);
   const [filter, setFilter] = useState<CreditFilter>("all");
+  const [sortBy, setSortBy] = useState<CreditSort>("popularity");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const followKey = resolvedId > 0 ? `id:${resolvedId}` : `name:${personName.toLowerCase()}`;
+  const [following, setFollowing] = useState<boolean>(() =>
+    readFollowedPeople().includes(followKey),
+  );
+
+  useEffect(() => {
+    setFollowing(readFollowedPeople().includes(followKey));
+  }, [followKey]);
+
+  const toggleFollow = () => {
+    const current = readFollowedPeople();
+    const next = current.includes(followKey)
+      ? current.filter((k) => k !== followKey)
+      : [...current, followKey];
+    try {
+      localStorage.setItem(FOLLOWED_PEOPLE_KEY, JSON.stringify(next));
+    } catch {}
+    setFollowing(next.includes(followKey));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -116,18 +166,25 @@ export function MobilePersonModal({
   const totalCredits = sortedCast.length + sortedCrew.length;
 
   const visibleCredits: PersonCredit[] = useMemo(() => {
-    if (filter === "movie") return movieCredits;
-    if (filter === "tv") return tvCredits;
-    if (filter === "crew") return sortedCrew;
-    const combined = [...sortedCast, ...sortedCrew];
-    const seen = new Set<string>();
-    return combined.filter((c) => {
-      const k = `${c.mediaType}:${c.id}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-  }, [filter, movieCredits, tvCredits, sortedCast, sortedCrew]);
+    let base: PersonCredit[];
+    if (filter === "movie") base = movieCredits;
+    else if (filter === "tv") base = tvCredits;
+    else if (filter === "crew") base = sortedCrew;
+    else {
+      const combined = [...sortedCast, ...sortedCrew];
+      const seen = new Set<string>();
+      base = combined.filter((c) => {
+        const k = `${c.mediaType}:${c.id}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    }
+    if (sortBy === "date") {
+      return [...base].sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""));
+    }
+    return [...base].sort((a, b) => b.popularity - a.popularity);
+  }, [filter, sortBy, movieCredits, tvCredits, sortedCast, sortedCrew]);
 
   const photo = person?.profilePath
     ? `https://image.tmdb.org/t/p/w342${person.profilePath}`
@@ -135,6 +192,24 @@ export function MobilePersonModal({
   const backdrop = sortedCast.find((c) => c.background)?.background;
   const age = person?.birthday ? calcAge(person.birthday, person.deathday) : null;
   const displayName = person?.name || personName;
+
+  const handleShare = async () => {
+    const url =
+      resolvedId > 0
+        ? `https://www.themoviedb.org/person/${resolvedId}`
+        : `https://www.themoviedb.org/search?query=${encodeURIComponent(displayName)}`;
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: displayName, url });
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2000);
+      }
+    } catch {}
+  };
 
   const node = (
     <div
@@ -177,11 +252,21 @@ export function MobilePersonModal({
               <X size={19} strokeWidth={2.2} />
             </button>
 
-            {person?.knownForDepartment && (
-              <span className="ios-liquid-glass-pill rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
-                {person.knownForDepartment}
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {person?.knownForDepartment && (
+                <span className="ios-liquid-glass-pill rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
+                  {person.knownForDepartment}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleShare()}
+                aria-label="Share"
+                className="ios-liquid-glass grid h-9 w-9 place-items-center rounded-full text-white active:scale-95 transition-transform"
+              >
+                {shareCopied ? <Check size={16} /> : <Share2 size={16} />}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -207,13 +292,26 @@ export function MobilePersonModal({
             </h1>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFollow}
+                className={`flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-bold transition-all active:scale-95 ${
+                  following
+                    ? "bg-white text-black"
+                    : "ios-liquid-glass-pill text-white"
+                }`}
+              >
+                {following ? <Check size={12} strokeWidth={2.5} /> : <Plus size={12} strokeWidth={2.5} />}
+                <span>{following ? "Following" : "Follow"}</span>
+              </button>
+
               {totalCredits > 0 && (
-                <span className="ios-liquid-glass-pill rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold text-white/90">
+                <span className="ios-liquid-glass-pill rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-white/90">
                   {totalCredits} {totalCredits === 1 ? "Credit" : "Credits"}
                 </span>
               )}
               {person?.birthday && (
-                <span className="ios-liquid-glass-pill flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] text-white/80">
+                <span className="ios-liquid-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] text-white/80">
                   <Calendar size={11} className="text-white/60" />
                   {fmtDate(person.birthday)}
                   {age !== null ? ` · ${age}` : ""}
@@ -281,9 +379,38 @@ export function MobilePersonModal({
               <h2 className="font-display text-[17px] font-medium text-white">
                 {t("Filmography")}
               </h2>
-              <span className="text-[12px] text-white/55">
-                {visibleCredits.length} titles
-              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSortBy((s) => (s === "popularity" ? "date" : "popularity"))}
+                  className="ios-liquid-glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white/85 active:scale-95"
+                >
+                  <ArrowUpDown size={11} />
+                  <span>{sortBy === "popularity" ? "Popular" : "Newest"}</span>
+                </button>
+                <div className="ios-liquid-glass-pill flex items-center rounded-full p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    aria-label="Grid view"
+                    className={`rounded-full p-1 transition-colors ${
+                      viewMode === "grid" ? "bg-white text-black" : "text-white/70"
+                    }`}
+                  >
+                    <LayoutGrid size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    aria-label="List view"
+                    className={`rounded-full p-1 transition-colors ${
+                      viewMode === "list" ? "bg-white text-black" : "text-white/70"
+                    }`}
+                  >
+                    <List size={12} />
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className={`-mx-5 flex gap-2 overflow-x-auto px-5 ${HIDE_SCROLL}`}>
@@ -319,33 +446,84 @@ export function MobilePersonModal({
               })}
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              {visibleCredits.slice(0, 60).map((credit, idx) => (
-                <button
-                  key={`${credit.mediaType}-${credit.id}-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenMeta(creditToMeta(credit));
-                  }}
-                  className="flex flex-col gap-1.5 text-start active:scale-[0.97] transition-transform"
-                >
-                  <Poster
-                    src={credit.poster}
-                    seed={`${credit.mediaType}:${credit.id}`}
-                    ratio="portrait"
-                    lazy
-                    className="rounded-xl ring-1 ring-white/10"
-                  />
-                  <p className="line-clamp-1 text-[12px] font-medium text-white">
-                    {credit.title}
-                  </p>
-                  <p className="line-clamp-1 text-[10.5px] text-white/55">
-                    {credit.character || credit.job || credit.releaseInfo || ""}
-                  </p>
-                </button>
-              ))}
-            </div>
+            {viewMode === "grid" ? (
+              <div className="grid grid-cols-3 gap-3">
+                {visibleCredits.slice(0, 60).map((credit, idx) => (
+                  <button
+                    key={`${credit.mediaType}-${credit.id}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenMeta(creditToMeta(credit));
+                    }}
+                    className="flex flex-col gap-1.5 text-start active:scale-[0.97] transition-transform"
+                  >
+                    <div className="relative">
+                      <Poster
+                        src={credit.poster}
+                        seed={`${credit.mediaType}:${credit.id}`}
+                        ratio="portrait"
+                        lazy
+                        className="rounded-xl ring-1 ring-white/10"
+                      />
+                      {credit.imdbRating && (
+                        <span className="absolute bottom-1.5 end-1.5 flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-300 backdrop-blur-sm">
+                          <Star size={9} className="fill-amber-300 text-amber-300" />
+                          {credit.imdbRating}
+                        </span>
+                      )}
+                    </div>
+                    <p className="line-clamp-1 text-[12px] font-medium text-white">
+                      {credit.title}
+                    </p>
+                    <p className="line-clamp-1 text-[10.5px] text-white/55">
+                      {credit.character || credit.job || credit.releaseInfo || ""}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {visibleCredits.slice(0, 60).map((credit, idx) => (
+                  <button
+                    key={`${credit.mediaType}-${credit.id}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenMeta(creditToMeta(credit));
+                    }}
+                    className="ios-liquid-glass-card flex items-center gap-3 rounded-2xl p-2.5 text-start active:scale-[0.99] transition-transform"
+                  >
+                    <div className="w-12 shrink-0">
+                      <Poster
+                        src={credit.poster}
+                        seed={`${credit.mediaType}:${credit.id}`}
+                        ratio="portrait"
+                        lazy
+                        className="rounded-lg ring-1 ring-white/10"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13.5px] font-semibold text-white">
+                        {credit.title}
+                      </p>
+                      <p className="truncate text-[11.5px] text-white/65">
+                        {credit.character || credit.job || (credit.mediaType === "movie" ? "Movie" : "Series")}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2 text-[10.5px] text-white/50">
+                        {credit.releaseInfo && <span>{credit.releaseInfo}</span>}
+                        {credit.imdbRating && (
+                          <span className="flex items-center gap-0.5 font-semibold text-amber-300">
+                            <Star size={10} className="fill-amber-300 text-amber-300" />
+                            {credit.imdbRating}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </div>

@@ -6,9 +6,8 @@ import { App } from "@/App";
 import { hydrateCustomThemes } from "@/lib/custom-themes";
 import { getUiLanguage } from "@/lib/i18n/store";
 import { ensureUiLocale } from "@/lib/i18n/load-locale";
-import { applyOsDataset, isAndroid } from "@/lib/platform";
+import { applyOsDataset, detectExtendedPlatform, isAndroid } from "@/lib/platform";
 import { loadSecrets } from "@/lib/secret-store";
-import { initializeMusic } from "@/lib/music/player";
 import { initSubtitleCache } from "@/lib/subtitles/subtitle-cache";
 import { hdrOverlayEmitAction } from "@/lib/hdr-overlay";
 import "@/index.css";
@@ -114,7 +113,7 @@ const isHdrOverlay = detectHdrOverlay();
 const isCaptions = detectCaptions();
 const isDjDeck = detectDjDeck();
 if (isDjDeck) {
-  void initializeMusic().catch(() => {});
+  void import("@/lib/music/player").then(({ initializeMusic }) => initializeMusic()).catch(() => {});
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" || (event.ctrlKey && event.key.toLowerCase() === "w")) {
       void import("@tauri-apps/api/window")
@@ -192,7 +191,11 @@ function MainRoot() {
   const mountedAt = useRef(performance.now());
   useEffect(() => {
     if (!appReady) return;
-    const timer = window.setTimeout(() => { void initializeMusic().catch(() => {}); }, 0);
+    const p = detectExtendedPlatform();
+    if (p === "ios" || p === "android-phone") return;
+    const timer = window.setTimeout(() => {
+      void import("@/lib/music/player").then(({ initializeMusic }) => initializeMusic()).catch(() => {});
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [appReady]);
 
@@ -263,7 +266,14 @@ async function mount() {
     ensureUiLocale(getUiLanguage()).catch(() => {}),
   ]).catch(() => {});
   markBootStage("secrets-ready");
-  if (!isHdrOverlay && !isModal && !isCaptions && !isDjDeck) void initSubtitleCache();
+  if (!isHdrOverlay && !isModal && !isCaptions && !isDjDeck) {
+    const p = detectExtendedPlatform();
+    if (p === "ios" || p === "android-phone") {
+      requestAnimationFrame(() => { void initSubtitleCache(); });
+    } else {
+      void initSubtitleCache();
+    }
+  }
   if (!isAndroid() && !isHdrOverlay && !isModal && !isCaptions && !isPip && !isVideoPip && !isDjDeck)
     startTaskbarProgress();
   const rootEl = document.getElementById("root");

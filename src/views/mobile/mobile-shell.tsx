@@ -5,21 +5,21 @@ import { hasSetupToken } from "./onboard/setup-wire";
 import { applyGlassStyle, isIosOnboarded, readGlassStyle } from "./onboard/standalone-onboard";
 import { ArgusLoader } from "@/components/argus-loader";
 import { MobileBrowse } from "./mobile-browse";
-import { MobileLive } from "./mobile-live";
-import { MobileProfile } from "./mobile-profile";
-import { MobileSearch } from "./mobile-search";
-import { MobileLibrary } from "./mobile-library";
-import { MobileAddonStore } from "./mobile-addon-store";
-import { MobileCalendar } from "./mobile-calendar";
-import { DpadRemote } from "./dpad-remote";
 import { BottomTabBar, type MobileTab } from "./bottom-tab-bar";
 import { MobileRemoteProvider, useMobileRemote } from "./mobile-remote";
 import { SheetLockProvider, useSheetLock } from "./mobile-sheet-lock";
 import { useMobileRemoteStyle } from "./remote-style";
 import { ScrollToTop } from "./scroll-to-top";
-import { MangaNowBar } from "./manga-remote/manga-now-bar";
 import { safeMediaUrl } from "@/lib/security/url";
 
+const MobileLive = lazy(() => import("./mobile-live").then((m) => ({ default: m.MobileLive })));
+const MobileProfile = lazy(() => import("./mobile-profile").then((m) => ({ default: m.MobileProfile })));
+const MobileSearch = lazy(() => import("./mobile-search").then((m) => ({ default: m.MobileSearch })));
+const MobileLibrary = lazy(() => import("./mobile-library").then((m) => ({ default: m.MobileLibrary })));
+const MobileAddonStore = lazy(() => import("./mobile-addon-store").then((m) => ({ default: m.MobileAddonStore })));
+const MobileCalendar = lazy(() => import("./mobile-calendar").then((m) => ({ default: m.MobileCalendar })));
+const DpadRemote = lazy(() => import("./dpad-remote").then((m) => ({ default: m.DpadRemote })));
+const MangaNowBar = lazy(() => import("./manga-remote/manga-now-bar").then((m) => ({ default: m.MangaNowBar })));
 const RemoteApp = lazy(() => import("@/views/remote-app").then((m) => ({ default: m.RemoteApp })));
 const MangaRemote = lazy(() => import("./manga-remote/manga-remote").then((m) => ({ default: m.MangaRemote })));
 const MangaLocalReader = lazy(() => import("./manga-read/manga-local-reader").then((m) => ({ default: m.MangaLocalReader })));
@@ -107,42 +107,54 @@ function ShellBody() {
         <TabLayer active={tab === "live"}>
           {seen.has("live") && (
             <BrowseScroll>
-              <MobileLive />
+              <Suspense fallback={<FullLoader />}>
+                <MobileLive />
+              </Suspense>
             </BrowseScroll>
           )}
         </TabLayer>
         <TabLayer active={tab === "search"}>
           {seen.has("search") && (
             <BrowseScroll>
-              <MobileSearch />
+              <Suspense fallback={<FullLoader />}>
+                <MobileSearch />
+              </Suspense>
             </BrowseScroll>
           )}
         </TabLayer>
         <TabLayer active={tab === "profile"}>
           {seen.has("profile") && (
             <BrowseScroll>
-              <MobileProfile onOpenRemote={() => selectTab("remote")} />
+              <Suspense fallback={<FullLoader />}>
+                <MobileProfile onOpenRemote={() => selectTab("remote")} />
+              </Suspense>
             </BrowseScroll>
           )}
         </TabLayer>
         <TabLayer active={tab === "mystuff"}>
           {seen.has("mystuff") && (
             <BrowseScroll>
-              <MobileLibrary />
+              <Suspense fallback={<FullLoader />}>
+                <MobileLibrary />
+              </Suspense>
             </BrowseScroll>
           )}
         </TabLayer>
         <TabLayer active={tab === "addons"}>
           {seen.has("addons") && (
             <BrowseScroll>
-              <MobileAddonStore />
+              <Suspense fallback={<FullLoader />}>
+                <MobileAddonStore />
+              </Suspense>
             </BrowseScroll>
           )}
         </TabLayer>
         <TabLayer active={tab === "calendar"}>
           {seen.has("calendar") && (
             <BrowseScroll>
-              <MobileCalendar />
+              <Suspense fallback={<FullLoader />}>
+                <MobileCalendar />
+              </Suspense>
             </BrowseScroll>
           )}
         </TabLayer>
@@ -275,7 +287,11 @@ function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
 
   const manga = snapshot.manga;
   if (connected && manga?.open) {
-    return <MangaNowBar m={manga} hidden={sheetOpen} onExpand={onExpand} />;
+    return (
+      <Suspense fallback={null}>
+        <MangaNowBar m={manga} hidden={sheetOpen} onExpand={onExpand} />
+      </Suspense>
+    );
   }
 
   if (!render) return null;
@@ -344,7 +360,9 @@ function RemoteSurface() {
       <MangaRemote />
     </Suspense>
   ) : style === "dpad" ? (
-    <DpadRemote />
+    <Suspense fallback={<FullLoader />}>
+      <DpadRemote />
+    </Suspense>
   ) : (
     <Suspense fallback={<FullLoader />}>
       <RemoteApp />

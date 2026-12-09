@@ -60,6 +60,12 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
     void launchIosInAppPlayer({
       url: src.url,
       title: src.title || src.meta.name || "Argus",
+      subtitle: src.subtitle || "",
+      overview: src.episode?.overview || src.meta.description || "",
+      cast: (src.meta.links ?? [])
+        .filter((l) => l.category.toLowerCase() === "cast")
+        .map((l) => l.name)
+        .slice(0, 12),
       mediaType: src.meta.type,
       mediaId: src.meta.id,
       subtitleUrl: src.subtitles?.[0]?.url ?? "",

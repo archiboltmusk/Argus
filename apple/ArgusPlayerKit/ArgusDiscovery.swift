@@ -1,5 +1,5 @@
 import Foundation
-import Network
+@preconcurrency import Network
 
 public struct ArgusLanPeer: Identifiable, Hashable, Sendable {
     public let id: String
@@ -92,13 +92,13 @@ public final class ArgusLanDiscovery: ObservableObject {
         }
     }
 
-private final class UncheckedBox<T>: @unchecked Sendable {
-    let value: T
-    init(_ value: T) { self.value = value }
+private final class ConnectionBox: @unchecked Sendable {
+    let value: NWConnection
+    init(_ value: NWConnection) { self.value = value }
 }
 
     private func resolveEndpoint(_ endpoint: NWEndpoint, serviceKey: String, txt: [String: String]) {
-        let conn = UncheckedBox(NWConnection(to: endpoint, using: .tcp))
+        let conn = ConnectionBox(NWConnection(to: endpoint, using: .tcp))
         activeConnections[serviceKey] = conn.value
         conn.value.stateUpdateHandler = { [weak self] state in
             switch state {

@@ -9,6 +9,23 @@ import WebKit
 
 #if os(iOS)
 private final class ArgusBundleSchemeHandler: NSObject, WKURLSchemeHandler {
+    private let bundleRoot: URL?
+    private let ioQueue = DispatchQueue(label: "argus.bundle.io", qos: .userInitiated, attributes: .concurrent)
+    private let lock = NSLock()
+    private var stoppedTasks = Set<ObjectIdentifier>()
+
+    override init() {
+        if let root = Bundle.main.resourceURL {
+            let candidates = ["dist-web", "dist"].map { root.appendingPathComponent($0) }
+            self.bundleRoot = candidates.first {
+                FileManager.default.fileExists(atPath: $0.appendingPathComponent("index.html").path)
+            }
+        } else {
+            self.bundleRoot = nil
+        }
+        super.init()
+    }
+
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else {
             urlSchemeTask.didFailWithError(URLError(.badURL))
@@ -19,53 +36,71 @@ private final class ArgusBundleSchemeHandler: NSObject, WKURLSchemeHandler {
             relPath = "index.html"
         }
 
-        let fileUrl = resolveBundleFile(relPath: relPath)
-        guard let fileUrl, let data = try? Data(contentsOf: fileUrl) else {
-            let notFound = HTTPURLResponse(
-                url: url,
-                statusCode: 404,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "text/plain"]
-            )!
-            urlSchemeTask.didReceive(notFound)
-            urlSchemeTask.didFinish()
-            return
-        }
+        let taskId = ObjectIdentifier(urlSchemeTask as AnyObject)
+        let root = bundleRoot
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            let fileUrl = self.resolveBundleFile(relPath: relPath, root: root)
+            let data = fileUrl.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
 
-        let mime = mimeType(for: fileUrl.pathExtension)
-        let headers: [String: String] = [
-            "Content-Type": mime,
-            "Content-Length": "\(data.count)",
-            "Access-Control-Allow-Origin": "*",
-            "Cache-Control": "no-cache",
-        ]
-        let response = HTTPURLResponse(
-            url: url,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: headers
-        )!
-        urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(data)
-        urlSchemeTask.didFinish()
-    }
+            DispatchQueue.main.async {
+                self.lock.lock()
+                let isStopped = self.stoppedTasks.remove(taskId) != nil
+                self.lock.unlock()
+                if isStopped { return }
 
-    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+                guard let fileUrl, let data else {
+                    let notFound = HTTPURLResponse(
+                        url: url,
+                        statusCode: 404,
+                        httpVersion: "HTTP/1.1",
+                        headerFields: ["Content-Type": "text/plain"]
+                    )!
+                    urlSchemeTask.didReceive(notFound)
+                    urlSchemeTask.didFinish()
+                    return
+                }
 
-    private func resolveBundleFile(relPath: String) -> URL? {
-        guard let root = Bundle.main.resourceURL else { return nil }
-        for folder in ["dist-web", "dist"] {
-            let candidate = root.appendingPathComponent(folder).appendingPathComponent(relPath)
-            if FileManager.default.fileExists(atPath: candidate.path) {
-                return candidate
+                let mime = self.mimeType(for: fileUrl.pathExtension)
+                let cacheControl = relPath.hasPrefix("assets/")
+                    ? "public, max-age=31536000, immutable"
+                    : "no-cache"
+                let headers: [String: String] = [
+                    "Content-Type": mime,
+                    "Content-Length": "\(data.count)",
+                    "Access-Control-Allow-Origin": "*",
+                    "Cache-Control": cacheControl,
+                ]
+                let response = HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: headers
+                )!
+                urlSchemeTask.didReceive(response)
+                urlSchemeTask.didReceive(data)
+                urlSchemeTask.didFinish()
             }
         }
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
+        let taskId = ObjectIdentifier(urlSchemeTask as AnyObject)
+        lock.lock()
+        stoppedTasks.insert(taskId)
+        lock.unlock()
+    }
+
+    private func resolveBundleFile(relPath: String, root: URL?) -> URL? {
+        guard let root else { return nil }
+        let candidate = root.appendingPathComponent(relPath)
+        if FileManager.default.fileExists(atPath: candidate.path) {
+            return candidate
+        }
         if !relPath.contains(".") {
-            for folder in ["dist-web", "dist"] {
-                let fallback = root.appendingPathComponent(folder).appendingPathComponent("index.html")
-                if FileManager.default.fileExists(atPath: fallback.path) {
-                    return fallback
-                }
+            let fallback = root.appendingPathComponent("index.html")
+            if FileManager.default.fileExists(atPath: fallback.path) {
+                return fallback
             }
         }
         return nil
@@ -125,6 +160,9 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
             return
         }
         let title = (body["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let subtitle = (body["subtitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let overview = (body["overview"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cast = (body["cast"] as? [String]) ?? []
         let mediaType = (body["mediaType"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let mediaId = (body["mediaId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let subUrl = (body["subtitleUrl"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -136,6 +174,9 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
         activePlayback = ArgusPlaybackRequest(
             url: url,
             title: (title?.isEmpty == false ? title! : "Argus"),
+            subtitle: (subtitle?.isEmpty == false ? subtitle : nil),
+            overview: (overview?.isEmpty == false ? overview : nil),
+            cast: cast,
             mediaType: (mediaType?.isEmpty == false ? mediaType : nil),
             mediaId: (mediaId?.isEmpty == false ? mediaId : nil),
             subtitleUrl: (subUrl?.isEmpty == false ? subUrl : nil),
@@ -344,6 +385,7 @@ struct ArgusIOSApp: App {
                 .ignoresSafeArea()
                 .task {
                     configureAudioSession()
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
                     store.discovery.start()
                 }
                 .sheet(isPresented: $store.showConnectSheet) {

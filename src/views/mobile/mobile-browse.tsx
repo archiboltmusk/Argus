@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { MobileHome } from "./mobile-home";
-import { MobileMovies } from "./mobile-movies";
-import { MobileShows } from "./mobile-shows";
-import { MobileAnime } from "./mobile-anime";
-import { MobileDiscover } from "./mobile-discover";
 import { MobileViewSwitcher } from "./mobile-view-switcher";
 import { MobileDeviceSwitcher } from "./mobile-device-switcher";
 import { ScrollToTop } from "./scroll-to-top";
+
+const MobileMovies = lazy(() => import("./mobile-movies").then((m) => ({ default: m.MobileMovies })));
+const MobileShows = lazy(() => import("./mobile-shows").then((m) => ({ default: m.MobileShows })));
+const MobileAnime = lazy(() => import("./mobile-anime").then((m) => ({ default: m.MobileAnime })));
+const MobileDiscover = lazy(() => import("./mobile-discover").then((m) => ({ default: m.MobileDiscover })));
 
 export type View = "home" | "movies" | "shows" | "anime" | "discover";
 
@@ -54,28 +55,36 @@ export function MobileBrowse() {
       <ViewLayer active={view === "movies"}>
         {seen.has("movies") && (
           <ViewScroll>
-            <MobileMovies />
+            <Suspense fallback={null}>
+              <MobileMovies />
+            </Suspense>
           </ViewScroll>
         )}
       </ViewLayer>
       <ViewLayer active={view === "shows"}>
         {seen.has("shows") && (
           <ViewScroll>
-            <MobileShows />
+            <Suspense fallback={null}>
+              <MobileShows />
+            </Suspense>
           </ViewScroll>
         )}
       </ViewLayer>
       <ViewLayer active={view === "anime"}>
         {seen.has("anime") && (
           <ViewScroll>
-            <MobileAnime />
+            <Suspense fallback={null}>
+              <MobileAnime />
+            </Suspense>
           </ViewScroll>
         )}
       </ViewLayer>
       <ViewLayer active={view === "discover"}>
         {seen.has("discover") && (
           <ViewScroll>
-            <MobileDiscover />
+            <Suspense fallback={null}>
+              <MobileDiscover />
+            </Suspense>
           </ViewScroll>
         )}
       </ViewLayer>

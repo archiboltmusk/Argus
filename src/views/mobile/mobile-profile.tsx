@@ -21,6 +21,7 @@ import {
   Projector,
   Puzzle,
   RefreshCw,
+  Server,
   Shield,
   Sparkles,
   Trash2,
@@ -58,6 +59,7 @@ import { readDynamicTab, writeDynamicTab, type DynamicTabOption } from "./bottom
 import { MobileAddonStore } from "./mobile-addon-store";
 import { MobileCalendar } from "./mobile-calendar";
 import { MobileWrapped } from "./mobile-wrapped";
+import { testJellyfinConnection } from "@/lib/jellyfin/jellyfin-client";
 
 const GLASS_STYLE_KEY = "argus.ios.glassStyle.v1";
 
@@ -110,7 +112,13 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
   const [switching, setSwitching] = useState(false);
   const [showNuvioAuth, setShowNuvioAuth] = useState(false);
   const [showStremioAuth, setShowStremioAuth] = useState(false);
-  const [openHub, setOpenHub] = useState<"addons" | "calendar" | "wrapped" | null>(null);
+  const [openHub, setOpenHub] = useState<"addons" | "calendar" | "wrapped" | "servers" | null>(null);
+  const [selectedServerType, setSelectedServerType] = useState<"jellyfin" | "emby" | "plex" | "silo" | null>(null);
+  const [jfUrl, setJfUrl] = useState(settings.jellyfinServerUrl || "");
+  const [jfKey, setJfKey] = useState(settings.jellyfinApiKey || "");
+  const [jfUser, setJfUser] = useState(settings.jellyfinUserId || "");
+  const [jfStatus, setJfStatus] = useState<string | null>(null);
+  const [jfTesting, setJfTesting] = useState(false);
   const [dynamicTab, setDynamicTab] = useState<DynamicTabOption>(readDynamicTab);
 
   const [glassStyle, setGlassStyle] = useState<"clear" | "tinted">(() => {
@@ -315,6 +323,28 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
           </span>
         </button>
       </section>
+
+      {/* Media Servers Quick Entry */}
+      <button
+        type="button"
+        onClick={() => setOpenHub("servers")}
+        className="ios-liquid-glass-card flex items-center justify-between gap-3 rounded-[22px] px-4 py-3.5 text-start active:scale-[0.98] transition-transform"
+      >
+        <div className="flex items-center gap-3">
+          <span className="ios-liquid-glass-pill flex h-10 w-10 items-center justify-center rounded-full text-white">
+            <Server size={18} />
+          </span>
+          <div className="flex flex-col">
+            <span className="text-[14px] font-semibold text-ink">{t("Media servers")}</span>
+            <span className="text-[11.5px] text-ink-subtle">
+              {settings.jellyfinEnabled && settings.jellyfinServerUrl
+                ? t("Jellyfin connected")
+                : t("Connect Jellyfin, Emby, Plex or Silo")}
+            </span>
+          </div>
+        </div>
+        <ChevronRight size={18} className="text-ink-subtle shrink-0" />
+      </button>
 
       {/* SECTION: Appearance, Dynamic Tab & Liquid Glass */}
       <section className="flex flex-col gap-3">
@@ -1411,6 +1441,178 @@ export function MobileProfile({ onOpenRemote }: { onOpenRemote: () => void }) {
         </HubModal>
       )}
       {openHub === "wrapped" && <MobileWrapped onClose={() => setOpenHub(null)} />}
+      {openHub === "servers" && (
+        <HubModal title={t("Media servers")} onClose={() => { setOpenHub(null); setSelectedServerType(null); }}>
+          <div className="flex flex-col gap-6 px-5 py-5">
+            <div className="flex flex-col gap-2.5">
+              <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-subtle">
+                {t("SERVERS")}
+              </h3>
+              {settings.jellyfinEnabled && settings.jellyfinServerUrl ? (
+                <div className="ios-liquid-glass-card flex items-center justify-between gap-3 rounded-[20px] p-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-[#34C759]" />
+                      <span className="text-[14px] font-semibold text-ink">Jellyfin</span>
+                    </div>
+                    <p className="text-[12px] text-ink-subtle truncate mt-0.5">
+                      {settings.jellyfinServerUrl}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      update({ jellyfinEnabled: false, jellyfinServerUrl: "", jellyfinApiKey: "", jellyfinUserId: "" });
+                      setJfUrl("");
+                      setJfKey("");
+                      setJfUser("");
+                      setJfStatus(null);
+                    }}
+                    className="ios-liquid-glass-pill px-3 py-1.5 rounded-xl text-[11.5px] font-semibold text-danger active:scale-95"
+                  >
+                    {t("Disconnect")}
+                  </button>
+                </div>
+              ) : (
+                <div className="ios-liquid-glass-card rounded-[20px] px-4 py-3.5">
+                  <p className="text-[13.5px] text-ink-subtle">{t("No servers connected yet.")}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <h3 className="px-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-subtle">
+                {t("ADD SERVER")}
+              </h3>
+              <div className="ios-liquid-glass-card overflow-hidden rounded-[22px]">
+                {([
+                  {
+                    id: "jellyfin" as const,
+                    name: "Jellyfin",
+                    desc: "Sign in with your server address and Jellyfin user.",
+                    badgeBg: "linear-gradient(135deg, #AA5CC3, #00A4DC)",
+                    glyph: "J",
+                  },
+                  {
+                    id: "emby" as const,
+                    name: "Emby",
+                    desc: "Sign in with your server address and Emby user.",
+                    badgeBg: "linear-gradient(135deg, #52B54B, #2E7D32)",
+                    glyph: "E",
+                  },
+                  {
+                    id: "plex" as const,
+                    name: "Plex",
+                    desc: "Sign in with your Plex account.",
+                    badgeBg: "linear-gradient(135deg, #E5A00D, #B27600)",
+                    glyph: "P",
+                  },
+                  {
+                    id: "silo" as const,
+                    name: "Silo",
+                    desc: "Sign in with your Silo account.",
+                    badgeBg: "linear-gradient(135deg, #3B82F6, #EF4444)",
+                    glyph: "S",
+                  },
+                ]).map((srv, idx) => (
+                  <div key={srv.id}>
+                    {idx > 0 && <Divider />}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedServerType((prev) => (prev === srv.id ? null : srv.id));
+                        setJfStatus(null);
+                      }}
+                      className="flex w-full items-center gap-3.5 px-4 py-4 text-start active:bg-white/[0.06] transition-colors"
+                    >
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[15px] font-bold text-white shadow-sm"
+                        style={{ background: srv.badgeBg }}
+                      >
+                        {srv.glyph}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold text-ink">{srv.name}</p>
+                        <p className="text-[12.5px] text-ink-subtle leading-snug mt-0.5">{t(srv.desc)}</p>
+                      </div>
+                      <ChevronRight
+                        size={18}
+                        className={`text-ink-subtle shrink-0 transition-transform ${selectedServerType === srv.id ? "rotate-90" : ""}`}
+                      />
+                    </button>
+                    {selectedServerType === srv.id && srv.id === "jellyfin" && (
+                      <div className="px-4 pb-4 pt-1 flex flex-col gap-2.5 border-t border-white/10">
+                        <input
+                          type="url"
+                          placeholder="https://jellyfin.example.com"
+                          value={jfUrl}
+                          onChange={(e) => { setJfUrl(e.target.value); setJfStatus(null); }}
+                          className="ios-liquid-glass-input w-full px-3 py-2 rounded-xl text-ink text-xs focus:outline-none"
+                        />
+                        <input
+                          type="password"
+                          placeholder="Jellyfin API Key"
+                          value={jfKey}
+                          onChange={(e) => { setJfKey(e.target.value); setJfStatus(null); }}
+                          className="ios-liquid-glass-input w-full px-3 py-2 rounded-xl text-ink text-xs focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="User ID (optional)"
+                          value={jfUser}
+                          onChange={(e) => { setJfUser(e.target.value); setJfStatus(null); }}
+                          className="ios-liquid-glass-input w-full px-3 py-2 rounded-xl text-ink text-xs focus:outline-none"
+                        />
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-ink-subtle truncate">
+                            {jfStatus || t("Connects directly to your Jellyfin library.")}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={jfTesting || !jfUrl.trim() || !jfKey.trim()}
+                            onClick={async () => {
+                              const cleanUrl = jfUrl.trim().replace(/\/+$/, "");
+                              const cleanKey = jfKey.trim();
+                              setJfTesting(true);
+                              setJfStatus(t("Testing connection..."));
+                              try {
+                                const res = await testJellyfinConnection(cleanUrl, cleanKey);
+                                if (res.ok) {
+                                  update({
+                                    jellyfinEnabled: true,
+                                    jellyfinServerUrl: cleanUrl,
+                                    jellyfinApiKey: cleanKey,
+                                    jellyfinUserId: jfUser.trim(),
+                                  });
+                                  setJfStatus(t("Connected to {name}!", { name: res.serverName || "Jellyfin" }));
+                                } else {
+                                  setJfStatus(res.error || t("Connection failed"));
+                                }
+                              } finally {
+                                setJfTesting(false);
+                              }
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-white disabled:opacity-40 text-black text-xs font-bold shrink-0 active:scale-95"
+                          >
+                            {jfTesting ? "..." : t("Connect")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {selectedServerType === srv.id && srv.id !== "jellyfin" && (
+                      <div className="px-4 pb-4 pt-2 border-t border-white/10">
+                        <p className="text-[12px] text-ink-subtle">
+                          {t("{name} mobile sign-in is coming soon. Jellyfin servers are ready to connect now.", { name: srv.name })}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </HubModal>
+      )}
 
       {switching && <MobileWhosWatching onClose={() => setSwitching(false)} />}
       {showNuvioAuth && (

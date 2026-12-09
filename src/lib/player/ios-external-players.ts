@@ -161,6 +161,9 @@ export async function launchIosExternalPlayer(
 export interface IosInAppPlaybackOptions {
   url: string;
   title?: string;
+  subtitle?: string;
+  overview?: string;
+  cast?: string[];
   mediaType?: string;
   mediaId?: string;
   subtitleUrl?: string;
@@ -205,6 +208,9 @@ export async function launchIosInAppPlayer(
       w.webkit!.messageHandlers!.argusIosPlayer!.postMessage({
         url: opts.url,
         title: opts.title ?? "Argus",
+        subtitle: opts.subtitle ?? "",
+        overview: opts.overview ?? "",
+        cast: opts.cast ?? [],
         mediaType: opts.mediaType ?? "movie",
         mediaId: opts.mediaId ?? "",
         subtitleUrl: opts.subtitleUrl ?? "",
