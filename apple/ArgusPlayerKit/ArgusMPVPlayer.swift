@@ -1674,6 +1674,17 @@ public struct ArgusMPVPlayerView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.white.opacity(0.8))
+
+                Button {
+                    openGitHubBugReport(errorMessage: message)
+                } label: {
+                    Label("Report Bug on GitHub", systemImage: "ladybug")
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .tint(.white.opacity(0.8))
                 #endif
 
                 Button("Close", role: .cancel, action: closePlayer)
@@ -2638,6 +2649,31 @@ public struct ArgusMPVPlayerView: View {
                     flashSeekToast("Player app not installed")
                 }
             }
+        }
+    }
+
+    private func openGitHubBugReport(errorMessage: String) {
+        var components = URLComponents(string: "https://github.com/archiboltmusk/Argus")
+        components?.path = "/archiboltmusk/Argus/issues/new"
+        let engine = controller.usingAVFallback ? "AVPlayer" : "libmpv (Vulkan)"
+        let iosVer = UIDevice.current.systemVersion
+        let title = "[Bug][iOS] Playback error on \(request.title)"
+        let body = """
+        ### Summary
+        Playback failed on iOS.
+
+        - **Platform:** iOS \(iosVer)
+        - **Engine:** \(engine)
+        - **Title:** \(request.title)
+        - **Error:** \(errorMessage)
+        """
+        components?.queryItems = [
+            URLQueryItem(name: "labels", value: "bug"),
+            URLQueryItem(name: "title", value: String(title.prefix(120))),
+            URLQueryItem(name: "body", value: body),
+        ]
+        if let url = components?.url {
+            UIApplication.shared.open(url)
         }
     }
     #endif

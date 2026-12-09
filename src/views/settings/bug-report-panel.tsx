@@ -6,12 +6,14 @@ import { useAuth } from "@/lib/auth";
 import { loadInstalled } from "@/lib/addon-store";
 import { userAddons } from "@/lib/addons";
 import {
+  buildGitHubBugIssueUrl,
   collectDiagnostics,
   installBugReportErrorCapture,
   submitBugReport,
   type Diagnostics,
   type Severity,
 } from "@/lib/bug-report";
+import { openUrl } from "@/lib/window";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
 import { SettingRow } from "./kit";
@@ -134,10 +136,25 @@ export function BugReportPanel() {
     setSubmittedId(null);
   };
 
+  const openGitHubIssue = () => {
+    openUrl(
+      buildGitHubBugIssueUrl(
+        { summary, severity, steps, expected, actual },
+        diag,
+      ),
+    );
+  };
+
   usePageActions(
     submittedId
       ? []
       : [
+          {
+            id: "bug-report-github",
+            label: "Report on GitHub",
+            tone: "quiet",
+            onSelect: openGitHubIssue,
+          },
           {
             id: "bug-report-submit",
             label: submitting ? "Sending…" : "Submit bug report",
@@ -309,11 +326,14 @@ export function BugReportPanel() {
       <ContributorCard />
 
       {error && (
-        <div role="alert" className="mt-7 flex items-start gap-2.5 rounded-[10px] bg-elevated px-4 py-3">
-          <AlertTriangle size={18} strokeWidth={2.2} className="mt-[3px] shrink-0 text-danger" />
-          <p className="max-w-[66ch] text-[15.5px] leading-[22px] text-danger">
-            {t("Could not send: {error}", { error })}
-          </p>
+        <div role="alert" className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-elevated px-4 py-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle size={18} strokeWidth={2.2} className="mt-[3px] shrink-0 text-danger" />
+            <p className="max-w-[66ch] text-[15.5px] leading-[22px] text-danger">
+              {t("Could not send: {error}", { error })}
+            </p>
+          </div>
+          <SButton onClick={openGitHubIssue}>{t("Report on GitHub")}</SButton>
         </div>
       )}
     </>

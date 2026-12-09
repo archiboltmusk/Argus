@@ -344,6 +344,14 @@ struct ArgusIOSConnectSheet: View {
                         }
                     }
                 }
+
+                Section("Support & Bug Reports") {
+                    Button {
+                        openGitHubIssue()
+                    } label: {
+                        Label("Report a Bug on GitHub", systemImage: "ladybug")
+                    }
+                }
             }
             .navigationTitle("Argus Connect")
             .navigationBarTitleDisplayMode(.inline)
@@ -371,6 +379,28 @@ struct ArgusIOSConnectSheet: View {
             syncStatus = "Synced \(snap.watchlistIds.count) watchlist items and \(snap.addonUrls.count) addons."
         } catch {
             syncStatus = error.localizedDescription
+        }
+    }
+
+    private func openGitHubIssue() {
+        var components = URLComponents(string: "https://github.com/archiboltmusk/Argus")
+        components?.path = "/archiboltmusk/Argus/issues/new"
+        let iosVer = UIDevice.current.systemVersion
+        let deviceModel = UIDevice.current.model
+        let body = """
+        ### Summary
+        Describe what broke or didn't work as expected.
+
+        - **Platform:** iOS \(iosVer) (\(deviceModel))
+        - **Mode:** \(store.serverUrl.isEmpty ? "Offline Bundle" : "LAN Server")
+        """
+        components?.queryItems = [
+            URLQueryItem(name: "labels", value: "bug"),
+            URLQueryItem(name: "title", value: "[Bug][iOS] "),
+            URLQueryItem(name: "body", value: body),
+        ]
+        if let url = components?.url {
+            UIApplication.shared.open(url)
         }
     }
 }

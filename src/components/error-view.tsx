@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import snip404 from "@/assets/snip404.svg";
+import { GitHubIcon } from "@/components/github-icon";
 import { ArgusMark } from "@/components/icons/argus-mark";
-import { submitErrorReport } from "@/lib/bug-report";
+import { buildGitHubErrorIssueUrl, submitErrorReport } from "@/lib/bug-report";
+import { openUrl } from "@/lib/window";
 import { loadStartupCrashReport, startupCrashToArgusError } from "@/lib/startup-crash";
 import { isStaleTauriListenerError } from "@/lib/tauri-unlisten";
 import { t as translate, useT } from "@/lib/i18n";
@@ -252,6 +254,23 @@ export function ErrorView() {
             className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-elevated/60 hover:text-ink"
           >
             <ReloadIcon className="h-[15px] w-[15px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              openUrl(
+                buildGitHubErrorIssueUrl({
+                  code: error.code,
+                  title: displayTitle,
+                  message: displayMessage,
+                  detail: error.detail,
+                }),
+              )
+            }
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-edge-soft bg-elevated/60 px-4 text-[13px] font-medium text-ink transition-colors hover:border-ink-subtle hover:bg-elevated"
+          >
+            <GitHubIcon className="h-[15px] w-[15px]" />
+            {t("Report on GitHub")}
           </button>
           {report.kind === "error" && (
             <button

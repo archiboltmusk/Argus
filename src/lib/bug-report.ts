@@ -241,3 +241,88 @@ export async function submitBugReport(
   }
   return (await res.json()) as { id: string };
 }
+
+export const ARGUS_GITHUB_REPO = "https://github.com/archiboltmusk/Argus";
+
+function clampIssueBody(body: string, maxLen = 5200): string {
+  if (body.length <= maxLen) return body;
+  return `${body.slice(0, maxLen - 24)}\n\n...(truncated for URL)`;
+}
+
+export function buildGitHubErrorIssueUrl(args: {
+  code: string;
+  title: string;
+  message: string;
+  detail?: string;
+}): string {
+  const version = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const platform = typeof navigator !== "undefined" ? navigator.platform : "";
+  const title = `[Bug][${args.code}] ${args.title}: ${args.message}`.slice(0, 120);
+  const body = clampIssueBody(
+    [
+      "### Summary",
+      args.message,
+      "",
+      "### Environment",
+      `- **App Version:** ${version}`,
+      `- **Platform:** ${platform || "unknown"}`,
+      `- **User-Agent:** ${ua}`,
+      `- **Path:** ${typeof window !== "undefined" ? window.location.pathname + window.location.hash : ""}`,
+      "",
+      "### Technical Detail",
+      "```",
+      args.detail || `${args.code}: ${args.message}`,
+      "```",
+    ].join("\n"),
+  );
+  const url = new URL(`${ARGUS_GITHUB_REPO}/issues`);
+  url.pathname = `${url.pathname}/new`;
+  url.searchParams.set("labels", "bug");
+  url.searchParams.set("title", title);
+  url.searchParams.set("body", body);
+  return url.toString();
+}
+
+export function buildGitHubBugIssueUrl(
+  input: Pick<BugReportInput, "summary" | "severity" | "steps" | "expected" | "actual">,
+  diag: Diagnostics | null,
+): string {
+  const version = diag?.appVersion ?? (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev");
+  const title = `[Bug] ${input.summary.trim() || "Issue report"}`.slice(0, 120);
+  const body = clampIssueBody(
+    [
+      "### Summary",
+      input.summary.trim() || "(Please describe what broke)",
+      "",
+      `- **Severity:** ${input.severity}`,
+      `- **App Version:** ${version}`,
+      `- **OS:** ${diag ? `${diag.os} ${diag.osVersion}`.trim() : "unknown"}`,
+      `- **Player Engine:** ${diag?.flags.playerEngine ?? "unknown"}`,
+      "",
+      "### Steps to Reproduce",
+      input.steps.trim() || "1. ",
+      "",
+      "### Expected",
+      input.expected.trim() || "-",
+      "",
+      "### Actual",
+      input.actual.trim() || "-",
+      ...(diag?.recentErrors.length
+        ? [
+            "",
+            "### Recent Errors",
+            "```",
+            ...diag.recentErrors.slice(-8).map((e) => `[${e.src ?? "err"}] ${e.msg}`),
+            "```",
+          ]
+        : []),
+    ].join("\n"),
+  );
+  const url = new URL(`${ARGUS_GITHUB_REPO}/issues`);
+  url.pathname = `${url.pathname}/new`;
+  url.searchParams.set("labels", "bug");
+  url.searchParams.set("title", title);
+  url.searchParams.set("body", body);
+  return url.toString();
+}
