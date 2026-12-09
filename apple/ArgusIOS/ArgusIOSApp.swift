@@ -10,6 +10,8 @@ import WebKit
 @MainActor
 final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHandler {
     @Published var activePlayback: ArgusPlaybackRequest?
+    @Published var showConnectSheet = false
+    weak var webView: WKWebView?
     let discovery = ArgusLanDiscovery()
     @Published var serverUrl: String {
         didSet { UserDefaults.standard.set(serverUrl, forKey: "argus.ios.serverUrl") }
@@ -31,6 +33,8 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
             return
         }
         let title = (body["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mediaType = (body["mediaType"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mediaId = (body["mediaId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let subUrl = (body["subtitleUrl"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let startMs = (body["startPositionMs"] as? NSNumber)?.doubleValue ?? 0
         let audioLang = body["preferredAudioLang"] as? String
@@ -39,11 +43,41 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
         activePlayback = ArgusPlaybackRequest(
             url: url,
             title: (title?.isEmpty == false ? title! : "Argus"),
+            mediaType: (mediaType?.isEmpty == false ? mediaType : nil),
+            mediaId: (mediaId?.isEmpty == false ? mediaId : nil),
             subtitleUrl: (subUrl?.isEmpty == false ? subUrl : nil),
             startPositionMs: max(0, startMs),
-            preferredAudioLang: audioLang,
-            preferredSubLang: subLang
+            preferredAudioLang: (audioLang?.isEmpty == false ? audioLang : nil),
+            preferredSubLang: (subLang?.isEmpty == false ? subLang : nil)
         )
+    }
+
+    func reportProgress(for request: ArgusPlaybackRequest, positionSeconds: Double, durationSeconds: Double) {
+        let type = request.mediaType ?? "movie"
+        let id = request.mediaId ?? request.title
+        ArgusProgressStore.save(
+            type: type,
+            id: id,
+            positionSeconds: positionSeconds,
+            durationSeconds: durationSeconds
+        )
+        let js = "window.dispatchEvent(new CustomEvent('argus:ios-progress', { detail: { positionSeconds: \(positionSeconds), durationSeconds: \(durationSeconds) } }));"
+        webView?.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    func notifyPlayerClosed() {
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('argus:ios-closed'));", completionHandler: nil)
+    }
+
+    func loadServerUrl(_ rawUrl: String) {
+        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        serverUrl = trimmed
+        guard let webView else { return }
+        if !trimmed.isEmpty, let remote = URL(string: trimmed) {
+            webView.load(URLRequest(url: remote))
+        } else if let indexUrl = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "dist") {
+            webView.loadFileURL(indexUrl, allowingReadAccessTo: indexUrl.deletingLastPathComponent())
+        }
     }
 }
 
@@ -63,6 +97,7 @@ struct ArgusIOSWebView: UIViewRepresentable {
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.03, green: 0.035, blue: 0.04, alpha: 1)
+        store.webView = webView
 
         if !store.serverUrl.isEmpty, let remote = URL(string: store.serverUrl) {
             webView.load(URLRequest(url: remote))
@@ -75,24 +110,179 @@ struct ArgusIOSWebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
+struct ArgusIOSConnectSheet: View {
+    @ObservedObject var store: ArgusIOSPlayerStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var manualUrl = ""
+    @State private var syncEndpoint = UserDefaults.standard.string(forKey: "argus.ios.syncEndpoint") ?? ""
+    @State private var syncPassphrase = ""
+    @State private var syncStatus: String?
+    @State private var isSyncing = false
+
+    private var savedProgress: [ArgusWatchProgress] {
+        ArgusProgressStore.loadAll().values.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Discovered Argus Servers") {
+                    if store.discovery.peers.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Scanning local Wi-Fi for Mac or Apple TV…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        ForEach(store.discovery.peers) { peer in
+                            Button {
+                                store.loadServerUrl(peer.baseUrl)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(peer.name).font(.body.weight(.medium))
+                                        Text(peer.baseUrl).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if store.serverUrl == peer.baseUrl {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.tint)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section("Server Connection") {
+                    TextField("LAN Server URL", text: $manualUrl)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Connect to Server") {
+                        store.loadServerUrl(manualUrl)
+                        dismiss()
+                    }
+                    .disabled(manualUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    if !store.serverUrl.isEmpty {
+                        Button("Use Built-In Offline Bundle", role: .destructive) {
+                            store.loadServerUrl("")
+                            dismiss()
+                        }
+                    }
+                }
+
+                Section("Encrypted E2E Sync") {
+                    TextField("Sync Endpoint URL", text: $syncEndpoint)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Sync Passphrase", text: $syncPassphrase)
+                    Button {
+                        Task { await pullE2ESync() }
+                    } label: {
+                        HStack {
+                            Text(isSyncing ? "Syncing…" : "Pull Watchlist & Addons")
+                            if isSyncing { Spacer(); ProgressView() }
+                        }
+                    }
+                    .disabled(isSyncing || syncPassphrase.isEmpty || syncEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    if let syncStatus {
+                        Text(syncStatus).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                if !savedProgress.isEmpty {
+                    Section("Native Player Resume Points") {
+                        ForEach(savedProgress.prefix(8), id: \.mediaKey) { item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.mediaKey).font(.subheadline.weight(.medium))
+                                ProgressView(value: item.fraction)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Argus Connect")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear {
+                manualUrl = store.serverUrl
+            }
+        }
+    }
+
+    private func pullE2ESync() async {
+        isSyncing = true
+        defer { isSyncing = false }
+        let trimmedEndpoint = syncEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(trimmedEndpoint, forKey: "argus.ios.syncEndpoint")
+        do {
+            let snap = try await ArgusE2ESyncClient.pull(endpoint: trimmedEndpoint, passphrase: syncPassphrase)
+            if !snap.addonUrls.isEmpty {
+                ArgusAddonClient.saveAddonUrls(snap.addonUrls)
+            }
+            syncStatus = "Synced \(snap.watchlistIds.count) watchlist items and \(snap.addonUrls.count) addons."
+        } catch {
+            syncStatus = error.localizedDescription
+        }
+    }
+}
+
 @main
 struct ArgusIOSApp: App {
     @StateObject private var store = ArgusIOSPlayerStore()
 
     var body: some Scene {
         WindowGroup {
-            ArgusIOSWebView(store: store)
-                .ignoresSafeArea()
-                .task {
-                    configureAudioSession()
-                    store.discovery.start()
-                }
-                .fullScreenCover(item: $store.activePlayback) { req in
-                    ArgusMPVPlayerView(request: req) {
-                        store.activePlayback = nil
-                    }
+            ZStack(alignment: .topTrailing) {
+                ArgusIOSWebView(store: store)
                     .ignoresSafeArea()
+
+                Button {
+                    store.showConnectSheet = true
+                } label: {
+                    Image(systemName: store.discovery.peers.isEmpty ? "antenna.radiowaves.left.and.right" : "dot.radiowaves.left.and.right")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(10)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                 }
+                .padding(.top, 8)
+                .padding(.trailing, 14)
+                .accessibilityLabel("Argus Connect & Sync")
+            }
+            .task {
+                configureAudioSession()
+                store.discovery.start()
+            }
+            .sheet(isPresented: $store.showConnectSheet) {
+                ArgusIOSConnectSheet(store: store)
+            }
+            .fullScreenCover(item: $store.activePlayback) { req in
+                ArgusMPVPlayerView(
+                    request: req,
+                    handoffHost: store.serverUrl.isEmpty ? nil : store.serverUrl,
+                    onProgress: { pos, dur in
+                        store.reportProgress(for: req, positionSeconds: pos, durationSeconds: dur)
+                    },
+                    onClose: {
+                        store.activePlayback = nil
+                        store.notifyPlayerClosed()
+                    }
+                )
+                .ignoresSafeArea()
+            }
         }
     }
 }

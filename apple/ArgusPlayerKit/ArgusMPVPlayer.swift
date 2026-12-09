@@ -2,6 +2,9 @@ import Foundation
 import SwiftUI
 import QuartzCore
 import Libmpv
+#if canImport(AVKit)
+import AVKit
+#endif
 #if canImport(AVFoundation)
 import AVFoundation
 #endif
@@ -18,6 +21,8 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
     public let id = UUID()
     public let url: String
     public let title: String
+    public let mediaType: String?
+    public let mediaId: String?
     public let subtitleUrl: String?
     public let startPositionMs: Double
     public let preferredAudioLang: String?
@@ -27,6 +32,8 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
     public init(
         url: String,
         title: String = "Argus",
+        mediaType: String? = nil,
+        mediaId: String? = nil,
         subtitleUrl: String? = nil,
         startPositionMs: Double = 0,
         preferredAudioLang: String? = nil,
@@ -35,6 +42,8 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
     ) {
         self.url = url
         self.title = title
+        self.mediaType = mediaType
+        self.mediaId = mediaId
         self.subtitleUrl = subtitleUrl
         self.startPositionMs = startPositionMs
         self.preferredAudioLang = preferredAudioLang
@@ -91,6 +100,8 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var playbackSpeed: Double = 1.0
     @Published public var subtitleDelaySeconds: Double = 0
     @Published public var isAspectFill = false
+    @Published public var volumePercent: Double = 100
+    @Published public var isMuted = false
 
     private var mpv: OpaquePointer?
     private let eventQueue = DispatchQueue(label: "com.argus.mpv.events", qos: .userInitiated)
@@ -245,6 +256,19 @@ public final class ArgusMPVController: ObservableObject {
         guard let mpv else { return }
         isAspectFill.toggle()
         mpv_set_property_string(mpv, "panscan", isAspectFill ? "1.0" : "0.0")
+    }
+
+    public func setVolume(_ percent: Double) {
+        guard let mpv else { return }
+        let clamped = min(130, max(0, percent))
+        volumePercent = clamped
+        mpv_set_property_string(mpv, "volume", String(format: "%.0f", clamped))
+    }
+
+    public func toggleMute() {
+        guard let mpv else { return }
+        isMuted.toggle()
+        mpv_set_property_string(mpv, "mute", isMuted ? "yes" : "no")
     }
 
     public func refreshTracks() {
@@ -508,6 +532,17 @@ public final class ArgusMPVController: ObservableObject {
 private final class ArgusMetalHostView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        metalLayer.contentsScale = scale
+        metalLayer.frame = bounds
+        metalLayer.drawableSize = CGSize(
+            width: max(1, bounds.width * scale),
+            height: max(1, bounds.height * scale)
+        )
+    }
 }
 
 public struct ArgusMPVMetalView: UIViewRepresentable {
@@ -518,13 +553,35 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
         let view = ArgusMetalHostView()
         view.backgroundColor = .black
         view.metalLayer.contentsScale = UIScreen.main.scale
-        view.metalLayer.pixelFormat = .bgra8Unorm
+        view.metalLayer.pixelFormat = .rgba16Float
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            view.metalLayer.wantsExtendedDynamicRangeContent = true
+        }
+        #endif
+        if let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) {
+            view.metalLayer.colorspace = pq
+        }
         controller.attach(metalLayer: view.metalLayer, initialRequest: request)
         return view
     }
 
     public func updateUIView(_ uiView: UIView, context: Context) {}
 }
+
+#if os(iOS) && canImport(AVKit)
+private struct ArgusAirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.prioritizesVideoDevices = true
+        picker.tintColor = .white
+        picker.activeTintColor = UIColor(red: 0.92, green: 0.69, blue: 0.42, alpha: 1.0)
+        return picker
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+#endif
 #elseif canImport(AppKit)
 public struct ArgusMPVMetalView: NSViewRepresentable {
     @ObservedObject var controller: ArgusMPVController
@@ -554,9 +611,13 @@ public struct ArgusMPVPlayerView: View {
 
     @StateObject private var controller = ArgusMPVController()
     @State private var showHud = true
+    @State private var isLocked = false
     @State private var hideTask: Task<Void, Never>?
     @State private var seekToast: String?
     @State private var handoffToast: String?
+    @State private var dragStartBrightness: CGFloat?
+    @State private var dragStartVolume: Double?
+    @State private var pinchApplied = false
 
     private let accent = Color(red: 0.92, green: 0.69, blue: 0.42)
 
@@ -584,12 +645,58 @@ public struct ArgusMPVPlayerView: View {
                     .gesture(
                         SpatialTapGesture(count: 2)
                             .onEnded { value in
+                                guard !isLocked else { revealHud(); return }
                                 let forward = value.location.x >= (geo.size.width / 2.0)
                                 controller.skip(by: forward ? 10 : -10)
+                                triggerHaptic()
                                 flashSeekToast(forward ? "+10s" : "-10s")
                                 revealHud()
                             }
                     )
+                    #if os(iOS)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 22)
+                            .onChanged { value in
+                                guard !isLocked else { return }
+                                let vertical = abs(value.translation.height) > abs(value.translation.width)
+                                guard vertical else { return }
+                                let isLeft = value.startLocation.x < (geo.size.width / 2.0)
+                                let delta = -value.translation.height / max(220, geo.size.height * 0.65)
+                                if isLeft {
+                                    let base = dragStartBrightness ?? UIScreen.main.brightness
+                                    if dragStartBrightness == nil { dragStartBrightness = base }
+                                    let next = min(1.0, max(0.05, base + delta))
+                                    UIScreen.main.brightness = next
+                                    flashSeekToast("Brightness \(Int((next * 100).rounded()))%")
+                                } else {
+                                    let base = dragStartVolume ?? controller.volumePercent
+                                    if dragStartVolume == nil { dragStartVolume = base }
+                                    let next = min(130, max(0, base + (delta * 100)))
+                                    controller.setVolume(next)
+                                    flashSeekToast("Volume \(Int(next.rounded()))%")
+                                }
+                            }
+                            .onEnded { _ in
+                                dragStartBrightness = nil
+                                dragStartVolume = nil
+                            }
+                    )
+                    .simultaneousGesture(
+                        MagnificationGesture()
+                            .onChanged { scale in
+                                guard !isLocked, !pinchApplied else { return }
+                                if scale > 1.18 || scale < 0.85 {
+                                    pinchApplied = true
+                                    controller.toggleAspectFill()
+                                    triggerHaptic()
+                                    flashSeekToast(controller.isAspectFill ? "Fill Screen" : "Fit Screen")
+                                }
+                            }
+                            .onEnded { _ in
+                                pinchApplied = false
+                            }
+                    )
+                    #endif
                     .onTapGesture {
                         withAnimation(.easeInOut(duration: 0.2)) { showHud.toggle() }
                         if showHud { scheduleHudAutoHide() }
@@ -606,7 +713,8 @@ public struct ArgusMPVPlayerView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
-                        .background(.black.opacity(0.75), in: Capsule())
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                         .transition(.opacity)
                 }
 
@@ -616,12 +724,32 @@ public struct ArgusMPVPlayerView: View {
                         Button("Close", action: closePlayer).buttonStyle(.borderedProminent).tint(accent)
                     }
                     .padding(20)
-                    .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                 }
 
                 if showHud {
                     hudOverlay.transition(.opacity)
                 }
+
+                #if os(iOS)
+                // iPadOS hardware keyboard shortcuts
+                HStack(spacing: 0) {
+                    Button("") { controller.togglePlayPause(); revealHud() }
+                        .keyboardShortcut(.space, modifiers: [])
+                    Button("") { controller.skip(by: -10); flashSeekToast("-10s"); revealHud() }
+                        .keyboardShortcut(.leftArrow, modifiers: [])
+                    Button("") { controller.skip(by: 10); flashSeekToast("+10s"); revealHud() }
+                        .keyboardShortcut(.rightArrow, modifiers: [])
+                    Button("") { controller.toggleAspectFill(); revealHud() }
+                        .keyboardShortcut("f", modifiers: [])
+                    Button("") { controller.toggleMute(); revealHud() }
+                        .keyboardShortcut("m", modifiers: [])
+                }
+                .frame(width: 0, height: 0)
+                .opacity(0.001)
+                .accessibilityHidden(true)
+                #endif
             }
         }
         #if os(tvOS)
@@ -650,7 +778,7 @@ public struct ArgusMPVPlayerView: View {
 
     private var hudOverlay: some View {
         VStack {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(controller.mediaTitle).font(.headline).foregroundStyle(.white).lineLimit(1)
                     if controller.playbackSpeed != 1.0 {
@@ -658,90 +786,124 @@ public struct ArgusMPVPlayerView: View {
                     }
                 }
                 Spacer()
-                if let host = resolvedHandoffHost {
-                    Button { Task { await sendHandoff(to: host) } } label: {
-                        Image(systemName: "tv.and.mediabox").font(.title3).foregroundStyle(.white.opacity(0.9))
+                #if !os(tvOS)
+                Button {
+                    isLocked.toggle()
+                    triggerHaptic()
+                    flashSeekToast(isLocked ? "Controls Locked" : "Controls Unlocked")
+                    revealHud()
+                } label: {
+                    Image(systemName: isLocked ? "lock.fill" : "lock.open")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(isLocked ? accent : .white.opacity(0.9))
+                }
+                #endif
+                if !isLocked {
+                    #if os(iOS) && canImport(AVKit)
+                    ArgusAirPlayButton()
+                        .frame(width: 28, height: 28)
+                    #endif
+                    if let host = resolvedHandoffHost {
+                        Button { Task { await sendHandoff(to: host) } } label: {
+                            Image(systemName: "tv.and.mediabox").font(.title3).foregroundStyle(.white.opacity(0.9))
+                        }
+                    }
+                    Button { controller.toggleAspectFill(); triggerHaptic(); revealHud() } label: {
+                        Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(controller.isAspectFill ? accent : .white.opacity(0.9))
+                    }
+                    Button(action: closePlayer) {
+                        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.white.opacity(0.9))
                     }
                 }
-                Button { controller.toggleAspectFill(); revealHud() } label: {
-                    Image(systemName: controller.isAspectFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.title3)
-                        .foregroundStyle(controller.isAspectFill ? accent : .white.opacity(0.9))
-                }
-                Button(action: closePlayer) {
-                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.white.opacity(0.9))
-                }
             }
-            .padding()
-            .background(LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+            .padding(.horizontal)
+            .padding(.top, 8)
 
             Spacer()
 
-            VStack(spacing: 12) {
-                if controller.durationSeconds > 0 {
-                    #if !os(tvOS)
-                    Slider(
-                        value: Binding(
-                            get: { controller.positionSeconds },
-                            set: { controller.seek(to: $0); scheduleHudAutoHide() }
-                        ),
-                        in: 0...max(controller.durationSeconds, 1)
-                    ).tint(accent)
-                    #else
-                    ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1)).tint(accent)
-                    #endif
-                }
+            if !isLocked {
+                VStack(spacing: 12) {
+                    if controller.durationSeconds > 0 {
+                        #if !os(tvOS)
+                        Slider(
+                            value: Binding(
+                                get: { controller.positionSeconds },
+                                set: { controller.seek(to: $0); scheduleHudAutoHide() }
+                            ),
+                            in: 0...max(controller.durationSeconds, 1)
+                        ).tint(accent)
+                        #else
+                        ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1)).tint(accent)
+                        #endif
+                    }
 
-                HStack(spacing: 20) {
-                    Text(formatTime(controller.positionSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
-                    Spacer()
-                    Button { controller.skip(by: -10); revealHud() } label: { Image(systemName: "gobackward.10").font(.title2) }
-                    Button { controller.togglePlayPause(); revealHud() } label: { Image(systemName: controller.isPaused ? "play.fill" : "pause.fill").font(.title) }
-                    Button { controller.skip(by: 10); revealHud() } label: { Image(systemName: "goforward.10").font(.title2) }
-                    Spacer()
-                    Menu {
-                        if controller.audioTracks.isEmpty { Button("Cycle Audio") { controller.cycleAudioTrack() } }
-                        else {
-                            ForEach(controller.audioTracks) { tr in
-                                Button { controller.selectAudioTrack(tr.id); revealHud() } label: {
-                                    Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
+                    HStack(spacing: 20) {
+                        Text(formatTime(controller.positionSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                        Spacer()
+                        Button { controller.skip(by: -10); triggerHaptic(); revealHud() } label: { Image(systemName: "gobackward.10").font(.title2) }
+                        Button { controller.togglePlayPause(); triggerHaptic(); revealHud() } label: { Image(systemName: controller.isPaused ? "play.fill" : "pause.fill").font(.title) }
+                        Button { controller.skip(by: 10); triggerHaptic(); revealHud() } label: { Image(systemName: "goforward.10").font(.title2) }
+                        Spacer()
+                        Menu {
+                            if controller.audioTracks.isEmpty { Button("Cycle Audio") { controller.cycleAudioTrack() } }
+                            else {
+                                ForEach(controller.audioTracks) { tr in
+                                    Button { controller.selectAudioTrack(tr.id); revealHud() } label: {
+                                        Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "waveform")
+                                    }
                                 }
                             }
-                        }
-                    } label: { Image(systemName: "waveform").font(.callout) }
+                        } label: { Image(systemName: "waveform").font(.callout) }
 
-                    Menu {
-                        Button { controller.selectSubtitleTrack(nil); revealHud() } label: {
-                            Label("Off", systemImage: controller.subtitleTracks.allSatisfy({ !$0.isSelected }) ? "checkmark" : "xmark")
-                        }
-                        ForEach(controller.subtitleTracks) { tr in
-                            Button { controller.selectSubtitleTrack(tr.id); revealHud() } label: {
-                                Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "captions.bubble")
+                        Menu {
+                            Button { controller.selectSubtitleTrack(nil); revealHud() } label: {
+                                Label("Off", systemImage: controller.subtitleTracks.allSatisfy({ !$0.isSelected }) ? "checkmark" : "xmark")
                             }
-                        }
-                        Divider()
-                        Button("Sub Delay -0.5s") { controller.adjustSubDelay(by: -0.5) }
-                        Button("Sub Delay +0.5s") { controller.adjustSubDelay(by: 0.5) }
-                        if controller.subtitleDelaySeconds != 0 {
-                            Button("Reset Delay") { controller.resetSubDelay() }
-                        }
-                    } label: { Image(systemName: "captions.bubble").font(.callout) }
-
-                    Menu {
-                        ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { spd in
-                            Button { controller.setSpeed(spd); revealHud() } label: {
-                                Label(String(format: "%.2gx", spd), systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer")
+                            ForEach(controller.subtitleTracks) { tr in
+                                Button { controller.selectSubtitleTrack(tr.id); revealHud() } label: {
+                                    Label(tr.title, systemImage: tr.isSelected ? "checkmark" : "captions.bubble")
+                                }
                             }
-                        }
-                    } label: { Image(systemName: "speedometer").font(.callout) }
+                            Divider()
+                            Button("Sub Delay -0.5s") { controller.adjustSubDelay(by: -0.5) }
+                            Button("Sub Delay +0.5s") { controller.adjustSubDelay(by: 0.5) }
+                            if controller.subtitleDelaySeconds != 0 {
+                                Button("Reset Delay") { controller.resetSubDelay() }
+                            }
+                        } label: { Image(systemName: "captions.bubble").font(.callout) }
 
-                    Text(formatTime(controller.durationSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                        Menu {
+                            ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { spd in
+                                Button { controller.setSpeed(spd); revealHud() } label: {
+                                    Label(String(format: "%.2gx", spd), systemImage: abs(controller.playbackSpeed - spd) < 0.01 ? "checkmark" : "speedometer")
+                                }
+                            }
+                        } label: { Image(systemName: "speedometer").font(.callout) }
+
+                        Text(formatTime(controller.durationSeconds)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                    }
+                    .foregroundStyle(.white)
                 }
-                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                .padding(.horizontal)
+                .padding(.bottom, 10)
             }
-            .padding()
-            .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
         }
+    }
+
+    private func triggerHaptic() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
     }
 
     private var resolvedHandoffHost: String? {

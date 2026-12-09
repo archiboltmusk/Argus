@@ -161,6 +161,8 @@ export async function launchIosExternalPlayer(
 export interface IosInAppPlaybackOptions {
   url: string;
   title?: string;
+  mediaType?: string;
+  mediaId?: string;
   subtitleUrl?: string;
   startPositionMs?: number;
   preferredAudioLang?: string;
@@ -179,7 +181,7 @@ interface WebkitIosWindow {
 
 /**
  * Returns true when running inside the native Argus iOS SwiftUI shell
- * with AVPlayerViewController + PiP + Now Playing integration.
+ * with libmpv + Metal + Now Playing integration.
  */
 export function hasNativeIosPlayerBridge(): boolean {
   if (typeof window === "undefined") return false;
@@ -188,7 +190,7 @@ export function hasNativeIosPlayerBridge(): boolean {
 }
 
 /**
- * Plays a stream inside the native Argus iOS player (with PiP and Now Playing)
+ * Plays a stream inside the native Argus iOS player (libmpv + Now Playing)
  * when available, or falls back to Outplayer on Safari/WebKit.
  */
 export async function launchIosInAppPlayer(
@@ -202,6 +204,8 @@ export async function launchIosInAppPlayer(
       w.webkit!.messageHandlers!.argusIosPlayer!.postMessage({
         url: opts.url,
         title: opts.title ?? "Argus",
+        mediaType: opts.mediaType ?? "movie",
+        mediaId: opts.mediaId ?? "",
         subtitleUrl: opts.subtitleUrl ?? "",
         startPositionMs: Math.max(0, Math.round(opts.startPositionMs ?? 0)),
         preferredAudioLang: opts.preferredAudioLang ?? "",

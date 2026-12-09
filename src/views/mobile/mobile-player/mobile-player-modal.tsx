@@ -54,16 +54,32 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
   const nativeAndroidBridge = getAndroidNativePlayerBridge();
   const nativeIosBridge = !androidDevice && hasNativeIosPlayerBridge();
 
-  // Delegate directly to native ArgusIOS player (AVPlayer + PiP + Now Playing) on iOS shell
+  // Delegate directly to native ArgusIOS libmpv player on iOS shell and avoid mounting WebView <video>
   useEffect(() => {
     if (!nativeIosBridge) return;
     void launchIosInAppPlayer({
       url: src.url,
       title: src.title || src.meta.name || "Argus",
+      mediaType: src.meta.type,
+      mediaId: src.meta.id,
       subtitleUrl: src.subtitles?.[0]?.url ?? "",
       startPositionMs: 0,
     });
-  }, [nativeIosBridge, src.url]);
+    const handleClosed = () => {
+      onClose();
+    };
+    const handleProgress = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ positionSeconds?: number; durationSeconds?: number }>).detail;
+      if (typeof detail?.positionSeconds === "number") setCurrentTime(detail.positionSeconds);
+      if (typeof detail?.durationSeconds === "number") setDuration(detail.durationSeconds);
+    };
+    window.addEventListener("argus:ios-closed", handleClosed);
+    window.addEventListener("argus:ios-progress", handleProgress);
+    return () => {
+      window.removeEventListener("argus:ios-closed", handleClosed);
+      window.removeEventListener("argus:ios-progress", handleProgress);
+    };
+  }, [nativeIosBridge, src.url, src.title, src.meta.name, src.meta.type, src.meta.id, src.subtitles, onClose]);
 
   // Delegate directly to ArgusNativePlayerActivity (Media3 ExoPlayer + LibVLC) on Android APK
   useEffect(() => {
@@ -224,6 +240,23 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
     }
     onClose();
   };
+
+  if (nativeIosBridge) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center gap-4 p-6 text-center select-none">
+        <p className="text-sm font-medium text-white/80">
+          Playing in Argus Native Player…
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15"
+        >
+          Close
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
