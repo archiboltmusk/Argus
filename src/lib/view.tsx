@@ -134,6 +134,7 @@ export type PlayerSrc = {
   liveProgram?: string;
   isLive?: boolean;
   headers?: Record<string, string>;
+  streamBadges?: string[];
   homeServer?: {
     connectionId: string;
     itemId: string;

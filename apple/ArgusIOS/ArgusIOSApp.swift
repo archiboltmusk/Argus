@@ -131,6 +131,7 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
         let startMs = (body["startPositionMs"] as? NSNumber)?.doubleValue ?? 0
         let audioLang = body["preferredAudioLang"] as? String
         let subLang = body["preferredSubLang"] as? String
+        let badges = (body["badges"] as? [String]) ?? []
 
         activePlayback = ArgusPlaybackRequest(
             url: url,
@@ -140,7 +141,8 @@ final class ArgusIOSPlayerStore: NSObject, ObservableObject, WKScriptMessageHand
             subtitleUrl: (subUrl?.isEmpty == false ? subUrl : nil),
             startPositionMs: max(0, startMs),
             preferredAudioLang: (audioLang?.isEmpty == false ? audioLang : nil),
-            preferredSubLang: (subLang?.isEmpty == false ? subLang : nil)
+            preferredSubLang: (subLang?.isEmpty == false ? subLang : nil),
+            badges: badges
         )
     }
 

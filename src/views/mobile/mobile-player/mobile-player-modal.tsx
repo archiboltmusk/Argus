@@ -64,6 +64,7 @@ export function MobilePlayerModal({ src, onClose }: MobilePlayerModalProps) {
       mediaId: src.meta.id,
       subtitleUrl: src.subtitles?.[0]?.url ?? "",
       startPositionMs: 0,
+      badges: src.streamBadges ?? [],
     });
     const handleClosed = () => {
       onClose();

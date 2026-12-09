@@ -7,23 +7,34 @@ import { Line, SectionTitle } from "./ui";
 
 type OnPerson = (id: number, name: string) => void;
 
-export function CrewSection({ detail, onPerson }: { detail: TmdbDetail; onPerson?: OnPerson }) {
+export function CrewSection({
+  detail,
+  fallbackCrew,
+  onPerson,
+}: {
+  detail: TmdbDetail | null;
+  fallbackCrew?: { directors: PersonRef[]; writers: PersonRef[]; creators: PersonRef[] };
+  onPerson?: OnPerson;
+}) {
   const t = useT();
+  const directors = detail?.directors?.length ? detail.directors : (fallbackCrew?.directors ?? []);
+  const creators = detail?.creators?.length ? detail.creators : (fallbackCrew?.creators ?? []);
+  const writers = detail?.writers?.length ? detail.writers : (fallbackCrew?.writers ?? []);
   const groups: Array<{ label: string; people: PersonRef[] }> = [];
-  if (detail.directors.length > 0)
+  if (directors.length > 0)
     groups.push({
-      label: detail.directors.length === 1 ? t("Director") : t("Directors"),
-      people: detail.directors,
+      label: directors.length === 1 ? t("Director") : t("Directors"),
+      people: directors,
     });
-  if (detail.creators.length > 0)
+  if (creators.length > 0)
     groups.push({
-      label: detail.creators.length === 1 ? t("Creator") : t("Creators"),
-      people: detail.creators,
+      label: creators.length === 1 ? t("Creator") : t("Creators"),
+      people: creators,
     });
-  if (detail.writers.length > 0)
+  if (writers.length > 0)
     groups.push({
-      label: detail.writers.length === 1 ? t("Writer") : t("Writers"),
-      people: detail.writers.slice(0, 4),
+      label: writers.length === 1 ? t("Writer") : t("Writers"),
+      people: writers.slice(0, 4),
     });
   if (groups.length === 0) return null;
   return (
@@ -37,7 +48,7 @@ export function CrewSection({ detail, onPerson }: { detail: TmdbDetail; onPerson
             </span>
             <span className="text-[13.5px] leading-snug text-ink">
               {g.people.map((p, i) => (
-                <span key={`${p.id}-${i}`}>
+                <span key={`${p.id}-${p.name}-${i}`}>
                   <PersonName person={p} onPerson={onPerson} />
                   {i < g.people.length - 1 && ", "}
                 </span>
@@ -51,7 +62,7 @@ export function CrewSection({ detail, onPerson }: { detail: TmdbDetail; onPerson
 }
 
 function PersonName({ person, onPerson }: { person: PersonRef; onPerson?: OnPerson }) {
-  if (!onPerson || person.id <= 0) return <span className="text-ink">{person.name}</span>;
+  if (!onPerson) return <span className="text-ink">{person.name}</span>;
   return (
     <button
       type="button"
@@ -73,7 +84,7 @@ export function CastRow({ cast, onPerson }: { cast: CastEntry[]; onPerson?: OnPe
         className={`-mx-5 flex snap-x snap-proximity gap-3.5 overflow-x-auto px-5 ${HIDE_SCROLL}`}
       >
         {shown.map((c, i) => (
-          <CastChip key={`${c.id}-${i}`} cast={c} onPerson={onPerson} />
+          <CastChip key={`${c.id}-${c.name}-${i}`} cast={c} onPerson={onPerson} />
         ))}
       </div>
     </section>
@@ -86,7 +97,7 @@ function CastChip({ cast, onPerson }: { cast: CastEntry; onPerson?: OnPerson }) 
       ? cast.profilePath
       : `https://image.tmdb.org/t/p/w185${cast.profilePath}`
     : undefined;
-  const linkable = !!onPerson && cast.id > 0;
+  const linkable = !!onPerson;
   const Wrap: "button" | "div" = linkable ? "button" : "div";
   const wrapProps = linkable
     ? { onClick: () => onPerson!(cast.id, cast.name), type: "button" as const }
@@ -98,7 +109,13 @@ function CastChip({ cast, onPerson }: { cast: CastEntry; onPerson?: OnPerson }) 
         linkable ? "transition-transform active:scale-[0.97] motion-reduce:transition-none" : ""
       }`}
     >
-      <Poster src={photo} seed={String(cast.id)} ratio="portrait" lazy className="rounded-xl" />
+      <Poster
+        src={photo}
+        seed={cast.id > 0 ? String(cast.id) : cast.name}
+        ratio="portrait"
+        lazy
+        className="rounded-xl ring-1 ring-white/10"
+      />
       <div className="flex flex-col gap-0.5">
         <p className="line-clamp-1 text-[12.5px] font-medium text-ink">{cast.name}</p>
         {cast.character && (

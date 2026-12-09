@@ -35,6 +35,7 @@ import {
 import {
   hasNativeIosPlayerBridge,
   IOS_PLAYER_OPTIONS,
+  isWebPlayableFormat,
   launchIosExternalPlayer,
   type IosPlayerId,
 } from "@/lib/player/ios-external-players";
@@ -57,6 +58,16 @@ function resRank(r?: string): number {
   return 1;
 }
 
+function badgesForStream(s: ScoredStream): string[] {
+  return [
+    s.resolution?.toUpperCase(),
+    s.hdrFormat?.toUpperCase(),
+    s.codec?.toUpperCase(),
+    s.source?.toUpperCase(),
+    s.audio?.codec?.toUpperCase(),
+  ].filter((v): v is string => !!v);
+}
+
 export function MobileStreamPicker({
   meta,
   episode,
@@ -73,6 +84,7 @@ export function MobileStreamPicker({
   const [sortMode, setSortMode] = useState<SortMode>("best");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [hideLowQuality, setHideLowQuality] = useState<boolean>(true);
+  const [showUnplayableP2P, setShowUnplayableP2P] = useState<boolean>(false);
   const [resolvingStream, setResolvingStream] = useState<ScoredStream | null>(null);
   const [resolvedLink, setResolvedLink] = useState<{ url: string; stream: ScoredStream } | null>(null);
   const [showPlayerChoice, setShowPlayerChoice] = useState(false);
@@ -90,6 +102,7 @@ export function MobileStreamPicker({
   const canDownload = android && typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   const nativeAndroid = isAndroidNativePlayerAvailable();
   const nativeIos = !android && hasNativeIosPlayerBridge();
+  const hasDebrid = debrids.length > 0;
 
   const streamIds = useMemo(
     () => buildStreamIds(meta.id, episode, imdb.id),
@@ -112,8 +125,32 @@ export function MobileStreamPicker({
 
   const streams: ScoredStream[] = (result?.picker?.all ?? []) as ScoredStream[];
 
+  const isPlayableOnThisDevice = useMemo(() => {
+    return (s: ScoredStream): boolean => {
+      const isDirectHttp = !!s.url && s.url !== "#" && !s.infoHash;
+      const isCached = Object.values(s.cached ?? {}).some(Boolean);
+      if (isDirectHttp || isCached) return true;
+      // Without a Debrid account on standalone mobile, raw infoHash P2P torrents cannot play
+      if (!hasDebrid) return false;
+      return true;
+    };
+  }, [hasDebrid]);
+
+  const { playableCount, hiddenP2PCount } = useMemo(() => {
+    let playable = 0;
+    let p2p = 0;
+    for (const s of streams) {
+      if (isPlayableOnThisDevice(s)) playable += 1;
+      else p2p += 1;
+    }
+    return { playableCount: playable, hiddenP2PCount: p2p };
+  }, [streams, isPlayableOnThisDevice]);
+
   const filteredStreams = useMemo(() => {
     let list = streams;
+    if (!showUnplayableP2P) {
+      list = list.filter(isPlayableOnThisDevice);
+    }
     if (hideLowQuality) {
       list = list.filter((s: ScoredStream) => {
         const hay = `${s.title || ""} ${s.parsedTitle || ""} ${s.source || ""}`.toLowerCase();
@@ -158,7 +195,15 @@ export function MobileStreamPicker({
       list = [...list].sort((a, b) => (b.size || 0) - (a.size || 0));
     }
     return list;
-  }, [streams, filterQuality, hideLowQuality, searchQuery, sortMode]);
+  }, [
+    streams,
+    showUnplayableP2P,
+    isPlayableOnThisDevice,
+    filterQuality,
+    hideLowQuality,
+    searchQuery,
+    sortMode,
+  ]);
 
   const downlinkMbps = useMemo(() => {
     try {
@@ -172,22 +217,22 @@ export function MobileStreamPicker({
   }, []);
 
   const bestStream = useMemo(() => {
-    if (filteredStreams.length === 0) return null;
+    const candidates = filteredStreams.filter(isPlayableOnThisDevice);
+    if (candidates.length === 0) return null;
     const maxPx =
       typeof window !== "undefined"
         ? Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1)
         : 1920;
     const prefer4k = maxPx >= 2200;
-    const hasDebrid = debrids.length > 0;
-    let best: ScoredStream = filteredStreams[0];
+    let best: ScoredStream = candidates[0];
     let bestScore = -Infinity;
-    for (const s of filteredStreams) {
+    for (const s of candidates) {
       let score = 0;
       const isDirectHttp = !!s.url && s.url !== "#" && !s.infoHash;
       const isCached = Object.values(s.cached ?? {}).some(Boolean);
       if (isDirectHttp) score += 1200;
       if (isCached) score += 1000;
-      if (!hasDebrid && s.infoHash && !isDirectHttp) score -= 2000;
+      if (!nativeIos && !android && s.url && isWebPlayableFormat(s.url)) score += 350;
       if (s.resolution === "1080p") score += prefer4k ? 190 : 240;
       else if (s.resolution === "4K") score += prefer4k ? 240 : 120;
       else if (s.resolution === "720p") score += 90;
@@ -204,7 +249,7 @@ export function MobileStreamPicker({
       }
     }
     return best;
-  }, [filteredStreams, downlinkMbps, debrids.length]);
+  }, [filteredStreams, isPlayableOnThisDevice, downlinkMbps, nativeIos, android]);
 
   const titleText = useMemo(() => {
     if (!episode) return meta.name;
@@ -245,6 +290,7 @@ export function MobileStreamPicker({
       }
 
       const streamUrl = res.data.url;
+      const streamBadges = badgesForStream(stream);
       const defaultChoice = android
         ? (settings.androidExternalPlayer ?? (nativeAndroid ? "in-app" : "ask"))
         : (settings.iosExternalPlayer ?? (nativeIos ? "in-app" : "ask"));
@@ -258,6 +304,7 @@ export function MobileStreamPicker({
             title: titleText,
             subtitles: res.data.subtitles,
             isLive: false,
+            streamBadges,
           });
           onClose();
           return;
@@ -344,6 +391,7 @@ export function MobileStreamPicker({
         url: resolvedLink.url,
         title: titleText,
         isLive: false,
+        streamBadges: badgesForStream(resolvedLink.stream),
       });
       setShowPlayerChoice(false);
       onClose();
@@ -379,7 +427,11 @@ export function MobileStreamPicker({
               {titleText}
             </h2>
             <p className="text-xs text-white/60 mt-0.5 flex items-center gap-1.5">
-              <span>{loading ? "Searching streams..." : `${streams.length} stream${streams.length === 1 ? "" : "s"} found`}</span>
+              <span>
+                {loading
+                  ? "Searching streams..."
+                  : `${playableCount} playable${hiddenP2PCount > 0 ? ` · ${hiddenP2PCount} P2P hidden` : ""}`}
+              </span>
               {loading && <Loader2 className="w-3 h-3 animate-spin text-white/80" />}
             </p>
           </div>
@@ -447,6 +499,19 @@ export function MobileStreamPicker({
             >
               {hideLowQuality ? "No CAM/TS" : "Show CAM/TS"}
             </button>
+            {hiddenP2PCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUnplayableP2P((v) => !v)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  showUnplayableP2P
+                    ? "bg-white text-black"
+                    : "ios-liquid-glass-pill text-white/65"
+                }`}
+              >
+                {showUnplayableP2P ? `Hiding 0 P2P` : `Show P2P (${hiddenP2PCount})`}
+              </button>
+            )}
           </div>
           {bestStream && (
             <button
@@ -530,15 +595,51 @@ export function MobileStreamPicker({
               <p className="text-sm font-medium">Querying fast streams from your addons...</p>
             </div>
           ) : filteredStreams.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-2 text-white/60">
-              <p className="text-sm font-medium">No streams found for this filter.</p>
-              <button
-                type="button"
-                onClick={() => setFilterQuality("all")}
-                className="text-xs text-white underline underline-offset-2"
-              >
-                Show all streams
-              </button>
+            <div className="flex flex-col items-center justify-center py-12 px-4 text-center gap-3 text-white/65">
+              <p className="text-sm font-semibold text-white">
+                {playableCount === 0 && hiddenP2PCount > 0
+                  ? "No direct streams playable on iPhone"
+                  : "No streams found for this filter."}
+              </p>
+              {playableCount === 0 && hiddenP2PCount > 0 ? (
+                <>
+                  <p className="text-xs text-white/60 max-w-xs leading-relaxed">
+                    Found {hiddenP2PCount} P2P torrent {hiddenP2PCount === 1 ? "link" : "links"}, which
+                    require a Debrid account (Real-Debrid, TorBox, etc.) to stream on iPhone.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNeedsDebridPrompt(true);
+                        setShowQuickDebrid(true);
+                        setResolveError("Add your Real-Debrid or TorBox API key below to unlock cached torrent streams.");
+                      }}
+                      className="rounded-full bg-white px-4 py-2 text-xs font-bold text-black active:scale-95"
+                    >
+                      Add Debrid Key
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowUnplayableP2P(true)}
+                      className="ios-liquid-glass-pill rounded-full px-4 py-2 text-xs font-semibold text-white/80"
+                    >
+                      Show {hiddenP2PCount} P2P Links
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterQuality("all");
+                    setSearchQuery("");
+                  }}
+                  className="text-xs text-white underline underline-offset-2"
+                >
+                  Show all streams
+                </button>
+              )}
             </div>
           ) : (
             filteredStreams.map((stream: ScoredStream, idx: number) => {
@@ -600,11 +701,11 @@ export function MobileStreamPicker({
                           <Sparkles size={10} />
                           {isDirectHttp ? "Direct" : "Cached"}
                         </span>
-                      ) : stream.seeders != null ? (
+                      ) : (
                         <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-medium text-white/65">
-                          {stream.seeders} seeds · P2P
+                          {stream.seeders != null ? `${stream.seeders} seeds · ` : ""}P2P (Needs Debrid)
                         </span>
-                      ) : null}
+                      )}
 
                       {size && (
                         <span className="text-[11px] font-medium text-white/55">

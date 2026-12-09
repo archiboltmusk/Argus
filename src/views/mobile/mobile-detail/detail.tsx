@@ -2,6 +2,7 @@ import { useBundledAwardsVersion } from "@/lib/use-bundled-awards";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Meta } from "@/lib/cinemeta";
+import type { CastEntry, PersonRef } from "@/lib/providers/tmdb";
 import { awardSummary, pickHeroAwards, useAwards } from "@/lib/providers/wikidata";
 import { mergeBundledAwards } from "@/lib/awards-history";
 import { useSettings } from "@/lib/settings";
@@ -18,11 +19,12 @@ import {
 } from "./data";
 import { Hero } from "./hero";
 import { DetailActions } from "./actions";
-import { Line, Overview } from "./ui";
+import { Line, Overview, SectionTitle } from "./ui";
 import { EpisodeSection } from "./episodes";
 import { CastRow, CastSkeleton, CrewSection } from "./cast";
 import { RecRail } from "./recommendations";
 import { AwardsSection } from "./awards";
+import { MobilePersonModal } from "./person-modal";
 import {
   dedupeCharacters,
   dedupeMeta,
@@ -45,6 +47,16 @@ import { useMalRating } from "@/lib/mal-rating";
 import type { PlayEpisode, PlayerSrc } from "@/lib/view";
 import { MobileStreamPicker } from "../mobile-stream-picker/mobile-stream-picker";
 import { MobilePlayerModal } from "../mobile-player/mobile-player-modal";
+
+type CinemetaExtended = Meta & {
+  cast?: string[];
+  director?: string[];
+  writer?: string[];
+  country?: string;
+  language?: string;
+  awards?: string;
+  released?: string;
+};
 
 export function MobileDetail({ meta, onClose }: { meta: Meta; onClose: () => void }) {
   const [reduced] = useState(prefersReducedMotion);
@@ -108,12 +120,14 @@ function DetailBody({
 }) {
   const t = useT();
   const { settings } = useSettings();
-  const { playOnHost, openOnHost, snapshot, connected } = useMobileRemote();
+  const { playOnHost, snapshot, connected } = useMobileRemote();
   const [pickerTarget, setPickerTarget] = useState<{ episode?: PlayEpisode } | null>(null);
   const [playerSrc, setPlayerSrc] = useState<PlayerSrc | null>(null);
+  const [activePerson, setActivePerson] = useState<{ id: number; name: string } | null>(null);
+
   const key = settings.tmdbKey;
   const isAnime = isAnimeId(meta.id);
-  const full = useCinemetaFull(meta);
+  const full = useCinemetaFull(meta) as CinemetaExtended | null;
   const tmdb = useTmdbDetail(meta, key);
   const anime = useAnimeDetail(meta, isAnime);
   const detail = isAnime ? anime.detail : tmdb.detail;
@@ -127,21 +141,50 @@ function DetailBody({
       : undefined,
   );
 
-  const handlePerson = useCallback(
-    (id: number, name: string) => openOnHost({ id: `person:${id}`, type: "movie", name } as Meta),
-    [openOnHost],
-  );
+  const handlePerson = useCallback((id: number, name: string) => {
+    setActivePerson({ id, name });
+  }, []);
 
   const isSeries = !isAnime && (detail?.kind === "tv" || meta.type === "series");
-  const title = detail?.title || meta.name;
-  const logo = detail?.logo || meta.logo;
+  const title = detail?.title || full?.name || meta.name;
+  const logo = detail?.logo || full?.logo || meta.logo;
   const backdrop = detail?.backdrop || full?.background || meta.background || meta.poster;
-  const year = (detail?.year || meta.releaseInfo || "").slice(0, 4);
+  const year = (detail?.year || full?.releaseInfo || meta.releaseInfo || "").slice(0, 4);
   const imdbRating = meta.imdbRating || full?.imdbRating;
   const rating = isAnime ? malRating : imdbRating || detail?.rating;
-  const runtime = detail?.runtime;
-  const genres = (detail?.genres?.length ? detail.genres : meta.genres) ?? [];
+  const runtime = detail?.runtime || full?.runtime || meta.runtime;
+  const genres = (detail?.genres?.length ? detail.genres : full?.genres?.length ? full.genres : meta.genres) ?? [];
   const overview = detail?.overview || full?.description || meta.description || "";
+
+  // Cinemeta cast & crew fallbacks when TMDB detail is not loaded
+  const fallbackCast: CastEntry[] = useMemo(() => {
+    if (detail && detail.cast.length > 0) return detail.cast;
+    const names = new Set<string>();
+    const out: CastEntry[] = [];
+    for (const name of full?.cast ?? []) {
+      if (!name || names.has(name)) continue;
+      names.add(name);
+      out.push({ id: -1, name, character: "", profilePath: null, order: out.length });
+    }
+    for (const link of full?.links ?? []) {
+      if (link.category?.toLowerCase() === "cast" && link.name && !names.has(link.name)) {
+        names.add(link.name);
+        out.push({ id: -1, name: link.name, character: "", profilePath: null, order: out.length });
+      }
+    }
+    return out;
+  }, [detail, full]);
+
+  const fallbackCrew = useMemo(() => {
+    const toRefs = (arr?: string[]): PersonRef[] =>
+      (arr ?? []).filter(Boolean).map((name) => ({ id: -1, name }));
+    const linkDirectors = (full?.links ?? [])
+      .filter((l) => l.category?.toLowerCase() === "director" && l.name)
+      .map((l) => ({ id: -1, name: l.name }));
+    const directors = full?.director?.length ? toRefs(full.director) : linkDirectors;
+    const writers = toRefs(full?.writer);
+    return { directors, writers, creators: [] as PersonRef[] };
+  }, [full]);
 
   const availability = useMemo(() => {
     const ids = new Set(
@@ -184,7 +227,11 @@ function DetailBody({
 
   const seasons = useMemo(() => seasonList(full, detail), [full, detail]);
   const first = useMemo(() => firstEpisode(full, seasons), [full, seasons]);
-  const trailerId = detail?.trailerCandidates?.[0] ?? meta.trailerStreams?.[0]?.ytId ?? null;
+  const trailerId =
+    detail?.trailerCandidates?.[0] ??
+    full?.trailerStreams?.[0]?.ytId ??
+    meta.trailerStreams?.[0]?.ytId ??
+    null;
 
   const { recItems, simItems } = useMemo(() => {
     if (!detail) return { recItems: [] as Meta[], simItems: [] as Meta[] };
@@ -198,6 +245,29 @@ function DetailBody({
 
   const shownRecItems = useHideAnimeMetas(recItems);
   const shownSimItems = useHideAnimeMetas(simItems);
+
+  const factRows = useMemo(() => {
+    const rows: Array<{ label: string; value: string }> = [];
+    const rel = detail?.releaseDate || detail?.firstAirDate || full?.released?.slice(0, 10) || year;
+    if (rel) rows.push({ label: isSeries ? t("First Aired") : t("Release Date"), value: rel });
+    if (runtime) rows.push({ label: t("Runtime"), value: runtime });
+    if (detail?.status) rows.push({ label: t("Status"), value: detail.status });
+    const lang =
+      detail?.spokenLanguages?.slice(0, 2).join(", ") ||
+      full?.language ||
+      detail?.originalLanguage;
+    if (lang) rows.push({ label: t("Language"), value: lang });
+    const country = detail?.productionCountries?.slice(0, 2).join(", ") || full?.country;
+    if (country) rows.push({ label: t("Country"), value: country });
+    const studio =
+      detail?.networks?.slice(0, 2).join(", ") ||
+      detail?.productionCompanies?.slice(0, 2).join(", ");
+    if (studio) rows.push({ label: isSeries ? t("Network") : t("Studio"), value: studio });
+    if (full?.awards && awardGroups.length === 0) {
+      rows.push({ label: t("Awards"), value: full.awards });
+    }
+    return rows;
+  }, [detail, full, year, runtime, isSeries, awardGroups.length, t]);
 
   const handleWatchHere = (ep?: PlayEpisode) => {
     const target =
@@ -245,6 +315,12 @@ function DetailBody({
           onWatchHere={handleWatchHere}
         />
 
+        {detail?.tagline && (
+          <p className="font-display text-[15px] italic leading-snug text-white/70">
+            &ldquo;{detail.tagline}&rdquo;
+          </p>
+        )}
+
         {overview ? (
           <Overview text={overview} />
         ) : (isAnime ? loading : key && loading) ? (
@@ -272,13 +348,33 @@ function DetailBody({
           />
         )}
 
-        {detail && <CrewSection detail={detail} onPerson={handlePerson} />}
+        {(detail || fallbackCrew.directors.length > 0 || fallbackCrew.writers.length > 0) && (
+          <CrewSection detail={detail} fallbackCrew={fallbackCrew} onPerson={handlePerson} />
+        )}
 
-        {detail && detail.cast.length > 0 ? (
-          <CastRow cast={detail.cast} onPerson={isAnime ? undefined : handlePerson} />
+        {fallbackCast.length > 0 ? (
+          <CastRow cast={fallbackCast} onPerson={isAnime ? undefined : handlePerson} />
         ) : (isAnime ? loading : key && loading) ? (
           <CastSkeleton />
         ) : null}
+
+        {factRows.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <SectionTitle>{t("Details")}</SectionTitle>
+            <div className="ios-liquid-glass-card grid grid-cols-2 gap-x-4 gap-y-3.5 rounded-2xl p-4">
+              {factRows.map((row) => (
+                <div key={row.label} className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                    {row.label}
+                  </span>
+                  <span className="text-[13px] font-medium leading-snug text-white/90">
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {isAnime && animeCharacters.length > 0 && (
           <CharactersRow characters={dedupeCharacters(animeCharacters)} />
@@ -318,6 +414,18 @@ function DetailBody({
 
         {awardGroups.length > 0 && <AwardsSection groups={awardGroups} awards={awards} />}
       </div>
+
+      {activePerson && (
+        <MobilePersonModal
+          personId={activePerson.id}
+          personName={activePerson.name}
+          onClose={() => setActivePerson(null)}
+          onOpenMeta={(m) => {
+            setActivePerson(null);
+            onOpenMeta(m);
+          }}
+        />
+      )}
 
       {pickerTarget && (
         <MobileStreamPicker

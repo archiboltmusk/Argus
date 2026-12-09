@@ -28,6 +28,7 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
     public let preferredAudioLang: String?
     public let preferredSubLang: String?
     public let subtitleDelaySeconds: Double
+    public let badges: [String]
 
     public init(
         url: String,
@@ -38,7 +39,8 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
         startPositionMs: Double = 0,
         preferredAudioLang: String? = nil,
         preferredSubLang: String? = nil,
-        subtitleDelaySeconds: Double = 0
+        subtitleDelaySeconds: Double = 0,
+        badges: [String] = []
     ) {
         self.url = url
         self.title = title
@@ -49,6 +51,7 @@ public struct ArgusPlaybackRequest: Identifiable, Equatable, Sendable {
         self.preferredAudioLang = preferredAudioLang
         self.preferredSubLang = preferredSubLang
         self.subtitleDelaySeconds = subtitleDelaySeconds
+        self.badges = badges
     }
 }
 
@@ -1141,126 +1144,179 @@ public struct ArgusMPVPlayerView: View {
         .padding(.horizontal, 24)
     }
 
+    private var realWindowSafeAreaInsets: (top: CGFloat, bottom: CGFloat, leading: CGFloat, trailing: CGFloat) {
+        #if os(iOS)
+        if let windowScene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
+           let window = windowScene.windows.first(where: \.isKeyWindow) ?? windowScene.windows.first {
+            let insets = window.safeAreaInsets
+            return (insets.top, insets.bottom, insets.left, insets.right)
+        }
+        #endif
+        return (0, 0, 0, 0)
+    }
+
+    private func endsAtLabel(position: Double, duration: Double) -> String? {
+        guard duration > 0, duration.isFinite, position.isFinite else { return nil }
+        let remaining = max(0, duration - position) / max(0.25, controller.playbackSpeed)
+        let endDate = Date().addingTimeInterval(remaining)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return "Ends at \(formatter.string(from: endDate))"
+    }
+
     private func hudOverlay(geo: GeometryProxy) -> some View {
         let activePos = isScrubbing ? scrubPosition : controller.positionSeconds
+        let winInsets = realWindowSafeAreaInsets
+        let isLandscapeLayout = geo.size.width > geo.size.height
+        let topSafeInset = max(winInsets.top, geo.safeAreaInsets.top, isLandscapeLayout ? 12 : 56) + 6
+        let bottomSafeInset = max(winInsets.bottom, geo.safeAreaInsets.bottom, isLandscapeLayout ? 12 : 20) + 4
+        let leadingInset = max(winInsets.leading, geo.safeAreaInsets.leading, 14)
+        let trailingInset = max(winInsets.trailing, geo.safeAreaInsets.trailing, 14)
+
         return VStack {
-            // Top Liquid Glass Bar
-            HStack(spacing: 10) {
-                Button(action: closePlayer) {
-                    Image(systemName: "chevron.down")
-                        .font(.callout.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(.white.opacity(0.14), in: Circle())
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(controller.mediaTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    HStack(spacing: 6) {
-                        if controller.usingAVFallback {
-                            Text("AVPlayer")
-                                .font(.caption2.bold())
-                                .foregroundStyle(accent)
-                        }
-                        if controller.playbackSpeed != 1.0 {
-                            Text(String(format: "%.2gx", controller.playbackSpeed))
-                                .font(.caption2.bold())
-                                .foregroundStyle(accent)
-                        }
-                        if let mins = sleepMinutesRemaining {
-                            Text("Sleep \(mins)m")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                }
-
-                Spacer()
-
-                #if !os(tvOS)
-                Button {
-                    isLocked.toggle()
-                    triggerHaptic()
-                    flashSeekToast(isLocked ? "Controls Locked" : "Controls Unlocked")
-                    revealHud()
-                } label: {
-                    Image(systemName: isLocked ? "lock.fill" : "lock.open")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(isLocked ? accent : .white.opacity(0.9))
-                        .frame(width: 34, height: 34)
-                        .background(.white.opacity(isLocked ? 0.22 : 0.10), in: Circle())
-                }
-                #endif
-
-                if !isLocked {
-                    #if os(iOS)
-                    Button {
-                        isLandscape.toggle()
-                        setOrientation(landscape: isLandscape)
-                        triggerHaptic()
-                        revealHud()
-                    } label: {
-                        Image(systemName: isLandscape ? "rectangle.portrait" : "rectangle.landscape.rotate")
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(isLandscape ? accent : .white.opacity(0.9))
-                            .frame(width: 34, height: 34)
-                            .background(.white.opacity(0.10), in: Circle())
-                    }
-                    #endif
-
-                    #if os(iOS) && canImport(AVKit)
-                    ArgusAirPlayButton()
-                        .frame(width: 32, height: 32)
-                    #endif
-
-                    if let host = resolvedHandoffHost {
-                        Button { Task { await sendHandoff(to: host) } } label: {
-                            Image(systemName: "tv.and.mediabox")
-                                .font(.callout.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .frame(width: 34, height: 34)
-                                .background(.white.opacity(0.10), in: Circle())
-                        }
+            // Top Split Liquid Glass Floating Pills (clears Dynamic Island / Notch)
+            HStack(alignment: .top, spacing: 10) {
+                // Left Pill: Close + Title + Technical Badges
+                HStack(spacing: 10) {
+                    Button(action: closePlayer) {
+                        Image(systemName: "chevron.down")
+                            .font(.callout.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .background(.white.opacity(0.14), in: Circle())
                     }
 
-                    Menu {
-                        Section("Aspect Ratio") {
-                            ForEach(ArgusAspectMode.allCases) { mode in
-                                Button {
-                                    controller.setAspectMode(mode)
-                                    flashSeekToast(mode.rawValue)
-                                    revealHud()
-                                } label: {
-                                    Label(mode.rawValue, systemImage: controller.aspectMode == mode ? "checkmark" : "aspectratio")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(controller.mediaTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        if !request.badges.isEmpty || controller.usingAVFallback || controller.playbackSpeed != 1.0 || sleepMinutesRemaining != nil {
+                            HStack(spacing: 5) {
+                                ForEach(Array(request.badges.prefix(4)), id: \.self) { badge in
+                                    Text(badge)
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.white.opacity(0.88))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(.white.opacity(0.14), in: Capsule())
+                                }
+                                if controller.usingAVFallback {
+                                    Text("AVPlayer")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(accent)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(.white.opacity(0.16), in: Capsule())
+                                }
+                                if controller.playbackSpeed != 1.0 {
+                                    Text(String(format: "%.2gx", controller.playbackSpeed))
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(accent)
+                                }
+                                if let mins = sleepMinutesRemaining {
+                                    Text("Sleep \(mins)m")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.orange)
                                 }
                             }
                         }
-                        Section("Sleep Timer") {
-                            Button("Off") { setSleepTimer(minutes: nil) }
-                            ForEach([15, 30, 45, 60], id: \.self) { m in
-                                Button("\(m) minutes") { setSleepTimer(minutes: m) }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .frame(width: 34, height: 34)
-                            .background(.white.opacity(0.10), in: Circle())
                     }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+
+                Spacer(minLength: 8)
+
+                // Right Pill: Utility Actions
+                HStack(spacing: 6) {
+                    #if !os(tvOS)
+                    Button {
+                        isLocked.toggle()
+                        triggerHaptic()
+                        flashSeekToast(isLocked ? "Controls Locked" : "Controls Unlocked")
+                        revealHud()
+                    } label: {
+                        Image(systemName: isLocked ? "lock.fill" : "lock.open")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(isLocked ? accent : .white.opacity(0.9))
+                            .frame(width: 32, height: 32)
+                            .background(.white.opacity(isLocked ? 0.22 : 0.10), in: Circle())
+                    }
+                    #endif
+
+                    if !isLocked {
+                        #if os(iOS)
+                        Button {
+                            isLandscape.toggle()
+                            setOrientation(landscape: isLandscape)
+                            triggerHaptic()
+                            revealHud()
+                        } label: {
+                            Image(systemName: isLandscape ? "rectangle.portrait" : "rectangle.landscape.rotate")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(isLandscape ? accent : .white.opacity(0.9))
+                                .frame(width: 32, height: 32)
+                                .background(.white.opacity(0.10), in: Circle())
+                        }
+                        #endif
+
+                        #if os(iOS) && canImport(AVKit)
+                        ArgusAirPlayButton()
+                            .frame(width: 32, height: 32)
+                        #endif
+
+                        if let host = resolvedHandoffHost {
+                            Button { Task { await sendHandoff(to: host) } } label: {
+                                Image(systemName: "tv.and.mediabox")
+                                    .font(.callout.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                    .frame(width: 32, height: 32)
+                                    .background(.white.opacity(0.10), in: Circle())
+                            }
+                        }
+
+                        Menu {
+                            Section("Aspect Ratio") {
+                                ForEach(ArgusAspectMode.allCases) { mode in
+                                    Button {
+                                        controller.setAspectMode(mode)
+                                        flashSeekToast(mode.rawValue)
+                                        revealHud()
+                                    } label: {
+                                        Label(mode.rawValue, systemImage: controller.aspectMode == mode ? "checkmark" : "aspectratio")
+                                    }
+                                }
+                            }
+                            Section("Sleep Timer") {
+                                Button("Off") { setSleepTimer(minutes: nil) }
+                                ForEach([15, 30, 45, 60], id: \.self) { m in
+                                    Button("\(m) minutes") { setSleepTimer(minutes: m) }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .frame(width: 32, height: 32)
+                                .background(.white.opacity(0.10), in: Circle())
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
-            .padding(.leading, max(geo.safeAreaInsets.leading, 14))
-            .padding(.trailing, max(geo.safeAreaInsets.trailing, 14))
-            .padding(.top, max(geo.safeAreaInsets.top + 8, 16))
+            .padding(.leading, leadingInset)
+            .padding(.trailing, trailingInset)
+            .padding(.top, topSafeInset)
 
             Spacer()
 
@@ -1374,6 +1430,14 @@ public struct ArgusMPVPlayerView: View {
                                     .foregroundStyle(.white.opacity(0.8))
                                 }
                             }
+                            if let endsAt = endsAtLabel(position: activePos, duration: controller.durationSeconds) {
+                                HStack {
+                                    Spacer()
+                                    Text(endsAt)
+                                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(.white.opacity(0.55))
+                                }
+                            }
                             #else
                             ProgressView(value: controller.positionSeconds, total: max(controller.durationSeconds, 1)).tint(accent)
                             #endif
@@ -1477,9 +1541,9 @@ public struct ArgusMPVPlayerView: View {
                     .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 }
-                .padding(.leading, max(geo.safeAreaInsets.leading, 14))
-                .padding(.trailing, max(geo.safeAreaInsets.trailing, 14))
-                .padding(.bottom, max(geo.safeAreaInsets.bottom + 8, 16))
+                .padding(.leading, leadingInset)
+                .padding(.trailing, trailingInset)
+                .padding(.bottom, bottomSafeInset)
             }
         }
     }

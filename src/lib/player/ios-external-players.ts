@@ -167,6 +167,7 @@ export interface IosInAppPlaybackOptions {
   startPositionMs?: number;
   preferredAudioLang?: string;
   preferredSubLang?: string;
+  badges?: string[];
 }
 
 interface WebkitIosWindow {
@@ -210,6 +211,7 @@ export async function launchIosInAppPlayer(
         startPositionMs: Math.max(0, Math.round(opts.startPositionMs ?? 0)),
         preferredAudioLang: opts.preferredAudioLang ?? "",
         preferredSubLang: opts.preferredSubLang ?? "",
+        badges: opts.badges ?? [],
       });
       return { success: true, mode: "native" };
     } catch {
