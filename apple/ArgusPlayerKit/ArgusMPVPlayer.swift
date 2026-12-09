@@ -76,26 +76,23 @@ private struct UncheckedSendableMPVHandle: @unchecked Sendable {
     let pointer: OpaquePointer
 }
 
-private final class MPVStopSignal: @unchecked Sendable {
+private final class MPVGenerationCounter: @unchecked Sendable {
     private let lock = NSLock()
-    private var stopped = false
+    private var generation: Int = 0
 
-    func reset() {
+    @discardableResult
+    func advance() -> Int {
         lock.lock()
-        stopped = false
+        generation += 1
+        let next = generation
         lock.unlock()
+        return next
     }
 
-    func markStopped() {
-        lock.lock()
-        stopped = true
-        lock.unlock()
-    }
-
-    var isStopped: Bool {
+    var current: Int {
         lock.lock()
         defer { lock.unlock() }
-        return stopped
+        return generation
     }
 }
 
@@ -128,7 +125,7 @@ public final class ArgusMPVController: ObservableObject {
 
     private var mpv: OpaquePointer?
     private let eventQueue = DispatchQueue(label: "com.argus.mpv.events", qos: .userInitiated)
-    private let stopSignal = MPVStopSignal()
+    private let generationCounter = MPVGenerationCounter()
     private var pendingRequest: ArgusPlaybackRequest?
     private var lastRequest: ArgusPlaybackRequest?
     private var loadedExternalSubUrls: Set<String> = []
@@ -154,6 +151,10 @@ public final class ArgusMPVController: ObservableObject {
         let savedSubDelay = subtitleDelaySeconds
         let savedAudioDelay = audioDelaySeconds
         let savedAspect = aspectMode
+        let savedAudioId = readMpvString("aid")
+        let savedSubId = readMpvString("sid")
+        let savedVolume = volumePercent
+        let savedMuted = isMuted
         let updated = ArgusPlaybackRequest(
             url: req.url,
             title: req.title,
@@ -167,7 +168,8 @@ public final class ArgusMPVController: ObservableObject {
             badges: req.badges
         )
         if let oldHandle = mpv {
-            stopSignal.markStopped()
+            generationCounter.advance()
+            clearRemoteCommands()
             mpv = nil
             let sendable = UncheckedSendableMPVHandle(pointer: oldHandle)
             mpv_wakeup(oldHandle)
@@ -176,6 +178,15 @@ public final class ArgusMPVController: ObservableObject {
             }
         }
         attach(metalLayer: metalLayer, initialRequest: updated)
+        if let mpv {
+            if let savedAudioId { mpv_set_property_string(mpv, "aid", savedAudioId) }
+            if let savedSubId { mpv_set_property_string(mpv, "sid", savedSubId) }
+            if savedVolume != 100 { setVolume(savedVolume) }
+            if savedMuted {
+                isMuted = true
+                mpv_set_property_string(mpv, "mute", "yes")
+            }
+        }
         if savedSpeed != 1.0 { setSpeed(savedSpeed) }
         if savedAudioDelay != 0 {
             audioDelaySeconds = savedAudioDelay
@@ -247,8 +258,9 @@ public final class ArgusMPVController: ObservableObject {
         mpv_observe_property(handle, 0, "paused-for-cache", MPV_FORMAT_FLAG)
 
         self.mpv = handle
-        stopSignal.reset()
-        startEventLoop(handle: handle)
+        let gen = generationCounter.advance()
+        startEventLoop(handle: handle, generation: gen)
+        clearRemoteCommands()
         configureRemoteCommands()
 
         if let req = initialRequest ?? pendingRequest {
@@ -666,7 +678,7 @@ public final class ArgusMPVController: ObservableObject {
     }
 
     public func stop() {
-        stopSignal.markStopped()
+        generationCounter.advance()
         clearRemoteCommands()
         teardownAVFallback()
         guard let handle = mpv else { return }
@@ -753,12 +765,18 @@ public final class ArgusMPVController: ObservableObject {
         }
     }
 
-    private func startEventLoop(handle: OpaquePointer) {
+    private func startEventLoop(handle: OpaquePointer, generation: Int) {
         let sendableHandle = UncheckedSendableMPVHandle(pointer: handle)
-        let signal = stopSignal
+        let counter = generationCounter
         eventQueue.async { [weak self] in
             while let self {
+                if counter.current != generation {
+                    break
+                }
                 let eventPtr = mpv_wait_event(sendableHandle.pointer, 0.25)
+                if counter.current != generation {
+                    break
+                }
                 guard let event = eventPtr?.pointee else { continue }
                 if event.event_id == MPV_EVENT_SHUTDOWN {
                     break
@@ -783,9 +801,6 @@ public final class ArgusMPVController: ObservableObject {
                         self.errorCode = code
                         self.errorMessage = self.friendlyMpvError(code: code)
                     }
-                }
-                if signal.isStopped {
-                    break
                 }
             }
         }
@@ -1086,7 +1101,6 @@ public struct ArgusMPVPlayerView: View {
     @StateObject private var controller = ArgusMPVController()
     @State private var showHud = true
     @State private var isLocked = false
-    @State private var isLandscape = false
     @State private var showRemainingTime = false
     @State private var isScrubbing = false
     @State private var scrubPosition: Double = 0
@@ -1167,6 +1181,14 @@ public struct ArgusMPVPlayerView: View {
                         DragGesture(minimumDistance: 22)
                             .onChanged { value in
                                 guard !isLocked else { return }
+                                let startX = value.startLocation.x
+                                let startY = value.startLocation.y
+                                guard startX > 24,
+                                      startX < geo.size.width - 24,
+                                      startY > 24,
+                                      startY < geo.size.height - 96 else {
+                                    return
+                                }
                                 let vertical = abs(value.translation.height) > abs(value.translation.width)
                                 if vertical {
                                     let isLeft = value.startLocation.x < (geo.size.width / 2.0)
@@ -1278,31 +1300,41 @@ public struct ArgusMPVPlayerView: View {
                 }
 
                 if let g = gestureOverlay {
-                    HStack(spacing: 10) {
-                        Image(systemName: g.icon)
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(accent)
-                        ProgressView(value: g.progress)
-                            .tint(accent)
-                            .frame(width: 96)
-                        Text(g.label)
-                            .font(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.white)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
-                    .transition(.opacity)
-                } else if let toast = seekToast ?? handoffToast {
-                    Text(toast)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white)
+                    VStack {
+                        HStack(spacing: 10) {
+                            Image(systemName: g.icon)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(accent)
+                            ProgressView(value: g.progress)
+                                .tint(accent)
+                                .frame(width: 96)
+                            Text(g.label)
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(.white)
+                        }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
                         .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
-                        .transition(.opacity)
+                        .padding(.top, geo.size.width > geo.size.height ? 64 : 110)
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                } else if let toast = seekToast ?? handoffToast {
+                    VStack {
+                        Text(toast)
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                            .padding(.top, geo.size.width > geo.size.height ? 64 : 110)
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 }
 
                 if let error = controller.errorMessage {
@@ -1345,7 +1377,7 @@ public struct ArgusMPVPlayerView: View {
         }
         #endif
         .onAppear { scheduleHudAutoHide() }
-        .onChange(of: controller.isPaused) { paused in
+        .onReceive(controller.$isPaused) { paused in
             if paused { hideTask?.cancel(); showHud = true }
             else { scheduleHudAutoHide() }
         }
@@ -1543,8 +1575,7 @@ public struct ArgusMPVPlayerView: View {
                     if !isLocked {
                         #if os(iOS)
                         Button {
-                            isLandscape = !isLandscapeLayout
-                            setOrientation(landscape: isLandscape)
+                            setOrientation(landscape: !isLandscapeLayout)
                             triggerHaptic()
                             revealHud()
                         } label: {

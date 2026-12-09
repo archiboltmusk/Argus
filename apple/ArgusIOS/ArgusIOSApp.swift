@@ -368,9 +368,11 @@ struct ArgusIOSApp: App {
 }
 
 private func configureAudioSession() {
-    let session = AVAudioSession.sharedInstance()
-    try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
-    try? session.setActive(true)
+    Task.detached(priority: .userInitiated) {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
+        try? session.setActive(true)
+    }
 }
 #else
 @main
