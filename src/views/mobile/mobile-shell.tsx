@@ -148,6 +148,7 @@ function ShellBody() {
         </TabLayer>
         <TabLayer active={tab === "remote"}>{seen.has("remote") && <RemoteSurface />}</TabLayer>
       </div>
+      {tab !== "remote" && <FloatingRemotePill onOpen={() => selectTab("remote")} />}
       {showNowPlaying && <NowPlayingBar onExpand={() => selectTab("remote")} />}
       <BottomTabBar active={tab} onSelect={selectTab} />
     </div>
@@ -291,9 +292,9 @@ function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
         <button
           type="button"
           onClick={onExpand}
-          className="ios-liquid-glass pointer-events-auto flex w-full items-center gap-3 rounded-2xl p-2 pe-4 text-start transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-[0.99]"
+          className="ios-liquid-glass pointer-events-auto flex w-full items-center gap-3 rounded-full p-2 pe-3.5 text-start ring-1 ring-white/15 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_12px_30px_-10px_rgba(0,0,0,0.8)] transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] active:scale-[0.99]"
         >
-          <span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-surface">
+          <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-surface ring-1 ring-white/15">
             {safeMediaUrl(snap.posterUrl) && (
               <img src={safeMediaUrl(snap.posterUrl)!} alt="" className="h-full w-full object-cover" />
             )}
@@ -306,14 +307,32 @@ function NowPlayingBar({ onExpand }: { onExpand: () => void }) {
           </span>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-canvas">
             {snap.playing ? (
-              <Pause size={16} strokeWidth={0} fill="currentColor" />
+              <Pause size={15} strokeWidth={0} fill="currentColor" />
             ) : (
-              <Play size={16} strokeWidth={0} fill="currentColor" />
+              <Play size={15} strokeWidth={0} fill="currentColor" />
             )}
           </span>
         </button>
       </div>
     </div>
+  );
+}
+
+function FloatingRemotePill({ onOpen }: { onOpen: () => void }) {
+  const { connected } = useMobileRemote();
+  const { sheetOpen } = useSheetLock();
+  if (!connected || sheetOpen) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label="Open Remote Control"
+      className="ios-liquid-glass-pill fixed right-4 z-35 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-white ring-1 ring-white/15 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.7)] active:scale-95 transition-transform"
+      style={{ top: "calc(env(safe-area-inset-top, 0px) + 10px)" }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-[#34C759]" />
+      <span>Remote</span>
+    </button>
   );
 }
 

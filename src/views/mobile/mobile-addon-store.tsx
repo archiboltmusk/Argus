@@ -75,6 +75,12 @@ export function MobileAddonStore({ onClose }: { onClose?: () => void }) {
   }, []);
 
   useEffect(() => {
+    if (!statusMsg) return;
+    const timer = window.setTimeout(() => setStatusMsg(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [statusMsg]);
+
+  useEffect(() => {
     if (category === "curated" || category === "installed" || category === "trending") {
       if (!search.trim()) return;
     }
@@ -234,16 +240,17 @@ export function MobileAddonStore({ onClose }: { onClose?: () => void }) {
 
       {statusMsg && (
         <div
-          className={`ios-liquid-glass-card rounded-2xl px-3.5 py-2.5 text-xs font-medium ${
-            statusMsg.isError ? "text-red-300 border-red-400/30" : "text-white/90"
+          className={`ios-liquid-glass-pill pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-semibold shadow-xl ${
+            statusMsg.isError ? "text-red-300 border-red-400/30" : "text-white"
           }`}
+          style={{ top: "calc(env(safe-area-inset-top, 0px) + 12px)" }}
         >
           {statusMsg.text}
         </div>
       )}
 
       {/* Category Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pr-6 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_88%,transparent)] [-webkit-mask-image:linear-gradient(to_right,black_88%,transparent)]">
         {CATEGORY_PILLS.map((pill) => {
           const active = category === pill.id;
           return (

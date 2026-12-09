@@ -420,13 +420,17 @@ export function MobileStreamPicker({
         className="ios-liquid-glass-sheet flex max-h-[88vh] w-full flex-col rounded-t-[28px] overflow-hidden"
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
       >
+        {/* iOS Sheet Grabber */}
+        <div className="flex justify-center pt-2.5 pb-1">
+          <div className="h-[5px] w-9 rounded-full bg-white/30" />
+        </div>
         {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-white/10">
+        <div className="flex items-center justify-between px-5 pt-1.5 pb-3 border-b border-white/10">
           <div className="min-w-0 pr-4">
             <h2 className="text-[17px] font-bold text-white truncate tracking-tight">
               {titleText}
             </h2>
-            <p className="text-xs text-white/60 mt-0.5 flex items-center gap-1.5">
+            <p className="text-xs tabular-nums text-white/60 mt-0.5 flex items-center gap-1.5">
               <span>
                 {loading
                   ? "Searching streams..."
@@ -467,7 +471,7 @@ export function MobileStreamPicker({
               Sort: {sortMode === "best" ? "Best" : sortMode === "resolution" ? "Res" : "Size"}
             </button>
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-2 overflow-x-auto pr-6 scrollbar-none [mask-image:linear-gradient(to_right,black_88%,transparent)] [-webkit-mask-image:linear-gradient(to_right,black_88%,transparent)]">
             {[
               { id: "all", label: "All" },
               { id: "4k", label: "4K UHD" },

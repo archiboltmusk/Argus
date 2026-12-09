@@ -147,8 +147,8 @@ export function MobileHero({
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="px-4">
-        <div className="relative aspect-[16/13] w-full overflow-hidden rounded-3xl bg-surface ring-1 ring-edge-soft/50">
+      <div className="w-full">
+        <div className="relative aspect-[10/11] w-full overflow-hidden bg-surface">
           <button
             type="button"
             aria-label={t("Open {name}", { name: current.name })}
@@ -175,10 +175,11 @@ export function MobileHero({
                 style={{ opacity: front === 1 ? 1 : 0, transition: layerTransition }}
               />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/5" />
+            <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/60 via-black/20 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/45 to-transparent" />
           </button>
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 p-5"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2.5 px-5 pb-5 pt-6"
             style={{
               opacity: textOn ? 1 : 0,
               transform: textOn ? "translateY(0)" : "translateY(8px)",
@@ -187,26 +188,26 @@ export function MobileHero({
                 : `opacity ${TEXT_MS}ms ease, transform ${TEXT_MS}ms ease`,
             }}
           >
-            <span className="inline-flex items-center gap-1.5 self-start rounded-md bg-black/45 px-2.5 py-1 text-[11.5px] font-semibold text-white backdrop-blur-md">
-              <TrendingUp size={12} strokeWidth={2.6} className="text-accent" />
+            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-semibold tracking-tight text-white backdrop-blur-md">
+              <TrendingUp size={11.5} strokeWidth={2.4} className="text-accent" />
               {badge}
             </span>
             {logo ? (
               <img
                 src={logo}
                 alt={current.name}
-                className="max-h-[62px] max-w-[74%] object-contain object-left drop-shadow-[0_2px_12px_rgba(0,0,0,0.7)]"
+                className="max-h-[58px] max-w-[74%] object-contain object-left drop-shadow-[0_2px_12px_rgba(0,0,0,0.75)]"
               />
             ) : (
-              <h2 className="font-display text-[30px] font-medium leading-[1.02] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.7)]">
+              <h2 className="font-display text-[28px] font-semibold leading-[1.04] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.75)]">
                 {current.name}
               </h2>
             )}
-            <div className="flex items-center gap-3 text-[13px] text-white/80">
+            <div className="flex items-center gap-3 text-[12.5px] tabular-nums text-white/80">
               {year && <span className="font-medium">{year}</span>}
               {current.imdbRating && (
                 <span className="flex items-center gap-1.5">
-                  <ImdbIcon className="h-[15px] w-auto rounded-[3px]" />
+                  <ImdbIcon className="h-[14px] w-auto rounded-[3px]" />
                   <span className="font-semibold text-white">{current.imdbRating}</span>
                 </span>
               )}
@@ -221,9 +222,9 @@ export function MobileHero({
                   if (connected) playOnHost(current);
                   else onOpenDetail?.(current);
                 }}
-                className="flex h-[52px] items-center gap-2.5 rounded-full bg-white px-8 text-[16px] font-semibold text-black shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)] transition-transform duration-150 active:scale-[0.97]"
+                className="flex h-11 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold text-black shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)] transition-transform duration-150 active:scale-[0.97]"
               >
-                <Play size={19} strokeWidth={0} fill="currentColor" />
+                <Play size={17} strokeWidth={0} fill="currentColor" />
                 {t("Play")}
               </button>
               <button
@@ -239,21 +240,21 @@ export function MobileHero({
                     videos: current.videos,
                   })
                 }
-                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm transition-transform duration-150 active:scale-[0.94]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white backdrop-blur-md transition-transform duration-150 active:scale-[0.94]"
               >
                 {inWl ? (
-                  <Check size={20} strokeWidth={2.6} className="text-accent" />
+                  <Check size={18} strokeWidth={2.5} className="text-accent" />
                 ) : (
-                  <Plus size={21} strokeWidth={2.2} />
+                  <Plus size={19} strokeWidth={2.2} />
                 )}
               </button>
               <button
                 type="button"
                 aria-label={t("More info")}
                 onClick={open}
-                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm transition-transform duration-150 active:scale-[0.94]"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white backdrop-blur-md transition-transform duration-150 active:scale-[0.94]"
               >
-                <Info size={21} strokeWidth={2.2} />
+                <Info size={19} strokeWidth={2.2} />
               </button>
             </div>
           </div>

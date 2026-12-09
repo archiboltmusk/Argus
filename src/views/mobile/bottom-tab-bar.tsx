@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { Bookmark, Calendar, Home, MonitorSmartphone, Puzzle, Tv, User } from "lucide-react";
+import { Bookmark, Calendar, Home, Puzzle, Tv, User } from "lucide-react";
 import { Search } from "@/components/icons/search-icon";
 import { useProfiles } from "@/lib/profiles";
 import { useT } from "@/lib/i18n";
@@ -66,7 +66,7 @@ export function BottomTabBar({
   onSelect: (tab: MobileTab) => void;
 }) {
   const translate = useT();
-  const { connected, snapshot } = useMobileRemote();
+  const { snapshot } = useMobileRemote();
   const { activeProfile } = useProfiles();
   const { sheetOpen } = useSheetLock();
   const avatar = snapshot.profile?.avatar ?? activeProfile?.avatar ?? null;
@@ -90,10 +90,10 @@ export function BottomTabBar({
   } else if (dynamicTab === "calendar") {
     tabs.push({ id: "calendar", label: "Calendar", icon: Calendar });
   }
-  if (connected) {
-    tabs.push({ id: "remote", label: "Remote", icon: MonitorSmartphone });
-  }
   tabs.push({ id: "profile", label: "Profile", icon: User });
+
+  // Strictly cap the iOS Liquid Glass dock at 5 tabs for generous hit targets
+  const cappedTabs = tabs.slice(0, 5);
 
   return (
     <nav
@@ -102,8 +102,8 @@ export function BottomTabBar({
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)" }}
     >
       <style>{TAB_BAR_SLIDE_CSS}</style>
-      <div className="ios-liquid-glass pointer-events-auto flex w-[min(420px,100%)] items-center justify-between gap-0.5 rounded-full p-1.5">
-        {tabs.map((t) => {
+      <div className="ios-liquid-glass pointer-events-auto flex w-[min(420px,100%)] items-center justify-between gap-0.5 rounded-full p-1.5 ring-1 ring-white/15 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_16px_36px_-12px_rgba(0,0,0,0.85)]">
+        {cappedTabs.map((t) => {
           const on = t.id === active;
           const Icon = t.icon;
           return (

@@ -881,6 +881,7 @@ public struct ArgusMPVPlayerView: View {
     @State private var dragStartVolume: Double?
     @State private var pinchApplied = false
     @State private var copiedUrl = false
+    @State private var skipRippleForward: Bool?
 
     private let accent = Color.white
 
@@ -925,6 +926,17 @@ public struct ArgusMPVPlayerView: View {
                                 controller.skip(by: forward ? 10 : -10)
                                 triggerHaptic()
                                 flashSeekToast(forward ? "+10s" : "-10s")
+                                withAnimation(.easeOut(duration: 0.15)) {
+                                    skipRippleForward = forward
+                                }
+                                Task { @MainActor in
+                                    try? await Task.sleep(nanoseconds: 450_000_000)
+                                    withAnimation(.easeOut(duration: 0.25)) {
+                                        if skipRippleForward == forward {
+                                            skipRippleForward = nil
+                                        }
+                                    }
+                                }
                                 revealHud()
                             }
                     )
@@ -994,6 +1006,32 @@ public struct ArgusMPVPlayerView: View {
                     .padding(.vertical, 16)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                }
+
+                if let forward = skipRippleForward {
+                    HStack {
+                        if forward { Spacer() }
+                        VStack(spacing: 6) {
+                            Image(systemName: forward ? "goforward.10" : "gobackward.10")
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(.white)
+                            Text(forward ? "+10s" : "-10s")
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                        .frame(width: geo.size.width * 0.36, height: geo.size.height * 0.42)
+                        .background(
+                            RadialGradient(
+                                colors: [.white.opacity(0.18), .clear],
+                                center: forward ? .trailing : .leading,
+                                startRadius: 8,
+                                endRadius: 180
+                            )
+                        )
+                        if !forward { Spacer() }
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 }
 
                 if let g = gestureOverlay {
@@ -1182,6 +1220,7 @@ public struct ArgusMPVPlayerView: View {
             // Top Split Liquid Glass Floating Pills (clears Dynamic Island / Notch)
             HStack(alignment: .top, spacing: 10) {
                 // Left Pill: Close + Title + Technical Badges
+                if !isLocked {
                 HStack(spacing: 10) {
                     Button(action: closePlayer) {
                         Image(systemName: "chevron.down")
@@ -1233,6 +1272,7 @@ public struct ArgusMPVPlayerView: View {
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                }
 
                 Spacer(minLength: 8)
 

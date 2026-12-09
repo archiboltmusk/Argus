@@ -161,23 +161,28 @@ export function MobilePersonModal({
         )}
 
         <div
-          className="relative flex items-center justify-between px-4 pb-4"
-          style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)" }}
+          className="relative flex flex-col px-4 pb-4"
+          style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 8px)" }}
         >
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("Close")}
-            className="ios-liquid-glass grid h-10 w-10 place-items-center rounded-full text-white active:scale-95 transition-transform"
-          >
-            <X size={19} strokeWidth={2.2} />
-          </button>
+          <div className="mb-2 flex justify-center">
+            <div className="h-[5px] w-9 rounded-full bg-white/30" />
+          </div>
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("Close")}
+              className="ios-liquid-glass grid h-10 w-10 place-items-center rounded-full text-white active:scale-95 transition-transform"
+            >
+              <X size={19} strokeWidth={2.2} />
+            </button>
 
-          {person?.knownForDepartment && (
-            <span className="ios-liquid-glass-pill rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
-              {person.knownForDepartment}
-            </span>
-          )}
+            {person?.knownForDepartment && (
+              <span className="ios-liquid-glass-pill rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
+                {person.knownForDepartment}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="relative flex items-end gap-4 px-5 pt-2">
