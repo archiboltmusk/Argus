@@ -742,6 +742,33 @@
       .feature-split.reverse .feature-copy { order: 1; }
       .feature-split.reverse .feature-demo { order: 2; }
     }
+
+    /* Real App Gallery */
+    .gallery-shell {
+      background: #090a0e;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.75), 0 1px 0 0 var(--border-highlight) inset;
+    }
+    .gallery-stage img {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      background: #090a0e;
+    }
+    .gallery-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
   </style>
 </head>
 <body>
@@ -1088,6 +1115,34 @@
       </div>
     </section>
 
+    <!-- Real App Gallery -->
+    <section id="gallery" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <div class="sec-kicker">Real captures</div>
+          <h2>Inside Argus.</h2>
+          <p>Unretouched 1080p screenshots from the native desktop and 10-foot TV builds.</p>
+        </div>
+
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg-btn active" data-src="screenshots/big-picture-tv.png" data-caption="10-foot living-room interface with D-pad navigation and hero focus" onclick="switchCapture(this)">TV Big Picture</button>
+          <button type="button" class="seg-btn" data-src="screenshots/home-hero.png" data-caption="Desktop home screen with Continue Watching and instant search" onclick="switchCapture(this)">Home</button>
+          <button type="button" class="seg-btn" data-src="screenshots/movies-catalog.png" data-caption="Unified catalog with artwork, ratings, and smart filters" onclick="switchCapture(this)">Movies &amp; Shows</button>
+          <button type="button" class="seg-btn" data-src="screenshots/music-studio.png" data-caption="Lossless FLAC playback, waveform deck, and synced lyrics" onclick="switchCapture(this)">Music Studio</button>
+        </div>
+
+        <div class="gallery-shell">
+          <div class="gallery-stage">
+            <img id="gallery-img" src="screenshots/big-picture-tv.png" alt="Argus 1080p interface capture" loading="lazy" />
+          </div>
+          <div class="gallery-bar">
+            <span id="gallery-caption">10-foot living-room interface with D-pad navigation and hero focus</span>
+            <span class="mono" style="font-size: 0.74rem; color: var(--text-muted); white-space: nowrap;">1920 × 1080</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Ecosystem -->
     <section id="integrations" class="section">
       <div class="container">
@@ -1183,9 +1238,18 @@
 
     function switchScreen(id, btn) {
       document.querySelectorAll('.screen-card').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.seg-btn').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('#screens .seg-btn').forEach(el => el.classList.remove('active'));
       document.getElementById('panel-' + id)?.classList.add('active');
       btn?.classList.add('active');
+    }
+
+    function switchCapture(btn) {
+      const img = document.getElementById('gallery-img');
+      const cap = document.getElementById('gallery-caption');
+      if (img && btn.dataset.src) img.src = btn.dataset.src;
+      if (cap && btn.dataset.caption) cap.textContent = btn.dataset.caption;
+      document.querySelectorAll('#gallery .seg-btn').forEach(el => el.classList.remove('active'));
+      btn.classList.add('active');
     }
 
     function selectProfile(name, detail, el) {

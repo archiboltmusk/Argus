@@ -124,10 +124,32 @@
               <th>Package</th>
               <th>Min OS</th>
               <th>Artifact Size</th>
+              <th>SHA-256 Digest</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody id="asset-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px;">
+          <div>
+            <h2 style="font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em;">Distribution Channels &amp; Verification</h2>
+            <p style="font-size: 0.84rem; color: var(--text-secondary);">Package feeds, iOS source manifest, and Smart TV compatibility baselines.</p>
+          </div>
+          <a href="push.html" class="btn btn-ghost btn-sm">Open TV Push →</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Channel</th>
+              <th>Feed / Identifier</th>
+              <th>Target</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="channel-rows"></tbody>
         </table>
       </div>
     </section>
@@ -158,11 +180,44 @@
       btn.setAttribute('aria-expanded', String(open));
     }
 
+    async function copyWithFeedback(text, btn, defaultLabel) {
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'Copied ✓';
+        setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+      } catch (_) {}
+    }
+
+    document.addEventListener('click', (e) => {
+      const digestBtn = e.target.closest('.copy-digest-btn');
+      if (digestBtn) {
+        copyWithFeedback(digestBtn.dataset.digest, digestBtn, 'Copy');
+        return;
+      }
+      const targetBtn = e.target.closest('.copy-target-btn');
+      if (targetBtn) {
+        const el = document.getElementById(targetBtn.dataset.copyTarget);
+        if (el) copyWithFeedback(el.textContent.trim(), targetBtn, 'Copy URL');
+      }
+    });
+
+    function formatDigestCell(asset) {
+      const raw = asset && typeof asset.digest === 'string' ? asset.digest : '';
+      const clean = raw.replace(/^sha256:/i, '');
+      if (!clean) {
+        return '<span style="color: var(--text-muted); font-size: 0.8rem;">Pending</span>';
+      }
+      const shortHex = clean.slice(0, 12) + '…';
+      return `<div style="display: inline-flex; align-items: center; gap: 8px;"><code class="mono" style="font-size: 0.78rem; color: var(--text-secondary);" title="${clean}">${shortHex}</code><button type="button" class="btn btn-ghost btn-sm copy-digest-btn" data-digest="${clean}" style="padding: 3px 9px; font-size: 0.72rem;">Copy</button></div>`;
+    }
+
     function renderMatrix(assetMap) {
       const tbody = document.getElementById('asset-rows');
       tbody.innerHTML = (ArgusDownloads.PLATFORM_CATALOG || []).map((p) => {
         const asset = assetMap[p.id];
         const sizeText = asset ? ArgusDownloads.formatBytes(asset.size) : 'See Releases';
+        const digestCell = formatDigestCell(asset);
         const badge = asset
           ? `<a href="${asset.browser_download_url}" target="_blank" rel="noopener" class="pill pill-emerald">Verified · Download</a>`
           : `<span class="pill pill-sky">Supported</span>`;
@@ -171,7 +226,8 @@
             <td><strong>${p.label}</strong></td>
             <td class="mono" style="color: var(--sky); font-size: 0.8rem;">${p.ext}</td>
             <td style="color: var(--text-secondary);">${p.minOs}</td>
-            <td class="mono" style="color: var(--text-secondary); font-size: 0.8rem;">${sizeText}</td>
+            <td style="color: var(--text-secondary); font-size: 0.8rem;" class="mono">${sizeText}</td>
+            <td>${digestCell}</td>
             <td>${badge}</td>
           </tr>
         `;
@@ -179,6 +235,54 @@
     }
 
     renderMatrix({});
+
+    (function renderChannels() {
+      const repo = 'archiboltmusk/Argus';
+      const altUrl = `https://raw.githubusercontent.com/${repo}/main/store.json`;
+      const rows = [
+        {
+          name: 'AltStore / SideStore',
+          feed: `<code id="altstore-url" class="mono" style="font-size: 0.78rem; color: var(--sky);">${altUrl}</code>`,
+          target: 'iOS / iPadOS 16.0+ (<span class="mono">app.argus.mobile.ios.source</span>)',
+          action: '<button type="button" class="btn btn-ghost btn-sm copy-target-btn" data-copy-target="altstore-url">Copy URL</button>'
+        },
+        {
+          name: 'Homebrew Cask',
+          feed: '<span class="mono" style="font-size: 0.8rem; color: var(--text-secondary);">Casks/</span>',
+          target: 'macOS Apple Silicon &amp; Intel',
+          action: `<a href="https://github.com/${repo}/tree/main/Casks" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">View Cask →</a>`
+        },
+        {
+          name: 'Windows Winget',
+          feed: '<span class="mono" style="font-size: 0.8rem; color: var(--text-secondary);">winget/</span>',
+          target: 'Windows 10 / 11 x64',
+          action: `<a href="https://github.com/${repo}/tree/main/winget" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">View Manifest →</a>`
+        },
+        {
+          name: 'Linux Flatpak',
+          feed: '<span class="mono" style="font-size: 0.8rem; color: var(--text-secondary);">flatpak/</span>',
+          target: 'x86_64 Desktop Linux',
+          action: `<a href="https://github.com/${repo}/tree/main/flatpak" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">View Manifest →</a>`
+        },
+        {
+          name: 'Smart TV Baselines',
+          feed: '<span class="mono" style="font-size: 0.8rem; color: var(--text-secondary);">Tizen 4.0+ · webOS 5.0+</span>',
+          target: 'Samsung &amp; LG TVs via LAN Push',
+          action: '<a href="push.html" class="btn btn-ghost btn-sm">TV Push Guide →</a>'
+        }
+      ];
+      const tbody = document.getElementById('channel-rows');
+      if (tbody) {
+        tbody.innerHTML = rows.map((r) => `
+          <tr>
+            <td><strong>${r.name}</strong></td>
+            <td>${r.feed}</td>
+            <td style="color: var(--text-secondary);">${r.target}</td>
+            <td>${r.action}</td>
+          </tr>
+        `).join('');
+      }
+    })();
 
     (async function () {
       const repo = 'archiboltmusk/Argus';
