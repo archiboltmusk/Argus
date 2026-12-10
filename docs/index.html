@@ -4,188 +4,69 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Argus — Watch, read, and listen, anywhere</title>
-    <meta name="application-name" content="Argus" />
-    <meta property="og:site_name" content="Argus" />
-    <meta property="og:title" content="Argus" />
+  <meta name="application-name" content="Argus" />
+  <meta property="og:site_name" content="Argus" />
+  <meta property="og:title" content="Argus — Watch, read, and listen, anywhere" />
   <meta name="description" content="A free, open-source media center for your desktop, phone, smart projector, and TV. Powered by Tauri 2, Rust, and libmpv." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
   <style>
-    :root {
-      --bg: #050507;
-      --surface: #0b0c10;
-      --surface-2: #11131a;
-      --surface-3: #171a24;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #f4f4f6;
-      --text-secondary: #a1a6b8;
-      --text-muted: #676d82;
-      --accent: #ffffff;
-      --indigo: #7c6aef;
-      --sky: #56b6f7;
-      --emerald: #34d399;
-      --amber: #fbbf24;
-      --max-w: 1140px;
-      --radius-xl: 26px;
-      --radius-lg: 20px;
-      --radius-md: 14px;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html {
-      scroll-behavior: smooth;
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    body {
-      background:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(124, 106, 239, 0.14), transparent 70%),
-        radial-gradient(circle at 85% 22%, rgba(86, 182, 247, 0.07), transparent 45%),
-        var(--bg);
-      line-height: 1.6;
-      overflow-x: hidden;
-    }
-
-    /* Subtle film grain */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 100;
-      opacity: 0.025;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    }
-
-    a { color: inherit; text-decoration: none; }
-    button { font-family: inherit; }
-
-    .container {
-      max-width: var(--max-w);
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    /* Navigation */
-    .nav {
-      position: sticky;
-      top: 0;
-      z-index: 60;
-      height: 64px;
-      display: flex;
-      align-items: center;
-      background: rgba(5, 5, 7, 0.72);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .nav-inner {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 1.05rem;
-      letter-spacing: -0.025em;
-    }
-
-    .brand-icon {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: linear-gradient(145deg, #ffffff, #a5adcb);
-      color: #050507;
-      display: grid;
-      place-items: center;
-    }
-
-    .nav-links {
-      display: flex;
-      gap: 28px;
-      font-size: 0.88rem;
-      color: var(--text-secondary);
-      font-weight: 500;
-    }
-
-    .nav-links a:hover { color: var(--text); }
-
-    .nav-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 9px 18px;
-      border-radius: 999px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-      cursor: pointer;
-      border: 1px solid transparent;
-    }
-
-    .btn-white {
-      background: #f4f4f6;
-      color: #050507;
-    }
-    .btn-white:hover {
-      background: #ffffff;
-      transform: translateY(-1px);
-      box-shadow: 0 10px 28px rgba(255, 255, 255, 0.14);
-    }
-
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-    .btn-ghost:hover {
-      background: rgba(255, 255, 255, 0.1);
-      transform: translateY(-1px);
-    }
-
     /* Hero */
     .hero {
-      padding: 88px 0 64px;
+      padding: 84px 0 64px;
       text-align: center;
     }
 
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px 5px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+      box-shadow: 0 1px 0 0 var(--border-highlight) inset;
+      transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+    }
+
+    .hero-badge:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+    }
+
+    .hero-badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
     .hero h1 {
-      font-size: clamp(2.6rem, 5.6vw, 4.5rem);
+      font-size: clamp(2.6rem, 5.6vw, 4.45rem);
       font-weight: 800;
       letter-spacing: -0.045em;
       line-height: 1.04;
       max-width: 820px;
       margin: 0 auto 22px;
+      text-wrap: balance;
       background: linear-gradient(180deg, #ffffff 45%, #8f95ab 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
     .hero-sub {
-      font-size: clamp(1.04rem, 1.7vw, 1.22rem);
+      font-size: clamp(1.02rem, 1.65vw, 1.18rem);
       color: var(--text-secondary);
-      max-width: 660px;
+      max-width: 640px;
       margin: 0 auto 32px;
-      font-weight: 400;
+      text-wrap: pretty;
     }
 
     .hero-cta {
@@ -197,29 +78,29 @@
     }
 
     .hero-cta .btn {
-      padding: 13px 26px;
-      font-size: 0.95rem;
+      padding: 12px 24px;
+      font-size: 0.94rem;
     }
 
     .hero-disclaimer {
       font-size: 0.8rem;
       color: var(--text-muted);
-      margin-bottom: 56px;
+      margin-bottom: 52px;
     }
 
-    /* Dual-Device Showcase (Wide Display + Overlapping iPhone) */
+    /* Dual-Device Showcase */
     .stage {
       position: relative;
       max-width: 1040px;
-      margin: 0 auto 36px;
+      margin: 0 auto 32px;
       padding-bottom: 28px;
     }
 
     .wide-display {
-      background: #0a0b0f;
+      background: #090a0e;
       border: 1px solid var(--border-strong);
-      border-radius: var(--radius-xl);
-      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      border-radius: 26px;
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.85), 0 1px 0 0 rgba(255, 255, 255, 0.08) inset;
       overflow: hidden;
       text-align: left;
       position: relative;
@@ -229,7 +110,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 20px;
+      padding: 13px 20px;
       border-bottom: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.02);
     }
@@ -238,15 +119,16 @@
       display: flex;
       gap: 7px;
     }
+
     .traffic-lights span {
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.14);
     }
 
     .display-search {
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
@@ -257,7 +139,7 @@
 
     .display-content {
       display: grid;
-      grid-template-columns: 185px 1fr;
+      grid-template-columns: 188px 1fr;
       min-height: 430px;
     }
 
@@ -267,7 +149,7 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      background: rgba(0, 0, 0, 0.25);
+      background: rgba(0, 0, 0, 0.28);
     }
 
     .side-item {
@@ -292,8 +174,8 @@
       flex-direction: column;
       justify-content: space-between;
       background:
-        radial-gradient(circle at 80% 20%, rgba(124, 106, 239, 0.26), transparent 55%),
-        radial-gradient(circle at 30% 80%, rgba(251, 191, 36, 0.08), transparent 50%),
+        radial-gradient(circle at 80% 20%, rgba(124, 106, 239, 0.24), transparent 55%),
+        radial-gradient(circle at 30% 80%, rgba(251, 191, 36, 0.07), transparent 50%),
         linear-gradient(180deg, rgba(14, 16, 23, 0.6) 0%, #090a0e 100%);
     }
 
@@ -316,7 +198,7 @@
     }
 
     .film-title {
-      font-size: 2.1rem;
+      font-size: 2.05rem;
       font-weight: 800;
       letter-spacing: -0.04em;
       margin-bottom: 8px;
@@ -330,7 +212,7 @@
     }
 
     .cw-label {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
@@ -367,34 +249,17 @@
     .art-3 { background: linear-gradient(135deg, #2d181e, #6e2b36); }
     .art-4 { background: linear-gradient(135deg, #162a24, #285943); }
 
-    .poster-foot {
-      padding: 8px 10px;
-    }
-
-    .poster-sub {
-      font-size: 0.7rem;
-      color: var(--text-muted);
-      margin-bottom: 6px;
-    }
-
-    .bar {
-      height: 3px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.12);
-      overflow: hidden;
-    }
-    .bar > i {
-      display: block;
-      height: 100%;
-      background: #f4f4f6;
-    }
+    .poster-foot { padding: 8px 10px; }
+    .poster-sub { font-size: 0.7rem; color: var(--text-muted); margin-bottom: 6px; }
+    .bar { height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .bar > i { display: block; height: 100%; background: #f4f4f6; }
 
     /* Overlapping iPhone Mockup */
     .phone-frame {
       position: absolute;
-      right: -12px;
+      right: -10px;
       bottom: 0;
-      width: 248px;
+      width: 246px;
       background: #0d0e14;
       border: 6px solid #1e212d;
       border-radius: 36px;
@@ -404,7 +269,7 @@
     }
 
     .dynamic-island {
-      width: 74px;
+      width: 72px;
       height: 18px;
       background: #000;
       border-radius: 999px;
@@ -420,7 +285,7 @@
     }
 
     .phone-tag {
-      font-size: 0.65rem;
+      font-size: 0.64rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
@@ -428,17 +293,8 @@
       margin-bottom: 4px;
     }
 
-    .phone-title {
-      font-size: 1rem;
-      font-weight: 800;
-      margin-bottom: 4px;
-    }
-
-    .phone-meta {
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      margin-bottom: 10px;
-    }
+    .phone-title { font-size: 1rem; font-weight: 800; margin-bottom: 4px; }
+    .phone-meta { font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 10px; }
 
     .phone-mini-row {
       display: flex;
@@ -456,32 +312,32 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 10px;
-      margin-top: 22px;
+      gap: 8px;
+      margin-top: 20px;
     }
 
     .platform-pill {
-      padding: 6px 14px;
+      padding: 5px 13px;
       border-radius: 999px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--text-secondary);
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid var(--border);
     }
 
     /* Sections */
-    section {
-      padding: 96px 0;
+    section.section {
+      padding: 92px 0;
       border-top: 1px solid var(--border);
     }
 
     .sec-head {
       max-width: 640px;
-      margin-bottom: 48px;
+      margin-bottom: 44px;
     }
 
     .sec-kicker {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.1em;
@@ -490,16 +346,17 @@
     }
 
     .sec-head h2 {
-      font-size: clamp(1.9rem, 3.8vw, 2.85rem);
+      font-size: clamp(1.9rem, 3.8vw, 2.8rem);
       font-weight: 800;
       letter-spacing: -0.035em;
       line-height: 1.12;
       margin-bottom: 14px;
+      text-wrap: balance;
     }
 
     .sec-head p {
       color: var(--text-secondary);
-      font-size: 1.04rem;
+      font-size: 1.02rem;
     }
 
     /* Pick Your Screen */
@@ -511,20 +368,22 @@
       border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--border);
-      margin-bottom: 28px;
+      margin-bottom: 24px;
     }
 
     .seg-btn {
-      padding: 9px 20px;
+      padding: 8px 18px;
       border-radius: 999px;
       border: none;
       background: transparent;
       color: var(--text-secondary);
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.18s ease;
+      transition: all 0.18s var(--ease);
     }
+
+    .seg-btn:hover { color: var(--text); }
 
     .seg-btn.active {
       background: var(--text);
@@ -538,14 +397,15 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
-      padding: 40px;
+      box-shadow: 0 1px 0 0 var(--border-highlight) inset;
+      padding: 36px;
       align-items: center;
     }
 
     .screen-card.active { display: grid; }
 
     .screen-card h3 {
-      font-size: 1.7rem;
+      font-size: 1.65rem;
       font-weight: 800;
       letter-spacing: -0.03em;
       margin-bottom: 12px;
@@ -553,7 +413,7 @@
 
     .screen-card p {
       color: var(--text-secondary);
-      margin-bottom: 26px;
+      margin-bottom: 24px;
     }
 
     .dl-row {
@@ -566,28 +426,28 @@
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 20px 24px;
+      padding: 18px 22px;
     }
 
     .spec-line {
       display: flex;
       justify-content: space-between;
       gap: 12px;
-      padding: 11px 0;
+      padding: 10px 0;
       border-bottom: 1px solid var(--border);
-      font-size: 0.84rem;
+      font-size: 0.83rem;
     }
     .spec-line:last-child { border-bottom: none; }
     .spec-line span:first-child { color: var(--text-muted); }
     .spec-line span:last-child { font-family: 'JetBrains Mono', monospace; color: var(--text); text-align: right; }
 
-    /* Interactive Feature Rows (Nuvio Narrative Style) */
+    /* Interactive Feature Rows */
     .feature-split {
       display: grid;
       grid-template-columns: 1fr 1.05fr;
       gap: 48px;
       align-items: center;
-      margin-bottom: 84px;
+      margin-bottom: 80px;
     }
 
     .feature-split:last-child { margin-bottom: 0; }
@@ -595,7 +455,7 @@
     .feature-split.reverse .feature-demo { order: 1; }
 
     .feature-copy h3 {
-      font-size: clamp(1.5rem, 2.6vw, 2.05rem);
+      font-size: clamp(1.5rem, 2.6vw, 2rem);
       font-weight: 800;
       letter-spacing: -0.03em;
       margin-bottom: 14px;
@@ -603,7 +463,7 @@
 
     .feature-copy p {
       color: var(--text-secondary);
-      font-size: 1rem;
+      font-size: 0.98rem;
       margin-bottom: 20px;
     }
 
@@ -626,11 +486,10 @@
       background: var(--surface);
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-xl);
-      padding: 28px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      padding: 26px;
+      box-shadow: 0 1px 0 0 var(--border-highlight) inset, 0 24px 60px rgba(0, 0, 0, 0.5);
     }
 
-    /* Interactive Profile Picker */
     .profiles-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -645,7 +504,7 @@
       padding: 18px 12px;
       text-align: center;
       cursor: pointer;
-      transition: all 0.18s ease;
+      transition: all 0.18s var(--ease);
     }
 
     .profile-tile:hover { border-color: var(--border-strong); }
@@ -656,17 +515,17 @@
     }
 
     .avatar {
-      width: 48px;
-      height: 48px;
+      width: 46px;
+      height: 46px;
       border-radius: 14px;
       margin: 0 auto 10px;
       display: grid;
       place-items: center;
       font-weight: 800;
-      font-size: 1.1rem;
+      font-size: 1.05rem;
     }
 
-    .av-1 { background: linear-gradient(135deg, #7c6aef, #56b6f7); }
+    .av-1 { background: linear-gradient(135deg, #7c6aef, #38bdf8); }
     .av-2 { background: linear-gradient(135deg, #f59e0b, #ef4444); }
     .av-3 { background: linear-gradient(135deg, #10b981, #06b6d4); }
 
@@ -680,16 +539,17 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    /* Interactive Player Demo (Dynamic Subtitle Elevation + Skip Intro) */
     .player-stage {
       position: relative;
       height: 240px;
       border-radius: 16px;
       overflow: hidden;
       background:
-        radial-gradient(circle at 60% 35%, rgba(86, 182, 247, 0.22), transparent 60%),
+        radial-gradient(circle at 60% 35%, rgba(56, 189, 248, 0.2), transparent 60%),
         linear-gradient(180deg, #121624 0%, #07080c 100%);
       border: 1px solid var(--border);
       display: flex;
@@ -706,7 +566,7 @@
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.92);
       color: #050507;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 700;
       cursor: pointer;
       border: none;
@@ -720,7 +580,7 @@
       font-weight: 600;
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
       margin-bottom: 12px;
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.28s var(--ease);
     }
 
     .player-stage.hud-open .subtitle-line {
@@ -728,7 +588,7 @@
     }
 
     .player-hud {
-      background: rgba(10, 11, 16, 0.85);
+      background: rgba(10, 11, 16, 0.86);
       backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -736,7 +596,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
       transition: opacity 0.25s ease, transform 0.25s ease;
     }
 
@@ -761,13 +622,13 @@
       font-size: 0.76rem;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
     }
     .chip-btn.active {
       background: #f4f4f6;
       color: #050507;
     }
 
-    /* Manga Reader Filter Demo */
     .manga-page {
       height: 195px;
       border-radius: 14px;
@@ -797,10 +658,10 @@
       font-weight: 700;
     }
 
-    /* Integrations Grid */
+    /* Integrations */
     .plug-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
       gap: 12px;
     }
 
@@ -809,23 +670,25 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-md);
       padding: 18px;
-      transition: border-color 0.18s ease;
+      box-shadow: 0 1px 0 0 var(--border-highlight) inset;
+      transition: border-color 0.18s ease, transform 0.18s var(--ease);
     }
-    .plug-card:hover { border-color: var(--border-strong); }
-    .plug-card strong { display: block; font-size: 0.95rem; margin-bottom: 4px; }
+    .plug-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .plug-card strong { display: block; font-size: 0.94rem; margin-bottom: 4px; }
     .plug-card span { font-size: 0.78rem; color: var(--text-muted); }
 
     /* Open Source & Releases */
     .oss-grid {
       display: grid;
       grid-template-columns: 1fr 1.15fr;
-      gap: 24px;
+      gap: 20px;
     }
 
     .oss-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
+      box-shadow: 0 1px 0 0 var(--border-highlight) inset;
       padding: 32px;
     }
 
@@ -836,17 +699,18 @@
     }
     .metrics strong {
       display: block;
-      font-size: 2.1rem;
+      font-size: 2rem;
       font-weight: 800;
       letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
     }
-    .metrics span { font-size: 0.82rem; color: var(--text-muted); }
+    .metrics span { font-size: 0.8rem; color: var(--text-muted); }
 
     .rel-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 16px;
+      padding: 13px 16px;
       border-radius: 12px;
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -854,7 +718,7 @@
       transition: border-color 0.15s ease;
     }
     .rel-row:hover { border-color: var(--border-strong); }
-    .rel-tag { font-family: 'JetBrains Mono', monospace; font-size: 0.88rem; font-weight: 600; }
+    .rel-tag { font-family: 'JetBrains Mono', monospace; font-size: 0.86rem; font-weight: 600; }
     .rel-sub { font-size: 0.78rem; color: var(--text-muted); }
 
     /* Disclaimer */
@@ -862,30 +726,14 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
-      padding: 36px;
+      box-shadow: 0 1px 0 0 var(--border-highlight) inset;
+      padding: 34px;
     }
-    .disclaimer-box h3 { font-size: 1.3rem; margin-bottom: 12px; }
+    .disclaimer-box h3 { font-size: 1.25rem; font-weight: 700; margin-bottom: 12px; }
     .disclaimer-box p { color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 12px; }
     .disclaimer-box p:last-child { margin-bottom: 0; }
 
-    footer {
-      padding: 44px 0;
-      border-top: 1px solid var(--border);
-      font-size: 0.84rem;
-      color: var(--text-muted);
-    }
-    .foot-flex {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-    }
-    .foot-links { display: flex; flex-wrap: wrap; gap: 22px; }
-    .foot-links a:hover { color: var(--text); }
-
     @media (max-width: 920px) {
-      .nav-links { display: none; }
       .display-content { grid-template-columns: 1fr; }
       .display-sidebar { display: none; }
       .cw-row { grid-template-columns: repeat(2, 1fr); padding-right: 0; }
@@ -900,13 +748,13 @@
 
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#" class="brand">
+      <a href="index.html" class="brand">
         <span class="brand-icon">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
         </span>
         <span>Argus</span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary">
         <a href="download.html">Download</a>
         <a href="start.html">Setup Wizard</a>
         <a href="status.html">Release Status</a>
@@ -916,20 +764,38 @@
       <div class="nav-actions">
         <a href="https://github.com/archiboltmusk/Argus" target="_blank" rel="noopener" class="btn btn-ghost">GitHub</a>
         <a href="download.html" class="btn btn-white">Get Argus</a>
+        <button type="button" class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false" onclick="toggleMobileNav(this)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
       </div>
     </div>
   </header>
 
+  <div class="mobile-drawer" id="mobile-drawer">
+    <nav class="mobile-drawer-links" aria-label="Mobile">
+      <a href="download.html">Download</a>
+      <a href="start.html">Setup Wizard</a>
+      <a href="status.html">Release Status</a>
+      <a href="push.html">TV Push</a>
+      <a href="community.html">Community</a>
+      <a href="https://github.com/archiboltmusk/Argus" target="_blank" rel="noopener">GitHub Repository →</a>
+    </nav>
+  </div>
+
   <main>
-    <!-- Hero -->
-    <section class="hero" style="border-top: none;">
+    <section class="hero">
       <div class="container">
+        <a href="status.html" class="hero-badge">
+          <span class="hero-badge-dot"></span>
+          <span>Open-source · Tauri 2 + Rust + libmpv · View release manifest →</span>
+        </a>
         <h1>Built for every screen you watch, read, and listen on.</h1>
         <p class="hero-sub">
-          A free, open-source media center for your phone, your desktop, your smart projector, and the TV you already own. Connect the sources you already have, and Argus turns them into a library with artwork, ratings, Whisper subtitle sync, and your place saved on every screen.
+          A free, open-source media center for your phone, desktop, smart projector, and TV. Connect the sources you already own—Argus turns them into a unified library with artwork, Whisper subtitle sync, and synced progress everywhere.
         </p>
         <div class="hero-cta">
-          <a href="#screens" class="btn btn-white">Get Argus</a>
+          <a id="recommended-download" href="download.html" class="btn btn-white">Get Argus</a>
+          <a href="#screens" class="btn btn-ghost">All devices</a>
           <a href="https://github.com/archiboltmusk/Argus" target="_blank" rel="noopener" class="btn btn-ghost">Read the source</a>
         </div>
         <p class="hero-disclaimer">
@@ -942,7 +808,7 @@
             <div class="display-topbar">
               <div class="traffic-lights"><span></span><span></span><span></span></div>
               <div class="display-search">⌘K · Search movies, manga universes, tracks…</div>
-              <div style="font-size: 0.75rem; color: var(--text-muted);">libmpv · Metal</div>
+              <div class="mono" style="font-size: 0.72rem; color: var(--text-muted);">libmpv · Metal</div>
             </div>
             <div class="display-content">
               <aside class="display-sidebar">
@@ -967,8 +833,8 @@
                     Instant stream scoring with native libmpv tone-mapping, Whisper AI subtitle alignment, and automatic Trakt &amp; Simkl scrobbling.
                   </p>
                   <div style="display: flex; gap: 10px; margin-bottom: 26px;">
-                    <span class="btn btn-white" style="padding: 8px 18px; font-size: 0.8rem;">▶ Resume S01E06</span>
-                    <span class="btn btn-ghost" style="padding: 8px 16px; font-size: 0.8rem;">🎉 Watch Together</span>
+                    <span class="btn btn-white btn-sm">▶ Resume S01E06</span>
+                    <span class="btn btn-ghost btn-sm">Watch Together</span>
                   </div>
                 </div>
                 <div>
@@ -1025,17 +891,12 @@
     </section>
 
     <!-- Pick Your Screen -->
-    <div class="container" style="padding:24px 0" aria-label="Downloads">
-    <a id="recommended-download" class="btn btn-white" href="https://github.com/archiboltmusk/Argus/releases/latest">Choose your download</a>
-    <a class="btn btn-ghost" href="https://github.com/archiboltmusk/Argus/releases">Preview releases &amp; other devices</a>
-  </div>
-
-  <section id="screens">
+    <section id="screens" class="section">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">Pick your screen</div>
           <h2>Every version is built for the screen it runs on.</h2>
-          <p>Not one layout stretched to fit them all. Choose your device and the latest GitHub release is right there.</p>
+          <p>Not one layout stretched to fit them all. Choose your device and grab the latest verified build.</p>
         </div>
 
         <div class="segmented" role="tablist">
@@ -1048,10 +909,10 @@
         <div id="panel-desktop" class="screen-card active">
           <div>
             <h3>Argus for macOS, Windows &amp; Linux</h3>
-            <p>Built with Tauri 2 and Rust for instant startup and minimal RAM usage. Video renders directly through native <code>libmpv</code> with hardware decoding, SVP motion support, and an embedded Rust <code>librqbit</code> torrent engine.</p>
+            <p>Built with Tauri 2 and Rust for instant startup and minimal RAM usage. Video renders directly through native <code class="mono">libmpv</code> with hardware decoding, SVP motion support, and an embedded Rust <code class="mono">librqbit</code> torrent engine.</p>
             <div class="dl-row">
               <a href="https://github.com/archiboltmusk/Argus/releases/latest" target="_blank" rel="noopener" class="btn btn-white">macOS (.dmg)</a>
-              <a href="https://github.com/archiboltmusk/Argus/releases/latest" target="_blank" rel="noopener" class="btn btn-ghost">Windows (.msi)</a>
+              <a href="https://github.com/archiboltmusk/Argus/releases/latest" target="_blank" rel="noopener" class="btn btn-ghost">Windows (.exe)</a>
               <a href="https://github.com/archiboltmusk/Argus/releases/latest" target="_blank" rel="noopener" class="btn btn-ghost">Linux (.AppImage)</a>
             </div>
           </div>
@@ -1086,7 +947,7 @@
             <p>Tuned specifically for 1080p/4K Android smart projectors and living-room TVs—with 10-foot D-pad navigation, Speech-Clarity dialogue boost for built-in speakers, and DLNA/LAN streaming.</p>
             <div class="dl-row">
               <a href="https://github.com/archiboltmusk/Argus/releases" target="_blank" rel="noopener" class="btn btn-white">Projector Preview APK</a>
-              <a href="https://github.com/archiboltmusk/Argus/releases" target="_blank" rel="noopener" class="btn btn-ghost">All TV Builds</a>
+              <a href="push.html" class="btn btn-ghost">Tizen / webOS TV Push →</a>
             </div>
           </div>
           <div class="spec-panel">
@@ -1116,8 +977,8 @@
       </div>
     </section>
 
-    <!-- What It Is Like To Use -->
-    <section id="experience">
+    <!-- Interactive Feature Previews -->
+    <section id="experience" class="section">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">What it is like to use</div>
@@ -1125,7 +986,6 @@
           <p>Try the interactive previews below—each one mirrors real behavior built into Argus.</p>
         </div>
 
-        <!-- Split 1: Profiles -->
         <div class="feature-split">
           <div class="feature-copy">
             <h3>Everyone gets their own Argus</h3>
@@ -1157,13 +1017,12 @@
               </div>
               <div class="profile-status">
                 <span>Active: <strong id="prof-name">Stargazer</strong></span>
-                <span id="prof-detail" style="font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--emerald);">Trakt + AniList · 4K libmpv</span>
+                <span id="prof-detail" class="mono" style="font-size: 0.74rem; color: var(--emerald);">Trakt + AniList · 4K libmpv</span>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Split 2: Playback & Dynamic HUD Subtitles -->
         <div class="feature-split reverse">
           <div class="feature-copy">
             <h3>Playback that gets out of the way</h3>
@@ -1181,7 +1040,7 @@
                 <div class="subtitle-line" id="sub-line">"We've been listening to the wrong frequency."</div>
                 <div class="player-hud">
                   <span>▶ 01:42 / 52:10</span>
-                  <span style="font-family: 'JetBrains Mono', monospace; color: var(--sky);" id="sub-offset">Sub Offset: +0.00s</span>
+                  <span class="mono" style="color: var(--sky);" id="sub-offset">Sub Offset: +0.00s</span>
                   <span>4K HEVC · libmpv</span>
                 </div>
               </div>
@@ -1194,7 +1053,6 @@
           </div>
         </div>
 
-        <!-- Split 3: Manga Universe Hub & Reader Filters -->
         <div class="feature-split">
           <div class="feature-copy">
             <h3>Manga Universe Hub &amp; E-Ink Reader</h3>
@@ -1231,7 +1089,7 @@
     </section>
 
     <!-- Ecosystem -->
-    <section id="integrations">
+    <section id="integrations" class="section">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">It plugs into what you already use</div>
@@ -1252,7 +1110,7 @@
     </section>
 
     <!-- Open Source & Releases -->
-    <section id="releases">
+    <section id="releases" class="section">
       <div class="container">
         <div class="sec-head">
           <div class="sec-kicker">Made in the open</div>
@@ -1261,7 +1119,7 @@
         </div>
         <div class="oss-grid">
           <div class="oss-card">
-            <h3 style="font-size: 1.4rem; font-weight: 800;">archiboltmusk/Argus</h3>
+            <h3 style="font-size: 1.35rem; font-weight: 800;">archiboltmusk/Argus</h3>
             <p style="color: var(--text-secondary); font-size: 0.92rem; margin-top: 6px;">Tauri 2 · Rust · React 19 · TypeScript · libmpv</p>
             <div class="metrics">
               <div><strong id="gh-stars">★</strong><span>Stars</span></div>
@@ -1270,11 +1128,11 @@
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <a href="https://github.com/archiboltmusk/Argus" target="_blank" rel="noopener" class="btn btn-white">Open on GitHub</a>
-              <a href="https://github.com/archiboltmusk/Argus/releases" target="_blank" rel="noopener" class="btn btn-ghost">See every release</a>
+              <a href="status.html" class="btn btn-ghost">Release Status →</a>
             </div>
           </div>
           <div class="oss-card">
-            <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 6px;">Latest Releases</div>
+            <div style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 6px;">Latest Releases</div>
             <div id="rel-list">
               <a href="https://github.com/archiboltmusk/Argus/releases" target="_blank" rel="noopener" class="rel-row"><div><div class="rel-tag">projector-v3.17.3-preview.1</div><div class="rel-sub">Native Android Projector Preview</div></div><span style="font-size: 0.8rem; color: var(--text-secondary);">View →</span></a>
               <a href="https://github.com/archiboltmusk/Argus/releases" target="_blank" rel="noopener" class="rel-row"><div><div class="rel-tag">v1.0.336</div><div class="rel-sub">Desktop &amp; Mobile Release</div></div><span style="font-size: 0.8rem; color: var(--text-secondary);">View →</span></a>
@@ -1286,7 +1144,7 @@
     </section>
 
     <!-- What Argus Is Not -->
-    <section id="disclaimer">
+    <section id="disclaimer" class="section">
       <div class="container">
         <div class="disclaimer-box">
           <h3>What Argus is not.</h3>
@@ -1297,20 +1155,32 @@
     </section>
   </main>
 
-  <footer>
+  <footer class="site-footer">
     <div class="container foot-flex">
-      <div><strong style="color: var(--text);">Argus</strong> · © 2026 <a href="https://github.com/archiboltmusk" target="_blank" rel="noopener">@archiboltmusk</a></div>
+      <div class="foot-brand">
+        <strong>Argus</strong>
+        <span>·</span>
+        <span>© 2026 <a href="https://github.com/archiboltmusk" target="_blank" rel="noopener">@archiboltmusk</a></span>
+      </div>
       <div class="foot-links">
+        <a href="download.html">Download</a>
+        <a href="start.html">Setup Wizard</a>
+        <a href="status.html">Release Status</a>
+        <a href="push.html">TV Push</a>
+        <a href="community.html">Community</a>
         <a href="https://github.com/archiboltmusk/Argus" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/archiboltmusk/Argus/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/archiboltmusk/Argus/actions" target="_blank" rel="noopener">Actions</a>
-        <a href="https://github.com/archiboltmusk/Argus/issues" target="_blank" rel="noopener">Issues</a>
       </div>
     </div>
   </footer>
 
   <script src="downloads.js"></script>
   <script>
+    function toggleMobileNav(btn) {
+      const drawer = document.getElementById('mobile-drawer');
+      const open = drawer.classList.toggle('open');
+      btn.setAttribute('aria-expanded', String(open));
+    }
+
     function switchScreen(id, btn) {
       document.querySelectorAll('.screen-card').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('.seg-btn').forEach(el => el.classList.remove('active'));
@@ -1384,16 +1254,18 @@
             });
             document.getElementById('gh-tag').textContent = release.tag_name;
             const row = document.createElement('a');
-            row.className = 'rel-row'; row.href = release.html_url;
-            row.target = '_blank'; row.rel = 'noopener';
-            row.textContent = `${release.name || release.tag_name} — Stable release →`;
+            row.className = 'rel-row';
+            row.href = release.html_url;
+            row.target = '_blank';
+            row.rel = 'noopener';
+            row.innerHTML = `<div><div class="rel-tag">${release.tag_name}</div><div class="rel-sub">${release.name || 'Latest Stable Release'}</div></div><span style="font-size: 0.8rem; color: var(--text-secondary);">View →</span>`;
             document.getElementById('rel-list').replaceChildren(row);
             const platform = ArgusDownloads.detectPlatform(navigator.userAgent);
             const recommended = ArgusDownloads.selectAsset(release, platform);
             if (recommended) {
               const link = document.getElementById('recommended-download');
               link.href = recommended.browser_download_url;
-              const labels = { mac: 'Mac (Apple Silicon)', windows: 'Windows x64', linux: 'Linux x64', android: 'Android phone/tablet', projector: 'Android TV/projector', ios: 'iPhone/iPad' };
+              const labels = { mac: 'Mac (Apple Silicon)', windows: 'Windows x64', linux: 'Linux x64', android: 'Android', projector: 'Android TV', ios: 'iOS / iPadOS' };
               link.textContent = `Download ${release.tag_name} · ${labels[platform]}`;
             }
           }
