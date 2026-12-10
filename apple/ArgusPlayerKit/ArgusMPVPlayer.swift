@@ -1836,10 +1836,17 @@ public struct ArgusMPVPlayerView: View {
                 onError?(err)
             }
         }
+        #if os(tvOS) || os(visionOS)
+        .onChange(of: request.id) { _, _ in
+            cancelUpNext()
+            controller.load(request: request)
+        }
+        #else
         .onChange(of: request.id) { _ in
             cancelUpNext()
             controller.load(request: request)
         }
+        #endif
         .onDisappear {
             hideTask?.cancel()
             sleepTask?.cancel()
@@ -3123,66 +3130,74 @@ public struct ArgusMPVPlayerView: View {
         }
     }
 
-    @ViewBuilder
     private var subSearchSheetView: some View {
         NavigationStack {
-            Group {
-                if isSearchingSubs {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                        Text("Searching OpenSubtitles & Wyzie...")
-                            .font(.subheadline)
+            subSearchContent
+                .navigationTitle("Online Subtitles")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showSubSearchSheet = false }
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var subSearchContent: some View {
+        if isSearchingSubs {
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("Searching OpenSubtitles & Wyzie...")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } else if subSearchResults.isEmpty {
+            subSearchEmptyView
+        } else {
+            List(subSearchResults) { sub in
+                Button {
+                    controller.loadExternalSubtitle(url: sub.url, label: sub.lang)
+                    showSubSearchSheet = false
+                    revealHud()
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(sub.lang)
+                                .font(.subheadline.weight(.semibold))
+                            Text(sub.source + (sub.isSDH ? " · SDH" : ""))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.down.circle")
                             .foregroundStyle(.secondary)
                     }
-                } else if subSearchResults.isEmpty {
-                    if #available(iOS 17.0, tvOS 17.0, *) {
-                        ContentUnavailableView("No Subtitles Found", systemImage: "captions.bubble", description: Text("Ensure IMDb ID is available or try another language in Settings."))
-                    } else {
-                        VStack(spacing: 10) {
-                            Image(systemName: "captions.bubble")
-                                .font(.largeTitle)
-                                .foregroundStyle(.secondary)
-                            Text("No Subtitles Found")
-                                .font(.headline)
-                            Text("Ensure IMDb ID is available or try another language in Settings.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding()
-                    }
-                } else {
-                    List(subSearchResults) { sub in
-                        Button {
-                            controller.loadExternalSubtitle(url: sub.url, label: sub.lang)
-                            showSubSearchSheet = false
-                            revealHud()
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(sub.lang)
-                                        .font(.subheadline.weight(.semibold))
-                                    Text(sub.source + (sub.isSDH ? " · SDH" : ""))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "arrow.down.circle")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
                 }
             }
-            .navigationTitle("Online Subtitles")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showSubSearchSheet = false }
+        }
+    }
+
+    private var subSearchEmptyView: some View {
+        if #available(iOS 17.0, tvOS 17.0, *) {
+            return AnyView(ContentUnavailableView("No Subtitles Found", systemImage: "captions.bubble", description: Text("Ensure IMDb ID is available or try another language in Settings.")))
+        } else {
+            return AnyView(
+                VStack(spacing: 10) {
+                    Image(systemName: "captions.bubble")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("No Subtitles Found")
+                        .font(.headline)
+                    Text("Ensure IMDb ID is available or try another language in Settings.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
-            }
+                .padding()
+            )
         }
     }
 

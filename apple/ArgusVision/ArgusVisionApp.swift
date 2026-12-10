@@ -674,7 +674,7 @@ struct ArgusVisionApp: App {
                 }
                 .frame(minWidth: 520, minHeight: 400)
             }
-            .onChange(of: discovery.peers) { peers in
+            .onChange(of: discovery.peers) { _, peers in
                 if store.host.isEmpty, let first = peers.first {
                     store.host = first.baseUrl
                     Task { await store.loadAll() }
