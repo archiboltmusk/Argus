@@ -31,6 +31,10 @@ function alpha(value: number): string {
   return clamp(value, 0, 1).toFixed(4);
 }
 
+function isMacOs(): boolean {
+  return typeof document !== "undefined" && document.documentElement.dataset.os === "macos";
+}
+
 export function ExperimentalLiquidGlassSurface({
   children,
   className = "",
@@ -107,6 +111,8 @@ export function ExperimentalLiquidGlassSurface({
   const maskStart = 24 + (1 - normalizedRadius) * 18;
   const maskMiddle = 63 + (1 - normalizedRadius) * 7;
 
+  const mac = isMacOs();
+  const useBackdropBlur = backdropBlur && !mac && globalOpacity > 0;
   const blurValue = `blur(${standardBlur}px) saturate(${1.3 + normalizedRefraction * 0.06})`;
 
   const glassStyle: CSSProperties = {
@@ -114,12 +120,12 @@ export function ExperimentalLiquidGlassSurface({
     isolation: "isolate",
     overflow: "hidden",
     borderRadius: radius,
-    backdropFilter: backdropBlur && globalOpacity > 0 ? blurValue : undefined,
-    WebkitBackdropFilter: backdropBlur && globalOpacity > 0 ? blurValue : undefined,
+    backdropFilter: useBackdropBlur ? blurValue : undefined,
+    WebkitBackdropFilter: useBackdropBlur ? blurValue : undefined,
     backgroundColor:
       _variant === "overlay"
-        ? `rgba(8,12,20,${alpha(0.35 * globalOpacity)})`
-        : `color-mix(in srgb, var(--color-canvas) ${Math.round(35 * globalOpacity)}%, transparent)`,
+        ? `rgba(8,12,20,${alpha((mac ? 0.65 : 0.35) * globalOpacity)})`
+        : `color-mix(in srgb, var(--color-canvas) ${Math.round((mac ? 62 : 35) * globalOpacity)}%, transparent)`,
     background: [
       `linear-gradient(145deg, rgba(255,255,255,${alpha(
         topSurfaceAlpha,
@@ -137,7 +143,13 @@ export function ExperimentalLiquidGlassSurface({
       `inset -1px 0 0 rgba(255,90,190,${alpha(0.015 * globalOpacity * spectrumLevel)})`,
       `0 4px 16px rgba(0,0,0,${alpha(0.25 * globalOpacity)})`,
     ].join(", "),
-    transform: pressed ? `scale(${1 - 0.007 * normalizedMotion}) translateZ(0)` : "translateZ(0)",
+    transform: mac
+      ? pressed
+        ? `scale(${1 - 0.007 * normalizedMotion})`
+        : undefined
+      : pressed
+        ? `scale(${1 - 0.007 * normalizedMotion}) translateZ(0)`
+        : "translateZ(0)",
     transition: [
       `transform ${transitionMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`,
       `background ${transitionMs}ms ease`,
@@ -371,11 +383,15 @@ export function ExperimentalLiquidGlassSurface({
       }}
     >
       <div aria-hidden="true" className={surfaceClassName} style={surfaceStyle} />
-      <div aria-hidden="true" data-liquid-layer="lens" style={lensLayerStyle} />
-      <div aria-hidden="true" data-liquid-layer="spectrum" style={spectrumLayerStyle} />
-      <div aria-hidden="true" data-liquid-layer="caustics" style={causticsLayerStyle} />
-      <div aria-hidden="true" data-liquid-layer="chromatic-edge" style={chromaticEdgeStyle} />
-      <div aria-hidden="true" data-liquid-layer="sheen" style={sheenLayerStyle} />
+      {!mac && (
+        <>
+          <div aria-hidden="true" data-liquid-layer="lens" style={lensLayerStyle} />
+          <div aria-hidden="true" data-liquid-layer="spectrum" style={spectrumLayerStyle} />
+          <div aria-hidden="true" data-liquid-layer="caustics" style={causticsLayerStyle} />
+          <div aria-hidden="true" data-liquid-layer="chromatic-edge" style={chromaticEdgeStyle} />
+          <div aria-hidden="true" data-liquid-layer="sheen" style={sheenLayerStyle} />
+        </>
+      )}
 
       <div className={`relative z-10 h-full w-full ${contentClassName}`}>{children}</div>
     </div>

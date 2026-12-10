@@ -168,9 +168,13 @@ mod tray;
 #[cfg(windows)]
 mod tray_popup;
 #[cfg(desktop)]
+mod child_pipe;
+#[cfg(desktop)]
 mod webview_helpers;
 #[cfg(windows)]
 mod win_graphics;
+#[cfg(desktop)]
+mod ytdlp_update;
 
 // http_fetch calls crate::cf_solver on the challenge path, and the real solver
 // needs a hidden webview window that Android does not have. Rather than edit
@@ -1640,11 +1644,11 @@ pub fn run() {
             music::music_health,
             music::music_source_candidates,
             music::music_spotify_status,
-            music::music_soloist_status,
-            music::music_soloist_configure,
-            music::music_soloist_start,
-            music::music_soloist_stop,
-            music::music_soloist_set_engine,
+            music::spotify::soloist::music_soloist_status,
+            music::spotify::soloist::music_soloist_configure,
+            music::spotify::soloist::music_soloist_start,
+            music::spotify::soloist::music_soloist_stop,
+            music::spotify::soloist::music_soloist_set_engine,
             music::music_spotify_connect,
             music::music_spotify_device_start,
             music::music_spotify_device_poll,

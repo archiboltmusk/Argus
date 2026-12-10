@@ -21,6 +21,7 @@ use tauri::Manager;
 /// listed: it belongs to the older `APISIDHASH` scheme and never validates here.
 const SAPISID_NAMES: [&str; 3] = ["__Secure-3PAPISID", "SAPISID", "__Secure-1PAPISID"];
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Session {
     pub cookies: Vec<AccountCookie>,
     pub cookie_header: String,
@@ -49,16 +50,45 @@ pub fn clear() {
     }
 }
 
+fn session_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|directory| directory.join("ytmusic-session.json"))
+}
+
+pub fn save_persisted(app: &tauri::AppHandle, session: &Session) {
+    if let Some(path) = session_file(app) {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string(session) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+}
+
+fn load_persisted(app: &tauri::AppHandle) -> Option<Session> {
+    let path = session_file(app)?;
+    let raw = std::fs::read_to_string(path).ok()?;
+    let session = serde_json::from_str::<Session>(&raw).ok()?;
+    if session.cookies.is_empty() || session.cookie_header.is_empty() {
+        return None;
+    }
+    Some(session)
+}
+
 /// Reuse the tab the listener already signed into, without asking a second time. Silent: a
 /// closed window or a signed-out session just leaves the connector anonymous. Returns whether a
 /// session was adopted just now, so callers holding rows built from the anonymous view can drop
 /// them. `force` lets an explicit Connections check look again immediately.
-// shortcut: the session lives in memory and can only be re-read while a YouTube Music window
-// is open, so a restart needs the opt-in marker plus that window; persist a token store if
-// listeners report repeated reconnects.
 pub async fn ensure(app: &tauri::AppHandle, force: bool) -> bool {
     if current().is_some() || !opted_in(app) {
         return false;
+    }
+    if let Some(persisted) = load_persisted(app) {
+        set(persisted);
+        return true;
     }
     // Home mounts would otherwise re-probe a signed-out tab on every navigation.
     let now = now_seconds();
@@ -67,6 +97,7 @@ pub async fn ensure(app: &tauri::AppHandle, force: bool) -> bool {
     }
     match session_from(app).await {
         Ok(session) => {
+            save_persisted(app, &session);
             set(session);
             true
         }
@@ -82,7 +113,7 @@ const RETRY_COOLDOWN: u64 = 60;
 static LAST_FAILED_AT: AtomicU64 = AtomicU64::new(0);
 
 /// The listener connected an account at least once. Without this marker a signed-in YouTube
-/// Music tab is just a tab, and Harbor keeps browsing anonymously.
+/// Music tab is just a tab, and Argus keeps browsing anonymously.
 fn marker(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     app.path()
         .app_data_dir()
@@ -105,6 +136,9 @@ pub fn record_opt_in(app: &tauri::AppHandle) {
 
 pub fn forget(app: &tauri::AppHandle) {
     if let Some(path) = marker(app) {
+        let _ = std::fs::remove_file(path);
+    }
+    if let Some(path) = session_file(app) {
         let _ = std::fs::remove_file(path);
     }
 }
@@ -152,7 +186,7 @@ pub async fn session_from(app: &tauri::AppHandle) -> Result<Session, String> {
     }
     if tried.is_empty() {
         Err(
-            "No signed-in YouTube Music session yet. Sign in in the YouTube Music window, then try again."
+            "No signed-in YouTube Music session yet. Sign in at music.youtube.com in your default browser, then try again."
                 .to_string(),
         )
     } else {

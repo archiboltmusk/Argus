@@ -8,7 +8,7 @@ packages:
   ArgusApple:
     path: .
 targets:
-  ArgusIOS:
+  ArgusMobile:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
@@ -30,14 +30,44 @@ targets:
         MARKETING_VERSION: "3.18.4"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
+        SDKROOT: iphoneos
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: "NO"
         GENERATE_INFOPLIST_FILE: "NO"
         CODE_SIGN_STYLE: Automatic
+  ArgusTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ArgusTV/ArgusTVApp.swift
+    dependencies:
+      - package: ArgusApple
+        product: ArgusPlayerKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.argus.tv
+        PRODUCT_NAME: ArgusTV
+        MARKETING_VERSION: "3.18.4"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        SDKROOT: appletvos
+        SUPPORTED_PLATFORMS: "appletvos appletvsimulator"
+        TARGETED_DEVICE_FAMILY: "3"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: "Argus"
+        CODE_SIGN_STYLE: Automatic
 schemes:
-  ArgusIOS:
+  ArgusMobile:
     build:
       targets:
-        ArgusIOS: all
+        ArgusMobile: all
+    run:
+      config: Debug
+  ArgusTV:
+    build:
+      targets:
+        ArgusTV: all
     run:
       config: Debug

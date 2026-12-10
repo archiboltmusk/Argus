@@ -9,53 +9,53 @@
         margin: 0;
         width: 100%;
         height: 100%;
-        background: #08090a;
-        color: #f3f4f6;
-        font-family: system-ui, -apple-system, sans-serif;
+        background: radial-gradient(circle at top left, #1e2330 0%, #111216 55%);
+        color: #F6F7FA;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
         display: flex;
         align-items: center;
         justify-content: center;
       }
       .card {
         width: min(760px, 86vw);
-        background: #111318;
-        border: 1px solid #262933;
-        border-radius: 16px;
+        background: rgba(18, 22, 34, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 22px;
         padding: 36px;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 24px 60px rgba(0, 0, 0, 0.55);
       }
-      h1 { margin: 0 0 8px; font-size: 32px; color: #e8a95c; }
-      p { margin: 0 0 20px; color: #9ca3af; font-size: 18px; line-height: 1.5; }
+      h1 { margin: 0 0 8px; font-size: 32px; font-weight: 800; letter-spacing: 0.08em; color: #EAB06B; }
+      p { margin: 0 0 20px; color: #B5B8C0; font-size: 18px; line-height: 1.5; }
       .row { display: flex; gap: 12px; }
       input {
         flex: 1;
-        padding: 14px 16px;
-        border-radius: 10px;
-        border: 1px solid #2e3340;
-        background: #08090a;
-        color: #fff;
+        padding: 14px 18px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        background: #1A1B20;
+        color: #F6F7FA;
         font-size: 18px;
       }
       button {
-        padding: 14px 24px;
-        border-radius: 10px;
+        padding: 14px 26px;
+        border-radius: 999px;
         border: 0;
-        background: #e8a95c;
-        color: #08090a;
+        background: #EAB06B;
+        color: #111216;
         font-weight: 700;
         font-size: 18px;
         cursor: pointer;
       }
       button:focus, input:focus {
-        outline: 3px solid #38bdf8;
+        outline: 3px solid #EAB06B;
         outline-offset: 2px;
       }
-      .status { margin-top: 14px; font-size: 15px; color: #cbd5e1; }
+      .status { margin-top: 14px; font-size: 15px; color: #B5B8C0; }
     </style>
   </head>
   <body>
     <div class="card">
-      <h1>Argus TV</h1>
+      <h1>ARGUS TV</h1>
       <p>Enter your Argus Desktop / Server URL to launch Argus on Samsung Tizen via TizenBrew.</p>
       <div class="row">
         <input id="hostInput" type="url" placeholder="https://your-argus-host/index-tv.html" />

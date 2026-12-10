@@ -148,60 +148,85 @@ for (const ktFile of [
   writeFileSync(join(kotlinDir, ktFile), src);
 }
 
-if (!mainActivitySrc.includes("onWebViewCreate")) {
-  const requiredImports = [
+if (!mainActivitySrc.includes("handleBackNavigation") || !mainActivitySrc.includes("useWideViewPort")) {
+  mainActivitySrc = [
+    `package ${appPackage}`,
+    "",
     "import android.app.UiModeManager",
     "import android.content.Context",
     "import android.content.pm.ActivityInfo",
     "import android.content.res.Configuration",
+    "import android.graphics.Color",
     "import android.os.Bundle",
     "import android.webkit.WebView",
-  ].filter((imp) => !mainActivitySrc.includes(imp));
-
-  if (requiredImports.length > 0) {
-    mainActivitySrc = mainActivitySrc.replace(
-      /(package\s+[^\r\n]+)/,
-      `$1\n\n${requiredImports.join("\n")}`,
-    );
-  }
-
-  const orientationLockBody =
-    "    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager\n" +
-    "    val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION\n" +
-    "    val swDp = resources.configuration.smallestScreenWidthDp\n" +
-    "    if (!isTv && swDp in 1..599) {\n" +
-    "      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT\n" +
-    "    }";
-
-  let onCreateHook = "";
-  if (mainActivitySrc.includes("override fun onCreate")) {
-    if (!mainActivitySrc.includes("SCREEN_ORIENTATION_SENSOR_PORTRAIT")) {
-      mainActivitySrc = mainActivitySrc.replace(
-        /super\.onCreate\(savedInstanceState\)/,
-        `super.onCreate(savedInstanceState)\n${orientationLockBody}`,
-      );
-    }
-  } else {
-    onCreateHook =
-      "\n  override fun onCreate(savedInstanceState: Bundle?) {\n" +
-      "    super.onCreate(savedInstanceState)\n" +
-      `${orientationLockBody}\n` +
-      "  }\n";
-  }
-
-  const webViewHook =
-    onCreateHook +
-    "\n  override fun onWebViewCreate(webView: WebView) {\n" +
-    "    super.onWebViewCreate(webView)\n" +
-    "    webView.settings.domStorageEnabled = true\n" +
-    "    webView.settings.databaseEnabled = true\n" +
-    "    webView.settings.mediaPlaybackRequiresUserGesture = false\n" +
-    '    webView.addJavascriptInterface(ArgusNativePlayerBridge(this, webView), "ArgusNativePlayer")\n' +
-    "  }\n";
-  must(/}\s*$/.test(mainActivitySrc), "unexpected end of MainActivity.kt");
-  mainActivitySrc = mainActivitySrc.replace(/}\s*$/, `${webViewHook}}\n`);
+    "import androidx.activity.OnBackPressedCallback",
+    "import androidx.activity.SystemBarStyle",
+    "import androidx.activity.enableEdgeToEdge",
+    "import androidx.core.view.WindowInsetsControllerCompat",
+    "",
+    "class MainActivity : TauriActivity() {",
+    "  override val handleBackNavigation: Boolean = false",
+    "  private var webViewRef: WebView? = null",
+    "",
+    "  override fun onCreate(savedInstanceState: Bundle?) {",
+    "    enableEdgeToEdge(",
+    "      statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),",
+    "      navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)",
+    "    )",
+    "    super.onCreate(savedInstanceState)",
+    "    WindowInsetsControllerCompat(window, window.decorView).apply {",
+    "      isAppearanceLightStatusBars = false",
+    "      isAppearanceLightNavigationBars = false",
+    "    }",
+    "    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager",
+    "    val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION",
+    "    val swDp = resources.configuration.smallestScreenWidthDp",
+    "    if (!isTv && swDp in 1..599) {",
+    "      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT",
+    "    }",
+    "    val backCallback = object : OnBackPressedCallback(true) {",
+    "      override fun handleOnBackPressed() {",
+    "        val wv = webViewRef",
+    "        if (wv == null) {",
+    "          isEnabled = false",
+    "          onBackPressedDispatcher.onBackPressed()",
+    "          isEnabled = true",
+    "          return",
+    "        }",
+    "        wv.evaluateJavascript(\"(function(){return !!(window.__argusHandleBack && window.__argusHandleBack());})()\") { result ->",
+    "          if (result == \"true\") return@evaluateJavascript",
+    "          if (wv.canGoBack()) {",
+    "            wv.goBack()",
+    "          } else {",
+    "            isEnabled = false",
+    "            onBackPressedDispatcher.onBackPressed()",
+    "            isEnabled = true",
+    "          }",
+    "        }",
+    "      }",
+    "    }",
+    "    onBackPressedDispatcher.addCallback(this, backCallback)",
+    "  }",
+    "",
+    "  override fun onWebViewCreate(webView: WebView) {",
+    "    super.onWebViewCreate(webView)",
+    "    webViewRef = webView",
+    "    webView.settings.apply {",
+    "      domStorageEnabled = true",
+    "      databaseEnabled = true",
+    "      mediaPlaybackRequiresUserGesture = false",
+    "      useWideViewPort = true",
+    "      loadWithOverviewMode = true",
+    "      builtInZoomControls = false",
+    "      displayZoomControls = false",
+    "    }",
+    '    webView.addJavascriptInterface(ArgusNativePlayerBridge(this, webView), "ArgusNativePlayer")',
+    "  }",
+    "}",
+    "",
+  ].join("\n");
   writeFileSync(mainActivityPath, mainActivitySrc);
-  console.log("[android-patch] wired ArgusNativePlayer bridge into", mainActivityPath);
+  console.log("[android-patch] wired ArgusNativePlayer bridge & tablet support into", mainActivityPath);
 }
 
 // Inject Media3 ExoPlayer + LibVLC native dependencies into app/build.gradle.kts

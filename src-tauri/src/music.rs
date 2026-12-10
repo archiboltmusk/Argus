@@ -14,7 +14,7 @@ mod model;
 pub mod mpv_errors;
 mod registry;
 mod rows;
-mod spotify;
+pub mod spotify;
 mod store;
 mod stream_probe;
 pub mod trace;
@@ -91,6 +91,8 @@ pub struct MusicVideoStream {
     audio_url: Option<String>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     http_headers: std::collections::BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    available_heights: Vec<u32>,
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

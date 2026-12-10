@@ -149,3 +149,20 @@ public struct ArgusCachedPoster: View {
         }
     }
 }
+
+public struct ArgusCachedImage: View {
+    public let urlString: String?
+    public let cornerRadius: CGFloat
+    public let maxPixelSize: Int
+
+    public init(urlString: String?, cornerRadius: CGFloat = 12, maxPixelSize: Int = 560) {
+        self.urlString = urlString
+        self.cornerRadius = cornerRadius
+        self.maxPixelSize = maxPixelSize
+    }
+
+    public var body: some View {
+        ArgusCachedPoster(url: urlString, maxPixelSize: maxPixelSize)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}

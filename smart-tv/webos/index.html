@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Argus for LG webOS</title>
+  <link rel="stylesheet" href="./shared/argus-tokens.css" />
+  <style>
+    body { margin: 0; background: var(--argus-bg-canvas); color: var(--argus-text-primary); font-family: system-ui, sans-serif; overflow: hidden; }
+    #argus-tv-root { padding: var(--argus-tv-safe-v) var(--argus-tv-safe-h); height: 100vh; box-sizing: border-box; overflow-y: auto; }
+    .tv-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
+    .tv-brand { font-size: var(--argus-tv-hero-size); font-weight: 800; color: var(--argus-accent-amber); letter-spacing: 0.08em; }
+    .tv-status { font-size: var(--argus-tv-body-size); color: var(--argus-text-secondary); }
+    .tv-row { margin-bottom: 32px; }
+    .tv-row h2 { font-size: var(--argus-tv-title-size); margin: 0 0 14px; }
+    .tv-track { display: flex; gap: 24px; overflow-x: auto; padding: 10px 4px; }
+    .tv-card { background: var(--argus-bg-surface); border: 3px solid transparent; border-radius: var(--argus-tv-card-radius); padding: 0; width: 220px; flex: 0 0 auto; color: inherit; text-align: left; cursor: pointer; transition: transform 140ms ease, border-color 140ms ease; }
+    .tv-card:focus, .tv-card.is-focused { outline: none; border-color: var(--argus-focus-ring); transform: scale(var(--argus-tv-focus-scale)); }
+    .tv-card img { width: 220px; height: 330px; object-fit: cover; border-radius: 13px 13px 0 0; display: block; background: var(--argus-bg-elevated); }
+    .tv-card-title { display: block; padding: 10px 12px; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tv-btn { background: var(--argus-bg-elevated); color: var(--argus-text-primary); border: 2px solid transparent; border-radius: 12px; padding: 14px 24px; font-size: 20px; font-weight: 600; cursor: pointer; }
+    .tv-btn:focus { outline: none; border-color: var(--argus-focus-ring); }
+    .tv-btn-primary { background: var(--argus-accent-amber); color: #111; }
+    .tv-detail-row { display: flex; gap: 36px; margin-top: 24px; }
+    .tv-detail-poster { width: 260px; height: 390px; object-fit: cover; border-radius: 16px; }
+    .tv-desc { font-size: var(--argus-tv-body-size); color: var(--argus-text-secondary); max-width: 820px; line-height: 1.5; }
+    #argus-tv-player { display: none; position: fixed; inset: 0; background: #000; align-items: center; justify-content: center; z-index: 99; }
+    #argus-tv-video { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="argus-tv-root"></div>
+  <div id="argus-tv-player"><video id="argus-tv-video" controls autoplay></video></div>
+  <script src="webos-bridge.js"></script>
+  <script src="./shared/argus-tokens.js"></script>
+  <script src="./shared/argus-tv-shell.js"></script>
+</body>
+</html>

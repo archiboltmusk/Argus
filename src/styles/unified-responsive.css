@@ -40,6 +40,20 @@ body,
   }
 }
 
+:root[data-platform="android-tablet"],
+:root[data-android-tablet="true"] {
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+:root[data-platform="android-tablet"] [role="dialog"],
+:root[data-platform="android-tablet"] [aria-modal="true"],
+:root[data-android-tablet="true"] [role="dialog"],
+:root[data-android-tablet="true"] [aria-modal="true"] {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+}
+
 /* Apple iOS 27 Liquid Glass surfaces */
 .ios-liquid-glass {
   background: rgba(24, 26, 32, 0.56);

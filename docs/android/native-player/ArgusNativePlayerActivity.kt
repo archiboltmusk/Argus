@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
@@ -24,6 +25,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -34,7 +36,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -171,8 +176,20 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private lateinit var btnEngine: Button
     private lateinit var btnBoost: Button
     private lateinit var btnPip: Button
+    private lateinit var btnRotate: Button
+    private lateinit var btnSleep: Button
+    private lateinit var btnLock: Button
+    private lateinit var btnUnlockOverlay: Button
     private lateinit var btnSkipPrompt: Button
     private var skipTargetMs: Long = -1L
+    private var isLocked: Boolean = false
+    private var isLandscapeLocked: Boolean = true
+    private var sleepTimerMinutes: Int = 0
+    private val sleepTimerRunnable = Runnable {
+        showGesturePill("Sleep timer ended")
+        finishPlayback()
+    }
+    private val hideUnlockOverlayRunnable = Runnable { btnUnlockOverlay.visibility = View.GONE }
 
     private var exoPlayer: ExoPlayer? = null
     private var simpleCache: SimpleCache? = null
@@ -220,6 +237,9 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
     private var autoFrameRateEnabled: Boolean = true
     private var gestureStartBrightness: Float = -1f
     private var gestureStartVolume: Int = -1
+    private var gestureSeekActive: Boolean = false
+    private var gestureSeekStartMs: Long = 0L
+    private var gestureSeekDeltaMs: Long = 0L
     private val hideGesturePillRunnable = Runnable { gesturePill.visibility = View.GONE }
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -241,6 +261,15 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         buildViews()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (hudVisible) {
+                    setHudVisible(false)
+                } else {
+                    finishPlayback()
+                }
+            }
+        })
         applyImmersiveFullscreen()
         startConfiguredEngine(pendingStartMs)
         uiHandler.post(pollRunnable)
@@ -375,11 +404,11 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         topHud = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.argb(185, 10, 12, 16))
+            background = makeRoundedDrawable(Color.argb(195, 14, 17, 24), Color.argb(46, 255, 255, 255), 18f, 1f)
             if (projectorMode) {
-                setPadding(dp(24) + insetH, dp(14) + insetV, dp(24) + insetH, dp(12))
+                setPadding(dp(20) + insetH, dp(12) + insetV, dp(20) + insetH, dp(12))
             } else {
-                setPadding(dp(16), dp(14), dp(16), dp(12))
+                setPadding(dp(14), dp(10), dp(14), dp(10))
             }
         }
 
@@ -398,12 +427,15 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#E8A95C"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(null, Typeface.BOLD)
+            background = makeRoundedDrawable(Color.argb(60, 232, 169, 92), Color.argb(110, 232, 169, 92), 12f, 1f)
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         val btnInfo = makeHudButton("Info") { showStreamInfoDialog() }
+        btnRotate = makeHudButton("Rotate") { toggleOrientation() }.apply {
+            visibility = if (isTvDevice() || projectorMode) View.GONE else View.VISIBLE
+        }
         btnPip = makeHudButton("PiP") { enterPiPMode() }.apply {
-            val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-            val isTv = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+            val isTv = isTvDevice()
             visibility = if (isTv || projectorMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) View.GONE else View.VISIBLE
         }
 
@@ -417,15 +449,16 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         topHud.addView(clockText)
         topHud.addView(engineBadge)
         topHud.addView(btnInfo)
+        topHud.addView(btnRotate)
         topHud.addView(btnPip)
 
         overlayHud = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(195, 10, 12, 16))
+            background = makeRoundedDrawable(Color.argb(205, 14, 17, 24), Color.argb(46, 255, 255, 255), 20f, 1f)
             if (projectorMode) {
-                setPadding(dp(28) + insetH, dp(14), dp(28) + insetH, dp(18) + insetV)
+                setPadding(dp(24) + insetH, dp(14), dp(24) + insetH, dp(16) + insetV)
             } else {
-                setPadding(dp(16), dp(12), dp(16), dp(16))
+                setPadding(dp(16), dp(12), dp(16), dp(14))
             }
         }
 
@@ -494,6 +527,10 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         btnAnime4k = makeHudButton("Anime4K: Off") { toggleAnime4k() }
         btnBuffer = makeHudButton("Buf: 256MB") { cycleSeekBuffer() }
         btnBoost = makeHudButton(if (boostEnabled) "Boost On" else "Boost Off") { toggleBoost() }
+        btnSleep = makeHudButton("Sleep: Off") { cycleSleepTimer() }
+        btnLock = makeHudButton("Lock") { setControlsLocked(true) }.apply {
+            visibility = if (projectorMode) View.GONE else View.VISIBLE
+        }
         btnEngine = makeHudButton("Engine") { switchEngine() }
 
         controlsRow.addView(btnRew)
@@ -507,6 +544,8 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         controlsRow.addView(btnAnime4k)
         controlsRow.addView(btnBuffer)
         controlsRow.addView(btnBoost)
+        controlsRow.addView(btnSleep)
+        controlsRow.addView(btnLock)
         controlsRow.addView(btnEngine)
         controlsScroll.addView(controlsRow)
 
@@ -518,7 +557,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTypeface(null, Typeface.BOLD)
-            setBackgroundColor(Color.argb(210, 16, 18, 24))
+            background = makeRoundedDrawable(Color.argb(220, 18, 21, 30), Color.argb(65, 255, 255, 255), 999f, 1f)
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
         scrubPreviewImage = ImageView(this).apply {
@@ -543,12 +582,18 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP
-        )
+        ).apply {
+            val m = dp(10)
+            setMargins(m, m, m, 0)
+        }
         val hudParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
-        )
+        ).apply {
+            val m = dp(10)
+            setMargins(m, 0, m, m)
+        }
 
         rootLayout.addView(exoView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         rootLayout.addView(vlcView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -563,7 +608,7 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             skipTargetMs = -1L
         }.apply {
             visibility = View.GONE
-            setBackgroundColor(Color.parseColor("#E8A95C"))
+            background = makeRoundedDrawable(Color.parseColor("#E8A95C"), Color.argb(80, 255, 255, 255), 999f, 1f)
             setTextColor(Color.BLACK)
         }
         val skipParams = FrameLayout.LayoutParams(
@@ -571,19 +616,56 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             dp(42),
             Gravity.END or Gravity.BOTTOM
         ).apply {
-            bottomMargin = dp(118)
+            bottomMargin = dp(128)
             marginEnd = dp(24)
         }
+        btnUnlockOverlay = makeHudButton("Unlock Controls") {
+            setControlsLocked(false)
+        }.apply {
+            visibility = View.GONE
+            background = makeRoundedDrawable(Color.argb(220, 20, 24, 34), Color.parseColor("#E8A95C"), 999f, 1.5f)
+            setTextColor(Color.WHITE)
+        }
+        val unlockParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            dp(42),
+            Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+        ).apply {
+            bottomMargin = dp(28)
+        }
         rootLayout.addView(btnSkipPrompt, skipParams)
+        rootLayout.addView(btnUnlockOverlay, unlockParams)
         rootLayout.addView(topHud, topHudParams)
         rootLayout.addView(overlayHud, hudParams)
 
+        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (projectorMode || isLocked) return false
+                val factor = detector.scaleFactor
+                if (factor > 1.12f && !isFillAspect) {
+                    toggleAspectMode()
+                    return true
+                } else if (factor < 0.88f && isFillAspect) {
+                    toggleAspectMode()
+                    return true
+                }
+                return false
+            }
+        })
+
         val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (isLocked) {
+                    btnUnlockOverlay.visibility = View.VISIBLE
+                    uiHandler.removeCallbacks(hideUnlockOverlayRunnable)
+                    uiHandler.postDelayed(hideUnlockOverlayRunnable, 2500L)
+                    return true
+                }
                 setHudVisible(!hudVisible)
                 return true
             }
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (isLocked) return true
                 val width = rootLayout.width.coerceAtLeast(1)
                 if (e.x < width * 0.4f) {
                     seekByMs(-10_000L)
@@ -600,12 +682,27 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
                 distanceX: Float,
                 distanceY: Float
             ): Boolean {
-                if (e1 == null || projectorMode) return false
-                val dx = kotlin.math.abs(e2.x - e1.x)
+                if (e1 == null || projectorMode || isLocked) return false
+                val dx = e2.x - e1.x
                 val dy = e1.y - e2.y
-                if (kotlin.math.abs(dy) <= dx || kotlin.math.abs(dy) < dp(12)) return false
-                val height = rootLayout.height.coerceAtLeast(1).toFloat()
                 val width = rootLayout.width.coerceAtLeast(1).toFloat()
+                val height = rootLayout.height.coerceAtLeast(1).toFloat()
+                if (kotlin.math.abs(dx) > kotlin.math.abs(dy) && kotlin.math.abs(dx) > dp(16)) {
+                    if (!gestureSeekActive) {
+                        gestureSeekActive = true
+                        gestureSeekStartMs = currentPositionMs()
+                    }
+                    val dur = currentDurationMs()
+                    val spanMs = if (dur > 0L) minOf(dur, 180_000L) else 90_000L
+                    gestureSeekDeltaMs = ((dx / width) * spanMs).toLong()
+                    val targetMs = (gestureSeekStartMs + gestureSeekDeltaMs).let {
+                        if (dur > 0L) it.coerceIn(0L, dur) else it.coerceAtLeast(0L)
+                    }
+                    val sign = if (gestureSeekDeltaMs >= 0L) "+" else "-"
+                    showGesturePill("Seek -> ${formatMs(targetMs)} ($sign${kotlin.math.abs(gestureSeekDeltaMs / 1000L)}s)")
+                    return true
+                }
+                if (kotlin.math.abs(dy) <= kotlin.math.abs(dx) || kotlin.math.abs(dy) < dp(12)) return false
                 val deltaFraction = dy / (height * 0.65f)
                 if (e1.x < width * 0.45f) {
                     if (gestureStartBrightness < 0f) {
@@ -635,13 +732,33 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         })
         rootLayout.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                if (gestureSeekActive) {
+                    val dur = currentDurationMs()
+                    val targetMs = (gestureSeekStartMs + gestureSeekDeltaMs).let {
+                        if (dur > 0L) it.coerceIn(0L, dur) else it.coerceAtLeast(0L)
+                    }
+                    seekToPositionMs(targetMs)
+                    gestureSeekActive = false
+                    gestureSeekDeltaMs = 0L
+                }
                 gestureStartBrightness = -1f
                 gestureStartVolume = -1
             }
-            gestureDetector.onTouchEvent(event)
+            scaleDetector.onTouchEvent(event)
+            if (!scaleDetector.isInProgress) {
+                gestureDetector.onTouchEvent(event)
+            }
             true
         }
 
+        if (!projectorMode) {
+            ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
+                val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                topHud.setPadding(dp(16) + sys.left, dp(14) + sys.top, dp(16) + sys.right, dp(12))
+                overlayHud.setPadding(dp(16) + sys.left, dp(12), dp(16) + sys.right, dp(16) + sys.bottom)
+                insets
+            }
+        }
         setContentView(rootLayout)
         btnPlayPause.requestFocus()
     }
@@ -678,6 +795,67 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun makeRoundedDrawable(
+        fillColor: Int,
+        strokeColor: Int,
+        radiusDp: Float,
+        strokeDp: Float = 1f
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            cornerRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, radiusDp, resources.displayMetrics)
+            val strokePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, strokeDp, resources.displayMetrics).toInt().coerceAtLeast(1)
+            setStroke(strokePx, strokeColor)
+        }
+    }
+
+    private fun setControlsLocked(locked: Boolean) {
+        isLocked = locked
+        if (locked) {
+            setHudVisible(false)
+            btnUnlockOverlay.visibility = View.VISIBLE
+            uiHandler.removeCallbacks(hideUnlockOverlayRunnable)
+            uiHandler.postDelayed(hideUnlockOverlayRunnable, 2500L)
+            showGesturePill("Controls Locked")
+        } else {
+            uiHandler.removeCallbacks(hideUnlockOverlayRunnable)
+            btnUnlockOverlay.visibility = View.GONE
+            setHudVisible(true)
+            showGesturePill("Controls Unlocked")
+        }
+    }
+
+    private fun cycleSleepTimer() {
+        sleepTimerMinutes = when (sleepTimerMinutes) {
+            0 -> 15
+            15 -> 30
+            30 -> 45
+            45 -> 60
+            else -> 0
+        }
+        uiHandler.removeCallbacks(sleepTimerRunnable)
+        if (sleepTimerMinutes > 0) {
+            btnSleep.text = "Sleep: ${sleepTimerMinutes}m"
+            uiHandler.postDelayed(sleepTimerRunnable, sleepTimerMinutes * 60_000L)
+            showGesturePill("Sleep Timer: ${sleepTimerMinutes}m")
+        } else {
+            btnSleep.text = "Sleep: Off"
+            showGesturePill("Sleep Timer: Off")
+        }
+    }
+
+    private fun toggleOrientation() {
+        isLandscapeLocked = !isLandscapeLocked
+        requestedOrientation = if (isLandscapeLocked) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        }
+        btnRotate.text = if (isLandscapeLocked) "Rotate" else "Landscape"
+        showGesturePill(if (isLandscapeLocked) "Landscape" else "Portrait")
+    }
+
     private fun makeHudButton(label: String, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = label
@@ -685,15 +863,18 @@ class ArgusNativePlayerActivity : AppCompatActivity() {
             isFocusable = true
             isFocusableInTouchMode = true
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(160, 40, 44, 54))
+            background = makeRoundedDrawable(Color.argb(150, 44, 49, 62), Color.argb(45, 255, 255, 255), 999f, 1f)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
             lp.setMargins(dp(4), 0, dp(4), 0)
             layoutParams = lp
             setOnFocusChangeListener { v, hasFocus ->
-                v.setBackgroundColor(
-                    if (hasFocus) Color.parseColor("#E8A95C") else Color.argb(160, 40, 44, 54)
-                )
+                v.background = if (hasFocus) {
+                    makeRoundedDrawable(Color.parseColor("#E8A95C"), Color.WHITE, 999f, 1.5f)
+                } else {
+                    makeRoundedDrawable(Color.argb(150, 44, 49, 62), Color.argb(45, 255, 255, 255), 999f, 1f)
+                }
                 (v as? Button)?.setTextColor(if (hasFocus) Color.BLACK else Color.WHITE)
                 if (hasFocus) scheduleHudAutoHide()
             }

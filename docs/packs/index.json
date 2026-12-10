@@ -1,0 +1,62 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-11",
+  "packs": [
+    {
+      "id": "essential-self-hosted",
+      "name": "Essential Self-Hosted",
+      "tagline": "Jellyfin, Emby, and local OPDS bookshelves ready in one tap.",
+      "category": "Personal Media",
+      "maintainer": "Argus Core",
+      "verified": true,
+      "sources": [
+        { "type": "jellyfin", "name": "Jellyfin Library", "protocol": "argus-v1" },
+        { "type": "emby", "name": "Emby Server", "protocol": "argus-v1" },
+        { "type": "opds", "name": "OPDS eBook & Manga Catalog", "protocol": "opds-1.2" }
+      ],
+      "deep_link": "argus://setup?pack=essential-self-hosted&sources=jellyfin,emby,opds"
+    },
+    {
+      "id": "anime-manga-universe",
+      "name": "Anime & Manga Universe",
+      "tagline": "AniList + MAL two-way sync, IntroDB auto-skip, and MangaDex/Suwayomi hubs.",
+      "category": "Anime & Manga",
+      "maintainer": "Argus Community",
+      "verified": true,
+      "sources": [
+        { "type": "anilist", "name": "AniList Tracker", "protocol": "oauth2" },
+        { "type": "mal", "name": "MyAnimeList Sync", "protocol": "oauth2" },
+        { "type": "mangadex", "name": "MangaDex Catalog", "protocol": "argus-manga" },
+        { "type": "suwayomi", "name": "Suwayomi Local Server", "protocol": "tachiyomi-opds" }
+      ],
+      "deep_link": "argus://setup?pack=anime-manga-universe&sources=anilist,mal,mangadex,suwayomi"
+    },
+    {
+      "id": "cinema-4k-debrid",
+      "name": "Cinema & 4K Debrid",
+      "tagline": "Trakt + Simkl scrobbling, Whisper AI subtitle alignment, and debrid resolvers.",
+      "category": "Cinema",
+      "maintainer": "Argus Community",
+      "verified": true,
+      "sources": [
+        { "type": "trakt", "name": "Trakt Scrobbler", "protocol": "oauth2" },
+        { "type": "simkl", "name": "Simkl Watchlist", "protocol": "oauth2" },
+        { "type": "stremio-addon", "name": "Stremio Protocol v3 Bridge", "protocol": "stremio-v3" }
+      ],
+      "deep_link": "argus://setup?pack=cinema-4k-debrid&sources=trakt,simkl,stremio-addon"
+    },
+    {
+      "id": "living-room-tv",
+      "name": "Living Room TV & Projector",
+      "tagline": "IPTV M3U/XMLTV EPG, Speech-Clarity audio profile, and LAN Handoff.",
+      "category": "TV & Live",
+      "maintainer": "Argus Core",
+      "verified": true,
+      "sources": [
+        { "type": "iptv", "name": "IPTV M3U + XMLTV Guide", "protocol": "m3u8" },
+        { "type": "dlna", "name": "LAN DLNA Discovery", "protocol": "upnp" }
+      ],
+      "deep_link": "argus://setup?pack=living-room-tv&sources=iptv,dlna"
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 const BOOT_KEY = "argus.selfheal.boot";
 const SAFE_KEY = "argus.selfheal.safe";
 const LOOP_AT = 3;
-const LOOP_WINDOW_MS = 5 * 60 * 1000;
+const LOOP_WINDOW_MS = 60_000;
 export const HEALTHY_AFTER_MS = 10_000;
 
 type Boot = { streak: number; at: number; healthy: boolean };
@@ -61,13 +61,23 @@ export function recordBoot(now = Date.now()): () => void {
   const boot = nextBoot(readBoot(), now);
   writeBoot(boot);
   if (isCrashLoop(boot)) setSafeMode(true);
-  const timer = window.setTimeout(() => {
+  const markHealthy = () => {
     writeBoot({ streak: 0, at: now, healthy: true });
     if (isSafeMode()) {
       setSafeMode(false);
     }
-  }, HEALTHY_AFTER_MS);
-  return () => window.clearTimeout(timer);
+  };
+  const onCleanUnload = () => {
+    writeBoot({ streak: 0, at: Date.now(), healthy: true });
+  };
+  window.addEventListener("pagehide", onCleanUnload);
+  window.addEventListener("beforeunload", onCleanUnload);
+  const timer = window.setTimeout(markHealthy, HEALTHY_AFTER_MS);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("pagehide", onCleanUnload);
+    window.removeEventListener("beforeunload", onCleanUnload);
+  };
 }
 
 export function useSafeMode(): boolean {

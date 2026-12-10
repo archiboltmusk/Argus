@@ -188,8 +188,7 @@ fn video_args(video_id: &str, cap: u32, cookies: &Option<CookieFile>) -> Vec<Str
     let mut args = vec![
         "--js-runtimes".to_string(),
         "node".to_string(),
-        "--extractor-args".to_string(),
-        "youtube:player_client=tv_embedded".to_string(),
+        "--check-formats".to_string(),
         "--no-playlist".to_string(),
         "-f".to_string(),
         video_format(cap),
@@ -206,10 +205,17 @@ async fn extract_video(
     cap: u32,
     cookies: &Option<CookieFile>,
 ) -> Result<MusicVideoStream, String> {
-    let output =
-        crate::ytdlp_update::run(app, video_args(video_id, cap, cookies), TIMEOUT, "music video")
-            .await?;
-    parse_video(&String::from_utf8_lossy(&output.stdout))
+    crate::ytdlp_update::run_validated(
+        app,
+        video_args(video_id, cap, cookies),
+        TIMEOUT,
+        "music video",
+        |output| async move {
+            let stream = parse_video(&String::from_utf8_lossy(&output.stdout))?;
+            super::super::super::stream_probe::validate_video_stream(stream).await
+        },
+    )
+    .await
 }
 
 /// The music video behind a track, for the YouTube Music style video pane.

@@ -44,6 +44,7 @@ async function fullscreenHarness(mode, maximized = false) {
   const api = load(
     "src/lib/fullscreen-state.ts",
     {
+      "@/lib/platform": { isAndroid: () => false },
       "@/lib/settings/load": { loadStoredSettings: () => settings },
       "@tauri-apps/api/core": { invoke: async (command) => calls.push(["invoke", command]) },
       "@tauri-apps/api/window": {

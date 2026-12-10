@@ -26,6 +26,29 @@ pub fn adopt(child: &Child) {
     let _ = child;
 }
 
+pub fn configure_std_command(cmd: &mut std::process::Command) {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        use std::os::unix::process::CommandExt;
+        cmd.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
+
+pub fn adopt_std(child: &std::process::Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        win::assign(child.as_raw_handle() as isize);
+    }
+    #[cfg(not(windows))]
+    let _ = child;
+}
+
 pub fn reap_orphans() {
     reap_platform();
 }

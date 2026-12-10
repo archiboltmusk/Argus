@@ -468,7 +468,7 @@ impl SpotifyState {
         } else {
             // Device pairing is the primary connection; a developer app is optional.
             connection.detail = Some(
-                "Pair Spotify to play music in Harbor. Own-app browsing is optional.".to_string(),
+                "Pair Spotify to play music in Argus. Own-app browsing is optional.".to_string(),
             );
         }
         connection

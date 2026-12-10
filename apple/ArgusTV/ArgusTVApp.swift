@@ -1,61 +1,17 @@
 import SwiftUI
 import ArgusPlayerKit
 
-struct CinemetaCatalogResponse: Codable {
-    let metas: [ArgusMediaItem]
-}
-
-struct CinemetaMetaResponse: Codable {
-    let meta: ArgusMediaDetail
-}
-
-struct ArgusMediaItem: Identifiable, Codable, Hashable {
-    let id: String
-    let name: String?
-    let title: String?
-    let type: String?
-    let poster: String?
-    let background: String?
-    let description: String?
-    let releaseInfo: String?
-    let imdbRating: String?
-    let streamUrl: String?
-
-    var displayTitle: String { name ?? title ?? id }
-    var displayKind: String { type ?? "movie" }
-}
-
-struct ArgusEpisode: Identifiable, Codable, Hashable {
-    let id: String
-    let title: String?
-    let season: Int?
-    let episode: Int?
-    let overview: String?
-    let thumbnail: String?
-}
-
-struct ArgusMediaDetail: Codable {
-    let id: String
-    let name: String?
-    let type: String?
-    let poster: String?
-    let background: String?
-    let description: String?
-    let releaseInfo: String?
-    let imdbRating: String?
-    let genres: [String]?
-    let videos: [ArgusEpisode]?
-}
-
 @MainActor
 final class ArgusTVStore: ObservableObject {
     @Published var host: String {
         didSet { UserDefaults.standard.set(host, forKey: "argus.tv.host") }
     }
     @Published var macItems: [ArgusMediaItem] = []
+    @Published var sourceItems: [ArgusMediaItem] = []
     @Published var topMovies: [ArgusMediaItem] = []
     @Published var topSeries: [ArgusMediaItem] = []
     @Published var searchResults: [ArgusMediaItem] = []
+    @Published var iptvChannels: [ArgusIPTVChannel] = []
     @Published var watchlistIds: Set<String> = []
     @Published var activePlayback: ArgusPlaybackRequest?
     @Published var activeMediaKey: (type: String, id: String)?
@@ -66,9 +22,30 @@ final class ArgusTVStore: ObservableObject {
     @Published var e2ePassphrase = ""
     @Published var e2eStatus = ""
     @Published var addonUrls: [String] = ArgusAddonClient.loadSavedAddonUrls()
+    @Published var addonManifests: [ArgusAddonManifest] = []
+    @Published var addonCatalogShelves: [(title: String, items: [ArgusMediaItem])] = []
+    @Published var autoPlayBestStream: Bool = ArgusAddonClient.autoPlayBestStream {
+        didSet { ArgusAddonClient.autoPlayBestStream = autoPlayBestStream }
+    }
+    @Published var autoPlayNextEpisode: Bool = ArgusAddonClient.autoPlayNextEpisode {
+        didSet { ArgusAddonClient.autoPlayNextEpisode = autoPlayNextEpisode }
+    }
     @Published var streamOptions: [ArgusResolvedStream] = []
     @Published var streamPickerTitle = ""
+    @Published var streamPickerSubtitle = ""
+    @Published var streamPickerPoster: String? = nil
     @Published var showStreamPicker = false
+    @Published var isResolvingStream = false
+    @Published var resolveTitle = ""
+    @Published var resolveSubtitle = ""
+    @Published var resolvePoster: String? = nil
+    @Published var mirrorQueue: [ArgusResolvedStream] = []
+    @Published var mirrorIndex: Int = 0
+    @Published var failedAddons: [String] = []
+    @Published var epgPrograms: [String: [ArgusEPGProgram]] = [:]
+    @Published var activeBingeGroup: String?
+    private var activeSeriesContext: (detail: ArgusMediaDetail, season: Int, episode: Int)?
+    private var lastStreamLookup: (type: String, id: String, title: String, fallbackUrl: String?, forcePicker: Bool, seriesDetail: ArgusMediaDetail?, season: Int?, episode: Int?, poster: String?)? = nil
     @Published var statusText = "Ready"
 
     init() {
@@ -103,25 +80,53 @@ final class ArgusTVStore: ObservableObject {
 
     func loadAll() async {
         statusText = "Loading catalogs..."
-        async let moviesTask: [ArgusMediaItem] = fetchCatalog("https://v3-cinemeta.strem.io/catalog/movie/top.json")
-        async let seriesTask: [ArgusMediaItem] = fetchCatalog("https://v3-cinemeta.strem.io/catalog/series/top.json")
-        async let macTask: [ArgusMediaItem] = fetchMacLibrary()
-        async let handoffTask: ArgusPlaybackHandoff? = ArgusHandoffClient.fetchLatest(from: host)
+        async let moviesTask = ArgusCatalogClient.fetchCatalog("https://v3-cinemeta.strem.io/catalog/movie/top.json")
+        async let seriesTask = ArgusCatalogClient.fetchCatalog("https://v3-cinemeta.strem.io/catalog/series/top.json")
+        async let macTask = fetchMacLibrary()
+        async let handoffTask = ArgusHandoffClient.fetchLatest(from: host)
+
         let (m, s, mac, handoff) = await (moviesTask, seriesTask, macTask, handoffTask)
         topMovies = m
         topSeries = s
         macItems = mac
         pendingHandoff = handoff
-        statusText = "\(m.count + s.count) catalog titles · \(mac.count) Mac synced"
-    }
 
-    private func fetchCatalog(_ urlStr: String) async -> [ArgusMediaItem] {
-        guard let url = URL(string: urlStr),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let decoded = try? JSONDecoder().decode(CinemetaCatalogResponse.self, from: data) else {
-            return []
+        var sItems: [ArgusMediaItem] = []
+        var chans: [ArgusIPTVChannel] = []
+        for src in ArgusLibraryStore.shared.listSources() {
+            switch src.kind {
+            case .plex, .jellyfin:
+                sItems.append(contentsOf: await ArgusPlexJellyfinClient.fetchItems(source: src))
+            case .iptvM3U:
+                chans.append(contentsOf: await ArgusIPTVClient.fetchM3U(from: src.baseUrl))
+            case .xtream:
+                let xtreamChans = await ArgusIPTVClient.fetchXtreamLiveChannels(baseUrl: src.baseUrl, username: src.username, password: src.token)
+                if !xtreamChans.isEmpty {
+                    chans.append(contentsOf: xtreamChans)
+                } else {
+                    let base = src.baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    chans.append(contentsOf: await ArgusIPTVClient.fetchM3U(from: "\(base)/get.php?username=\(src.username)&password=\(src.token)&type=m3u_plus&output=ts"))
+                }
+                let base = src.baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                let parsedEPG = await ArgusIPTVClient.fetchXMLTV(from: "\(base)/xmltv.php?username=\(src.username)&password=\(src.token)")
+                if !parsedEPG.isEmpty { epgPrograms.merge(parsedEPG) { _, new in new } }
+            }
         }
-        return Array(decoded.metas.prefix(24))
+        sourceItems = sItems
+        iptvChannels = chans
+        let manifests = await ArgusAddonClient.fetchAllManifests(addonUrls: addonUrls)
+        addonManifests = manifests
+        var shelves: [(title: String, items: [ArgusMediaItem])] = []
+        for manifest in manifests where !manifest.baseUrl.contains("cinemeta") {
+            for cat in manifest.catalogs.prefix(1) {
+                let items = await ArgusAddonClient.fetchAddonCatalog(baseUrl: manifest.baseUrl, type: cat.type, catalogId: cat.id)
+                if !items.isEmpty {
+                    shelves.append((cat.name ?? "\(manifest.name) · \(cat.type.capitalized)", items))
+                }
+            }
+        }
+        addonCatalogShelves = shelves
+        statusText = "\(m.count + s.count) catalog titles · \(mac.count) Mac · \(chans.count) Live TV"
     }
 
     private func fetchMacLibrary() async -> [ArgusMediaItem] {
@@ -134,26 +139,23 @@ final class ArgusTVStore: ObservableObject {
     }
 
     func search(_ query: String) async {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty,
-              let enc = q.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
-            searchResults = []
-            return
-        }
-        async let m = fetchCatalog("https://v3-cinemeta.strem.io/catalog/movie/top/search=\(enc).json")
-        async let s = fetchCatalog("https://v3-cinemeta.strem.io/catalog/series/top/search=\(enc).json")
-        let (mr, sr) = await (m, s)
-        searchResults = mr + sr
+        searchResults = await ArgusAddonClient.searchAcrossAddons(addonUrls: addonUrls, query: query)
     }
 
-    func fetchDetail(for item: ArgusMediaItem) async -> ArgusMediaDetail? {
-        let kind = item.displayKind == "series" ? "series" : "movie"
-        guard let url = URL(string: "https://v3-cinemeta.strem.io/meta/\(kind)/\(item.id).json"),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let decoded = try? JSONDecoder().decode(CinemetaMetaResponse.self, from: data) else {
-            return nil
-        }
-        return decoded.meta
+    func addAddon(_ rawUrl: String) async {
+        var urls = addonUrls
+        urls.append(rawUrl)
+        ArgusAddonClient.saveAddonUrls(urls)
+        addonUrls = ArgusAddonClient.loadSavedAddonUrls()
+        await loadAll()
+    }
+
+    func removeAddon(_ rawUrl: String) async {
+        let targetNorm = ArgusAddonClient.normalizeBaseUrl(rawUrl)
+        let filtered = addonUrls.filter { ArgusAddonClient.normalizeBaseUrl($0) != targetNorm && $0 != rawUrl }
+        ArgusAddonClient.saveAddonUrls(filtered)
+        addonUrls = ArgusAddonClient.loadSavedAddonUrls()
+        await loadAll()
     }
 
     func sendCommand(_ cmd: String) async {
@@ -163,31 +165,102 @@ final class ArgusTVStore: ObservableObject {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    func playUrl(_ raw: String?, title: String = "Argus", startPositionMs: Double = 0) {
+    func playUrl(_ raw: String?, title: String = "Argus", startPositionMs: Double = 0, badges: [String] = []) {
         guard let raw, !raw.isEmpty else { return }
-        activePlayback = ArgusPlaybackRequest(url: raw, title: title, startPositionMs: startPositionMs)
+        activePlayback = ArgusPlaybackRequest(
+            url: raw,
+            title: title,
+            mediaType: activeMediaKey?.type,
+            mediaId: activeMediaKey?.id,
+            startPositionMs: startPositionMs,
+            badges: badges
+        )
     }
 
     func resumeMs(type: String, id: String) -> Double {
-        guard let prog = ArgusProgressStore.get(type: type, id: id), !prog.isCompleted else { return 0 }
-        return prog.positionSeconds * 1000.0
+        guard ArgusSettingsStore.shared.resumePlayback,
+              let prog = ArgusLibraryStore.shared.getProgress(profileId: "default", type: type, id: id), !prog.isCompleted else { return 0 }
+        let sec = ArgusSettingsStore.shared.resumeMicroRewind ? max(0, prog.positionSeconds - 5.0) : prog.positionSeconds
+        return sec * 1000.0
     }
 
-    func playMedia(type: String, id: String, title: String, fallbackUrl: String? = nil) async {
+    func cancelResolve() {
+        isResolvingStream = false
+        statusText = "Cancelled"
+    }
+
+    func playMedia(
+        type: String,
+        id: String,
+        title: String,
+        fallbackUrl: String? = nil,
+        forcePicker: Bool = false,
+        seriesDetail: ArgusMediaDetail? = nil,
+        season: Int? = nil,
+        episode: Int? = nil,
+        poster: String? = nil
+    ) async {
         activeMediaKey = (type, id)
+        if let seriesDetail, let season, let episode {
+            activeSeriesContext = (seriesDetail, season, episode)
+        } else if type == "movie" {
+            activeSeriesContext = nil
+        }
+
         let startMs = resumeMs(type: type, id: id)
+        lastStreamLookup = (type, id, title, fallbackUrl, forcePicker, seriesDetail, season, episode, poster)
+        if !forcePicker, let offlineUrl = ArgusDownloadManager.shared.localPlaybackURL(for: id) {
+            mirrorQueue = []
+            mirrorIndex = 0
+            failedAddons = []
+            playUrl(offlineUrl.absoluteString, title: "\(title) (Offline)", startPositionMs: startMs)
+            return
+        }
         if let direct = fallbackUrl, !direct.isEmpty, addonUrls.isEmpty {
+            mirrorQueue = []
+            mirrorIndex = 0
+            failedAddons = []
             playUrl(direct, title: title, startPositionMs: startMs)
             return
         }
-        statusText = "Resolving streams for \(title)..."
-        let streams = await ArgusAddonClient.resolveStreams(addonUrls: addonUrls, type: type, id: id)
-        if streams.count == 1 {
-            playUrl(streams[0].url, title: title, startPositionMs: startMs)
+
+        resolveTitle = seriesDetail?.name ?? title
+        if let season, let episode {
+            resolveSubtitle = "S\(season) · E\(String(format: "%02d", episode))"
+        } else {
+            resolveSubtitle = type.uppercased()
+        }
+        resolvePoster = poster ?? seriesDetail?.background ?? seriesDetail?.poster
+        isResolvingStream = true
+        statusText = "Connecting · \(title)..."
+
+        let resolution = await ArgusAddonClient.resolveBestAndRankedStreamsWithDiagnostics(
+            addonUrls: addonUrls,
+            type: type,
+            id: id,
+            preferredBingeGroup: activeBingeGroup
+        )
+        guard isResolvingStream else { return }
+        isResolvingStream = false
+
+        let streams = resolution.ranked
+        failedAddons = resolution.failedAddons
+        mirrorQueue = streams
+        mirrorIndex = 0
+
+        if !forcePicker, ArgusSettingsStore.shared.autoPlayBestStream, let best = resolution.best {
+            activeBingeGroup = best.bingeGroup ?? activeBingeGroup
+            playUrl(best.url, title: title, startPositionMs: startMs, badges: best.badges)
+            statusText = best.ttfbMs.map { "Playing \(title) (\($0)ms)" } ?? "Playing \(title)"
+        } else if streams.count == 1, let only = streams.first {
+            activeBingeGroup = only.bingeGroup ?? activeBingeGroup
+            playUrl(only.url, title: title, startPositionMs: startMs, badges: only.badges)
             statusText = "Playing \(title)"
         } else if !streams.isEmpty {
             streamOptions = streams
             streamPickerTitle = title
+            streamPickerSubtitle = resolveSubtitle
+            streamPickerPoster = resolvePoster
             showStreamPicker = true
             statusText = "\(streams.count) streams found"
         } else if let direct = fallbackUrl, !direct.isEmpty {
@@ -196,191 +269,732 @@ final class ArgusTVStore: ObservableObject {
             statusText = "No HTTP streams found. Sync E2E addons in Remote."
         }
     }
+
+    func recheckStreams() async {
+        guard let lookup = lastStreamLookup else { return }
+        await playMedia(
+            type: lookup.type,
+            id: lookup.id,
+            title: lookup.title,
+            fallbackUrl: lookup.fallbackUrl,
+            forcePicker: true,
+            seriesDetail: lookup.seriesDetail,
+            season: lookup.season,
+            episode: lookup.episode,
+            poster: lookup.poster
+        )
+    }
+
+    func handlePlaybackError(_ message: String) {
+        guard ArgusSettingsStore.shared.streamMirrorFailover, mirrorIndex + 1 < mirrorQueue.count else { return }
+        ArgusAddonClient.markDead(mirrorQueue[mirrorIndex].url)
+        mirrorIndex += 1
+        let next = mirrorQueue[mirrorIndex]
+        activeBingeGroup = next.bingeGroup ?? activeBingeGroup
+        let currentTitle = activePlayback?.title ?? streamPickerTitle
+        let currentStart = activePlayback?.startPositionMs ?? 0
+        statusText = "Failover to mirror \(mirrorIndex + 1)/\(mirrorQueue.count)..."
+        playUrl(next.url, title: currentTitle, startPositionMs: currentStart, badges: next.badges)
+    }
+
+    func handlePlaybackEnded() async {
+        guard ArgusSettingsStore.shared.autoPlayNextEpisode, let ctx = activeSeriesContext, let videos = ctx.detail.videos, !videos.isEmpty else {
+            return
+        }
+        let sorted = videos.sorted { a, b in
+            let sa = a.season ?? 1
+            let sb = b.season ?? 1
+            if sa != sb { return sa < sb }
+            return (a.episode ?? 1) < (b.episode ?? 1)
+        }
+        guard let nextEp = sorted.first(where: { ep in
+            let s = ep.season ?? 1
+            let e = ep.episode ?? 1
+            return (s == ctx.season && e > ctx.episode) || (s > ctx.season)
+        }) else {
+            return
+        }
+        let nextS = nextEp.season ?? 1
+        let nextE = nextEp.episode ?? 1
+        let nextId = "\(ctx.detail.id):\(nextS):\(nextE)"
+        let nextTitle = "\(ctx.detail.name ?? ctx.detail.id) · S\(nextS)E\(nextE)"
+        await playMedia(
+            type: "series",
+            id: nextId,
+            title: nextTitle,
+            seriesDetail: ctx.detail,
+            season: nextS,
+            episode: nextE
+        )
+    }
 }
 
-struct ArgusPosterCard: View {
+private struct ArgusTVHeroSpotlight: View {
+    let items: [ArgusMediaItem]
+    @ObservedObject var store: ArgusTVStore
+    @State private var activeIndex = 0
+
+    var body: some View {
+        let featured = Array(items.prefix(5))
+        if let item = featured.isEmpty ? nil : featured[activeIndex % featured.count] {
+            ZStack(alignment: .bottomLeading) {
+                ArgusCachedPoster(url: item.background ?? item.poster, maxPixelSize: 1600)
+                    .id(item.id)
+                    .transition(.opacity)
+                    .frame(maxWidth: .infinity, minHeight: ArgusTokens.Layout.heroHeightTV, maxHeight: ArgusTokens.Layout.heroHeightTV)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                // Mac Dual Scrim
+                LinearGradient(
+                    stops: [
+                        .init(color: ArgusTokens.Colors.bgCanvas, location: 0.0),
+                        .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.92), location: 0.25),
+                        .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.42), location: 0.58),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .bottom,
+                    endPoint: .top
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                LinearGradient(
+                    stops: [
+                        .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.9), location: 0.0),
+                        .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.4), location: 0.48),
+                        .init(color: .clear, location: 0.85)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        Text("FEATURED")
+                            .font(.system(size: 13, weight: .bold))
+                            .tracking(1.8)
+                            .foregroundStyle(ArgusTokens.Colors.accentWhite)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+
+                        if let yr = item.releaseInfo, !yr.isEmpty {
+                            Text(yr)
+                                .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                        }
+                        if let rating = item.imdbRating, !rating.isEmpty {
+                            Text("★ \(rating)")
+                                .font(ArgusTokens.Typography.badgeLabel.font(for: .tenFoot))
+                                .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                        }
+                    }
+
+                    Text(item.displayTitle)
+                        .font(ArgusTokens.Typography.displayHero.font(for: .tenFoot))
+                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                        .lineLimit(2)
+
+                    if let desc = item.description, !desc.isEmpty {
+                        Text(desc)
+                            .font(ArgusTokens.Typography.bodyPrimary.font(for: .tenFoot))
+                            .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                            .lineLimit(2)
+                            .frame(maxWidth: 720, alignment: .leading)
+                    }
+
+                    HStack(spacing: 18) {
+                        NavigationLink {
+                            ArgusTVDetailView(item: item, store: store)
+                        } label: {
+                            Label("Watch Now", systemImage: "play.fill")
+                                .foregroundStyle(ArgusTokens.Colors.bgCanvas)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(ArgusTokens.Colors.accentWhite)
+
+                        Button(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist") {
+                            store.toggleWatchlist(item.id)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(.top, 6)
+                }
+                .padding(36)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+            )
+            .task(id: featured.count) {
+                guard featured.count > 1 else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    guard !Task.isCancelled else { break }
+                    withAnimation(.easeInOut(duration: 0.6)) {
+                        activeIndex = (activeIndex + 1) % featured.count
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ArgusTVPosterCard: View {
     let item: ArgusMediaItem
+    var rank: Int? = nil
+    var progressFraction: Double = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ArgusCachedPoster(url: item.poster, maxPixelSize: 520)
-                .frame(width: 240, height: 350)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-            )
+            ZStack(alignment: .topTrailing) {
+                ArgusCachedPoster(url: item.poster, maxPixelSize: 520)
+                    .frame(width: ArgusTokens.Layout.posterWidthTV, height: ArgusTokens.Layout.posterWidthTV / ArgusTokens.Layout.posterAspectRatio)
+                    .clipShape(RoundedRectangle(cornerRadius: ArgusTokens.Layout.posterCornerRadiusTV, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ArgusTokens.Layout.posterCornerRadiusTV, style: .continuous)
+                            .strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+                    )
+
+                if ArgusSettingsStore.shared.showImdbBadge, let rating = item.imdbRating, !rating.isEmpty {
+                    Text("★ \(rating)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(ArgusTokens.Colors.bgCanvas.opacity(0.8), in: Capsule())
+                        .padding(10)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if let rank {
+                    Text("\(rank)")
+                        .font(.system(size: 64, weight: .black, design: .rounded))
+                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                        .shadow(color: ArgusTokens.Colors.bgCanvas.opacity(0.95), radius: 8, x: 0, y: 2)
+                        .offset(x: -12, y: 14)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if progressFraction > 0.01 {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Rectangle()
+                                .fill(ArgusTokens.Colors.bgCanvas.opacity(0.75))
+                            Rectangle()
+                                .fill(ArgusTokens.Colors.accentAmber)
+                                .frame(width: geo.size.width * min(max(progressFraction, 0), 1))
+                        }
+                    }
+                    .frame(height: 4)
+                    .clipShape(Capsule())
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 6)
+                }
+            }
 
             Text(item.displayTitle)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.white)
+                .font(ArgusTokens.Typography.titleCard.font(for: .tenFoot))
+                .foregroundStyle(ArgusTokens.Colors.textPrimary)
                 .lineLimit(1)
-                .frame(width: 240, alignment: .leading)
+                .frame(width: ArgusTokens.Layout.posterWidthTV, alignment: .leading)
 
-            HStack(spacing: 8) {
-                if let yr = item.releaseInfo, !yr.isEmpty {
-                    Text(yr).font(.caption).foregroundStyle(.white.opacity(0.6))
-                }
-                if let rating = item.imdbRating, !rating.isEmpty {
-                    Text("★ \(rating)")
-                        .font(.caption.bold())
-                        .foregroundStyle(Color(red: 0.92, green: 0.69, blue: 0.42))
-                }
+            if let yr = item.releaseInfo, !yr.isEmpty {
+                Text(yr)
+                    .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                    .foregroundStyle(ArgusTokens.Colors.textMuted)
             }
         }
+        .padding(.leading, rank != nil ? 14 : 0)
     }
 }
 
-struct ArgusTVDetailView: View {
+private struct ArgusTVContinueCard: View {
     let item: ArgusMediaItem
-    @ObservedObject var store: ArgusTVStore
-    @State private var detail: ArgusMediaDetail?
-    @State private var ambient: ArgusAmbientColors?
+    let progressFraction: Double
 
-    private let argusBg = Color(red: 0.07, green: 0.075, blue: 0.09)
-    private let argusAccent = Color(red: 0.92, green: 0.69, blue: 0.42)
+    private let cardWidth: CGFloat = 340
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                HStack(alignment: .top, spacing: 36) {
-                    ArgusCachedPoster(url: detail?.poster ?? item.poster, maxPixelSize: 640) { colors in
-                        withAnimation(.easeInOut(duration: 0.45)) { ambient = colors }
-                    }
-                    .frame(width: 280, height: 410)
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
+        let cardHeight = cardWidth / ArgusTokens.Layout.backdropAspectRatio
+        let pct = Int((min(max(progressFraction, 0), 1) * 100).rounded())
 
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(detail?.name ?? item.displayTitle)
-                            .font(.largeTitle.bold())
-                            .foregroundStyle(.white)
-
-                        HStack(spacing: 14) {
-                            if let yr = detail?.releaseInfo ?? item.releaseInfo {
-                                Text(yr).foregroundStyle(.white.opacity(0.7))
-                            }
-                            if let rating = detail?.imdbRating ?? item.imdbRating {
-                                Text("IMDb ★ \(rating)")
-                                    .fontWeight(.bold)
-                                    .foregroundStyle(argusAccent)
-                            }
-                            if let genres = detail?.genres?.prefix(3), !genres.isEmpty {
-                                Text(genres.joined(separator: " · "))
-                                    .foregroundStyle(.white.opacity(0.6))
-                            }
-                        }
-                        .font(.callout)
-
-                        Text(detail?.description ?? item.description ?? "No synopsis available.")
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.85))
-                            .lineLimit(5)
-
-                        HStack(spacing: 18) {
-                            if item.displayKind == "movie" || item.streamUrl != nil {
-                                Button(item.streamUrl != nil ? "Play Stream" : "Find Streams") {
-                                    let title = detail?.name ?? item.displayTitle
-                                    Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl) }
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(argusAccent)
-                            }
-                            Button(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist") {
-                                store.toggleWatchlist(item.id)
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                        .padding(.top, 8)
-                    }
-                }
-
-                if let episodes = detail?.videos, !episodes.isEmpty {
-                    Text("Episodes (\(episodes.count))")
-                        .font(.title3.weight(.semibold))
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(episodes.prefix(30)) { ep in
-                            let s = ep.season ?? 1
-                            let e = ep.episode ?? 1
-                            let epId = "\(item.id):\(s):\(e)"
-                            let prog = ArgusProgressStore.get(type: "series", id: epId)
-                            let epTitle = "\(detail?.name ?? item.displayTitle) · S\(s)E\(e)"
-                            Button {
-                                Task { await store.playMedia(type: "series", id: "\(item.id):\(s):\(e)", title: epTitle) }
-                            } label: {
-                                HStack(spacing: 16) {
-                                    Text("S\(s)E\(e)")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(argusAccent)
-                                        .frame(width: 80, alignment: .leading)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(ep.title ?? ep.id).font(.headline).foregroundStyle(.white)
-                                        if let ov = ep.overview, !ov.isEmpty {
-                                            Text(ov).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
-                                        }
-                                    }
-                                    Spacer()
-                                    if let prog, prog.isCompleted {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(.green)
-                                    } else if let prog, prog.fraction > 0.02 {
-                                        ProgressView(value: prog.fraction)
-                                            .frame(width: 60)
-                                            .tint(argusAccent)
-                                    }
-                                    Image(systemName: "play.fill")
-                                        .foregroundStyle(argusAccent)
-                                }
-                                .padding(16)
-                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .padding(48)
-        }
-        .background(
-            ZStack {
-                argusBg
-                if let ambient {
-                    RadialGradient(
-                        colors: [ambient.primary.opacity(0.32), ambient.secondary.opacity(0.14), .clear],
-                        center: .topLeading,
-                        startRadius: 40,
-                        endRadius: 720
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack(alignment: .bottomLeading) {
+                ArgusCachedPoster(url: item.background ?? item.poster, maxPixelSize: 640)
+                    .frame(width: cardWidth, height: cardHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: ArgusTokens.Layout.posterCornerRadiusTV, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ArgusTokens.Layout.posterCornerRadiusTV, style: .continuous)
+                            .strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1)
                     )
+
+                LinearGradient(
+                    colors: [.clear, ArgusTokens.Colors.bgCanvas.opacity(0.84)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                .clipShape(RoundedRectangle(cornerRadius: ArgusTokens.Layout.posterCornerRadiusTV, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("\(pct)%")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(ArgusTokens.Colors.bgCanvas.opacity(0.82), in: Capsule())
+                        Spacer()
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                            .padding(8)
+                            .background(ArgusTokens.Colors.bgCanvas.opacity(0.75), in: Circle())
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.22))
+                            Capsule().fill(ArgusTokens.Colors.accentAmber)
+                                .frame(width: geo.size.width * min(max(progressFraction, 0), 1))
+                        }
+                    }
+                    .frame(height: 4)
                 }
+                .padding(12)
             }
-            .ignoresSafeArea()
-        )
-        .task { detail = await store.fetchDetail(for: item) }
+
+            Text(item.displayTitle)
+                .font(ArgusTokens.Typography.titleCard.font(for: .tenFoot))
+                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                .lineLimit(1)
+                .frame(width: cardWidth, alignment: .leading)
+        }
     }
 }
 
-struct ArgusTVShelf: View {
+private struct ArgusTVContinueShelf: View {
     let title: String
     let items: [ArgusMediaItem]
+    let progressById: [String: Double]
     @ObservedObject var store: ArgusTVStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.92))
+                .font(ArgusTokens.Typography.titleSection.font(for: .tenFoot))
+                .foregroundStyle(ArgusTokens.Colors.textPrimary)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 24) {
+                LazyHStack(spacing: ArgusTokens.Layout.cardSpacingTV) {
                     ForEach(items) { item in
                         NavigationLink {
                             ArgusTVDetailView(item: item, store: store)
                         } label: {
-                            ArgusPosterCard(item: item)
+                            ArgusTVContinueCard(
+                                item: item,
+                                progressFraction: progressById[item.id] ?? 0
+                            )
                         }
+                        #if os(tvOS)
+                        .buttonStyle(.card)
+                        #else
                         .buttonStyle(.plain)
+                        #endif
                     }
                 }
                 .padding(.vertical, 8)
             }
+            #if os(tvOS)
+            .focusSection()
+            #endif
+        }
+    }
+}
+
+private struct ArgusTVDetailView: View {
+    let item: ArgusMediaItem
+    @ObservedObject var store: ArgusTVStore
+    @ObservedObject private var downloadManager = ArgusDownloadManager.shared
+    @State private var detail: ArgusMediaDetail?
+    @State private var richMeta: ArgusRichMetaBundle? = nil
+    @State private var ambient: ArgusAmbientColors?
+    @State private var selectedSeason: Int? = nil
+    @State private var actionFeedback: String? = nil
+    @State private var relatedSelection: ArgusMediaItem? = nil
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: ArgusTokens.Layout.sectionSpacingTV) {
+                // Full-bleed Mac Hero Backdrop
+                ZStack(alignment: .bottomLeading) {
+                    ArgusCachedPoster(url: detail?.background ?? item.background ?? detail?.poster ?? item.poster, maxPixelSize: 1600) { colors in
+                        withAnimation(.easeInOut(duration: 0.45)) { ambient = colors }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ArgusTokens.Layout.heroHeightTV, maxHeight: ArgusTokens.Layout.heroHeightTV)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                    LinearGradient(
+                        stops: [
+                            .init(color: ArgusTokens.Colors.bgCanvas, location: 0.0),
+                            .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.92), location: 0.25),
+                            .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.45), location: 0.6),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                    LinearGradient(
+                        stops: [
+                            .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.88), location: 0.0),
+                            .init(color: ArgusTokens.Colors.bgCanvas.opacity(0.35), location: 0.5),
+                            .init(color: .clear, location: 0.9)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(detail?.name ?? item.displayTitle)
+                            .font(ArgusTokens.Typography.displayHero.font(for: .tenFoot))
+                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+
+                        HStack(spacing: 12) {
+                            if let yr = detail?.releaseInfo ?? item.releaseInfo {
+                                Text(yr)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 6)
+                                    .background(ArgusTokens.Colors.bgGlassPill, in: Capsule())
+                            }
+                            if let rating = detail?.imdbRating ?? item.imdbRating {
+                                Text("IMDb ★ \(rating)")
+                                    .fontWeight(.bold)
+                                    .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 6)
+                                    .background(ArgusTokens.Colors.bgGlassPill, in: Capsule())
+                            }
+                            if let genres = detail?.genres?.prefix(3), !genres.isEmpty {
+                                ForEach(Array(genres), id: \.self) { g in
+                                    Text(g)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 6)
+                                        .background(ArgusTokens.Colors.bgGlassPill, in: Capsule())
+                                }
+                            }
+                        }
+                        .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
+
+                        Text(detail?.description ?? item.description ?? "No synopsis available.")
+                            .font(ArgusTokens.Typography.bodyPrimary.font(for: .tenFoot))
+                            .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                            .lineLimit(4)
+                            .frame(maxWidth: 760, alignment: .leading)
+
+                        HStack(spacing: 18) {
+                            if item.displayKind == "movie" || item.streamUrl != nil {
+                                Button {
+                                    let title = detail?.name ?? item.displayTitle
+                                    let poster = detail?.background ?? item.background ?? detail?.poster ?? item.poster
+                                    Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl, poster: poster) }
+                                } label: {
+                                    Label("Play", systemImage: "play.fill")
+                                        .foregroundStyle(ArgusTokens.Colors.bgCanvas)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(ArgusTokens.Colors.accentWhite)
+
+                                if !store.addonUrls.isEmpty {
+                                    Button("Choose Stream") {
+                                        let title = detail?.name ?? item.displayTitle
+                                        let poster = detail?.background ?? item.background ?? detail?.poster ?? item.poster
+                                        Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl, forcePicker: true, poster: poster) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                            Button(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist") {
+                                store.toggleWatchlist(item.id)
+                            }
+                            .buttonStyle(.bordered)
+
+                            Button("Add to Simkl") {
+                                Task {
+                                    let ok = await ArgusTrackerService.shared.addToSimklWatchlist(imdbId: item.id, mediaType: item.displayKind)
+                                    actionFeedback = ok ? "Added to Simkl" : "Set Simkl token in Settings"
+                                }
+                            }
+                            .buttonStyle(.bordered)
+
+                            Button("Watch Together") {
+                                Task {
+                                    let title = detail?.name ?? item.displayTitle
+                                    let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
+                                    if let best = res.best {
+                                        _ = ArgusWatchTogetherService.shared.createRoom(title: title, mediaId: item.id)
+                                        store.playUrl(best.url, title: title)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+
+                            if item.displayKind == "movie" || item.streamUrl != nil {
+                                let isDownloaded = downloadManager.localPlaybackURL(for: item.id) != nil
+                                Button(isDownloaded ? "Downloaded ✓" : "Download") {
+                                    Task {
+                                        let title = detail?.name ?? item.displayTitle
+                                        if let direct = item.streamUrl {
+                                            downloadManager.enqueue(mediaId: item.id, title: title, poster: item.poster, streamUrl: direct)
+                                            actionFeedback = "Download queued"
+                                        } else {
+                                            let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
+                                            if let best = res.best {
+                                                downloadManager.enqueue(mediaId: item.id, title: title, poster: item.poster, streamUrl: best.url)
+                                                actionFeedback = "Download queued"
+                                            }
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .padding(.top, 8)
+                        if let actionFeedback {
+                            Text(actionFeedback)
+                                .font(.caption.bold())
+                                .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                        }
+                    }
+                    .padding(36)
+                }
+
+                if let episodes = detail?.videos, !episodes.isEmpty {
+                    let seasons = Array(Set(episodes.map { $0.season ?? 1 })).sorted { a, b in
+                        if a == 0 { return false }
+                        if b == 0 { return true }
+                        return a < b
+                    }
+                    let activeSeason = selectedSeason ?? seasons.first ?? 1
+                    let seasonEpisodes = episodes.filter { ($0.season ?? 1) == activeSeason }
+
+                    HStack {
+                        Text("Episodes (\(seasonEpisodes.count))")
+                            .font(ArgusTokens.Typography.titleSection.font(for: .tenFoot))
+                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                        Spacer()
+                        if seasons.count > 1 {
+                            Text("\(seasons.count) Seasons")
+                                .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                        }
+                    }
+
+                    if seasons.count > 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(seasons, id: \.self) { season in
+                                    let isSelected = season == activeSeason
+                                    Button {
+                                        selectedSeason = season
+                                    } label: {
+                                        Text(season == 0 ? "Specials" : "Season \(season)")
+                                            .foregroundStyle(isSelected ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(isSelected ? ArgusTokens.Colors.accentWhite : ArgusTokens.Colors.bgElevated)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(seasonEpisodes.prefix(40)) { ep in
+                            let s = ep.season ?? 1
+                            let e = ep.episode ?? 1
+                            let epId = "\(item.id):\(s):\(e)"
+                            let prog = ArgusLibraryStore.shared.getProgress(profileId: "default", type: "series", id: epId)
+                            let epTitle = "\(detail?.name ?? item.displayTitle) · S\(s)E\(e)"
+                            Button {
+                                Task {
+                                    await store.playMedia(
+                                        type: "series",
+                                        id: epId,
+                                        title: epTitle,
+                                        seriesDetail: detail,
+                                        season: s,
+                                        episode: e
+                                    )
+                                }
+                            } label: {
+                                HStack(spacing: 18) {
+                                    if let thumb = ep.thumbnail, !thumb.isEmpty {
+                                        ArgusCachedPoster(url: thumb, maxPixelSize: 400)
+                                            .frame(width: 160, height: 90)
+                                            .blur(radius: (ArgusSettingsStore.shared.blurEpisodes && (prog?.isCompleted != true)) ? 14 : 0)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    } else {
+                                        Text("S\(s)E\(e)")
+                                            .font(ArgusTokens.Typography.badgeLabel.font(for: .tenFoot))
+                                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                            .frame(width: 84, height: 52)
+                                            .background(ArgusTokens.Colors.accentAmberSoft, in: RoundedRectangle(cornerRadius: 10))
+                                    }
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("E\(e) · \(ep.title ?? ep.id)")
+                                            .font(ArgusTokens.Typography.titleCard.font(for: .tenFoot))
+                                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                        if let ov = ep.overview, !ov.isEmpty, !ArgusSettingsStore.shared.hideSpoilers {
+                                            Text(ov)
+                                                .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                                .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                                                .lineLimit(2)
+                                        }
+                                    }
+                                    Spacer()
+                                    if let prog, prog.isCompleted {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(ArgusTokens.Colors.semanticSuccess)
+                                    } else if let prog, prog.fraction > 0.02 {
+                                        ProgressView(value: prog.fraction)
+                                            .frame(width: 72)
+                                            .tint(ArgusTokens.Colors.accentAmber)
+                                    }
+                                    Image(systemName: "play.fill")
+                                        .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                }
+                                .padding(16)
+                                .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                if let richMeta {
+                    if !richMeta.warnings.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Content Warnings").font(.headline)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(richMeta.warnings) { w in
+                                        Text("\(w.category) · \(w.severity)")
+                                            .font(.caption.bold())
+                                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(ArgusTokens.Colors.accentAmberSoft, in: Capsule())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !richMeta.providers.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Watch On").font(.headline)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(richMeta.providers) { p in
+                                        Text(p.name)
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .background(ArgusTokens.Colors.bgSurface, in: Capsule())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ArgusCastCrewRail(detail: detail)
+                ArgusInformationGrid(detail: detail, fallbackItem: item)
+                if let related = richMeta?.related, !related.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("More Like This")
+                            .font(ArgusTokens.Typography.titleSection.font(for: .tenFoot))
+                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 18) {
+                                ForEach(related) { rel in
+                                    ArgusPosterCard(item: rel, width: 170, showBadge: ArgusSettingsStore.shared.showImdbBadge) {
+                                        relatedSelection = rel
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+            .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
+        }
+        .background(
+            ZStack {
+                ArgusTokens.Colors.bgCanvas
+                if let ambient {
+                    RadialGradient(
+                        colors: [ambient.primary.opacity(0.28), ambient.secondary.opacity(0.12), .clear],
+                        center: .topLeading,
+                        startRadius: 40,
+                        endRadius: 820
+                    )
+                }
+            }
+            .ignoresSafeArea()
+        )
+        .navigationDestination(item: $relatedSelection) { rel in
+            ArgusTVDetailView(item: rel, store: store)
+        }
+        .task {
+            let fetched = await ArgusCatalogClient.fetchDetail(for: item)
+            detail = fetched
+            richMeta = await ArgusRichMetaService.fetchRichMeta(for: item, detail: fetched, tmdbKey: ArgusSettingsStore.shared.tmdbKey)
+        }
+    }
+}
+
+private struct ArgusTVShelf: View {
+    let title: String
+    let items: [ArgusMediaItem]
+    var showRanks: Bool = false
+    var progressById: [String: Double] = [:]
+    @ObservedObject var store: ArgusTVStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(ArgusTokens.Typography.titleSection.font(for: .tenFoot))
+                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: ArgusTokens.Layout.cardSpacingTV) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        NavigationLink {
+                            ArgusTVDetailView(item: item, store: store)
+                        } label: {
+                            ArgusTVPosterCard(
+                                item: item,
+                                rank: showRanks ? index + 1 : nil,
+                                progressFraction: progressById[item.id] ?? 0
+                            )
+                        }
+                        #if os(tvOS)
+                        .buttonStyle(.card)
+                        #else
+                        .buttonStyle(.plain)
+                        #endif
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            #if os(tvOS)
+            .focusSection()
+            #endif
         }
     }
 }
@@ -390,38 +1004,66 @@ struct ArgusTVApp: App {
     @StateObject private var store = ArgusTVStore()
     @StateObject private var discovery = ArgusLanDiscovery()
     @State private var query = ""
-    private let argusBg = Color(red: 0.07, green: 0.075, blue: 0.09)
-    private let argusAccent = Color(red: 0.92, green: 0.69, blue: 0.42)
+    @State private var selectedLiveGroup = "All"
+    @FocusState private var initialFocused: Bool
+    @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "argus.onboarding.completed")
+    @State private var tvBrowsePage: ArgusMacPage = .discover
+    @State private var tvBrowseItem: ArgusMediaItem? = nil
+    @State private var tvShowAddonStore = false
 
     var body: some Scene {
         WindowGroup {
             TabView {
                 NavigationStack {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 36) {
+                        let heroPool = Array((store.macItems.prefix(2) + store.topMovies.prefix(4) + store.topSeries.prefix(2)))
+                        let allCatalog = store.macItems + store.sourceItems + store.topMovies + store.topSeries
+                        let savedProgress = ArgusProgressStore.loadAll()
+                        let progressById: [String: Double] = Dictionary(uniqueKeysWithValues: allCatalog.compactMap { item in
+                            if let p = ArgusLibraryStore.shared.getProgress(profileId: "default", type: item.displayKind, id: item.id), !p.isCompleted, p.fraction > 0.01 {
+                                return (item.id, p.fraction)
+                            }
+                            if let p = savedProgress["\(item.displayKind):\(item.id)"], !p.isCompleted, p.fraction > 0.01 {
+                                return (item.id, p.fraction)
+                            }
+                            return nil
+                        })
+                        let continueWatching = allCatalog.filter { progressById[$0.id] != nil }
+
+                        VStack(alignment: .leading, spacing: ArgusTokens.Layout.sectionSpacingTV) {
                             HStack {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("ARGUS")
-                                        .font(.largeTitle.bold())
-                                        .foregroundStyle(.white)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "eye.fill")
+                                            .font(.system(size: 24, weight: .bold))
+                                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                        Text("Argus")
+                                            .font(.system(size: 28, weight: .bold))
+                                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                    }
                                     Text(store.statusText)
-                                        .font(.callout)
-                                        .foregroundStyle(.white.opacity(0.65))
+                                        .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                        .foregroundStyle(ArgusTokens.Colors.textSecondary)
                                 }
                                 Spacer()
                                 Button("Refresh") { Task { await store.loadAll() } }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(argusAccent)
+                                    .buttonStyle(.bordered)
+                                    .focused($initialFocused)
                             }
+
+                            if !heroPool.isEmpty {
+                                ArgusTVHeroSpotlight(items: heroPool, store: store)
+                            }
+
                             if let handoff = store.pendingHandoff {
                                 HStack(spacing: 16) {
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text("Continue from Mac")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(argusAccent)
+                                        Text("CONTINUE FROM MAC")
+                                            .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
                                         Text(handoff.title)
-                                            .font(.headline)
-                                            .foregroundStyle(.white)
+                                            .font(ArgusTokens.Typography.titleCard.font(for: .tenFoot))
+                                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
                                     }
                                     Spacer()
                                     Button("Resume") {
@@ -429,67 +1071,228 @@ struct ArgusTVApp: App {
                                         store.pendingHandoff = nil
                                     }
                                     .buttonStyle(.borderedProminent)
-                                    .tint(argusAccent)
+                                    .tint(ArgusTokens.Colors.accentAmber)
                                 }
-                                .padding(16)
-                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                                .padding(18)
+                                .background(ArgusTokens.Colors.bgElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .strokeBorder(ArgusTokens.Colors.borderGlass, lineWidth: 1)
+                                )
+                            }
+
+                            if !continueWatching.isEmpty {
+                                ArgusTVContinueShelf(title: "Continue Watching", items: continueWatching, progressById: progressById, store: store)
                             }
                             if !store.macItems.isEmpty {
-                                ArgusTVShelf(title: "Synced from Mac", items: store.macItems, store: store)
+                                ArgusTVShelf(title: "Synced from Mac", items: store.macItems, progressById: progressById, store: store)
                             }
-                            ArgusTVShelf(title: "Top Movies", items: store.topMovies, store: store)
-                            ArgusTVShelf(title: "Top Series", items: store.topSeries, store: store)
+                            if !store.sourceItems.isEmpty {
+                                ArgusTVShelf(title: "Plex & Jellyfin", items: store.sourceItems, progressById: progressById, store: store)
+                            }
+                            if !store.topMovies.isEmpty {
+                                ArgusTVShelf(title: "Top 10 Movies", items: Array(store.topMovies.prefix(10)), showRanks: true, progressById: progressById, store: store)
+                            }
+                            ArgusTVShelf(title: "Top Series", items: store.topSeries, progressById: progressById, store: store)
+                            ForEach(store.addonCatalogShelves, id: \.title) { shelf in
+                                ArgusTVShelf(title: shelf.title, items: shelf.items, progressById: progressById, store: store)
+                            }
                         }
-                        .padding(48)
+                        .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+                        .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(argusBg.ignoresSafeArea())
+                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
                 }
                 .tabItem { Label("Home", systemImage: "house.fill") }
 
                 NavigationStack {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach([ArgusMacPage.discover, .catalogs, .movies, .shows, .anime, .calendar], id: \.self) { page in
+                                        let active = tvBrowsePage == page
+                                        Button {
+                                            tvBrowsePage = page
+                                        } label: {
+                                            Label(page.rawValue, systemImage: page.icon)
+                                                .foregroundStyle(active ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(active ? ArgusTokens.Colors.accentWhite : ArgusTokens.Colors.bgElevated)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+
+                            switch tvBrowsePage {
+                            case .discover:
+                                ArgusDiscoverView { item in tvBrowseItem = item }
+                            case .catalogs:
+                                ArgusCatalogsPageView(
+                                    addonUrls: store.addonUrls,
+                                    onSelect: { item in tvBrowseItem = item },
+                                    onOpenAddonStore: { tvShowAddonStore = true }
+                                )
+                            case .movies:
+                                ArgusMoviesPageView { item in tvBrowseItem = item }
+                            case .shows:
+                                ArgusShowsPageView { item in tvBrowseItem = item }
+                            case .anime:
+                                ArgusAnimePageView { item in tvBrowseItem = item }
+                            case .calendar:
+                                ArgusCalendarView { item in tvBrowseItem = item }
+                            default:
+                                EmptyView()
+                            }
+                            ArgusDownloadsView { dl, localUrl in
+                                store.playUrl(localUrl.absoluteString, title: dl.title)
+                            }
+                            ArgusSportsPageView()
+                            ArgusPlaylistsPageView(onPlayItem: { item in tvBrowseItem = item })
+                        }
+                        .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+                        .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
+                    }
+                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                    .navigationDestination(item: $tvBrowseItem) { item in
+                        ArgusTVDetailView(item: item, store: store)
+                    }
+                    .sheet(isPresented: $tvShowAddonStore) {
+                        NavigationStack {
+                            ArgusAddonStoreView()
+                        }
+                    }
+                }
+                .tabItem { Label("Discover", systemImage: "safari.fill") }
+
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
                             TextField("Search movies & shows...", text: $query)
                                 .padding(14)
-                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                                .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 14))
                                 .onSubmit { Task { await store.search(query) } }
                             if !store.searchResults.isEmpty {
                                 ArgusTVShelf(title: "Results", items: store.searchResults, store: store)
                             }
                         }
-                        .padding(48)
+                        .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+                        .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(argusBg.ignoresSafeArea())
+                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
                 }
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
 
                 NavigationStack {
                     ScrollView {
-                        let saved = (store.topMovies + store.topSeries + store.macItems)
+                        let saved = (store.topMovies + store.topSeries + store.macItems + store.sourceItems)
                             .filter { store.watchlistIds.contains($0.id) }
                         VStack(alignment: .leading, spacing: 24) {
                             Text("Watchlist")
-                                .font(.largeTitle.bold())
+                                .font(ArgusTokens.Typography.displayHero.font(for: .tenFoot))
                             if saved.isEmpty {
                                 Text("Add movies or shows from any detail page.")
-                                    .foregroundStyle(.white.opacity(0.6))
+                                    .font(ArgusTokens.Typography.bodyPrimary.font(for: .tenFoot))
+                                    .foregroundStyle(ArgusTokens.Colors.textSecondary)
                             } else {
                                 ArgusTVShelf(title: "Saved", items: saved, store: store)
                             }
                         }
-                        .padding(48)
+                        .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+                        .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(argusBg.ignoresSafeArea())
+                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
                 }
                 .tabItem { Label("Library", systemImage: "bookmark.fill") }
 
+                NavigationStack {
+                    ScrollView {
+                        let groups = ["All"] + Array(Set(store.iptvChannels.map { $0.group.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+                        let activeGroup = groups.contains(selectedLiveGroup) ? selectedLiveGroup : "All"
+                        let filteredChannels = store.iptvChannels.filter { ch in
+                            activeGroup == "All" || ch.group.trimmingCharacters(in: .whitespacesAndNewlines) == activeGroup
+                        }
+
+                        VStack(alignment: .leading, spacing: 24) {
+                            HStack {
+                                Text("Live TV")
+                                    .font(ArgusTokens.Typography.displayHero.font(for: .tenFoot))
+                                Spacer()
+                                if !filteredChannels.isEmpty {
+                                    Text("\(filteredChannels.count) channels")
+                                        .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                        .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                                }
+                            }
+                            if store.iptvChannels.isEmpty {
+                                Text("Add an IPTV M3U or Xtream source on iPhone/Mac or sync via Companion.")
+                                    .font(ArgusTokens.Typography.bodyPrimary.font(for: .tenFoot))
+                                    .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                            } else {
+                                if groups.count > 1 {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 12) {
+                                            ForEach(groups, id: \.self) { group in
+                                                let isSelected = group == activeGroup
+                                                Button(group) {
+                                                    selectedLiveGroup = group
+                                                }
+                                                .buttonStyle(.borderedProminent)
+                                                .tint(isSelected ? ArgusTokens.Colors.accentAmber : ArgusTokens.Colors.bgElevated)
+                                            }
+                                        }
+                                        .padding(.vertical, 4)
+                                    }
+                                }
+                                LazyVStack(alignment: .leading, spacing: 12) {
+                                    ForEach(filteredChannels) { ch in
+                                        Button {
+                                            store.playUrl(ch.url, title: ch.name)
+                                        } label: {
+                                            HStack(spacing: 14) {
+                                                Image(systemName: "dot.radiowaves.left.and.right")
+                                                    .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(ch.name)
+                                                        .font(ArgusTokens.Typography.titleCard.font(for: .tenFoot))
+                                                    if let nowProg = (store.epgPrograms[ch.id] ?? store.epgPrograms[ch.name])?.first(where: { $0.isLiveNow }) {
+                                                        Text("Now: \(nowProg.title)")
+                                                            .font(.caption)
+                                                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                                    }
+                                                }
+                                                Spacer()
+                                                Text(ch.group)
+                                                    .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                                    .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                                                    .padding(.horizontal, 10)
+                                                    .padding(.vertical, 4)
+                                                    .background(ArgusTokens.Colors.bgGlassPill, in: Capsule())
+                                            }
+                                            .padding(16)
+                                            .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 14))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+                        .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
+                    }
+                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                }
+                .tabItem { Label("Live TV", systemImage: "tv") }
+
                 VStack(spacing: 24) {
-                    Text("Mac Remote & Host").font(.title.bold())
+                    Text("Mac Remote & Host")
+                        .font(ArgusTokens.Typography.titleSection.font(for: .tenFoot))
                     if !discovery.peers.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Discovered on Wi-Fi")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.65))
+                                .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                                .foregroundStyle(ArgusTokens.Colors.textSecondary)
                             ForEach(discovery.peers) { peer in
                                 Button {
                                     store.host = peer.baseUrl
@@ -497,13 +1300,13 @@ struct ArgusTVApp: App {
                                 } label: {
                                     HStack {
                                         Text(peer.name).fontWeight(.semibold)
-                                        Text(peer.platform).font(.caption).foregroundStyle(.white.opacity(0.6))
+                                        Text(peer.platform).font(.caption).foregroundStyle(ArgusTokens.Colors.textSecondary)
                                         Spacer()
-                                        Text(peer.baseUrl).font(.caption.monospaced()).foregroundStyle(argusAccent)
+                                        Text(peer.baseUrl).font(.caption.monospaced()).foregroundStyle(ArgusTokens.Colors.accentAmber)
                                     }
                                     .padding(12)
                                     .background(
-                                        (store.host == peer.baseUrl ? argusAccent.opacity(0.2) : Color.white.opacity(0.08)),
+                                        (store.host == peer.baseUrl ? ArgusTokens.Colors.accentAmberSoft : ArgusTokens.Colors.bgSurface),
                                         in: RoundedRectangle(cornerRadius: 12)
                                     )
                                 }
@@ -513,39 +1316,35 @@ struct ArgusTVApp: App {
                     }
                     TextField("Mac Argus URL (auto-discovered on Wi-Fi)", text: $store.host)
                         .padding(14)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                        .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 14))
                     HStack(spacing: 24) {
                         Button("Previous") { Task { await store.sendCommand("previous") } }
                         Button("Play / Pause") { Task { await store.sendCommand("playpause") } }
                             .buttonStyle(.borderedProminent)
-                            .tint(argusAccent)
+                            .tint(ArgusTokens.Colors.accentAmber)
                         Button("Next") { Task { await store.sendCommand("next") } }
                     }
-                    Divider().opacity(0.2)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("E2E Cloud Sync (Works when Mac is off)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.7))
-                        TextField("E2E Sync Endpoint URL", text: $store.e2eEndpoint)
-                            .padding(12)
-                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                        SecureField("Sync Passphrase", text: $store.e2ePassphrase)
-                            .padding(12)
-                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                        HStack {
-                            Button("Pull Cloud Backup") { Task { await store.pullE2ESync() } }
-                                .buttonStyle(.borderedProminent)
-                                .tint(argusAccent)
-                            if !store.e2eStatus.isEmpty {
-                                Text(store.e2eStatus).font(.caption).foregroundStyle(.white.opacity(0.75))
-                            }
-                        }
+                    HStack(spacing: 28) {
+                        Toggle("Auto-Play Best Stream", isOn: $store.autoPlayBestStream)
+                        Toggle("Auto-Play Next Episode", isOn: $store.autoPlayNextEpisode)
+                    }
+                    if !store.addonManifests.isEmpty {
+                        Text("Addons: " + store.addonManifests.map(\.name).joined(separator: ", "))
+                            .font(ArgusTokens.Typography.captionMeta.font(for: .tenFoot))
+                            .foregroundStyle(ArgusTokens.Colors.textSecondary)
                     }
                 }
-                .padding(60)
+                .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
+                .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(argusBg.ignoresSafeArea())
+                .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
                 .tabItem { Label("Remote", systemImage: "appletvremote.gen4.fill") }
+
+                NavigationStack {
+                    ArgusSettingsView()
+                        .navigationTitle("Settings")
+                }
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
             }
             #if os(macOS)
             .sheet(item: $store.activePlayback) { req in
@@ -554,8 +1353,14 @@ struct ArgusTVApp: App {
                     handoffHost: store.host,
                     onProgress: { pos, dur in
                         if let k = store.activeMediaKey {
-                            ArgusProgressStore.save(type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
+                            ArgusLibraryStore.shared.saveProgress(profileId: "default", type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
                         }
+                    },
+                    onEnded: {
+                        Task { await store.handlePlaybackEnded() }
+                    },
+                    onError: { err in
+                        store.handlePlaybackError(err)
                     }
                 ) {
                     store.activePlayback = nil
@@ -569,8 +1374,14 @@ struct ArgusTVApp: App {
                     handoffHost: store.host,
                     onProgress: { pos, dur in
                         if let k = store.activeMediaKey {
-                            ArgusProgressStore.save(type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
+                            ArgusLibraryStore.shared.saveProgress(profileId: "default", type: k.type, id: k.id, positionSeconds: pos, durationSeconds: dur)
                         }
+                    },
+                    onEnded: {
+                        Task { await store.handlePlaybackEnded() }
+                    },
+                    onError: { err in
+                        store.handlePlaybackError(err)
                     }
                 ) {
                     store.activePlayback = nil
@@ -578,46 +1389,304 @@ struct ArgusTVApp: App {
                 .ignoresSafeArea()
             }
             #endif
-            .sheet(isPresented: $store.showStreamPicker) {
-                NavigationStack {
-                    List(store.streamOptions) { stream in
-                        Button {
-                            store.showStreamPicker = false
-                            let startMs = store.activeMediaKey.map { store.resumeMs(type: $0.type, id: $0.id) } ?? 0
-                            store.playUrl(stream.url, title: store.streamPickerTitle, startPositionMs: startMs)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(stream.name).font(.headline)
-                                    Spacer()
-                                    Text(stream.badgeSummary)
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(Color.orange.opacity(0.2), in: Capsule())
-                                }
-                                Text(stream.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                        }
-                    }
-                    .navigationTitle(store.streamPickerTitle)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { store.showStreamPicker = false }
-                        }
-                    }
+            .sheet(isPresented: $store.isResolvingStream) {
+                ArgusTVConnectingSplashView(
+                    title: store.resolveTitle,
+                    subtitle: store.resolveSubtitle,
+                    posterUrl: store.resolvePoster
+                ) {
+                    store.cancelResolve()
                 }
-                .frame(minWidth: 520, minHeight: 380)
             }
-            .onChange(of: discovery.peers) { peers in
+            .sheet(isPresented: $store.showStreamPicker) {
+                ArgusTVSourcePickerView(
+                    title: store.streamPickerTitle,
+                    subtitle: store.streamPickerSubtitle,
+                    posterUrl: store.streamPickerPoster,
+                    streams: store.streamOptions,
+                    failedAddons: store.failedAddons,
+                    onRecheck: { Task { await store.recheckStreams() } },
+                    onSelect: { idx, stream in
+                        store.showStreamPicker = false
+                        store.mirrorQueue = store.streamOptions
+                        store.mirrorIndex = idx
+                        store.activeBingeGroup = stream.bingeGroup ?? store.activeBingeGroup
+                        let startMs = store.activeMediaKey.map { store.resumeMs(type: $0.type, id: $0.id) } ?? 0
+                        store.playUrl(stream.url, title: store.streamPickerTitle, startPositionMs: startMs, badges: stream.badges)
+                    },
+                    onClose: { store.showStreamPicker = false }
+                )
+            }
+            .onChange(of: discovery.peers) { _, peers in
                 if store.host.isEmpty, let first = peers.first {
                     store.host = first.baseUrl
                     Task { await store.loadAll() }
                 }
             }
             .task {
+                initialFocused = true
                 discovery.start()
                 await store.loadAll()
+            }
+            .fullScreenCover(isPresented: $showOnboarding) {
+                ArgusOnboardingView {
+                    showOnboarding = false
+                    store.addonUrls = ArgusAddonClient.loadSavedAddonUrls()
+                    Task { await store.loadAll() }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .argusOpenOnboarding)) { _ in
+                showOnboarding = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .argusAddonsDidChange)) { _ in
+                store.addonUrls = ArgusAddonClient.loadSavedAddonUrls()
+                Task { await store.loadAll() }
+            }
+        }
+    }
+}
+
+private struct ArgusTVConnectingSplashView: View {
+    let title: String
+    let subtitle: String
+    let posterUrl: String?
+    let onCancel: () -> Void
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            ArgusTokens.Colors.bgCanvas.ignoresSafeArea()
+            if let posterUrl, !posterUrl.isEmpty {
+                ArgusCachedPoster(url: posterUrl, maxPixelSize: 1200)
+                    .blur(radius: 40)
+                    .opacity(0.28)
+                    .ignoresSafeArea()
+            }
+            VStack(spacing: 24) {
+                Spacer()
+                Text(title)
+                    .font(.system(size: 46, weight: .black))
+                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                    .multilineTextAlignment(.center)
+                if !subtitle.isEmpty {
+                    Text(subtitle.uppercased())
+                        .font(.system(size: 16, weight: .semibold))
+                        .tracking(3)
+                        .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                }
+                Image(systemName: "eye.fill")
+                    .font(.system(size: 72))
+                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                    .scaleEffect(pulse ? 1.06 : 0.94)
+                    .opacity(pulse ? 1.0 : 0.75)
+                    .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: pulse)
+                    .padding(.top, 12)
+                Text("CONNECTING")
+                    .font(.system(size: 14, weight: .bold))
+                    .tracking(4)
+                    .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                Spacer()
+                Button(action: onCancel) {
+                    Label("Cancel", systemImage: "xmark")
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.bordered)
+                .padding(.bottom, 40)
+            }
+            .padding(48)
+        }
+        .onAppear { pulse = true }
+    }
+}
+
+private struct ArgusTVSourcePickerView: View {
+    let title: String
+    let subtitle: String
+    let posterUrl: String?
+    let streams: [ArgusResolvedStream]
+    var failedAddons: [String] = []
+    var onRecheck: (() -> Void)? = nil
+    let onSelect: (Int, ArgusResolvedStream) -> Void
+    let onClose: () -> Void
+
+    @State private var modeFilter = 0 // 0=Both, 1=Direct/debrid, 2=P2P
+    @State private var selectedAddon = "All"
+    @State private var showAllSources = false
+
+    private var modeFiltered: [(Int, ArgusResolvedStream)] {
+        streams.enumerated().filter { _, s in
+            if modeFilter == 1 { return !s.isP2P }
+            if modeFilter == 2 { return s.isP2P }
+            return true
+        }
+    }
+
+    private var addonNames: [String] {
+        ["All"] + Array(Set(modeFiltered.map { $0.1.addonHost })).sorted()
+    }
+
+    private var visibleStreams: [(Int, ArgusResolvedStream)] {
+        modeFiltered.filter { _, s in selectedAddon == "All" || s.addonHost == selectedAddon }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !subtitle.isEmpty {
+                                Text(subtitle.uppercased())
+                                    .font(.caption.bold())
+                                    .tracking(2)
+                                    .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                            }
+                            Text(title)
+                                .font(.system(size: 36, weight: .bold))
+                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                        }
+                        Spacer()
+                        HStack(spacing: 6) {
+                            ForEach(Array(["Both", "Direct/debrid", "P2P"].enumerated()), id: \.offset) { idx, label in
+                                Button(label) { modeFilter = idx }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(modeFilter == idx ? ArgusTokens.Colors.accentCrimson : ArgusTokens.Colors.bgElevated)
+                            }
+                        }
+                    }
+
+                    let cachedCount = streams.filter { $0.isCached }.count
+                    Text("\(cachedCount) cached · \(streams.count) found across \(max(1, addonNames.count - 1)) sources")
+                        .font(.callout)
+                        .foregroundStyle(ArgusTokens.Colors.textSecondary)
+
+                    if !failedAddons.isEmpty {
+                        HStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                            Text("\(failedAddons.count) sources couldn't be reached")
+                                .font(.callout.bold())
+                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                            Spacer()
+                            if let onRecheck {
+                                Button("Recheck", action: onRecheck)
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(ArgusTokens.Colors.accentAmber)
+                            }
+                        }
+                        .padding(14)
+                        .background(ArgusTokens.Colors.accentAmberSoft, in: RoundedRectangle(cornerRadius: 14))
+                    }
+
+                    if let best = visibleStreams.first {
+                        HStack(spacing: 24) {
+                            if let posterUrl, !posterUrl.isEmpty {
+                                ArgusCachedPoster(url: posterUrl, maxPixelSize: 520)
+                                    .frame(width: 240, height: 135)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(best.1.name)
+                                    .font(.title3.bold())
+                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                Text(best.1.title)
+                                    .font(.callout)
+                                    .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                                    .lineLimit(2)
+                                HStack(spacing: 12) {
+                                    Text(best.1.qualityLabel)
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                    if best.1.isCached {
+                                        Text("⚡ Instant")
+                                            .font(.caption.bold())
+                                            .foregroundStyle(ArgusTokens.Colors.semanticSuccess)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 4)
+                                            .background(ArgusTokens.Colors.semanticSuccess.opacity(0.18), in: Capsule())
+                                    }
+                                }
+                                HStack(spacing: 14) {
+                                    Button {
+                                        onSelect(best.0, best.1)
+                                    } label: {
+                                        Label("Play", systemImage: "play.fill")
+                                            .foregroundStyle(ArgusTokens.Colors.bgCanvas)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(ArgusTokens.Colors.accentWhite)
+                                    Text("VIA \(best.1.addonHost.uppercased())")
+                                        .font(.caption.bold())
+                                        .tracking(1.4)
+                                        .foregroundStyle(ArgusTokens.Colors.textMuted)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .padding(24)
+                        .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
+                    }
+
+                    Button(showAllSources ? "HIDE ALL SOURCES (\(visibleStreams.count))" : "SHOW ALL SOURCES (\(visibleStreams.count))") {
+                        showAllSources.toggle()
+                    }
+                    .buttonStyle(.bordered)
+
+                    if showAllSources {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(addonNames, id: \.self) { addon in
+                                    Button(addon) { selectedAddon = addon }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(selectedAddon == addon ? ArgusTokens.Colors.accentWhite : ArgusTokens.Colors.bgElevated)
+                                        .foregroundStyle(selectedAddon == addon ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
+                                }
+                            }
+                        }
+
+                        LazyVStack(spacing: 12) {
+                            ForEach(visibleStreams, id: \.1.id) { idx, stream in
+                                Button {
+                                    onSelect(idx, stream)
+                                } label: {
+                                    HStack(spacing: 16) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(stream.name)
+                                                .font(.headline)
+                                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                            Text(stream.title)
+                                                .font(.caption)
+                                                .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Text(stream.qualityLabel)
+                                            .font(.caption.bold())
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 4)
+                                            .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                        Image(systemName: "play.fill")
+                                            .foregroundStyle(ArgusTokens.Colors.accentWhite)
+                                    }
+                                    .padding(16)
+                                    .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(40)
+            }
+            .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back", action: onClose)
+                }
             }
         }
     }

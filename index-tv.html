@@ -149,25 +149,29 @@
           if (tv && /Projector|Portronics|Beem|Wanbo|Egate|XGIMI|Nebula|Dangbei|Formovie|JMGO|ALPD|Zebronics|Magcubic|HY300|HY320|Toptro|WiMiUS|Aurzen|Vankyo|Groview|Happrun|NexiGo|Sovmoi|Salange/i.test(ua)) {
             document.documentElement.setAttribute("data-projector", "true");
           }
-          if (
-            !tv &&
-            /Android/i.test(ua) &&
-            Math.min(screen.width, screen.height) < 600
-          ) {
-            var tvPhoneMode = false;
-            try {
-              var savedSettings = JSON.parse(localStorage.getItem("argus.settings") || "{}");
-              tvPhoneMode =
-                savedSettings._androidPortraitDefaultV1 === true &&
-                savedSettings.androidPhoneLayout === true;
-            } catch (e) {}
-            if (tvPhoneMode) {
-              document.documentElement.setAttribute("data-phone", "");
-              var phoneMeta = document.querySelector('meta[name="viewport"]');
-              if (phoneMeta) phoneMeta.setAttribute("content", "width=960, viewport-fit=cover");
+          if (!tv && /Android/i.test(ua)) {
+            var minScreenDp =
+              window.innerWidth > 0 && window.innerHeight > 0
+                ? Math.min(window.innerWidth, window.innerHeight)
+                : Math.min(screen.width, screen.height);
+            if (minScreenDp < 600) {
+              var tvPhoneMode = false;
+              try {
+                var savedSettings = JSON.parse(localStorage.getItem("argus.settings") || "{}");
+                tvPhoneMode =
+                  savedSettings._androidPortraitDefaultV1 === true &&
+                  savedSettings.androidPhoneLayout === true;
+              } catch (e) {}
+              if (tvPhoneMode) {
+                document.documentElement.setAttribute("data-phone", "");
+                var phoneMeta = document.querySelector('meta[name="viewport"]');
+                if (phoneMeta) phoneMeta.setAttribute("content", "width=960, viewport-fit=cover");
+                return;
+              }
+              document.documentElement.setAttribute("data-android-phone", "true");
               return;
             }
-            document.documentElement.setAttribute("data-android-phone", "true");
+            document.documentElement.setAttribute("data-android-tablet", "true");
             return;
           }
           if (!tv) return;

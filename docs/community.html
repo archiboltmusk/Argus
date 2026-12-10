@@ -254,8 +254,48 @@
         </a>
       </div>
 
-      <p class="soon">A unified media universe across macOS, Windows, Linux, Android, and TV. Coming soon.</p>
+      <p class="soon">A unified media universe across macOS, Windows, Linux, Android, and TV.</p>
     </section>
+
+    <section aria-label="Source Health and Starter Packs" style="width: min(1120px, calc(100% - 48px)); margin: 0 auto 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
+      <div style="background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px;">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 1.8px; text-transform: uppercase; color: var(--cyan); margin-bottom: 6px;">7-Day Telemetry</div>
+        <h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 650;">Source Health Leaderboard</h2>
+        <div id="health-list" style="display: flex; flex-direction: column; gap: 10px; font-size: 13.5px;">
+          <div style="color: var(--muted);">Loading community source health…</div>
+        </div>
+      </div>
+      <div style="background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px;">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: 1.8px; text-transform: uppercase; color: var(--cyan); margin-bottom: 6px;">One-Tap Bundles</div>
+        <h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 650;">Curated Starter Packs</h2>
+        <div id="starter-packs" style="display: flex; flex-direction: column; gap: 10px; font-size: 13.5px;">
+          <div style="color: var(--muted);">Loading starter packs…</div>
+        </div>
+      </div>
+    </section>
+    <script>
+      fetch('packs/source-health.json').then(r => r.ok ? r.json() : null).then(d => {
+        if (!d?.sources) return;
+        document.getElementById('health-list').innerHTML = d.sources.map(s => {
+          const sign = s.trend_delta >= 0 ? '+' : '';
+          const color = s.status === 'healthy' ? '#34d399' : '#fbbf24';
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--line);">
+            <div><strong>${s.name}</strong><div style="font-size:12px;color:var(--muted);">${s.category} · ${s.median_ttfb_ms}ms TTFB</div></div>
+            <div style="text-align:right;"><strong style="color:${color};">${s.success_rate}%</strong><div style="font-size:11.5px;color:var(--muted);">${sign}${s.trend_delta}% (7d)</div></div>
+          </div>`;
+        }).join('');
+      }).catch(() => {});
+
+      fetch('packs/index.json').then(r => r.ok ? r.json() : null).then(d => {
+        if (!d?.packs) return;
+        document.getElementById('starter-packs').innerHTML = d.packs.map(p => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--line);">
+            <div><strong>${p.name}</strong><div style="font-size:12px;color:var(--muted);">${p.tagline}</div></div>
+            <a href="${p.deep_link}" style="flex-shrink:0;padding:6px 12px;border-radius:8px;background:var(--cyan-soft);color:var(--cyan);font-size:12px;font-weight:600;border:1px solid rgba(56,189,248,0.25);">Import</a>
+          </div>
+        `).join('');
+      }).catch(() => {});
+    </script>
 
     <!-- Bespoke Argus Observatory & Twilight Seascape Vector -->
     <figure class="seascape" aria-label="The Argus observatory overlooking a tranquil sea and starlit horizon.">

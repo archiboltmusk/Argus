@@ -46,7 +46,7 @@ dunce = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 httpdate = "1"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync", "process", "fs", "signal"] }
 tokio-util = { version = "0.7", features = ["io", "rt"] }
 axum = { version = "0.8", features = ["ws"] }
 reqwest = { version = "0.12", default-features = false, features = [
@@ -201,24 +201,12 @@ crc32fast = "1"
 
 [profile.dev]
 debug = "line-tables-only"
-# The argus crate itself, not just its dependencies. It sat at 0 to keep
-# incremental rebuilds cheap, which is the right trade on a desktop dev loop and
-# the wrong one for Android: every measurement taken against an Android debug
-# build was measuring unoptimised Argus code, so the numbers described a binary
-# nobody ships. Release is not an option for measuring either, because it turns
-# off the debuggable webview and with it every CDP probe in tools/tv-bench.mjs.
-# opt-level 2 rather than 3: 3 buys little here and costs noticeably more build
-# time on a loop that already runs eleven minutes.
+
+[profile.android-bench]
+inherits = "dev"
 opt-level = 2
 
-# Tauri brotli-compresses the frontend into the binary and calls BrotliDecompress on
-# every asset request (tauri-utils/src/assets.rs). At opt-level 0 that path served
-# 3,360 KB in 4,512 ms and 2,895 KB in 5,818 ms on a Fire TV Stick 4K Max, and it does
-# not parallelise, which is most of the 11.8s to first paint. Optimising dependencies
-# while leaving the argus crate at 0 keeps incremental rebuilds cheap. Not target
-# scoped, so the first dev build on EVERY target rebuilds its whole graph, desktop
-# included, and desktop dev gains nothing because it loads from devUrl. Delete to revert.
-[profile.dev.package."*"]
+[profile.android-bench.package."*"]
 opt-level = 2
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -2,6 +2,7 @@ import { X, Loader2, CornerDownLeft, CalendarRange, Tag } from "lucide-react";
 import { Search } from "@/components/icons/search-icon";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
+import { isAndroid } from "@/lib/platform";
 import { createPortal } from "react-dom";
 import { TvModalClose } from "@/components/tv-modal-close";
 import { tvFocus } from "@/lib/keyboard-navigation";
@@ -216,7 +217,7 @@ export function SearchOverlay() {
     backdropGesture.current?.();
     const startX = e.clientX;
     const startY = e.clientY;
-    const canDrag = isTauri() && settings.dragAnywhere && !fullscreen;
+    const canDrag = isTauri() && !isAndroid() && settings.dragAnywhere && !fullscreen;
     let active = true;
     let moved = false;
     let dragStarted = false;

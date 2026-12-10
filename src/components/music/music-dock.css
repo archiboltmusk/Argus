@@ -36,6 +36,14 @@
 [data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
   background: color-mix(in srgb, var(--music-art-wash) 82%, transparent);
 }
+html[data-os="macos"] [data-music-dock]:not([data-music-dock-tab]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--color-canvas) 94%, transparent);
+}
+html[data-os="macos"] [data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
+  background: color-mix(in srgb, var(--music-art-wash) 94%, transparent);
+}
 [data-art-colors] .music-dock-play {
   background: var(--music-art-accent);
   color: var(--music-art-ink);

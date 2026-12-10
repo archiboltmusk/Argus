@@ -9,7 +9,7 @@ import { SettingsProfileBridge } from "@/lib/settings-profile-bridge";
 import { TrackerProfileBridge } from "@/lib/tracker-profile-bridge";
 import { AnilistProvider } from "@/lib/anilist/provider";
 import { AuthProvider } from "@/lib/auth";
-import { enterBigPicture, pushBigPicture, useBigPicture } from "@/lib/big-picture";
+import { enterBigPicture, popBigPicture, pushBigPicture, useBigPicture } from "@/lib/big-picture";
 import { CharacterFavoritesProvider } from "@/lib/character-favorites";
 import { ContextMenuProvider } from "@/lib/context-menu";
 import { DvrProvider } from "@/lib/dvr/provider";
@@ -33,7 +33,9 @@ import { TopRankModalProvider } from "@/lib/top-rank-modal";
 import { TraktProvider } from "@/lib/trakt/provider";
 import { ViewProvider } from "@/lib/view";
 import { initUnifiedCloudSyncRunner } from "@/lib/cloud-sync/unified-cloud-sync";
-import { isLauncherRoute, isSmartProjector } from "@/lib/platform";
+import { isAndroid, isLauncherRoute, isSmartProjector } from "@/lib/platform";
+import { hasBackHandlers } from "@/lib/back-intercept";
+import { requestAppBack } from "@/lib/app-back";
 import { BpErrorBoundary } from "./bp-error-boundary";
 import { BpRouteFallback } from "./bp-routes";
 import { setBpTvShell } from "./bp-logic";
@@ -117,6 +119,20 @@ function BpTvRoot() {
       pushBigPicture({ kind: "projector-launcher" });
     }
   }, [settings.projectorLauncherDefault]);
+
+  useEffect(() => {
+    if (!isAndroid()) return;
+    const w = window as unknown as { __argusHandleBack?: () => boolean };
+    w.__argusHandleBack = () => {
+      if (requestAppBack(hasBackHandlers(), () => {})) {
+        return true;
+      }
+      return popBigPicture();
+    };
+    return () => {
+      delete w.__argusHandleBack;
+    };
+  }, []);
 
   return (
     <>

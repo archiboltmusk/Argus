@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { observeResize, observeWithin } from "@/lib/visibility";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -34,6 +35,10 @@ const EAGER_COUNT = 6;
 const NEAR_MARGIN = "300px";
 const FAR_RELEASE_MS = 15000;
 
+function isMacOs(): boolean {
+  return typeof document !== "undefined" && document.documentElement.dataset.os === "macos";
+}
+
 export type RowShape = "portrait" | "landscape" | "service" | "rank" | "tile" | "square" | "cta";
 
 export const TV_CARD_MIN = 318;
@@ -56,10 +61,59 @@ export function usePosterRow(min = 144, kids = false): { min: number; shape: Row
 const RowTrackContext = createContext<HTMLDivElement | null>(null);
 export const ScrollRootContext = createContext<HTMLElement | null>(null);
 
+export function resolveRowScrollRoot(
+  root: React.ContextType<typeof ScrollRootContext>,
+  element: HTMLElement,
+): HTMLElement | undefined {
+  // A portal can inherit the page context while living outside its scroller.
+  return root?.contains(element) ? root : undefined;
+}
+
+const pendingCardUpdates = new Map<() => void, RefObject<boolean> | undefined>();
+let cardUpdateFrame: number | undefined;
+
+function nextCardUpdate(allowPrepared: boolean): (() => void) | undefined {
+  let fallback: (() => void) | undefined;
+  for (const [update, rowOnScreen] of pendingCardUpdates) {
+    if (rowOnScreen?.current !== false) return update;
+    fallback ??= update;
+  }
+  return allowPrepared ? fallback : undefined;
+}
+
+function updateQueuedCards() {
+  cardUpdateFrame = undefined;
+  const budget = Math.max(1, pendingCardUpdates.size);
+  startTransition(() => {
+    for (let i = 0; i < budget; i++) {
+      const update = nextCardUpdate(i === 0);
+      if (!update) break;
+      pendingCardUpdates.delete(update);
+      update();
+    }
+  });
+  if (pendingCardUpdates.size) cardUpdateFrame ??= requestAnimationFrame(updateQueuedCards);
+}
+
+export function queueRowCardUpdate(
+  update: () => void,
+  rowOnScreen?: RefObject<boolean>,
+): () => void {
+  pendingCardUpdates.set(update, rowOnScreen);
+  cardUpdateFrame ??= requestAnimationFrame(updateQueuedCards);
+  return () => {
+    pendingCardUpdates.delete(update);
+    if (pendingCardUpdates.size || cardUpdateFrame === undefined) return;
+    cancelAnimationFrame(cardUpdateFrame);
+    cardUpdateFrame = undefined;
+  };
+}
+
 function LazyChild({
   children,
   eager,
   active,
+  rowOnScreen,
   shape,
   span,
   expansion,
@@ -67,6 +121,7 @@ function LazyChild({
   children: ReactNode;
   eager: boolean;
   active: boolean;
+  rowOnScreen?: RefObject<boolean>;
   shape: RowShape;
   span?: string;
   expansion?: {
@@ -86,15 +141,24 @@ function LazyChild({
     if (!root) return;
     const el = ref.current;
     if (!el) return;
+    const releaseMs = isMacOs() ? 3500 : FAR_RELEASE_MS;
     // An observer rooted in the horizontal track cannot tell whether the entire row is
     // off-screen. Gate it with the row's page visibility before mounting card subscriptions.
     if (!active) {
       const timer = window.setTimeout(() => {
         if (!el.contains(document.activeElement)) setVisible(false);
-      }, FAR_RELEASE_MS);
+      }, releaseMs);
       return () => window.clearTimeout(timer);
     }
-    if (eager) startTransition(() => setVisible(true));
+    let cancelMount: (() => void) | undefined;
+    const queueVisible = () => {
+      if (cancelMount) return;
+      cancelMount = queueRowCardUpdate(() => {
+        cancelMount = undefined;
+        setVisible(true);
+      }, rowOnScreen);
+    };
+    if (eager) queueVisible();
     let hideTimer: number | null = null;
     const stopIo = observeWithin(
       el,
@@ -105,12 +169,16 @@ function LazyChild({
             window.clearTimeout(hideTimer);
             hideTimer = null;
           }
-          startTransition(() => setVisible(true));
-        } else if (!eager && hideTimer == null) {
-          hideTimer = window.setTimeout(() => {
-            hideTimer = null;
-            if (!el.contains(document.activeElement)) setVisible(false);
-          }, FAR_RELEASE_MS);
+          queueVisible();
+        } else if (!eager) {
+          cancelMount?.();
+          cancelMount = undefined;
+          if (hideTimer == null) {
+            hideTimer = window.setTimeout(() => {
+              hideTimer = null;
+              if (!el.contains(document.activeElement)) setVisible(false);
+            }, releaseMs);
+          }
         }
       },
       root,
@@ -125,14 +193,15 @@ function LazyChild({
         rect.left < rr.right + near &&
         rect.bottom > rr.top - near &&
         rect.top < rr.bottom + near;
-      if (within) startTransition(() => setVisible(true));
+      if (within) queueVisible();
     }, 400);
     return () => {
       stopIo();
+      cancelMount?.();
       window.clearTimeout(recheck);
       if (hideTimer != null) window.clearTimeout(hideTimer);
     };
-  }, [root, eager, active]);
+  }, [root, eager, active, rowOnScreen]);
 
   return (
     <div
@@ -297,20 +366,39 @@ export function Row({
   });
 
   const [near, setNear] = useState(false);
+  const onScreenRef = useRef(false);
   const prefetchUrlsRef = useRef(prefetchUrls);
   prefetchUrlsRef.current = prefetchUrls;
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const root = resolveRowScrollRoot(pageScrollRoot, el);
+    const margin = isMacOs() ? "600px 0px" : "1600px 0px";
     const onNear = (e: IntersectionObserverEntry) => {
       startTransition(() => setNear(e.isIntersecting));
     };
-    return pageScrollRoot
-      ? observeWithin(el, "1600px 0px", onNear, pageScrollRoot)
-      : observeWithin(el, "1600px 0px", onNear);
+    const stopNear = observeWithin(el, margin, onNear, root);
+    const stopOnScreen = observeWithin(
+      el,
+      "0px",
+      (e) => {
+        onScreenRef.current = e.isIntersecting;
+      },
+      root,
+    );
+    return () => {
+      stopNear();
+      stopOnScreen();
+    };
   }, [pageScrollRoot]);
   useEffect(() => {
     if ((!near && !alwaysActive) || !prefetchUrls || prefetchUrls.length === 0) return;
+    if (isMacOs()) {
+      const timer = window.setTimeout(() => {
+        prefetchShelfPosters(prefetchUrls.slice(0, 6), cellWidth ?? effMin);
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }
     prefetchShelfPosters(prefetchUrls.slice(0, 14), cellWidth ?? effMin);
   }, [near, alwaysActive, prefetchUrls, cellWidth, effMin]);
   const measuredRef = useRef({ width: 0, effMin: 0 });
@@ -506,7 +594,8 @@ export function Row({
       const urls = prefetchUrlsRef.current;
       if (urls && urls.length > 0 && strideRef.current > 0) {
         const startIdx = Math.max(0, Math.floor(pos / strideRef.current));
-        prefetchShelfPosters(urls.slice(startIdx, startIdx + 14), strideRef.current - GAP);
+        const count = isMacOs() ? 6 : 14;
+        prefetchShelfPosters(urls.slice(startIdx, startIdx + count), strideRef.current - GAP);
       }
       if (scrollRaf == null) {
         scrollRaf = requestAnimationFrame(() => {
@@ -791,6 +880,7 @@ export function Row({
 
   return (
     <div
+      data-row-near={near ? "" : undefined}
       className={`argus-row-shell flex min-w-0 flex-col gap-5 ps-[9px] ${shellRoom} ${className}`}
     >
       {hasHeader && (
@@ -865,7 +955,6 @@ export function Row({
             }}
             onClickCapture={onClickCapture}
             onDragStart={(e) => e.preventDefault()}
-            data-far={near ? undefined : ""}
             className={`argus-row-track items-start gap-5 overflow-x-auto overflow-y-hidden ${trackPad} [scroll-snap-type:x_mandatory] [&>*]:[scroll-snap-align:start] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [overflow-anchor:none] [overscroll-behavior-x:contain] [&_img]:select-none [&_img]:[-webkit-user-drag:none] ${
               expandingCards
                 ? "argus-expanding-card-scope argus-expanding-row flex flex-nowrap"
@@ -877,7 +966,7 @@ export function Row({
                 ...(expandingCards
                   ? {}
                   : { gridAutoColumns: cellWidth != null ? `${cellWidth}px` : `${effMin}px` }),
-                transform: near ? "translateZ(0)" : undefined,
+                transform: near && !isMacOs() ? "translateZ(0)" : undefined,
                 contain: expandingCards ? "style" : "layout style",
               } as React.CSSProperties
             }
@@ -905,6 +994,7 @@ export function Row({
                 <LazyChild
                   eager={alwaysActive || i < EAGER_COUNT}
                   active={alwaysActive || near}
+                  rowOnScreen={onScreenRef}
                   shape={effShape}
                   span={span}
                   expansion={
@@ -961,6 +1051,7 @@ function EdgeArrow({
           intensity={0.9}
           interactive={false}
           alwaysActive
+          backdropBlur={!isMacOs()}
           style={{
             boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.04)",
           }}

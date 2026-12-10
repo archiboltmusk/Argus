@@ -238,6 +238,7 @@ function isMobileShellRoute(): boolean {
 export function App({ onReady }: { onReady?: () => void }) {
   const safeMode = useSafeMode();
   const mobileShell = isMobileShellRoute();
+  const tabletShell = isIPadOS() || detectExtendedPlatform() === "android-tablet";
 
   return (
     <AppProviders>
@@ -247,7 +248,7 @@ export function App({ onReady }: { onReady?: () => void }) {
         <ArgusNameSync />
         <SettingsProfileBridge />
         <TrackerProfileBridge />
-        {!mobileShell && (
+        {!mobileShell && !tabletShell && (
           <Suspense fallback={null}>
             <MiddleClickScroll />
           </Suspense>
@@ -272,7 +273,10 @@ export function App({ onReady }: { onReady?: () => void }) {
             <Suspense fallback={null}>
               <DesktopShell onReady={onReady} />
             </Suspense>
-            {(!isMobilePlatform() || isIOS() || isIPadOS()) && (
+            {(!isMobilePlatform() ||
+              isIOS() ||
+              isIPadOS() ||
+              detectExtendedPlatform() === "android-tablet") && (
               <Suspense fallback={null}>
                 <OnboardingModal />
               </Suspense>
@@ -361,7 +365,7 @@ export function App({ onReady }: { onReady?: () => void }) {
               <WatchLocalModal />
               <LocalEpisodesModal />
               <LocalVersionsModal />
-              <HoverPreview />
+              {!tabletShell && <HoverPreview />}
             </Suspense>
             <CustomHoverCssMount />
             <Suspense fallback={null}>

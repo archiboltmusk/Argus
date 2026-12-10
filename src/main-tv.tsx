@@ -5,10 +5,16 @@ import { applyOsDataset, detectExtendedPlatform, isLauncherRoute } from "@/lib/p
 import { getUiLanguage } from "@/lib/i18n/store";
 import { ensureUiLocale } from "@/lib/i18n/load-locale";
 import { loadSecrets } from "@/lib/secret-store";
-import { BpTvApp } from "@/views/big-picture/bp-tv-app";
 import "@/index.css";
+import "@/styles/unified-responsive.css";
+import "@/styles/studio.css";
+import "@/styles/music-studio.css";
+import "flag-icons/css/flag-icons.min.css";
 
 const MobileApp = lazy(() => import("@/App").then((m) => ({ default: m.App })));
+const BpTvApp = lazy(() =>
+  import("@/views/big-picture/bp-tv-app").then((m) => ({ default: m.BpTvApp })),
+);
 
 // The Android TV entry. index.html / main.tsx stay the desktop entry and must
 // never import this file: pulling BpTvApp into that graph changes the desktop
@@ -86,7 +92,9 @@ async function mount() {
               <MobileApp onReady={dismissSplash} />
             </Suspense>
           ) : (
-            <BpTvApp />
+            <Suspense fallback={null}>
+              <BpTvApp />
+            </Suspense>
           )}
         </StrictMode>,
       );

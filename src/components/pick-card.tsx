@@ -60,7 +60,7 @@ import { aniZipByKitsu, aniZipByMal } from "@/lib/providers/anizip";
 import { useViewActions } from "@/lib/view";
 import { TvCard } from "@/components/tv-card";
 import { useTilt } from "@/lib/use-tilt";
-import { observe } from "@/lib/visibility";
+import { observe, observeSettled } from "@/lib/visibility";
 import { useInWatchlist } from "@/lib/watchlist";
 import { useMetaWatched } from "@/lib/watched-flag";
 import { useInLocalLibrary } from "@/lib/local-library";
@@ -469,11 +469,7 @@ const PosterCard = memo(function PosterCard({
       const el = ref.current;
       if (!el) return;
       let cancelled = false;
-      let off: (() => void) | null = null;
-      off = observe(el, (visible) => {
-        if (!visible) return;
-        off?.();
-        off = null;
+      const off = observeSettled(el, () => {
         void preferredMeta(narrowMediaType(meta.type), meta.id).then((full) => {
           if (cancelled || !full?.name) return;
           setPreferredTitle(full.name);
@@ -588,12 +584,8 @@ const PosterCard = memo(function PosterCard({
         }
       };
 
-      let started = false;
-      const off = observe(el, (visible) => {
-        if (visible && !started && !cancelled) {
-          started = true;
-          fetchTitles().catch(() => {});
-        }
+      const off = observeSettled(el, () => {
+        if (!cancelled) fetchTitles().catch(() => {});
       });
 
       return () => {
@@ -615,11 +607,7 @@ const PosterCard = memo(function PosterCard({
       return;
     const el = ref.current;
     if (!el) return;
-    let off: (() => void) | null = null;
-    off = observe(el, async (visible) => {
-      if (!visible) return;
-      off?.();
-      off = null;
+    const off = observeSettled(el, async () => {
       if (wantTmdbPoster) {
         void tmdbIdFromImdb(settings.tmdbKey, meta.id, meta.type === "series" ? "series" : "movie");
       }
@@ -632,7 +620,7 @@ const PosterCard = memo(function PosterCard({
       if (wantCinemetaRating)
         cinemetaRatingPrefetch(id, meta.type === "series" ? "series" : "movie");
     });
-    return () => off?.();
+    return () => off();
   }, [
     meta.id,
     meta.type,

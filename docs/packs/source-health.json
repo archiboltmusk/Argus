@@ -1,0 +1,57 @@
+{
+  "version": "1.0.0",
+  "window": "7d",
+  "updated_at": "2026-12-11",
+  "sources": [
+    {
+      "id": "jellyfin-native",
+      "name": "Jellyfin Native Bridge",
+      "category": "Self-Hosted",
+      "success_rate": 99.4,
+      "trend_delta": 0.3,
+      "median_ttfb_ms": 110,
+      "reports_7d": 1420,
+      "status": "healthy"
+    },
+    {
+      "id": "mangadex-hub",
+      "name": "MangaDex Universe Hub",
+      "category": "Manga",
+      "success_rate": 97.8,
+      "trend_delta": 1.2,
+      "median_ttfb_ms": 185,
+      "reports_7d": 980,
+      "status": "healthy"
+    },
+    {
+      "id": "introdb-skip",
+      "name": "IntroDB Auto-Skip",
+      "category": "Playback",
+      "success_rate": 96.5,
+      "trend_delta": 0.8,
+      "median_ttfb_ms": 95,
+      "reports_7d": 1150,
+      "status": "healthy"
+    },
+    {
+      "id": "stremio-v3-bridge",
+      "name": "Stremio Protocol v3 Addons",
+      "category": "Addons",
+      "success_rate": 92.1,
+      "trend_delta": 2.9,
+      "median_ttfb_ms": 340,
+      "reports_7d": 2310,
+      "status": "healthy"
+    },
+    {
+      "id": "iptv-xmltv-epg",
+      "name": "IPTV M3U & XMLTV Parser",
+      "category": "Live TV",
+      "success_rate": 84.6,
+      "trend_delta": -2.4,
+      "median_ttfb_ms": 480,
+      "reports_7d": 640,
+      "status": "degraded"
+    }
+  ]
+}

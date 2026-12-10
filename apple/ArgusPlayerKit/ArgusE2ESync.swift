@@ -98,6 +98,68 @@ public enum ArgusE2ESyncClient {
         return extractSnapshot(from: backup)
     }
 
+    public static func push(
+        endpoint: String,
+        passphrase: String,
+        watchlistIds: Set<String>,
+        addonUrls: [String]
+    ) async throws {
+        let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty,
+              !passphrase.isEmpty,
+              let url = URL(string: "\(trimmed)/\(vaultId(passphrase: passphrase)).json") else {
+            throw ArgusE2ESyncError.invalidEndpoint
+        }
+
+        let watchlistJsonData = try JSONSerialization.data(withJSONObject: Array(watchlistIds).sorted())
+        let addonsPayload = addonUrls.map { ["transportUrl": $0] }
+        let addonsJsonData = try JSONSerialization.data(withJSONObject: addonsPayload)
+
+        let backup = ArgusE2EBackup(
+            format: "argus-backup",
+            version: 1,
+            app: "argus-apple",
+            exportedAt: ISO8601DateFormatter().string(from: Date()),
+            data: [
+                "argus.watchlist.apple": String(data: watchlistJsonData, encoding: .utf8) ?? "[]",
+                "argus.installed-addons": String(data: addonsJsonData, encoding: .utf8) ?? "[]"
+            ]
+        )
+
+        let plainData = try JSONEncoder().encode(backup)
+        var saltBytes = [UInt8](repeating: 0, count: 16)
+        _ = SecRandomCopyBytes(kSecRandomDefault, saltBytes.count, &saltBytes)
+        let salt = Data(saltBytes)
+
+        var ivBytes = [UInt8](repeating: 0, count: 12)
+        _ = SecRandomCopyBytes(kSecRandomDefault, ivBytes.count, &ivBytes)
+        let iv = Data(ivBytes)
+
+        let key = try deriveKey(passphrase: passphrase, salt: salt)
+        let nonce = try AES.GCM.Nonce(data: iv)
+        let sealedBox = try AES.GCM.seal(plainData, using: key, nonce: nonce)
+        var combined = Data(sealedBox.ciphertext)
+        combined.append(sealedBox.tag)
+
+        let sealed = ArgusE2ESealed(
+            v: 1,
+            salt: salt.base64EncodedString(),
+            iv: iv.base64EncodedString(),
+            ct: combined.base64EncodedString()
+        )
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "PUT"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONEncoder().encode(sealed)
+
+        let (_, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw ArgusE2ESyncError.serverError(http.statusCode)
+        }
+    }
+
     private static func deriveKey(passphrase: String, salt: Data) throws -> SymmetricKey {
         let passData = Data(passphrase.utf8)
         var derived = Data(repeating: 0, count: 32)

@@ -1,4 +1,5 @@
 import { loadStoredSettings } from "@/lib/settings/load";
+import { isAndroid } from "@/lib/platform";
 
 export type FullscreenMode = "fullscreen" | "borderless" | "maximized";
 
@@ -42,7 +43,9 @@ export function consumeMarathonReenter(): boolean {
 
 function isTauri(): boolean {
   return (
-    typeof window !== "undefined" && ("__TAURI__" in window || "__TAURI_INTERNALS__" in window)
+    !isAndroid() &&
+    typeof window !== "undefined" &&
+    ("__TAURI__" in window || "__TAURI_INTERNALS__" in window)
   );
 }
 

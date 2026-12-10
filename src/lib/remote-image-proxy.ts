@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { createObjectUrlCache } from "./object-url-cache";
 import { suwayomiAuthFor } from "@/lib/manga/sources/suwayomi/auth-registry";
 import { useSettings } from "@/lib/settings";
 
@@ -43,13 +44,14 @@ export function needsImageProxy(url: string): boolean {
   }
 }
 
-const blobCache = new Map<string, string>();
+const blobCache = createObjectUrlCache();
+type BlobEntry = NonNullable<ReturnType<typeof blobCache.get>>;
 // Module scoped, like the blob cache beside it. A failure used to live in
 // component state, so every remount re-invoked argus_fetch for a url already
 // known to be dead, and each of those is a bridge crossing carrying a base64
 // image body. The in-flight map is for the row where twenty cells share a logo.
 const deadUrls = new Set<string>();
-const inflight = new Map<string, Promise<string | null>>();
+const inflight = new Map<string, Promise<BlobEntry | null>>();
 // Keys written through the thumbnail path, so "clear poster cache" can drop
 // exactly those entries without disturbing other proxied images.
 const thumbKeys = new Set<string>();
@@ -72,7 +74,7 @@ export async function getThumbCacheSize(): Promise<ThumbCacheSize | null> {
   }
 }
 
-function proxyImage(url: string, thumbWidthPx?: number): Promise<string | null> {
+function proxyImage(url: string, thumbWidthPx?: number): Promise<BlobEntry | null> {
   const key = cacheKeyFor(url, thumbWidthPx);
   const cached = blobCache.get(key);
   if (cached) return Promise.resolve(cached);
@@ -96,8 +98,7 @@ function proxyImage(url: string, thumbWidthPx?: number): Promise<string | null> 
       if (!resp.ok) throw new Error(`status ${resp.status}`);
       const type = resp.headers?.["content-type"] || resp.contentType || "image/jpeg";
       if (type && !type.startsWith("image/")) throw new Error(`type ${type}`);
-      const created = URL.createObjectURL(new Blob([base64ToBytes(resp.body) as BlobPart], { type }));
-      blobCache.set(key, created);
+      const created = blobCache.set(key, new Blob([base64ToBytes(resp.body) as BlobPart], { type }));
       if (thumbWidthPx != null) thumbKeys.add(key);
       return created;
     } catch {
@@ -126,7 +127,7 @@ export function useProxiedImageSrc(
   const thumbWidthPx =
     settings.posterQuality === "max" ? undefined : settings.posterQuality === "high" ? 600 : 400;
   const [blob, setBlob] = useState<string | undefined>(() =>
-    url && need ? blobCache.get(cacheKeyFor(url, thumbWidthPx)) : undefined,
+    url && need ? blobCache.get(cacheKeyFor(url, thumbWidthPx))?.src : undefined,
   );
   const [failed, setFailed] = useState(() => !!url && need && deadUrls.has(url));
   useEffect(() => {
@@ -135,11 +136,13 @@ export function useProxiedImageSrc(
       setBlob(undefined);
       return;
     }
+    let release: (() => void) | undefined;
     const cached = blobCache.get(cacheKeyFor(url, thumbWidthPx));
     if (cached) {
+      release = blobCache.retain(cached);
       setFailed(false);
-      setBlob(cached);
-      return;
+      setBlob(cached.src);
+      return () => release?.();
     }
     if (deadUrls.has(url)) {
       setBlob(undefined);
@@ -151,11 +154,16 @@ export function useProxiedImageSrc(
     let alive = true;
     void proxyImage(url, thumbWidthPx).then((created) => {
       if (!alive) return;
-      if (created) setBlob(created);
-      else setFailed(true);
+      if (created) {
+        release = blobCache.retain(created);
+        setBlob(created.src);
+      } else {
+        setFailed(true);
+      }
     });
     return () => {
       alive = false;
+      release?.();
     };
   }, [url, need, thumbWidthPx]);
   if (!need) return url;

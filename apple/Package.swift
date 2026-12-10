@@ -6,13 +6,12 @@ let package = Package(
     platforms: [
         .iOS(.v16),
         .macOS(.v13),
-        .tvOS(.v16),
+        .tvOS(.v17),
         .watchOS(.v9),
         .visionOS(.v1),
     ],
     products: [
         .library(name: "ArgusPlayerKit", targets: ["ArgusPlayerKit"]),
-        .executable(name: "ArgusIOS", targets: ["ArgusIOS"]),
         .executable(name: "ArgusTV", targets: ["ArgusTV"]),
         .executable(name: "ArgusVision", targets: ["ArgusVision"]),
     ],
@@ -24,11 +23,6 @@ let package = Package(
             name: "ArgusPlayerKit",
             dependencies: [.product(name: "MPVKit", package: "MPVKit")],
             path: "ArgusPlayerKit"
-        ),
-        .executableTarget(
-            name: "ArgusIOS",
-            dependencies: ["ArgusPlayerKit"],
-            path: "ArgusIOS"
         ),
         .executableTarget(
             name: "ArgusTV",

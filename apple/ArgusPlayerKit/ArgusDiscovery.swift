@@ -24,7 +24,7 @@ public final class ArgusLanDiscovery: ObservableObject {
     @Published public private(set) var isScanning = false
 
     private var browser: NWBrowser?
-    private var activeConnections: [String: NWConnection] = [:]
+    private var activeConnections: [String: ConnectionBox] = [:]
     private let queue = DispatchQueue(label: "app.argus.lan.discovery")
 
     public init() {}
@@ -63,8 +63,8 @@ public final class ArgusLanDiscovery: ObservableObject {
     public func stop() {
         browser?.cancel()
         browser = nil
-        for (_, conn) in activeConnections {
-            conn.cancel()
+        for (_, box) in activeConnections {
+            box.value.cancel()
         }
         activeConnections.removeAll()
         isScanning = false
@@ -92,14 +92,14 @@ public final class ArgusLanDiscovery: ObservableObject {
         }
     }
 
-private final class ConnectionBox: @unchecked Sendable {
-    let value: NWConnection
-    init(_ value: NWConnection) { self.value = value }
-}
+    private final class ConnectionBox: @unchecked Sendable {
+        let value: NWConnection
+        init(_ value: NWConnection) { self.value = value }
+    }
 
     private func resolveEndpoint(_ endpoint: NWEndpoint, serviceKey: String, txt: [String: String]) {
         let conn = ConnectionBox(NWConnection(to: endpoint, using: .tcp))
-        activeConnections[serviceKey] = conn.value
+        activeConnections[serviceKey] = conn
         conn.value.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready:
@@ -107,7 +107,7 @@ private final class ConnectionBox: @unchecked Sendable {
                 conn.value.cancel()
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.activeConnections.removeValue(forKey: serviceKey)
+                    _ = self.activeConnections.removeValue(forKey: serviceKey)
                     guard case let .hostPort(host, port) = remote else { return }
                     let hostStr = self.cleanHost(host)
                     let portInt = Int(port.rawValue)
@@ -131,7 +131,7 @@ private final class ConnectionBox: @unchecked Sendable {
                 }
             case .failed, .cancelled:
                 Task { @MainActor [weak self] in
-                    self?.activeConnections.removeValue(forKey: serviceKey)
+                    _ = self?.activeConnections.removeValue(forKey: serviceKey)
                 }
             default:
                 break

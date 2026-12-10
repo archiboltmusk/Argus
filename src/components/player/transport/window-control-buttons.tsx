@@ -1,5 +1,6 @@
 import { Copy, Minus, Square, X } from "lucide-react";
 import { toggleWindowFullscreen } from "@/lib/fullscreen-state";
+import { isAndroid } from "@/lib/platform";
 import { useSettings } from "@/lib/settings";
 import { useWindowFullscreen } from "@/lib/use-window-fullscreen";
 import { close, minimize, toggleMaximize, useMaximized } from "@/lib/window";
@@ -12,7 +13,7 @@ export function WindowControlButtons({ t }: { t: (key: string) => string }) {
   const maximized = useMaximized();
   const maximizeInstead = settings.fullscreenMode === "maximized";
   const expanded = maximizeInstead ? maximized : fullscreen;
-  if (!IS_TAURI || settings.useNativeTitleBar) return null;
+  if (!IS_TAURI || isAndroid() || settings.useNativeTitleBar) return null;
   return (
     <div className="pointer-events-auto flex items-center gap-1">
       <button

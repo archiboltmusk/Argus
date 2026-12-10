@@ -52,6 +52,7 @@ import {
   syncHeroMutedFromSetting,
 } from "@/lib/hero-mute";
 import { getHeroEnded, setHeroEnded } from "@/lib/hero-ended";
+import { useSafeMode } from "@/lib/self-heal";
 import { usePageVisible } from "@/lib/visibility";
 import { useTrailerVideo } from "@/lib/use-trailer-video";
 import { toggleWatchlist, useInWatchlist } from "@/lib/watchlist";
@@ -105,11 +106,12 @@ export const Hero = memo(function Hero({
   } | null>(null);
   const trailerInfo = trailerResult?.quality === trailerQuality ? trailerResult.info : null;
   const [overControls, setOverControls] = useState(false);
+  const safeMode = useSafeMode();
   const prefersReducedMotion =
     settings.reduceMotion ||
     (typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
-  const allowTrailer = !!playTrailer && !prefersReducedMotion;
+  const allowTrailer = !!playTrailer && !prefersReducedMotion && !safeMode;
   const audioHero = settings.heroTrailerAudio && allowTrailer;
   const muted = useSyncExternalStore(subscribeHeroMuted, getHeroMuted);
   const [ended, setEnded] = useState(() => getHeroEnded(meta.id));
@@ -134,7 +136,12 @@ export const Hero = memo(function Hero({
     ready: videoReady,
   } = useTrailerVideo({
     src: trailerInfo ? trailerSrc(trailerInfo) : null,
-    active: allowTrailer && !!trailerInfo && onScreen,
+    active:
+      allowTrailer &&
+      !!trailerInfo &&
+      onScreen &&
+      (!(typeof document !== "undefined" && document.documentElement.dataset.os === "macos") ||
+        lingered),
     playing: wantsPlayback,
     muted,
     volume: !muted ? Math.max(0, Math.min(1, (visibleRatio - 0.2) / 0.7)) : 0,

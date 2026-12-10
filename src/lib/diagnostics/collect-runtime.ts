@@ -2,8 +2,43 @@ import { bridgeRows, formatBridgeSection } from "../fetch-bridge-stats";
 import { getInstrumentationSupport } from "../memory-profiler";
 
 const CONSOLE_RING_MAX = 400;
+const PREV_CONSOLE_KEY = "argus.diag.console.prev";
+const PREV_CONSOLE_MAX = 40;
 const consoleRing: string[] = [];
+let prevSessionRing: string[] = [];
 let patched = false;
+let saveTimer: number | null = null;
+
+function loadPrevSessionRing(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const raw = localStorage.getItem(PREV_CONSOLE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      prevSessionRing = parsed
+        .filter((v): v is string => typeof v === "string")
+        .slice(-PREV_CONSOLE_MAX)
+        .map((line) => `[prev-session] ${line}`);
+    }
+  } catch {}
+}
+
+function flushConsoleCheckpoint(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const tail = consoleRing.slice(-PREV_CONSOLE_MAX).map((line) => scrubClient(line));
+    localStorage.setItem(PREV_CONSOLE_KEY, JSON.stringify(tail));
+  } catch {}
+}
+
+function scheduleConsoleCheckpoint(): void {
+  if (saveTimer != null || typeof window === "undefined") return;
+  saveTimer = window.setTimeout(() => {
+    saveTimer = null;
+    flushConsoleCheckpoint();
+  }, 500);
+}
 
 function stringifyArg(a: unknown): string {
   if (typeof a === "string") return a;
@@ -18,6 +53,8 @@ function stringifyArg(a: unknown): string {
 function patchConsole(): void {
   if (patched || typeof window === "undefined") return;
   patched = true;
+  loadPrevSessionRing();
+  window.addEventListener("pagehide", flushConsoleCheckpoint);
   const methods: Array<"log" | "info" | "warn" | "error"> = ["log", "info", "warn", "error"];
   for (const m of methods) {
     const orig = console[m].bind(console);
@@ -25,6 +62,7 @@ function patchConsole(): void {
       try {
         consoleRing.push(`${new Date().toISOString()} [${m}] ${args.map(stringifyArg).join(" ")}`);
         if (consoleRing.length > CONSOLE_RING_MAX) consoleRing.shift();
+        scheduleConsoleCheckpoint();
       } catch {}
       orig(...args);
     };
@@ -116,7 +154,7 @@ export function collectRuntime(): string {
     serializeProfiler(),
     "",
     "===== APP CONSOLE =====",
-    consoleRing.join("\n") || "(no console entries)",
+    [...prevSessionRing, ...consoleRing].join("\n") || "(no console entries)",
   ];
   return scrubClient(sections.join("\n"));
 }

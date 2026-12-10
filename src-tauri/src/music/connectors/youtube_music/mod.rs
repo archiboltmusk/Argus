@@ -272,6 +272,7 @@ impl MusicConnector for YouTubeMusicConnector {
         _fields: &std::collections::HashMap<String, String>,
     ) -> Result<MusicConnection, String> {
         let session = auth::session_from(app).await?;
+        auth::save_persisted(app, &session);
         auth::set(session);
         auth::record_opt_in(app);
         self.health.set(ConnectorHealth::Healthy);

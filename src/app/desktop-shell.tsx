@@ -33,7 +33,12 @@ import { flushCloudSync } from "@/views/player/hooks/use-stremio-sync";
 import { startWriteQueueFlusher } from "@/lib/stremio-write-queue";
 import { setNativeMemoryActive } from "@/lib/native-memory";
 import { useOverlayPinned } from "@/lib/overlay-pin";
-import { isAndroid, isLauncherRoute, isSmartProjector } from "@/lib/platform";
+import {
+  detectExtendedPlatform,
+  isAndroid,
+  isLauncherRoute,
+  isSmartProjector,
+} from "@/lib/platform";
 import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
 import { activeLayout } from "@/lib/theme";
 import { useThemePreview } from "@/lib/theme-preview";
@@ -575,6 +580,24 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
     return false;
   }, [goBack, canGoBack, topKind]);
 
+  useEffect(() => {
+    if (!isAndroid()) return;
+    const w = window as unknown as { __argusHandleBack?: () => boolean };
+    w.__argusHandleBack = () => {
+      if (searchOpen) {
+        setSearchOpen(false);
+        return true;
+      }
+      if (requestAppBack(canGoBack || hasBackHandlers(), goBack)) {
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete w.__argusHandleBack;
+    };
+  }, [searchOpen, setSearchOpen, canGoBack, goBack]);
+
   const handleTvBackToNav = useCallback(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
     requestAnimationFrame(() =>
@@ -592,6 +615,10 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
   useEffect(() => {
     const alreadyBooted = bigPictureBootChecked.current;
     bigPictureBootChecked.current = true;
+    const ext = detectExtendedPlatform();
+    if (ext === "android-phone" || ext === "android-tablet" || ext === "ios" || ext === "ipados") {
+      return;
+    }
     const go = shouldAutoStartBigPicture({
       autoStart: settings.bigPictureAutoStart,
       alreadyBooted,

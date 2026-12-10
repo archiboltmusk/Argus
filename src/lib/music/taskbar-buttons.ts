@@ -90,7 +90,7 @@ function pushSession(): void {
   const state = getMusicState();
   const track = state.current;
   if (!track || state.phase === "idle" || state.phase === "error") {
-    clearMediaControls();
+    clearMediaControls("music");
     return;
   }
   const art = Array.isArray(track.artwork) ? track.artwork[0] : track.artwork;
@@ -190,7 +190,7 @@ export function startMusicTaskbarButtons(): () => void {
     unsubscribeOwner();
     setMusicWindowTitle(null, null);
     pushArtwork(null);
-    if (!videoOwnsMediaKeys()) clearMediaControls();
+    if (!videoOwnsMediaKeys()) clearMediaControls("music");
     stop?.();
     stop = null;
     stopKeys?.();

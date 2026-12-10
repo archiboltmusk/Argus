@@ -134,6 +134,7 @@ body,
   background: transparent;
   color: var(--color-ink);
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 html[data-mpv-embed="1"],
@@ -212,11 +213,13 @@ html[data-os="linux"][data-mpv-embed="1"] [data-argus-player] * {
   color: #ffffff;
 }
 
-/* Fallback for Linux, Android TV, and Big Picture where heavy backdrop-filter is unaccelerated */
+/* Fallback for Linux, Android TV, macOS, and Big Picture where heavy backdrop-filter is unaccelerated or causes WKWebView stalls */
 html[data-os="linux"][data-mpv-embed="1"] .apple-liquid-glass,
 html[data-os="linux"][data-mpv-embed="1"] .player-menu-surface,
 html[data-os="android"] .apple-liquid-glass,
 html[data-os="android"] .player-menu-surface,
+html[data-os="macos"] .apple-liquid-glass,
+html[data-os="macos"] .player-menu-surface,
 [data-bp-root] .apple-liquid-glass,
 [data-bp-root] .player-menu-surface {
   -webkit-backdrop-filter: none !important;
@@ -266,6 +269,7 @@ html[data-os="android"] .player-menu-surface,
 
 html[data-os="linux"][data-mpv-embed="1"] .apple-liquid-glass-modal,
 html[data-os="android"] .apple-liquid-glass-modal,
+html[data-os="macos"] .apple-liquid-glass-modal,
 [data-bp-root] .apple-liquid-glass-modal {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -278,8 +282,10 @@ html[data-os="android"] .apple-liquid-glass-modal,
 }
 
 html[data-os="android"] .apple-liquid-glass-pill,
+html[data-os="macos"] .apple-liquid-glass-pill,
 [data-bp-root] .apple-liquid-glass-pill,
-html[data-os="android"] .argus-vibrancy-rail {
+html[data-os="android"] .argus-vibrancy-rail,
+html[data-os="macos"] .argus-vibrancy-rail {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background: rgba(18, 22, 34, 0.94);
@@ -3407,6 +3413,9 @@ html:not([data-input-modality="pointer"])
 .argus-lazy-cull {
   contain-intrinsic-size: auto var(--argus-cull-min, 240px);
 }
+html[data-os="macos"] .argus-lazy-cull {
+  content-visibility: visible;
+}
 
 .argus-custom-hover img {
   transition:
@@ -4802,9 +4811,9 @@ html[data-theme-card="crunch"][dir="rtl"] .argus-profile-dropdown {
   opacity: 1;
   transition: none;
 }
-.argus-row-track[data-far] {
-  overflow-x: hidden;
-}
+/* Row tracks keep overflow-x: auto for their whole life. Toggling it while rows scroll in and
+   out of view made WebKit add a scrollbar mid-scroll, which crashes the macOS WebContent process
+   (null deref in ScrollAnimationMomentum::updateScrollExtents). */
 /* Discover mounts ~49 rows and shows one. Skipping the rest spares Blink their style, layout
    and paint until they are scrolled near; the auto keyword remembers each real height after
    its first pass, so the scrollbar settles instead of guessing forever. */
@@ -4813,6 +4822,9 @@ html[data-theme-card="crunch"][dir="rtl"] .argus-profile-dropdown {
   contain-intrinsic-size: auto 280px;
   /* Paint containment must leave room for the outset arrows and card hovers. */
   overflow-clip-margin: 64px;
+}
+.argus-row-shell[data-row-near] {
+  content-visibility: auto;
 }
 .argus-preview-img {
   background-color: var(--color-raised);
@@ -8257,6 +8269,14 @@ button.hset-rail-me:hover,
 .argus-vibrancy-rail {
   -webkit-backdrop-filter: saturate(180%) blur(28px);
   backdrop-filter: saturate(180%) blur(28px);
+}
+
+html[data-os="macos"] .argus-search-backdrop,
+html[data-os="macos"] .glass-card,
+html[data-os="macos"] .argus-chat-toast,
+html[data-os="macos"] .argus-together-pill {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 html[data-reduce-motion] *,

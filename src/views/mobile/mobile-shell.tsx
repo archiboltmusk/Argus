@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { isIOS, isIPadOS, isMangaReaderRoute, isSetupRoute } from "@/lib/platform";
+import { isAndroid, isIOS, isIPadOS, isMangaReaderRoute, isSetupRoute } from "@/lib/platform";
+import { hasBackHandlers } from "@/lib/back-intercept";
+import { requestAppBack } from "@/lib/app-back";
 import { hasSetupToken } from "./onboard/setup-wire";
 import { applyGlassStyle, isIosOnboarded, readGlassStyle } from "./onboard/standalone-onboard";
 import { ArgusLoader } from "@/components/argus-loader";
@@ -82,6 +84,24 @@ function ShellBody() {
     setTab(next);
     setSeen((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
   };
+
+  useEffect(() => {
+    if (!isAndroid()) return;
+    const w = window as unknown as { __argusHandleBack?: () => boolean };
+    w.__argusHandleBack = () => {
+      if (requestAppBack(hasBackHandlers(), () => {})) {
+        return true;
+      }
+      if (tab !== "home") {
+        setTab("home");
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete w.__argusHandleBack;
+    };
+  }, [tab]);
 
   useEffect(() => {
     const el = rootRef.current;

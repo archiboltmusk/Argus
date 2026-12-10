@@ -40,5 +40,44 @@
     if (/Linux/i.test(ua)) return /aarch64|armv/i.test(ua) ? null : "linux";
     return null;
   }
-  root.ArgusDownloads = { selectAsset, detectPlatform };
+  const PLATFORM_CATALOG = [
+    { id: "mac", label: "macOS (Apple Silicon)", ext: ".dmg", pattern: patterns.mac, minOs: "macOS 12+" },
+    { id: "windows", label: "Windows (x64)", ext: ".exe", pattern: patterns.windows, minOs: "Windows 10+" },
+    { id: "linux", label: "Linux (x64 AppImage)", ext: ".AppImage", pattern: patterns.linux, minOs: "glibc 2.31+" },
+    { id: "android", label: "Android Phone & Tablet", ext: ".apk", pattern: patterns.android, minOs: "Android 8.0+" },
+    { id: "projector", label: "Android TV & Smart Projector", ext: ".apk", pattern: patterns.projector, minOs: "Android TV 8.0+" },
+    { id: "ios", label: "iPhone & iPad (AltStore / IPA)", ext: ".ipa", pattern: patterns.ios, minOs: "iOS 16.0+" },
+  ];
+
+  function selectAllAssets(release) {
+    if (!release || release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) {
+      return [];
+    }
+    return PLATFORM_CATALOG.map((item) => {
+      const asset = selectAsset(release, item.id);
+      return asset ? { ...item, asset } : null;
+    }).filter(Boolean);
+  }
+
+  function detectPlatformDetails(ua) {
+    const id = detectPlatform(ua);
+    const meta = PLATFORM_CATALOG.find((item) => item.id === id) || null;
+    const isFireTv = /\bAFT[A-Z0-9]*\b/i.test(ua || "");
+    return { id, meta, isFireTv };
+  }
+
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "";
+    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  root.ArgusDownloads = {
+    selectAsset,
+    detectPlatform,
+    selectAllAssets,
+    detectPlatformDetails,
+    formatBytes,
+    PLATFORM_CATALOG,
+  };
 })(globalThis);

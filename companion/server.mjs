@@ -11,8 +11,25 @@ import { Readable } from "node:stream";
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "0.0.0.0";
 const COLD_TAIL_DIR = process.env.ARGUS_COLD_TAIL_DIR || path.join(os.tmpdir(), "argus-cold-tail");
+const SYNC_STATE_FILE = path.join(COLD_TAIL_DIR, "argus-sync-state.json");
 const sessions = new Map();
 let activeStreams = 0;
+
+function loadSyncState() {
+  try {
+    return JSON.parse(fs.readFileSync(SYNC_STATE_FILE, "utf8"));
+  } catch {
+    return { profiles: { default: { watchlistIds: [], addonUrls: [], progress: {} } } };
+  }
+}
+
+function saveSyncState(state) {
+  try {
+    fs.writeFileSync(SYNC_STATE_FILE, JSON.stringify(state, null, 2), "utf8");
+  } catch {
+    /* ignore */
+  }
+}
 
 try {
   fs.mkdirSync(COLD_TAIL_DIR, { recursive: true });
@@ -231,9 +248,104 @@ const server = http.createServer(async (req, res) => {
           "session-affinity-egress",
           "moq-webtransport-ready",
           "stage1-harvest",
+          "cross-device-sync",
         ],
       }),
     );
+    return;
+  }
+
+  if (req.method === "GET" && reqUrl.pathname === "/api/sync/pull") {
+    const profileId = reqUrl.searchParams.get("profile") || "default";
+    const state = loadSyncState();
+    const profileState = state.profiles?.[profileId] || {
+      watchlistIds: [],
+      addonUrls: [],
+      progress: {},
+    };
+    res.writeHead(200, { ...CORS, "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        profileId,
+        updatedAt: state.updatedAt || Date.now(),
+        ...profileState,
+      }),
+    );
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/sync/push") {
+    try {
+      const body = await readJson(req);
+      const profileId = typeof body.profileId === "string" && body.profileId ? body.profileId : "default";
+      const state = loadSyncState();
+      if (!state.profiles) state.profiles = {};
+      const current = state.profiles[profileId] || { watchlistIds: [], addonUrls: [], progress: {} };
+      const nextWatchlist = Array.isArray(body.watchlistIds)
+        ? Array.from(new Set([...current.watchlistIds, ...body.watchlistIds.filter((x) => typeof x === "string")]))
+        : current.watchlistIds;
+      const nextAddons = Array.isArray(body.addonUrls)
+        ? Array.from(new Set([...current.addonUrls, ...body.addonUrls.filter((x) => typeof x === "string")]))
+        : current.addonUrls;
+      const nextProgress = { ...(current.progress || {}) };
+      if (body.progress && typeof body.progress === "object") {
+        for (const [key, val] of Object.entries(body.progress)) {
+          const pos = val && (typeof val.positionSec === "number" ? val.positionSec : val.positionSeconds);
+          const dur = val && (typeof val.durationSec === "number" ? val.durationSec : val.durationSeconds);
+          if (val && typeof val === "object" && typeof pos === "number") {
+            const existing = nextProgress[key];
+            const incomingTs = typeof val.updatedAt === "number" ? val.updatedAt : Date.now();
+            if (!existing || incomingTs >= (existing.updatedAt || 0)) {
+              nextProgress[key] = {
+                positionSec: pos,
+                durationSec: typeof dur === "number" ? dur : 0,
+                updatedAt: incomingTs,
+              };
+            }
+          }
+        }
+      }
+      state.profiles[profileId] = {
+        watchlistIds: nextWatchlist,
+        addonUrls: nextAddons,
+        progress: nextProgress,
+      };
+      state.updatedAt = Date.now();
+      saveSyncState(state);
+      res.writeHead(200, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, profileId, ...state.profiles[profileId] }));
+    } catch (err) {
+      res.writeHead(400, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Bad request" }));
+    }
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/sync/progress") {
+    try {
+      const body = await readJson(req);
+      const profileId = typeof body.profileId === "string" && body.profileId ? body.profileId : "default";
+      const mediaKey = typeof body.mediaKey === "string" ? body.mediaKey : "";
+      if (!mediaKey) throw new Error("mediaKey is required");
+      const state = loadSyncState();
+      if (!state.profiles) state.profiles = {};
+      const current = state.profiles[profileId] || { watchlistIds: [], addonUrls: [], progress: {} };
+      current.progress = current.progress || {};
+      current.progress[mediaKey] = {
+        positionSec: Number(body.positionSec ?? body.positionSeconds ?? 0),
+        durationSec: Number(body.durationSec ?? body.durationSeconds ?? 0),
+        updatedAt: Date.now(),
+      };
+      state.profiles[profileId] = current;
+      state.updatedAt = Date.now();
+      saveSyncState(state);
+      res.writeHead(200, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, profileId, mediaKey, entry: current.progress[mediaKey] }));
+    } catch (err) {
+      res.writeHead(400, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Bad request" }));
+    }
     return;
   }
 
@@ -475,6 +587,112 @@ const server = http.createServer(async (req, res) => {
       if (!res.headersSent) res.writeHead(500, CORS);
       res.end();
     });
+    return;
+  }
+
+  if (req.method === "GET" && reqUrl.pathname === "/api/state/bootstrap") {
+    const profileId = reqUrl.searchParams.get("profile") || "default";
+    const state = loadSyncState();
+    const profileState = state.profiles?.[profileId] || {
+      watchlistIds: [],
+      addonUrls: [],
+      progress: {},
+      account: { displayName: "anupam", handle: "@anupam", accentColor: "#F43F5E" },
+    };
+    res.writeHead(200, { ...CORS, "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: true, profileId, updatedAt: state.updatedAt || Date.now(), ...profileState }));
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/state/bootstrap") {
+    try {
+      const body = await readJson(req);
+      const profileId = typeof body.profileId === "string" && body.profileId ? body.profileId : "default";
+      const state = loadSyncState();
+      if (!state.profiles) state.profiles = {};
+      const current = state.profiles[profileId] || { watchlistIds: [], addonUrls: [], progress: {} };
+      state.profiles[profileId] = {
+        ...current,
+        ...(Array.isArray(body.addonUrls) ? { addonUrls: body.addonUrls.filter((x) => typeof x === "string") } : {}),
+        ...(Array.isArray(body.watchlistIds) ? { watchlistIds: body.watchlistIds.filter((x) => typeof x === "string") } : {}),
+        ...(body.account && typeof body.account === "object" ? { account: body.account } : {}),
+        ...(body.playback && typeof body.playback === "object" ? { playback: body.playback } : {}),
+      };
+      state.updatedAt = Date.now();
+      saveSyncState(state);
+      res.writeHead(200, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, profileId, ...state.profiles[profileId] }));
+    } catch (err) {
+      res.writeHead(400, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Bad request" }));
+    }
+    return;
+  }
+
+  if (req.method === "POST" && reqUrl.pathname === "/api/stream/resolve") {
+    try {
+      const body = await readJson(req);
+      const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+      const infoHash = typeof body.infoHash === "string" ? body.infoHash.trim() : "";
+      const remuxFmp4 = Boolean(body.remuxFmp4);
+      const transcode = Boolean(body.transcode);
+      if (rawUrl) {
+        const validated = validateTarget(rawUrl);
+        if (!remuxFmp4 && !transcode) {
+          res.writeHead(200, { ...CORS, "content-type": "application/json", "X-Argus-Egress-Node": "microcloud" });
+          res.end(JSON.stringify({ ok: true, url: validated, directUrl: validated, kind: "direct" }));
+          return;
+        }
+        const sessionId = randomUUID();
+        const session = {
+          url: validated,
+          audioUrl: null,
+          headers: body.headers && typeof body.headers === "object" ? body.headers : {},
+          fallbackUrls: [],
+          fallbackHeaders: {},
+          transcode,
+          remuxFmp4,
+          createdAt: Date.now(),
+          remuxDir: null,
+          remuxProcess: null,
+        };
+        if (remuxFmp4 && !transcode) {
+          await startRemuxSession(sessionId, session);
+        }
+        sessions.set(sessionId, session);
+        const relPath = remuxFmp4 ? `/remux/${sessionId}/master.m3u8` : `/transcode/${sessionId}`;
+        const proto = req.headers["x-forwarded-proto"] || "http";
+        const hostHeader = req.headers.host || `127.0.0.1:${PORT}`;
+        res.writeHead(200, { ...CORS, "content-type": "application/json", "X-Argus-Egress-Node": "microcloud" });
+        res.end(
+          JSON.stringify({
+            ok: true,
+            session_id: sessionId,
+            url: `${proto}://${hostHeader}${relPath}`,
+            directUrl: validated,
+            kind: remuxFmp4 ? "hls-remux" : "transcode",
+          }),
+        );
+        return;
+      }
+      if (infoHash) {
+        res.writeHead(422, { ...CORS, "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error:
+              "P2P infoHash requires an active debrid addon or the Mac desktop app's built-in torrent engine.",
+            infoHash,
+          }),
+        );
+        return;
+      }
+      res.writeHead(400, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "Provide a stream url or infoHash." }));
+    } catch (err) {
+      res.writeHead(400, { ...CORS, "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Resolve failed" }));
+    }
     return;
   }
 

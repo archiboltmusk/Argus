@@ -7,26 +7,38 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		6B966B7F6B0A0C98805AB7C0 /* ArgusIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC324840771762817C825C9A /* ArgusIOSApp.swift */; };
-		801A1B77044C5BF5CE293ECF /* ArgusPlayerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8BCCA42EE05DC86B0C70AF95 /* ArgusPlayerKit */; };
-		ABFF81B456C95BE6C7AE7222 /* dist-web in Resources */ = {isa = PBXBuildFile; fileRef = 686EF21AF305105920B04B8B /* dist-web */; };
-		A1B2C3D4E5F60718293A4B5C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* Assets.xcassets */; };
+		491FA577AA5E4CCD7669B0C1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 44DED08D1C3622E09B6DDAB2 /* Assets.xcassets */; };
+		614226E21B1DDE83F2095530 /* ArgusPlayerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 149D782DB2CA570EF8DC3B49 /* ArgusPlayerKit */; };
+		6261257EC9B867DC0186C537 /* ArgusTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B45891DF1E461FD36E104E8 /* ArgusTVApp.swift */; };
+		79709D29A32F157ADA1E519F /* ArgusPlayerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1DC8CF9F6F90E13D23E19EB2 /* ArgusPlayerKit */; };
+		8952E26E8C3C30266A8CB461 /* ArgusIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC324840771762817C825C9A /* ArgusIOSApp.swift */; };
+		BB115B9651E2E0F71160EBA4 /* dist-web in Resources */ = {isa = PBXBuildFile; fileRef = 686EF21AF305105920B04B8B /* dist-web */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		188294496385E337AE8A26ED /* apple */ = {isa = PBXFileReference; lastKnownFileType = folder; name = apple; path = .; sourceTree = SOURCE_ROOT; };
+		44DED08D1C3622E09B6DDAB2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		686EF21AF305105920B04B8B /* dist-web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "dist-web"; path = "../dist-web"; sourceTree = SOURCE_ROOT; };
-		E936DF48FBEC8A4951A80CEA /* ArgusIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ArgusIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6B45891DF1E461FD36E104E8 /* ArgusTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgusTVApp.swift; sourceTree = "<group>"; };
+		7F063970DF7D2111CF2FA3FE /* ArgusMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ArgusMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CE86298536E39818F45AC5E6 /* ArgusTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ArgusTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC324840771762817C825C9A /* ArgusIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgusIOSApp.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B5D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		3A0214DBAADF603CC8D25265 /* Frameworks */ = {
+		F1E04A467711B2CBC57391BC /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				801A1B77044C5BF5CE293ECF /* ArgusPlayerKit in Frameworks */,
+				79709D29A32F157ADA1E519F /* ArgusPlayerKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F35C95A456C8634A51118160 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				614226E21B1DDE83F2095530 /* ArgusPlayerKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -37,7 +49,7 @@
 			isa = PBXGroup;
 			children = (
 				FC324840771762817C825C9A /* ArgusIOSApp.swift */,
-				A1B2C3D4E5F60718293A4B5D /* Assets.xcassets */,
+				44DED08D1C3622E09B6DDAB2 /* Assets.xcassets */,
 			);
 			path = ArgusIOS;
 			sourceTree = "<group>";
@@ -45,9 +57,18 @@
 		3FF4E228B52AB51F0CD7304C /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E936DF48FBEC8A4951A80CEA /* ArgusIOS.app */,
+				7F063970DF7D2111CF2FA3FE /* ArgusMobile.app */,
+				CE86298536E39818F45AC5E6 /* ArgusTV.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		7784A740A3DC0270CF1C105B /* ArgusTV */ = {
+			isa = PBXGroup;
+			children = (
+				6B45891DF1E461FD36E104E8 /* ArgusTVApp.swift */,
+			);
+			path = ArgusTV;
 			sourceTree = "<group>";
 		};
 		ACC0E3E71E4D35F1B6462F15 /* Packages */ = {
@@ -72,6 +93,7 @@
 			children = (
 				CCADA80A0E36B7B00CC93071 /* Argus */,
 				2194494C251369C274E37A48 /* ArgusIOS */,
+				7784A740A3DC0270CF1C105B /* ArgusTV */,
 				ACC0E3E71E4D35F1B6462F15 /* Packages */,
 				3FF4E228B52AB51F0CD7304C /* Products */,
 			);
@@ -80,24 +102,43 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		3D8C38186DD1D6E4515316C0 /* ArgusIOS */ = {
+		15E9D8AEB29DA8E6FFC38AD9 /* ArgusMobile */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = EE8C14DB175E4C75FE9CE5F6 /* Build configuration list for PBXNativeTarget "ArgusIOS" */;
+			buildConfigurationList = C4DA69AC509F89C3488653F5 /* Build configuration list for PBXNativeTarget "ArgusMobile" */;
 			buildPhases = (
-				22871233894FB120B7A5C723 /* Sources */,
-				D1EB42BF8EC218811F808DA8 /* Resources */,
-				3A0214DBAADF603CC8D25265 /* Frameworks */,
+				98B35EA8B892D2AB79C89AA1 /* Sources */,
+				B0014B72A0D7F234A2C8582A /* Resources */,
+				F35C95A456C8634A51118160 /* Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = ArgusIOS;
+			name = ArgusMobile;
 			packageProductDependencies = (
-				8BCCA42EE05DC86B0C70AF95 /* ArgusPlayerKit */,
+				149D782DB2CA570EF8DC3B49 /* ArgusPlayerKit */,
 			);
-			productName = ArgusIOS;
-			productReference = E936DF48FBEC8A4951A80CEA /* ArgusIOS.app */;
+			productName = ArgusMobile;
+			productReference = 7F063970DF7D2111CF2FA3FE /* ArgusMobile.app */;
+			productType = "com.apple.product-type.application";
+		};
+		64F2C68713E29C8770263381 /* ArgusTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8949FDBAEB4555FD240CF457 /* Build configuration list for PBXNativeTarget "ArgusTV" */;
+			buildPhases = (
+				5106F6271E0C2BFFCF73134C /* Sources */,
+				F1E04A467711B2CBC57391BC /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ArgusTV;
+			packageProductDependencies = (
+				1DC8CF9F6F90E13D23E19EB2 /* ArgusPlayerKit */,
+			);
+			productName = ArgusTV;
+			productReference = CE86298536E39818F45AC5E6 /* ArgusTV.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -109,7 +150,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
-					3D8C38186DD1D6E4515316C0 = {
+					15E9D8AEB29DA8E6FFC38AD9 = {
+						ProvisioningStyle = Automatic;
+					};
+					64F2C68713E29C8770263381 = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -131,36 +175,93 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				3D8C38186DD1D6E4515316C0 /* ArgusIOS */,
+				15E9D8AEB29DA8E6FFC38AD9 /* ArgusMobile */,
+				64F2C68713E29C8770263381 /* ArgusTV */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		D1EB42BF8EC218811F808DA8 /* Resources */ = {
+		B0014B72A0D7F234A2C8582A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ABFF81B456C95BE6C7AE7222 /* dist-web in Resources */,
-				A1B2C3D4E5F60718293A4B5C /* Assets.xcassets in Resources */,
+				491FA577AA5E4CCD7669B0C1 /* Assets.xcassets in Resources */,
+				BB115B9651E2E0F71160EBA4 /* dist-web in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		22871233894FB120B7A5C723 /* Sources */ = {
+		5106F6271E0C2BFFCF73134C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				6B966B7F6B0A0C98805AB7C0 /* ArgusIOSApp.swift in Sources */,
+				6261257EC9B867DC0186C537 /* ArgusTVApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		98B35EA8B892D2AB79C89AA1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8952E26E8C3C30266A8CB461 /* ArgusIOSApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		54A287D6FFD8FFB5B40E3707 /* Debug */ = {
+		08DD4DE08B093FA69796AA40 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Argus;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.18.4;
+				PRODUCT_BUNDLE_IDENTIFIER = app.argus.tv;
+				PRODUCT_NAME = ArgusTV;
+				SDKROOT = appletvos;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Debug;
+		};
+		0D6CA6ED68C33B4F5C65A669 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Argus;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.18.4;
+				PRODUCT_BUNDLE_IDENTIFIER = app.argus.tv;
+				PRODUCT_NAME = ArgusTV;
+				SDKROOT = appletvos;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Release;
+		};
+		483C29B747ACA645089DF391 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -178,11 +279,37 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.argus.mobile.ios;
 				PRODUCT_NAME = Argus;
 				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		4B97616DEF0BC67DE3A7B157 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ArgusIOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 3.18.4;
+				PRODUCT_BUNDLE_IDENTIFIER = app.argus.mobile.ios;
+				PRODUCT_NAME = Argus;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
 		};
 		64E5770FA4887319C9977886 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -240,7 +367,6 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -296,54 +422,38 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
-		C4CD5007E99BB05FB3D0183B /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = ArgusIOS/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 3.18.4;
-				PRODUCT_BUNDLE_IDENTIFIER = app.argus.mobile.ios;
-				PRODUCT_NAME = Argus;
-				SDKROOT = iphoneos;
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_VERSION = 5.9;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		8949FDBAEB4555FD240CF457 /* Build configuration list for PBXNativeTarget "ArgusTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08DD4DE08B093FA69796AA40 /* Debug */,
+				0D6CA6ED68C33B4F5C65A669 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C4DA69AC509F89C3488653F5 /* Build configuration list for PBXNativeTarget "ArgusMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				483C29B747ACA645089DF391 /* Debug */,
+				4B97616DEF0BC67DE3A7B157 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		CA424954CD5D0AE49DBBFAE1 /* Build configuration list for PBXProject "ArgusIOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				64E5770FA4887319C9977886 /* Debug */,
 				8C546F1DE1619DCEA1FBABB5 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Debug;
-		};
-		EE8C14DB175E4C75FE9CE5F6 /* Build configuration list for PBXNativeTarget "ArgusIOS" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				54A287D6FFD8FFB5B40E3707 /* Debug */,
-				C4CD5007E99BB05FB3D0183B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -358,7 +468,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		8BCCA42EE05DC86B0C70AF95 /* ArgusPlayerKit */ = {
+		149D782DB2CA570EF8DC3B49 /* ArgusPlayerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ArgusPlayerKit;
+		};
+		1DC8CF9F6F90E13D23E19EB2 /* ArgusPlayerKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ArgusPlayerKit;
 		};

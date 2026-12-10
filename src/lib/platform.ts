@@ -35,9 +35,20 @@ export function osClass(): OsClass {
   return cachedOs;
 }
 
+let osDatasetResizeBound = false;
+
 export function applyOsDataset(): void {
   if (typeof document === "undefined") return;
-  document.documentElement.dataset.os = osClass();
+  const sync = () => {
+    document.documentElement.dataset.os = osClass();
+    document.documentElement.dataset.platform = detectExtendedPlatform();
+  };
+  sync();
+  if (!osDatasetResizeBound && typeof window !== "undefined") {
+    osDatasetResizeBound = true;
+    window.addEventListener("resize", sync, { passive: true });
+    window.addEventListener("orientationchange", sync, { passive: true });
+  }
 }
 
 export function isLinuxDesktop(): boolean {
@@ -69,6 +80,17 @@ export function isAndroid(): boolean {
 // be told apart by the strings the WebView carries.
 const TV_UA = /\b(tv|leanback|androidtv|aft[a-z]*|bravia|firetv|googletv|shield|projector|portronics|beem|wanbo|egate|xgimi|nebula|dangbei|formovie|jmgo|alpd|zebronics|magcubic|hy300|hy320|toptro|wimius|aurzen|vankyo|groview|happrun|nexigo|sovmoi|salange)\b/;
 
+interface AndroidNativeDeviceBridge {
+  isTvDevice?: () => boolean;
+  isProjectorDevice?: () => boolean;
+  getSmallestScreenWidthDp?: () => number;
+}
+
+function androidNativeBridge(): AndroidNativeDeviceBridge | null {
+  if (typeof window === "undefined") return null;
+  return ((window as unknown as { ArgusNativePlayer?: AndroidNativeDeviceBridge }).ArgusNativePlayer) ?? null;
+}
+
 let cachedTv: boolean | null = null;
 
 export function isAndroidTv(): boolean {
@@ -77,12 +99,18 @@ export function isAndroidTv(): boolean {
     cachedTv = false;
     return false;
   }
+  const bridge = androidNativeBridge();
+  if (bridge?.isTvDevice?.() === true || bridge?.isProjectorDevice?.() === true) {
+    cachedTv = true;
+    return true;
+  }
   const ua = (navigator.userAgent || "").toLowerCase();
   cachedTv = TV_UA.test(ua) || ua.includes("android tv") || ua.includes("google tv");
   return cachedTv;
 }
 
 export function isSmartProjector(): boolean {
+  if (androidNativeBridge()?.isProjectorDevice?.() === true) return true;
   if (typeof navigator === "undefined") return false;
   const ua = (navigator.userAgent || "").toLowerCase();
   return /projector|portronics|beem|wanbo|egate|xgimi|nebula|dangbei|formovie|jmgo|alpd|zebronics|magcubic|hy300|hy320|toptro|wimius|aurzen|vankyo|groview|happrun|nexigo|sovmoi|salange/i.test(ua);
@@ -263,9 +291,11 @@ export function isApplePlatform(): boolean {
 }
 
 export function isAndroidProjector(): boolean {
+  if (!isAndroid()) return false;
+  if (androidNativeBridge()?.isProjectorDevice?.() === true) return true;
   if (typeof navigator === "undefined") return false;
   const ua = (navigator.userAgent || "").toLowerCase();
-  return isAndroid() && PROJECTOR_UA.test(ua);
+  return PROJECTOR_UA.test(ua);
 }
 
 export function isChromeOS(): boolean {
@@ -299,8 +329,17 @@ export function detectExtendedPlatform(): ExtendedPlatform {
   if (isAndroidTv()) return "android-tv";
   if (isChromeOS()) return "chromeos";
   if (isAndroid()) {
+    const swDp = androidNativeBridge()?.getSmallestScreenWidthDp?.();
+    if (typeof swDp === "number" && swDp > 0) {
+      return swDp >= 600 ? "android-tablet" : "android-phone";
+    }
     if (typeof window !== "undefined") {
-      const minDim = Math.min(window.screen.width, window.screen.height);
+      const innerMin =
+        window.innerWidth > 0 && window.innerHeight > 0
+          ? Math.min(window.innerWidth, window.innerHeight)
+          : 0;
+      const screenMin = Math.min(window.screen.width, window.screen.height);
+      const minDim = innerMin > 0 ? innerMin : screenMin;
       if (minDim >= 600) return "android-tablet";
     }
     return "android-phone";

@@ -1,7 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isAndroid } from "@/lib/platform";
 
 const APP = "Harbor";
-const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && !isAndroid();
 
 let applied = "";
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArgusMark } from "@/components/icons/argus-mark";
 import { ProfileChip } from "@/chrome/sidebar/profile-chip";
 import { useT } from "@/lib/i18n";
+import { isAndroid } from "@/lib/platform";
 import { useSettings } from "@/lib/settings";
 import { useArgusLogo } from "@/lib/argus-logo";
 import { ParentalPinModal } from "@/components/parental-pin-modal";
@@ -33,6 +34,7 @@ export function Sidebar() {
   const hybridBar =
     typeof window !== "undefined" &&
     "__TAURI_INTERNALS__" in window &&
+    !isAndroid() &&
     !settings.useNativeTitleBar &&
     settings.hybridTitleBar;
 

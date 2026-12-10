@@ -16,8 +16,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.DefaultTimeBar
@@ -58,12 +59,116 @@ class ControlArgs {
     var trackId: String? = null
 }
 
+/** PCM audio delay/advance processor for Bluetooth A/V sync offset (positive = delay audio, negative = advance audio). */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class AudioDelayProcessor : androidx.media3.common.audio.BaseAudioProcessor() {
+    @Volatile
+    var delayMs: Long = 0L
+        private set
+
+    private var appliedDelayMs: Long = 0L
+    private var pendingSilenceBytes: Long = 0L
+    private var pendingDropBytes: Long = 0L
+
+    fun setDelayMs(ms: Long) {
+        delayMs = ms.coerceIn(-2000L, 2000L)
+    }
+
+    private fun msToBytes(ms: Long): Long {
+        val frameBytes = inputAudioFormat.bytesPerFrame
+        val rate = inputAudioFormat.sampleRate
+        if (frameBytes <= 0 || rate <= 0) return 0L
+        return ((ms * rate) / 1000L) * frameBytes
+    }
+
+    override fun onConfigure(
+        inputAudioFormat: androidx.media3.common.audio.AudioProcessor.AudioFormat
+    ): androidx.media3.common.audio.AudioProcessor.AudioFormat {
+        return if (androidx.media3.common.util.Util.isEncodingLinearPcm(inputAudioFormat.encoding)) {
+            inputAudioFormat
+        } else {
+            androidx.media3.common.audio.AudioProcessor.AudioFormat.NOT_SET
+        }
+    }
+
+    override fun onFlush() {
+        appliedDelayMs = delayMs
+        if (appliedDelayMs > 0L) {
+            pendingSilenceBytes = msToBytes(appliedDelayMs)
+            pendingDropBytes = 0L
+        } else if (appliedDelayMs < 0L) {
+            pendingDropBytes = msToBytes(-appliedDelayMs)
+            pendingSilenceBytes = 0L
+        } else {
+            pendingSilenceBytes = 0L
+            pendingDropBytes = 0L
+        }
+    }
+
+    override fun onReset() {
+        pendingSilenceBytes = 0L
+        pendingDropBytes = 0L
+        appliedDelayMs = 0L
+    }
+
+    override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
+        val target = delayMs
+        if (target != appliedDelayMs) {
+            val delta = target - appliedDelayMs
+            appliedDelayMs = target
+            if (delta > 0L) {
+                pendingSilenceBytes += msToBytes(delta)
+            } else if (delta < 0L) {
+                pendingDropBytes += msToBytes(-delta)
+            }
+            val cancel = minOf(pendingSilenceBytes, pendingDropBytes)
+            pendingSilenceBytes -= cancel
+            pendingDropBytes -= cancel
+        }
+
+        val frameBytes = inputAudioFormat.bytesPerFrame.coerceAtLeast(1)
+        if (pendingDropBytes > 0L && inputBuffer.hasRemaining()) {
+            val maxDrop = minOf(pendingDropBytes, inputBuffer.remaining().toLong()).toInt()
+            val alignedDrop = (maxDrop / frameBytes) * frameBytes
+            if (alignedDrop > 0) {
+                inputBuffer.position(inputBuffer.position() + alignedDrop)
+                pendingDropBytes -= alignedDrop
+            }
+        }
+
+        val silenceChunk = if (pendingSilenceBytes > 0L) {
+            val raw = pendingSilenceBytes.coerceAtMost(32768L).toInt()
+            (raw / frameBytes) * frameBytes
+        } else {
+            0
+        }
+        val remaining = inputBuffer.remaining()
+        val totalOut = silenceChunk + remaining
+        if (totalOut == 0) return
+
+        val out = replaceOutputBuffer(totalOut)
+        if (silenceChunk > 0) {
+            var left = silenceChunk
+            while (left > 0) {
+                out.put(0.toByte())
+                left--
+            }
+            pendingSilenceBytes -= silenceChunk
+        }
+        if (remaining > 0) {
+            out.put(inputBuffer)
+        }
+        out.flip()
+    }
+}
+
 /** A native surface and remote-friendly controls; video never passes through WebView. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class NativePlaybackSession(private val host: Activity) {
     private var player: ExoPlayer? = null
     private var dialog: Dialog? = null
     private var mediaSession: MediaSession? = null
+    private val audioDelayProcessor = AudioDelayProcessor()
     private var firstFrame = false
     private var error: String? = null
     var onClosed: (() -> Unit)? = null
@@ -90,7 +195,22 @@ class NativePlaybackSession(private val host: Activity) {
                     .setBufferDurationsMs(15000, 50000, 1000, 2000)
                     .setTargetBufferBytes(if (args.projector) 32 * 1024 * 1024 else 64 * 1024 * 1024)
                     .setPrioritizeTimeOverSizeThresholds(false).build()
-                val p = ExoPlayer.Builder(host).setMediaSourceFactory(sources).setLoadControl(buffers).build()
+                val renderers = object : DefaultRenderersFactory(host) {
+                    override fun buildAudioSink(
+                        context: android.content.Context,
+                        enableFloatOutput: Boolean,
+                        enableAudioTrackPlaybackParams: Boolean
+                    ): androidx.media3.exoplayer.audio.AudioSink {
+                        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                            .setAudioProcessors(arrayOf(audioDelayProcessor))
+                            .setEnableFloatOutput(enableFloatOutput)
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                            .build()
+                    }
+                }
+                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                    .setEnableDecoderFallback(true)
+                val p = ExoPlayer.Builder(host, renderers).setMediaSourceFactory(sources).setLoadControl(buffers).build()
                 player = p
                 mediaSession = MediaSession.Builder(host, p).setId(java.util.UUID.randomUUID().toString()).build()
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
@@ -182,6 +302,7 @@ class NativePlaybackSession(private val host: Activity) {
                 "seek" -> p.seekTo((args.value * 1000).toLong().coerceAtLeast(0))
                 "volume" -> p.volume = args.value.toFloat().coerceIn(0f, 1f)
                 "rate" -> p.setPlaybackSpeed(args.value.toFloat().coerceIn(0.25f, 3f))
+                "audioDelay" -> audioDelayProcessor.setDelayMs(Math.round(args.value * 1000.0))
                 "audio", "subtitle" -> {
                     val type = if (args.action == "audio") C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
                     val builder = p.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
@@ -217,6 +338,7 @@ class NativePlaybackSession(private val host: Activity) {
             result.put("durationSec", (p?.duration ?: 0).coerceAtLeast(0) / 1000.0)
             result.put("bufferedSec", (p?.bufferedPosition ?: 0) / 1000.0)
             result.put("speed", p?.playbackParameters?.speed ?: 1f)
+            result.put("audioDelayMs", audioDelayProcessor.delayMs)
             result.put("buffering", p?.playbackState == Player.STATE_BUFFERING)
             result.put("firstFrameReady", firstFrame)
             result.put("videoWidth", p?.videoSize?.width ?: 0)
@@ -247,7 +369,7 @@ class NativePlaybackSession(private val host: Activity) {
 
     private fun more(view: PlayerView) {
         val p = player ?: return
-        val options = mutableListOf("Playback speed", "Picture fit", "Sleep timer", "Copy playback diagnostics")
+        val options = mutableListOf("Playback speed", "Audio sync (Bluetooth delay)", "Picture fit", "Sleep timer", "Copy playback diagnostics")
         if (onChooseSource != null) options.add("Choose another source")
         if (onNextEpisode != null) options.add("Next episode")
         if (onDownload != null) options.add("Download for offline")
@@ -259,6 +381,22 @@ class NativePlaybackSession(private val host: Activity) {
                     android.app.AlertDialog.Builder(host).setTitle("Playback speed")
                         .setSingleChoiceItems(speeds.map { "${it}×" }.toTypedArray(), speeds.indexOfFirst { it == p.playbackParameters.speed }) { dialog, index ->
                             p.setPlaybackSpeed(speeds[index]); dialog.dismiss()
+                        }.show()
+                }
+                "Audio sync (Bluetooth delay)" -> {
+                    val offsets = longArrayOf(-500, -400, -300, -250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250, 300, 400, 500)
+                    val labels = offsets.map { ms ->
+                        when {
+                            ms > 0 -> "+${ms} ms (delay audio)"
+                            ms < 0 -> "${ms} ms (advance audio)"
+                            else -> "0 ms (default)"
+                        }
+                    }.toTypedArray()
+                    val currentIdx = offsets.indexOfFirst { it == audioDelayProcessor.delayMs }
+                    android.app.AlertDialog.Builder(host).setTitle("Audio sync (Bluetooth delay)")
+                        .setSingleChoiceItems(labels, currentIdx) { dialog, index ->
+                            audioDelayProcessor.setDelayMs(offsets[index])
+                            dialog.dismiss()
                         }.show()
                 }
                 "Picture fit" -> android.app.AlertDialog.Builder(host).setTitle("Picture fit")

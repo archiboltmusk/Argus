@@ -7,6 +7,7 @@ import { isWindowsDesktop } from "@/lib/platform";
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 let lastState = "";
+let activeKind = "";
 let lastActionAt = 0;
 let lastPositionSec: number | null = null;
 let lastPositionAt = 0;
@@ -23,6 +24,7 @@ function send(command: string, args?: Record<string, unknown>): void {
 function withdrawSession(): void {
   const wasPublished = lastState !== "";
   lastState = "";
+  activeKind = "";
   lastPositionSec = null;
   lastPositionAt = 0;
   lastPlaying = false;
@@ -109,7 +111,8 @@ export function updateMediaControls(
     }
     return;
   }
-  requestedSession = [playing, title, subtitle, artUrl, durationSec, positionSec, volume];
+  if (_kind) activeKind = _kind;
+  requestedSession = [playing, title, subtitle, artUrl, durationSec, positionSec, volume, _kind, _album];
   if (isWindowsDesktop() && !windowFocused && !playing) {
     withdrawSession();
     return;
@@ -176,12 +179,14 @@ export function notifyMediaSeeked(positionSec: number): void {
   if (lastState) send("media_controls_seeked", { positionSec });
 }
 
-export function clearMediaControls(): void {
+export function clearMediaControls(kind?: string): void {
+  if (kind && activeKind && activeKind !== kind) return;
   if (!isTauri()) {
     if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       navigator.mediaSession.playbackState = "none";
       navigator.mediaSession.metadata = null;
     }
+    activeKind = "";
     return;
   }
   requestedSession = null;

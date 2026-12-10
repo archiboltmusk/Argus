@@ -1,4 +1,5 @@
 import { lazy, Suspense, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { useSafeMode } from "@/lib/self-heal";
 import { useSettings } from "@/lib/settings";
 
 const ExperimentalLiquidGlassSurface = lazy(() =>
@@ -141,8 +142,9 @@ export function ThreeLiquidGlassSurface({
   ...props
 }: LiquidGlassSurfaceProps) {
   const { settings } = useSettings();
+  const safeMode = useSafeMode();
 
-  if (!settings.liquidGlass) {
+  if (!settings.liquidGlass || safeMode) {
     return <PlainSurface {...props} style={style} />;
   }
 

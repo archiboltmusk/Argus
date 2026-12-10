@@ -859,8 +859,8 @@ async fn argus_fetch_inner(
     })
 }
 
-// Friends' reviews are fetched on detail-page load. A Letterboxd challenge must
-// return to the caller instead of opening the "Checking source" window.
+// Friends' reviews and Sports/Esports feeds are fetched in the background on page load.
+// A Cloudflare challenge must return to the caller instead of opening the "Checking source" window.
 const BACKGROUND_PROVIDER_HOSTS: &[&str] = &[
     "api.theintrodb.org",
     "api.introdb.app",
@@ -871,6 +871,20 @@ const BACKGROUND_PROVIDER_HOSTS: &[&str] = &[
     "www.babepedia.com",
     "comet.elfhosted.com",
     "elfhosted.com",
+    "bo3.gg",
+    "api.bo3.gg",
+    "api.opendota.com",
+    "liquipedia.net",
+    "esports-api.lolesports.com",
+    "api.jolpi.ca",
+    "site.api.espn.com",
+    "site.web.api.espn.com",
+    "sports.core.api.espn.com",
+    "www.espn.com",
+    "www.thesportsdb.com",
+    "valorant-api.com",
+    "fortnite-api.com",
+    "www.dota2.com",
 ];
 
 fn solver_host_allowed(host: &str) -> bool {
@@ -878,7 +892,9 @@ fn solver_host_allowed(host: &str) -> bool {
     if host.contains("comet") || host.contains("elfhosted") || host.contains("debrid") || host.contains("torbox") {
         return false;
     }
-    !BACKGROUND_PROVIDER_HOSTS.contains(&host.as_str())
+    !BACKGROUND_PROVIDER_HOSTS
+        .iter()
+        .any(|blocked| host == *blocked || host.ends_with(&format!(".{blocked}")))
 }
 
 fn is_cloudflare_hard_block(body: &str) -> bool {

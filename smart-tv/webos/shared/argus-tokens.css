@@ -1,0 +1,25 @@
+/* AUTO-GENERATED from design-tokens/argus-tokens.json — DO NOT EDIT MANUALLY */
+:root {
+  --argus-bg-canvas: #0F1115;
+  --argus-bg-surface: #171A21;
+  --argus-bg-elevated: #21252E;
+  --argus-bg-glass-tint: #1B1F27;
+  --argus-text-primary: #F5F7FA;
+  --argus-text-secondary: #B3BAC6;
+  --argus-text-muted: #7A8291;
+  --argus-accent-amber: #EAB06B;
+  --argus-accent-amber-pressed: #D4974E;
+  --argus-accent-amber-soft: #EAB06B33;
+  --argus-semantic-success: #4ADE80;
+  --argus-semantic-warning: #FBBF24;
+  --argus-semantic-danger: #F87171;
+  --argus-border-subtle: #FFFFFF1F;
+  --argus-focus-ring: #EAB06B;
+  --argus-tv-safe-v: 27px;
+  --argus-tv-safe-h: 48px;
+  --argus-tv-body-size: 18px;
+  --argus-tv-title-size: 28px;
+  --argus-tv-hero-size: 42px;
+  --argus-tv-card-radius: 16px;
+  --argus-tv-focus-scale: 1.06;
+}

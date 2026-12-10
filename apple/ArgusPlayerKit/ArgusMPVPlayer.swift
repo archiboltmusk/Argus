@@ -153,6 +153,9 @@ public final class ArgusMPVController: ObservableObject {
     @Published public var subtitleSyncMessage: String?
     @Published public var recentSubtitleLines: [String] = []
     @Published public var isPiPRequested = false
+    @Published public var didEndPlayback = false
+    @Published public var skipSegments: [ArgusSkipSegment] = []
+    @Published public var activeSkipSegment: ArgusSkipSegment?
 
     public var isAspectFill: Bool { aspectMode == .fill }
 
@@ -165,6 +168,7 @@ public final class ArgusMPVController: ObservableObject {
     private weak var attachedMetalLayer: CAMetalLayer?
     private var loadStartedAt: Date?
     private var hasLoadedFirstFrame = false
+    private var autoSkippedSegmentIds: Set<String> = []
 
     // AVPlayer fallback state
     private var avPlayer: AVPlayer?
@@ -256,15 +260,38 @@ public final class ArgusMPVController: ObservableObject {
         mpv_set_option_string(handle, "gpu-api", "vulkan")
         mpv_set_option_string(handle, "gpu-context", "moltenvk")
         mpv_set_option_string(handle, "video-rotate", "no")
+        let settings = ArgusSettingsStore.shared
+        hardwareDecodeEnabled = settings.mpvHwdec != "off"
         #if targetEnvironment(simulator)
-        mpv_set_option_string(handle, "hwdec", "auto-safe")
+        mpv_set_option_string(handle, "hwdec", hardwareDecodeEnabled ? "auto-safe" : "no")
         #else
-        mpv_set_option_string(handle, "hwdec", "videotoolbox")
+        mpv_set_option_string(handle, "hwdec", hardwareDecodeEnabled ? "videotoolbox" : "no")
         #endif
         mpv_set_option_string(handle, "target-colorspace-hint", "yes")
-        mpv_set_option_string(handle, "tone-mapping", "st2094-40")
+        mpv_set_option_string(handle, "tone-mapping", settings.playerHdrToSdr ? "st2094-40" : "clip")
         mpv_set_option_string(handle, "tone-mapping-mode", "auto")
         mpv_set_option_string(handle, "audio-channels", "auto-safe")
+        mpv_set_option_string(handle, "sub-font-size", String(settings.subFontSize))
+        if settings.subStyle == "box" {
+            subtitleBoxEnabled = true
+            mpv_set_option_string(handle, "sub-back-color", "#99000000")
+            mpv_set_option_string(handle, "sub-border-size", "1.5")
+        }
+        if settings.videoDeband { mpv_set_option_string(handle, "deband", "yes") }
+        if settings.videoSharpen { mpv_set_option_string(handle, "sharpen", "0.28") }
+        if settings.audioNightMode {
+            mpv_set_option_string(handle, "af", "lavfi=[acompressor=threshold=-20dB:ratio=4:attack=5:release=50]")
+        } else if settings.audioNormalize {
+            mpv_set_option_string(handle, "af", "lavfi=[loudnorm]")
+        }
+        if settings.playerAnime4k {
+            upscaleMode = .anime4k
+            mpv_set_option_string(handle, "scale", "ewa_lanczos4sharpest")
+            mpv_set_option_string(handle, "cscale", "mitchell")
+            mpv_set_option_string(handle, "deband", "yes")
+            let mode = settings.playerAnime4kMode
+            mpv_set_option_string(handle, "sharpen", (mode == "AA" || mode == "A+A") ? "0.7" : "0.55")
+        }
         mpv_set_option_string(handle, "sub-auto", "fuzzy")
         mpv_set_option_string(handle, "keep-open", "yes")
         mpv_set_option_string(handle, "cache", "yes")
@@ -330,6 +357,10 @@ public final class ArgusMPVController: ObservableObject {
         subtitleSyncMessage = nil
         recentSubtitleLines = []
         isPiPRequested = false
+        didEndPlayback = false
+        skipSegments = []
+        activeSkipSegment = nil
+        autoSkippedSegmentIds.removeAll()
         loadedExternalSubUrls.removeAll()
         errorMessage = nil
         errorCode = nil
@@ -342,12 +373,38 @@ public final class ArgusMPVController: ObservableObject {
         teardownAVFallback()
         preburstStream(urlString: request.url)
 
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let segs = await ArgusSkipIntroService.fetchSegments(
+                mediaId: request.mediaId,
+                mediaType: request.mediaType,
+                chapters: self.chapters
+            )
+            if self.lastRequest?.id == request.id, !segs.isEmpty {
+                self.skipSegments = segs
+            }
+        }
+        if let mid = request.mediaId, !mid.isEmpty {
+            let mType = request.mediaType ?? "movie"
+            Task {
+                await ArgusTrackerService.shared.scrobbleTrakt(action: "start", imdbId: mid, mediaType: mType, progressPercent: 0)
+                await ArgusTrackerService.shared.scrobbleSimkl(action: "start", imdbId: mid, mediaType: mType, progressPercent: 0)
+            }
+        }
+
         guard let mpv else {
             pendingRequest = request
             return
         }
 
         applyPreInitOptions(handle: mpv, request: request)
+        let settings = ArgusSettingsStore.shared
+        if abs(settings.defaultPlaybackSpeed - 1.0) > 0.01 {
+            setSpeed(settings.defaultPlaybackSpeed)
+        }
+        if settings.subtitlesOffByDefault {
+            mpv_set_property_string(mpv, "sid", "no")
+        }
         command(mpv, ["loadfile", request.url, "replace"])
         if let sub = request.subtitleUrl, !sub.isEmpty, !loadedExternalSubUrls.contains(sub) {
             loadedExternalSubUrls.insert(sub)
@@ -440,6 +497,7 @@ public final class ArgusMPVController: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.isPaused = true
+                self?.didEndPlayback = true
             }
         }
     }
@@ -519,11 +577,13 @@ public final class ArgusMPVController: ObservableObject {
             avPlayer.play()
             isPaused = false
             updateNowPlayingInfo()
+            triggerScrobble("start")
             return
         }
         guard let mpv else { return }
         var flag: Int32 = 0
         mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag)
+        triggerScrobble("start")
     }
 
     public func pause() {
@@ -531,11 +591,33 @@ public final class ArgusMPVController: ObservableObject {
             avPlayer.pause()
             isPaused = true
             updateNowPlayingInfo()
+            triggerScrobble("pause")
             return
         }
         guard let mpv else { return }
         var flag: Int32 = 1
         mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag)
+        triggerScrobble("pause")
+    }
+
+    public func loadExternalSubtitle(url: String, label: String) {
+        guard let mpv, !url.isEmpty else { return }
+        if !loadedExternalSubUrls.contains(url) {
+            loadedExternalSubUrls.insert(url)
+            command(mpv, ["sub-add", url, "select"])
+        }
+        refreshTracks()
+        showSubtitleSync("Loaded: \(label)")
+    }
+
+    private func triggerScrobble(_ action: String) {
+        guard let req = lastRequest, let mid = req.mediaId, !mid.isEmpty else { return }
+        let mType = req.mediaType ?? "movie"
+        let pct = durationSeconds > 0 ? (positionSeconds / durationSeconds) * 100.0 : 0
+        Task {
+            await ArgusTrackerService.shared.scrobbleTrakt(action: action, imdbId: mid, mediaType: mType, progressPercent: pct)
+            await ArgusTrackerService.shared.scrobbleSimkl(action: action, imdbId: mid, mediaType: mType, progressPercent: pct)
+        }
     }
 
     public func seek(to seconds: Double) {
@@ -823,9 +905,18 @@ public final class ArgusMPVController: ObservableObject {
             list.append(ArgusChapter(id: idx, title: title, timeSeconds: max(0, time)))
         }
         chapters = list
+        let chapterSegs = ArgusSkipIntroService.extractFromChapters(list)
+        if !chapterSegs.isEmpty {
+            var merged = skipSegments
+            for seg in chapterSegs where !merged.contains(where: { $0.kind == seg.kind }) {
+                merged.append(seg)
+            }
+            skipSegments = merged.sorted { $0.startSec < $1.startSec }
+        }
     }
 
     public func stop() {
+        triggerScrobble("stop")
         generationCounter.advance()
         clearRemoteCommands()
         teardownAVFallback()
@@ -881,19 +972,26 @@ public final class ArgusMPVController: ObservableObject {
     }
 
     private func applyPreInitOptions(handle: OpaquePointer, request: ArgusPlaybackRequest) {
+        let settings = ArgusSettingsStore.shared
         if request.startPositionMs > 0 {
             let startSec = String(format: "%.3f", request.startPositionMs / 1000.0)
             mpv_set_option_string(handle, "start", startSec)
         }
-        if let alang = request.preferredAudioLang, !alang.isEmpty {
+        let alang = (request.preferredAudioLang?.isEmpty == false ? request.preferredAudioLang! : settings.preferredAudioLangs)
+        if !alang.isEmpty {
             mpv_set_option_string(handle, "alang", alang)
         }
-        if let slang = request.preferredSubLang, !slang.isEmpty {
+        let slang = (request.preferredSubLang?.isEmpty == false ? request.preferredSubLang! : settings.preferredSubLangs)
+        if !slang.isEmpty {
             mpv_set_option_string(handle, "slang", slang)
         }
         if request.subtitleDelaySeconds != 0 {
             let delay = String(format: "%.3f", request.subtitleDelaySeconds)
             mpv_set_option_string(handle, "sub-delay", delay)
+        }
+        if settings.audioOutputLatencyMs != 0 {
+            let aDelay = String(format: "%.3f", Double(settings.audioOutputLatencyMs) / 1000.0)
+            mpv_set_option_string(handle, "audio-delay", aDelay)
         }
     }
 
@@ -948,14 +1046,21 @@ public final class ArgusMPVController: ObservableObject {
                           let name = prop.name.map({ String(cString: $0) }) {
                     self.handlePropertyChange(name: name, prop: prop)
                 } else if event.event_id == MPV_EVENT_END_FILE,
-                          let endInfo = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee,
-                          endInfo.reason == MPV_END_FILE_REASON_ERROR {
-                    let code = endInfo.error
-                    Task { @MainActor [weak self] in
-                        guard let self, !self.usingAVFallback else { return }
-                        self.isBuffering = false
-                        self.errorCode = code
-                        self.errorMessage = self.friendlyMpvError(code: code)
+                          let endInfo = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee {
+                    if endInfo.reason == MPV_END_FILE_REASON_ERROR {
+                        let code = endInfo.error
+                        Task { @MainActor [weak self] in
+                            guard let self, !self.usingAVFallback else { return }
+                            self.isBuffering = false
+                            self.errorCode = code
+                            self.errorMessage = self.friendlyMpvError(code: code)
+                        }
+                    } else if endInfo.reason == MPV_END_FILE_REASON_EOF {
+                        Task { @MainActor [weak self] in
+                            guard let self, !self.usingAVFallback else { return }
+                            self.isBuffering = false
+                            self.didEndPlayback = true
+                        }
                     }
                 }
             }
@@ -988,6 +1093,21 @@ public final class ArgusMPVController: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, !self.usingAVFallback else { return }
                     self.positionSeconds = max(0, val)
+                    let seg = self.skipSegments.first(where: { $0.contains(self.positionSeconds) })
+                    if self.activeSkipSegment?.id != seg?.id {
+                        self.activeSkipSegment = seg
+                    }
+                    if let seg, !self.autoSkippedSegmentIds.contains(seg.id) {
+                        let s = ArgusSettingsStore.shared
+                        let shouldAuto = (seg.kind == .intro && s.autoSkipIntro)
+                            || (seg.kind == .recap && s.autoSkipRecap)
+                            || (seg.kind == .outro && s.autoSkipOutro)
+                        if shouldAuto {
+                            self.autoSkippedSegmentIds.insert(seg.id)
+                            self.seek(to: seg.endSec)
+                            self.showSubtitleSync("Auto-skipped \(seg.kind.rawValue)")
+                        }
+                    }
                 }
             }
         case "duration":
@@ -1015,12 +1135,15 @@ public final class ArgusMPVController: ObservableObject {
         case "sub-text":
             if prop.format == MPV_FORMAT_STRING,
                let cStr = prop.data?.assumingMemoryBound(to: UnsafePointer<CChar>?.self).pointee {
-                let cleaned = String(cString: cStr)
+                var cleaned = String(cString: cStr)
                     .replacingOccurrences(of: "\n", with: " ")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !cleaned.isEmpty else { return }
                 Task { @MainActor [weak self] in
                     guard let self, !self.usingAVFallback else { return }
+                    if ArgusSettingsStore.shared.subHideSdh {
+                        cleaned = ArgusSubtitleService.stripSDHCues(cleaned)
+                    }
+                    guard !cleaned.isEmpty else { return }
                     if self.recentSubtitleLines.last != cleaned {
                         self.recentSubtitleLines.append(cleaned)
                         if self.recentSubtitleLines.count > 5 {
@@ -1146,6 +1269,7 @@ private final class ArgusMetalLayer: CAMetalLayer {
         }
     }
 
+    #if !os(tvOS) && !os(watchOS)
     override var wantsExtendedDynamicRangeContent: Bool {
         get { super.wantsExtendedDynamicRangeContent }
         set {
@@ -1158,6 +1282,7 @@ private final class ArgusMetalLayer: CAMetalLayer {
             }
         }
     }
+    #endif
 }
 
 private final class ArgusMetalHostView: UIView {
@@ -1184,7 +1309,11 @@ private final class ArgusMetalHostView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        #if os(visionOS)
+        let scale: CGFloat = 2.0
+        #else
         let scale = window?.screen.nativeScale ?? window?.screen.scale ?? UIScreen.main.nativeScale
+        #endif
         let sizeChanged = abs(bounds.width - lastLayoutSize.width) > 0.5 || abs(bounds.height - lastLayoutSize.height) > 0.5
         let scaleChanged = abs(scale - lastScale) > 0.01
 
@@ -1221,16 +1350,22 @@ public struct ArgusMPVMetalView: UIViewRepresentable {
     public func makeUIView(context: Context) -> UIView {
         let view = ArgusMetalHostView()
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        #if os(visionOS)
+        view.metalLayer.contentsScale = 2.0
+        #else
         view.metalLayer.contentsScale = UIScreen.main.nativeScale
+        #endif
         #if targetEnvironment(simulator)
         view.metalLayer.pixelFormat = .bgra8Unorm
         view.metalLayer.colorspace = CGColorSpaceCreateDeviceRGB()
         #else
         view.metalLayer.pixelFormat = .rgba16Float
+        #if os(iOS)
         if #available(iOS 16.0, *) {
             view.metalLayer.wantsExtendedDynamicRangeContent = true
             view.metalLayer.edrMetadata = CAEDRMetadata.hdr10(minLuminance: 0.0001, maxLuminance: 1000.0, opticalOutputScale: 100.0)
         }
+        #endif
         if let pq = CGColorSpace(name: CGColorSpace.itur_2100_PQ) {
             view.metalLayer.colorspace = pq
         }
@@ -1337,10 +1472,15 @@ public struct ArgusMPVMetalView: NSViewRepresentable {
 public struct ArgusMPVPlayerView: View {
     public let request: ArgusPlaybackRequest
     public let handoffHost: String?
+    public let upNextTitle: String?
+    public let onPlayNext: (() -> Void)?
     public let onProgress: ((Double, Double) -> Void)?
+    public let onEnded: (() -> Void)?
+    public let onError: ((String) -> Void)?
     public let onClose: () -> Void
 
     @StateObject private var controller = ArgusMPVController()
+    @ObservedObject private var watchTogether = ArgusWatchTogetherService.shared
     @State private var showHud = true
     @State private var isLocked = false
     @State private var showRemainingTime = false
@@ -1361,6 +1501,14 @@ public struct ArgusMPVPlayerView: View {
     @State private var skipRippleForward: Bool?
     @State private var showStreamStats = false
     @State private var showInfoSheet = false
+    @State private var showSubSearchSheet = false
+    @State private var subSearchResults: [ArgusExternalSubtitle] = []
+    @State private var isSearchingSubs = false
+    @State private var showWatchTogetherSheet = false
+    @State private var watchRoomInput = ""
+    @State private var watchChatInput = ""
+    @State private var upNextCountdown: Int?
+    @State private var upNextTask: Task<Void, Never>?
     @AppStorage("argus.player.startInLandscape") private var startInLandscape = true
 
     private let accent = Color.white
@@ -1368,12 +1516,20 @@ public struct ArgusMPVPlayerView: View {
     public init(
         request: ArgusPlaybackRequest,
         handoffHost: String? = nil,
+        upNextTitle: String? = nil,
+        onPlayNext: (() -> Void)? = nil,
         onProgress: ((Double, Double) -> Void)? = nil,
+        onEnded: (() -> Void)? = nil,
+        onError: ((String) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self.request = request
         self.handoffHost = handoffHost
+        self.upNextTitle = upNextTitle
+        self.onPlayNext = onPlayNext
         self.onProgress = onProgress
+        self.onEnded = onEnded
+        self.onError = onError
         self.onClose = onClose
     }
 
@@ -1592,6 +1748,36 @@ public struct ArgusMPVPlayerView: View {
                     hudOverlay(geo: geo).transition(.opacity)
                 }
 
+                if let seg = controller.activeSkipSegment, controller.errorMessage == nil, !isLocked {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            Button {
+                                controller.seek(to: seg.endSec)
+                                triggerHaptic()
+                                flashSeekToast("Skipped \(seg.kind.rawValue)")
+                                revealHud()
+                            } label: {
+                                Label(seg.kind.buttonTitle, systemImage: "forward.end.fill")
+                                    .font(.callout.weight(.bold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 10)
+                                    .background(Color.white, in: Capsule())
+                                    .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+                            }
+                            .padding(.trailing, 24)
+                            .padding(.bottom, showHud ? (geo.size.width > geo.size.height ? 104 : 148) : 36)
+                        }
+                    }
+                    .transition(.scale.combined(with: .opacity))
+                }
+
+                if let countdown = upNextCountdown, let nextTitle = upNextTitle {
+                    upNextOverlay(title: nextTitle, countdown: countdown)
+                }
+
                 #if os(iOS)
                 HStack(spacing: 0) {
                     Button("") { controller.togglePlayPause(); revealHud() }
@@ -1635,9 +1821,29 @@ public struct ArgusMPVPlayerView: View {
             if paused { hideTask?.cancel(); showHud = true }
             else { scheduleHudAutoHide() }
         }
+        .onReceive(controller.$didEndPlayback) { ended in
+            if ended {
+                onProgress?(controller.positionSeconds, controller.durationSeconds)
+                if upNextTitle != nil, onPlayNext != nil, ArgusSettingsStore.shared.autoPlayNextEpisode {
+                    startUpNextCountdown()
+                } else {
+                    onEnded?()
+                }
+            }
+        }
+        .onReceive(controller.$errorMessage) { err in
+            if let err, !err.isEmpty {
+                onError?(err)
+            }
+        }
+        .onChange(of: request.id) { _ in
+            cancelUpNext()
+            controller.load(request: request)
+        }
         .onDisappear {
             hideTask?.cancel()
             sleepTask?.cancel()
+            cancelUpNext()
             #if os(iOS)
             setOrientation(landscape: false)
             #endif
@@ -1646,6 +1852,12 @@ public struct ArgusMPVPlayerView: View {
         }
         .sheet(isPresented: $showInfoSheet) {
             infoSheetView
+        }
+        .sheet(isPresented: $showSubSearchSheet) {
+            subSearchSheetView
+        }
+        .sheet(isPresented: $showWatchTogetherSheet) {
+            watchTogetherSheetView
         }
     }
 
@@ -2118,6 +2330,17 @@ public struct ArgusMPVPlayerView: View {
                                 .background(.white.opacity(0.10), in: Circle())
                         }
 
+                        Button {
+                            showWatchTogetherSheet = true
+                            revealHud()
+                        } label: {
+                            Image(systemName: watchTogether.activeRoomCode != nil ? "person.2.fill" : "person.2")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(watchTogether.activeRoomCode != nil ? .green : .white.opacity(0.9))
+                                .frame(width: 32, height: 32)
+                                .background(.white.opacity(watchTogether.activeRoomCode != nil ? 0.22 : 0.10), in: Circle())
+                        }
+
                         if let host = resolvedHandoffHost {
                             Button { Task { await sendHandoff(to: host) } } label: {
                                 Image(systemName: "tv.and.mediabox")
@@ -2550,6 +2773,13 @@ public struct ArgusMPVPlayerView: View {
                                 Button("Position Normal") { controller.setSubtitlePosition(100) }
                                 Button("Position Raised") { controller.setSubtitlePosition(92) }
                                 Button("Position High") { controller.setSubtitlePosition(84) }
+                                Divider()
+                                Button {
+                                    showSubSearchSheet = true
+                                    Task { await runSubtitleSearch() }
+                                } label: {
+                                    Label("Search Online Subtitles...", systemImage: "magnifyingglass")
+                                }
                             } label: {
                                 Label("Subtitles", systemImage: "captions.bubble")
                                     .font(.caption.weight(.semibold))
@@ -2814,6 +3044,237 @@ public struct ArgusMPVPlayerView: View {
             return String(format: "%.1f MB/s", mb)
         }
         return String(format: "%.0f KB/s", bytesPerSec / 1024.0)
+    }
+
+    private func runSubtitleSearch() async {
+        isSearchingSubs = true
+        let langs = ArgusSettingsStore.shared.preferredSubLangs
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let results = await ArgusSubtitleService.searchSubtitles(
+            mediaId: request.mediaId,
+            mediaType: request.mediaType,
+            preferredLangs: langs.isEmpty ? ["eng"] : langs
+        )
+        subSearchResults = results
+        isSearchingSubs = false
+    }
+
+    private func startUpNextCountdown() {
+        cancelUpNext()
+        upNextCountdown = 8
+        upNextTask = Task { @MainActor in
+            while let current = upNextCountdown, current > 0, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                if let val = upNextCountdown { upNextCountdown = val - 1 }
+            }
+            if !Task.isCancelled {
+                upNextCountdown = nil
+                onPlayNext?()
+            }
+        }
+    }
+
+    private func cancelUpNext() {
+        upNextTask?.cancel()
+        upNextTask = nil
+        upNextCountdown = nil
+    }
+
+    private func upNextOverlay(title: String, countdown: Int) -> some View {
+        VStack {
+            Spacer()
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("UP NEXT IN \(countdown)S")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.65))
+                    Text(title)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button("Cancel") { cancelUpNext(); onEnded?() }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.white.opacity(0.14), in: Capsule())
+                Button {
+                    cancelUpNext()
+                    onPlayNext?()
+                } label: {
+                    Label("Play Now", systemImage: "play.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.white, in: Capsule())
+                }
+            }
+            .padding(16)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+            .padding(.horizontal, 24)
+            .padding(.bottom, 36)
+        }
+    }
+
+    @ViewBuilder
+    private var subSearchSheetView: some View {
+        NavigationStack {
+            Group {
+                if isSearchingSubs {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Searching OpenSubtitles & Wyzie...")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if subSearchResults.isEmpty {
+                    if #available(iOS 17.0, tvOS 17.0, *) {
+                        ContentUnavailableView("No Subtitles Found", systemImage: "captions.bubble", description: Text("Ensure IMDb ID is available or try another language in Settings."))
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "captions.bubble")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                            Text("No Subtitles Found")
+                                .font(.headline)
+                            Text("Ensure IMDb ID is available or try another language in Settings.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding()
+                    }
+                } else {
+                    List(subSearchResults) { sub in
+                        Button {
+                            controller.loadExternalSubtitle(url: sub.url, label: sub.lang)
+                            showSubSearchSheet = false
+                            revealHud()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(sub.lang)
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(sub.source + (sub.isSDH ? " · SDH" : ""))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.down.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Online Subtitles")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showSubSearchSheet = false }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var watchTogetherSheetView: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                if let code = watchTogether.activeRoomCode {
+                    VStack(spacing: 8) {
+                        Text("Room Code: \(code)")
+                            .font(.title3.weight(.bold).monospaced())
+                        Text(watchTogether.isHost ? "Hosting · \(watchTogether.participantCount) watching" : "Synced · \(watchTogether.participantCount) watching")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Button("Sync Position") {
+                                watchTogether.broadcastState(title: request.title, mediaId: request.mediaId ?? "", positionSeconds: controller.positionSeconds, isPaused: controller.isPaused)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Leave Room", role: .destructive) {
+                                watchTogether.leaveRoom()
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+
+                    List(watchTogether.messages) { msg in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(msg.sender).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                            Text(msg.text).font(.subheadline)
+                        }
+                    }
+                    .listStyle(.plain)
+
+                    HStack(spacing: 8) {
+                        TextField("Message room...", text: $watchChatInput)
+                            #if !os(tvOS)
+                            .textFieldStyle(.roundedBorder)
+                            #endif
+                        Button("Send") {
+                            let text = watchChatInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { return }
+                            watchChatInput = ""
+                            watchTogether.sendChat(text)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                } else {
+                    VStack(spacing: 14) {
+                        Image(systemName: "person.2.wave.2.fill")
+                            .font(.largeTitle)
+                        Text("Watch Together")
+                            .font(.headline)
+                        Text("Create a room to share a code or join a friend's playback session.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("Create Room") {
+                            _ = watchTogether.createRoom(title: request.title, mediaId: request.mediaId ?? "")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Divider()
+                        HStack(spacing: 8) {
+                            TextField("6-char code", text: $watchRoomInput)
+                                #if !os(tvOS)
+                                .textFieldStyle(.roundedBorder)
+                                #endif
+                            Button("Join") {
+                                let c = watchRoomInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                                guard !c.isEmpty else { return }
+                                watchTogether.joinRoom(code: c)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    .padding()
+                }
+            }
+            .padding()
+            .navigationTitle("Watch Together")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showWatchTogetherSheet = false }
+                }
+            }
+        }
     }
 
     private func formatTime(_ totalSeconds: Double) -> String {

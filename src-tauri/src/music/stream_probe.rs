@@ -1,4 +1,4 @@
-use super::MusicStream;
+use super::{MusicStream, MusicVideoStream};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -63,6 +63,42 @@ pub(super) async fn validate_stream(stream: MusicStream) -> Result<MusicStream, 
             "YouTube rejected the audio stream (HTTP {}). Please retry or choose another source.",
             status.as_u16()
         ));
+    }
+    Ok(stream)
+}
+
+/// An extracted URL is not evidence that the CDN will serve it. Validate
+/// both split renditions using the same opening range as the player.
+pub(super) async fn validate_video_stream(stream: MusicVideoStream) -> Result<MusicVideoStream, String> {
+    let check = |url: String| MusicStream {
+        url,
+        mime_type: String::new(),
+        bitrate: 0,
+        http_headers: stream.http_headers.clone(),
+    };
+    let video = check(stream.url.clone());
+    let audio = stream.audio_url.clone().map(check);
+    let (picture_status, audio_status) = tokio::join!(
+        stream_status(&video),
+        async {
+            match audio.as_ref() {
+                Some(audio) => stream_status(audio).await.map(Some),
+                None => Ok(None),
+            }
+        },
+    );
+    if matches!(&picture_status, Ok(status) if status.as_u16() == 429)
+        || matches!(&audio_status, Ok(Some(status)) if status.as_u16() == 429)
+    {
+        return Err("YouTube rejected the video stream (HTTP 429).".into());
+    }
+    for status in std::iter::once(picture_status?).chain(audio_status?) {
+        if !matches!(status.as_u16(), 200 | 206) {
+            return Err(format!(
+                "YouTube rejected the video stream (HTTP {}). Please retry or choose another source.",
+                status.as_u16()
+            ));
+        }
     }
     Ok(stream)
 }

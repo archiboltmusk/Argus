@@ -2,7 +2,7 @@ import { useState } from "react";
 import { LoaderCircle } from "@/components/icons/music-icons";
 import { useT } from "@/lib/i18n";
 import { connectSource, disconnectSource } from "@/lib/music/catalog";
-import { openYouTubeMusic } from "@/lib/music/ytmusic";
+import { closeYouTubeMusic, openYouTubeMusic } from "@/lib/music/ytmusic";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "./buttons";
 
 function errorText(reason: unknown): string {
@@ -40,6 +40,7 @@ export function YouTubeMusicAccount({
       .then(() => {
         onRefresh();
         window.dispatchEvent(new Event("harbor:music-library-changed"));
+        void closeYouTubeMusic().catch(() => {});
       })
       .catch((reason) => setFailure(errorText(reason)))
       .finally(() => setBusy(null));

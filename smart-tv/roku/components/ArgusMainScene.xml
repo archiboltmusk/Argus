@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ArgusMainScene" extends="Scene">
+  <script type="text/brightscript" uri="pkg:/source/ArgusTokens.brs" />
+  <script type="text/brightscript" uri="pkg:/components/ArgusMainScene.brs" />
+  <children>
+    <Rectangle id="bgCanvas" width="1920" height="1080" color="0x111216FF" />
+
+    <!-- Floating Liquid Glass Header Bar -->
+    <Rectangle id="headerGlass" translation="[96, 36]" width="1728" height="64" color="0x121622E0" />
+    <Rectangle id="headerGlassBorder" translation="[96, 36]" width="1728" height="1" color="0xFFFFFF26" />
+    <Label id="headerTitle" translation="[124, 52]" text="ARGUS" color="0xEAB06BFF" font="font:LargeBoldSystemFont" />
+    <Label id="watchlistBadge" translation="[310, 58]" text="Watchlist (0)" color="0xF6F7FAFF" font="font:SmallBoldSystemFont" />
+    <Label id="statusLabel" translation="[500, 58]" text="Loading catalog..." color="0xB5B8C0FF" font="font:SmallSystemFont" />
+
+    <!-- Hero Spotlight Banner -->
+    <Group id="heroPanel" translation="[96, 120]">
+      <Rectangle id="heroBg" width="1728" height="360" color="0x1A1B20FF" />
+      <Poster id="heroPoster" width="1728" height="360" loadDisplayMode="scaleToZoom" />
+      <Rectangle id="heroScrim" width="1728" height="360" color="0x111216A8" />
+      <Rectangle id="heroBorder" width="1728" height="2" color="0xFFFFFF26" />
+
+      <Rectangle id="heroFeaturedBg" translation="[40, 36]" width="136" height="32" color="0xEAB06BFF" />
+      <Label id="heroFeaturedLabel" translation="[54, 42]" text="FEATURED" color="0x111216FF" font="font:SmallestBoldSystemFont" />
+      <Label id="heroMetaLabel" translation="[196, 42]" text="4K · HDR · ★ 8.4" color="0xEAB06BFF" font="font:SmallBoldSystemFont" />
+
+      <Label id="heroTitle" translation="[40, 88]" width="1100" text="Big Buck Bunny" color="0xF6F7FAFF" font="font:LargeBoldSystemFont" />
+      <Label id="heroDesc" translation="[40, 148]" width="1000" height="76" wrap="true" maxLines="2" text="A giant rabbit with a heart bigger than himself faces three bullying rodents in this open-source animated classic." color="0xB5B8C0FF" font="font:SmallSystemFont" />
+
+      <!-- Hero Focusable Action Pills -->
+      <Group id="heroPlayGroup" translation="[40, 260]">
+        <Rectangle id="heroPlayBg" width="210" height="56" color="0xF6F7FAFF" />
+        <Label id="heroPlayLabel" translation="[0, 15]" width="210" horizAlign="center" text="▶ Play Now" color="0x111216FF" font="font:SmallBoldSystemFont" />
+      </Group>
+      <Group id="heroWatchlistGroup" translation="[270, 260]">
+        <Rectangle id="heroWatchlistBg" width="240" height="56" color="0x121622E0" />
+        <Label id="heroWatchlistLabel" translation="[0, 15]" width="240" horizAlign="center" text="+ Watchlist" color="0xF6F7FAFF" font="font:SmallBoldSystemFont" />
+      </Group>
+    </Group>
+
+    <RowList
+      id="mediaRowList"
+      translation="[96, 510]"
+      itemComponentName="SimplePosterItem"
+      numRows="2"
+      itemSize="[1728, 250]"
+      rowItemSize="[[220, 210]]"
+      rowItemSpacing="[[24, 0]]"
+      showRowLabel="[true]"
+      rowLabelColor="0xF6F7FAFF"
+      focusBitmapBlendColor="0xEAB06BFF" />
+
+    <Video id="videoPlayer" width="1920" height="1080" visible="false" />
+
+    <!-- Glassmorphic Player HUD -->
+    <Group id="playerHud" translation="[96, 920]" visible="false">
+      <Rectangle id="playerHudBg" width="1728" height="108" color="0x121622E0" />
+      <Rectangle id="playerHudBorder" width="1728" height="2" color="0xFFFFFF26" />
+      <Label id="playerHudTitle" translation="[36, 22]" width="1200" text="Now Playing" color="0xF6F7FAFF" font="font:MediumBoldSystemFont" />
+      <Label id="playerHudStatus" translation="[36, 62]" width="800" text="Playing" color="0xEAB06BFF" font="font:SmallBoldSystemFont" />
+      <Label id="playerHudHint" translation="[1240, 40]" width="452" horizAlign="right" text="OK: Play/Pause · Back: Return" color="0xB5B8C0FF" font="font:SmallSystemFont" />
+    </Group>
+  </children>
+</component>

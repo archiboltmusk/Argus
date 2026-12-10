@@ -1099,7 +1099,11 @@ export function warmMusicSourceCache(track: MusicTrack): void {
 
 /** The initial recommendation fetch owns its session before asynchronous work starts.
  * Unlike Surprise Me, individual queue edits preserve this session and its existing tracks. */
-function startRecommendationQueue(track: MusicTrack, playlist?: MusicTrack[]): void {
+function startRecommendationQueue(
+  track: MusicTrack,
+  playlist?: MusicTrack[],
+  activateImmediately = false,
+): void {
   let controller: RecommendationContinuation | null = null;
   let unsubscribe = () => {};
   let unsubscribeTransport = () => {};
@@ -1277,6 +1281,16 @@ function startRecommendationQueue(track: MusicTrack, playlist?: MusicTrack[]): v
     unsubscribeTransport = subscribeTransport(check);
     unsubscribeAutoplay = subscribePlaylistAutoplay(check);
     check();
+    return;
+  }
+  if (activateImmediately) {
+    generated = true;
+    controller.activate();
+    const check = () => {
+      void controller?.request();
+    };
+    unsubscribe = subscribeMusic(check);
+    unsubscribeTransport = subscribeTransport(check);
     return;
   }
   void fillSingleSongQueue(track, {
@@ -2090,13 +2104,14 @@ export function nextMusic(auto = false): void {
       !hasMusicQueueAutomation() &&
       !followingListenHost &&
       !ownsMusicVideo() &&
-      playlistAutoplayEligible(
-        getMusicPlaybackOrigin(),
-        getMusicTransport().repeat,
-        playlistAutoplayEnabled(),
-      )
-    )
-      startRecommendationQueue(state.current, playlistAutoplaySeeds ?? playlistSeeds(state.queue));
+      playlistAutoplayEnabled() &&
+      getMusicTransport().repeat === "off" &&
+      state.current.mediaKind !== "video"
+    ) {
+      if (isPlaylistOrigin(getMusicPlaybackOrigin()))
+        startRecommendationQueue(state.current, playlistAutoplaySeeds ?? playlistSeeds(state.queue));
+      else startRecommendationQueue(state.current, undefined, true);
+    }
     const controller = recommendationContinuation;
     if (auto && controller && pendingRecommendationEnd === playRequest) return;
     const refill = auto ? controller?.request(true) : null;

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { close, minimize, toggleMaximize, useMaximized } from "@/lib/window";
+import { isAndroid } from "@/lib/platform";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
 
@@ -9,7 +10,7 @@ export function WindowControls() {
   const { settings } = useSettings();
   const maxed = useMaximized();
   const t = useT();
-  if (!IS_TAURI || settings.useNativeTitleBar || settings.hybridTitleBar) return null;
+  if (!IS_TAURI || isAndroid() || settings.useNativeTitleBar || settings.hybridTitleBar) return null;
   return (
     <div data-tauri-drag-region="false" className="flex items-center gap-2">
       <Ctl label={t("chrome.minimize")} onClick={minimize}>

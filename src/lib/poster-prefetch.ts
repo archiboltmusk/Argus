@@ -25,7 +25,11 @@ function scheduleDrain(): void {
 }
 
 function drainQueue(): void {
-  while (activeCount < MAX_CONCURRENT && queue.length > 0) {
+  const maxConcurrent =
+    typeof document !== "undefined" && document.documentElement.dataset.os === "macos"
+      ? 2
+      : MAX_CONCURRENT;
+  while (activeCount < maxConcurrent && queue.length > 0) {
     const url = queue.shift();
     if (!url || prefetched.has(url) || inFlight.has(url)) continue;
     inFlight.add(url);

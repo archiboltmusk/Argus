@@ -20,6 +20,7 @@ import {
   shouldHandleGlobalKeyboardEvent,
 } from "@/lib/hotkeys";
 import { useT } from "@/lib/i18n";
+import { isAndroid } from "@/lib/platform";
 import { useActiveKid } from "@/lib/profiles";
 import { useSearchActions } from "@/lib/search-context";
 import { useSettings } from "@/lib/settings";
@@ -118,7 +119,7 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
     : "w-[14rem] sm:w-[20rem] lg:w-[24rem] xl:w-[28rem] hover:w-[18rem] sm:hover:w-[24rem] lg:hover:w-[28rem] xl:hover:w-[34rem] focus-within:w-[18rem] sm:focus-within:w-[24rem] lg:focus-within:w-[28rem] xl:focus-within:w-[34rem]";
   const dragProps = IS_TAURI && !fullscreen ? { "data-tauri-drag-region": true } : {};
   const hybridBar =
-    IS_TAURI && !settings.useNativeTitleBar && settings.hybridTitleBar && !fullscreen;
+    IS_TAURI && !isAndroid() && !settings.useNativeTitleBar && settings.hybridTitleBar && !fullscreen;
   const isTransparentBar =
     settings.topbarAppearance === "transparent" || settings.transparentTopBar;
   return (
@@ -130,15 +131,24 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 transition-opacity duration-[350ms] ease-out"
-          style={{
-            opacity: scrolled ? 1 : 0,
-            background: "color-mix(in oklch, var(--color-canvas), transparent 24%)",
-            backdropFilter: "blur(24px) saturate(185%)",
-            WebkitBackdropFilter: "blur(24px) saturate(185%)",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-            maskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
-            WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
-          }}
+          style={
+            typeof document !== "undefined" && document.documentElement.dataset.os === "macos"
+              ? {
+                  opacity: scrolled ? 1 : 0,
+                  background:
+                    "linear-gradient(to bottom, color-mix(in oklch, var(--color-canvas), transparent 6%) 0%, color-mix(in oklch, var(--color-canvas), transparent 18%) 68%, transparent 100%)",
+                  borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+                }
+              : {
+                  opacity: scrolled ? 1 : 0,
+                  background: "color-mix(in oklch, var(--color-canvas), transparent 24%)",
+                  backdropFilter: "blur(24px) saturate(185%)",
+                  WebkitBackdropFilter: "blur(24px) saturate(185%)",
+                  borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+                  maskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
+                  WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
+                }
+          }
         />
       )}
       <div
@@ -189,7 +199,7 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
           className="pointer-events-auto flex h-full items-center justify-end gap-2"
         >
           {!inSettings && (
-            <div className="hidden items-center gap-2 min-[900px]:flex">
+            <div className="hidden items-center gap-2 sm:flex">
               <RecordingPill />
               {settings.navbarSleepTimer && <SleepTimerButton />}
               <DownloadsButton />
@@ -198,7 +208,7 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
               {!onLiveRoot && !kid && <TogetherButton />}
             </div>
           )}
-          {IS_TAURI && !settings.useNativeTitleBar && !settings.hybridTitleBar && (
+          {IS_TAURI && !isAndroid() && !settings.useNativeTitleBar && !settings.hybridTitleBar && (
             <div className="ms-1 flex shrink-0 items-center gap-2">
               <Control label={t("chrome.minimize")} onClick={minimize}>
                 <WindowControlGlyph kind="minimize" />
