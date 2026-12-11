@@ -111,6 +111,7 @@ import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { getMusicSpeakerState } from "@/lib/music/casting";
 import { musicTrackQuality } from "@/lib/music/quality";
 import { MusicLyricsSourcesModal } from "./music-lyrics-sources-modal";
+import { hasNonLatinScript, romanizeLyricLine } from "@/lib/music/lyric-romanize";
 import "./music-now-playing.css";
 
 const NOW_LIKE_SPOKES = [0, 45, 90, 135, 180, 225, 270, 315];
@@ -254,6 +255,7 @@ function NowPlayingSignal({
 function NowPlayingLyricList({
   lines,
   lyricOffset,
+  romanized,
   translation,
   target,
   syncPoints,
@@ -265,6 +267,7 @@ function NowPlayingLyricList({
 }: {
   lines: LyricLine[];
   lyricOffset: number;
+  romanized?: (string | null)[] | null;
   translation: (string | null)[] | null;
   target: UiLanguage;
   syncPoints: SyncPoint[];
@@ -306,6 +309,8 @@ function NowPlayingLyricList({
   return (
     <ol ref={listRef} className="music-now-lyrics" data-plain={plain ? "1" : undefined}>
       {lines.map((line, index) => {
+        const romanizedText = romanized?.[index] ?? null;
+        const showRomanized = !!romanizedText && romanizedText.trim() !== line.text.trim();
         const translated = translation?.[index] ?? null;
         const showTranslation = !!translated && translated.trim() !== line.text.trim();
         const point = syncPoints.findIndex((held) => Math.abs(held.t - line.at) < 0.001);
@@ -317,6 +322,11 @@ function NowPlayingLyricList({
                   <span className="music-now-lyric-text" dir="auto">
                     {line.text}
                   </span>
+                  {showRomanized && (
+                    <span className="music-now-lyric-romanized" dir="ltr">
+                      {romanizedText}
+                    </span>
+                  )}
                   {showTranslation && (
                     <span className="music-now-lyric-translation" dir="auto" lang={target}>
                       {translated}
@@ -355,6 +365,11 @@ function NowPlayingLyricList({
                       </span>
                     )}
                   </span>
+                  {showRomanized && (
+                    <span className="music-now-lyric-romanized" dir="ltr">
+                      {romanizedText}
+                    </span>
+                  )}
                   {showTranslation && (
                     <span className="music-now-lyric-translation" dir="auto" lang={target}>
                       {translated}
@@ -417,8 +432,9 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const lyricVersion = useLyricsProviderVersion();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  // BitChord defaults to Lyrics view on the right column
-  const [panel, setPanel] = useState<"lyrics" | "queue" | "about" | "signal">("lyrics");
+  // BitChord defaults to Lyrics view on the right column; toggling it off centers artwork
+  const [panel, setPanel] = useState<"none" | "lyrics" | "queue" | "about" | "signal">("lyrics");
+  const [romanizeOn, setRomanizeOn] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchExit, setSearchExit] = useState(false);
   const [burst, setBurst] = useState(0);
@@ -749,6 +765,20 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     return getEnabledLyricsProviders();
   }, [lyricVersion]);
 
+  const canRomanize = useMemo(
+    () => lyrics.some((line) => hasNonLatinScript(line.text)),
+    [lyrics],
+  );
+  const romanizedLines = useMemo(
+    () =>
+      !romanizeOn
+        ? null
+        : timedLyrics.map((line) =>
+            hasNonLatinScript(line.text) ? romanizeLyricLine(line.text) : null,
+          ),
+    [romanizeOn, timedLyrics],
+  );
+
   if (!current || !display) return null;
   const liked = isMusicLiked(player.likedIds, current);
   const output = speaker.active
@@ -836,7 +866,10 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
         </header>
 
         <div className="music-now-scroll">
-          <div className="music-now-layout bitchord-now-layout">
+          <div
+            className="music-now-layout bitchord-now-layout"
+            data-centered={panel === "none" && !searching ? "1" : undefined}
+          >
             {artMenu.menu}
             {/* Left Column: Artwork + Metadata + Stats for Nerds + Scrubber + Transport */}
             <div
@@ -1162,10 +1195,14 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
             </div>
 
             {/* Right Column: Lyrics (default) or Queue / About / Signal */}
+            {(panel !== "none" || searching) && (
             <div className="music-now-content bitchord-right-col">
               {panel === "lyrics" && !searching ? (
                 <div className="bitchord-lyrics-stage">
-                  <div className="bitchord-lyrics-topbar">
+                  <div
+                    className="bitchord-lyrics-topbar"
+                    data-pinned={providerMenuOpen || liveSync ? "1" : undefined}
+                  >
                     <div className="bitchord-provider-wrap" ref={providerMenuRef}>
                       <button
                         type="button"
@@ -1256,6 +1293,20 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
 
                       {lyricsState === "ready" && (
                         <>
+                          {canRomanize && (
+                            <HoverTooltip label="Romanize lyrics" side="bottom" align="center">
+                              <button
+                                type="button"
+                                className="bitchord-tool-icon bitchord-romanize-btn"
+                                data-on={romanizeOn ? "1" : undefined}
+                                aria-pressed={romanizeOn}
+                                aria-label="Romanize lyrics"
+                                onClick={() => setRomanizeOn((on) => !on)}
+                              >
+                                <span>Aa</span>
+                              </button>
+                            </HoverTooltip>
+                          )}
                           <HoverTooltip
                             label={lyricTranslationOn ? t("Show original") : t("Translate")}
                             side="bottom"
@@ -1396,6 +1447,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                     <NowPlayingLyricList
                       lines={timedLyrics}
                       lyricOffset={lyricOffset}
+                      romanized={romanizeOn ? romanizedLines : null}
                       translation={
                         lyricTranslationOn && lyricTranslation?.language === lyricTarget
                           ? lyricTranslation.lines
@@ -1554,6 +1606,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                 </>
               )}
             </div>
+            )}
           </div>
         </div>
 
@@ -1567,7 +1620,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
             title="Lyrics"
             onClick={() => {
               closeSearch();
-              setPanel((currentPanel) => (currentPanel === "lyrics" ? "queue" : "lyrics"));
+              setPanel((currentPanel) => (currentPanel === "lyrics" ? "none" : "lyrics"));
             }}
           >
             <MusicGlyph name="lyrics" size={17} />
@@ -1582,7 +1635,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
               title={t("music.now.next")}
               onClick={() => {
                 closeSearch();
-                setPanel((currentPanel) => (currentPanel === "queue" ? "lyrics" : "queue"));
+                setPanel((currentPanel) => (currentPanel === "queue" ? "none" : "queue"));
               }}
             >
               <ListMusic size={17} aria-hidden="true" />

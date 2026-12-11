@@ -1,5 +1,5 @@
 import { musicGenreName } from "@/lib/music/genre-catalog";
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { Dropdown } from "@/components/dropdown";
 import { Check, Search, X } from "@/components/icons/music-icons";
 import { MusicDiscoveryIcon } from "@/components/music/music-discovery-icon";
@@ -14,6 +14,23 @@ import {
 import { readMusicPreference, writeMusicPreference } from "@/lib/music/preferences";
 import { MUSIC_GENRE_ARTWORK } from "@/lib/music/genre-artwork";
 import "./music-genre-browser.css";
+
+const GENRE_TONES = [
+  "#c93b4b",
+  "#2e5ee6",
+  "#d17824",
+  "#1e8a62",
+  "#7d42a6",
+  "#19828f",
+  "#b83576",
+  "#4c46ba",
+  "#b8542a",
+  "#2f7d4b",
+] as const;
+
+function genreTone(id: number): string {
+  return GENRE_TONES[Math.abs(id) % GENRE_TONES.length];
+}
 
 type Filters = { query: string; countries: string[]; family: string };
 const defaults: Filters = { query: "", countries: [], family: "" };
@@ -160,6 +177,7 @@ export function MusicGenreBrowser({
             key={genre.id}
             type="button"
             data-music-genre={genre.id}
+            style={{ "--genre-tone": genreTone(genre.id) } as CSSProperties}
             aria-pressed={selected ? selected.includes(genre.id) : undefined}
             onClick={() => onSelect(genre)}
           >

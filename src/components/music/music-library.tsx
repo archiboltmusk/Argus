@@ -43,6 +43,7 @@ import { MusicPlaylistGridSkeleton } from "@/components/music/music-skeletons";
 import { MusicServiceLogo } from "./music-service-logo";
 import { MusicCollectionGrid } from "./music-collection-grid";
 import { MusicLibraryEmptyState } from "./music-library-empty-state";
+import { MusicReplayCard } from "./music-replay-card";
 import { confirmAction } from "@/lib/confirm-action";
 import { useT } from "@/lib/i18n";
 import {
@@ -579,6 +580,18 @@ export function MusicLibrary({
         </div>
       )}
 
+      {grid && !loading && !readError && filter === "all" && !query && player.recents.length > 0 && (
+        <MusicReplayCard
+          recents={player.recents}
+          likedCount={player.likedTracks.length}
+          onPlayMix={() => {
+            const first = player.recents[0];
+            if (!first) return;
+            recordMusicLibraryPlayback("recent", "Your Replay", player.recents);
+            openSourcePicker(first, player.recents);
+          }}
+        />
+      )}
       {grid &&
         (loading ? (
           <MusicPlaylistGridSkeleton />
