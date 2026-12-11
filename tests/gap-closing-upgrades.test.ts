@@ -133,7 +133,8 @@ test("IPTV Timeshift & DVR: live buffering, backwards scrub, jump to live, and s
   manager.seekTimeshift(-300);
   const stateBehind = manager.getState();
   assert.equal(stateBehind?.isLiveHead, false);
-  assert.equal(stateBehind?.currentPlaybackMs, stateBehind?.liveHeadMs! - 300 * 1000);
+  assert.ok(stateBehind);
+  assert.equal(stateBehind.currentPlaybackMs, stateBehind.liveHeadMs - 300 * 1000);
 
   // Jump to live restores head
   manager.jumpToLive();

@@ -1,6 +1,7 @@
 import { HoverTooltip } from "@/components/hover-tooltip";
 import { MusicSurpriseButton } from "@/components/music/music-surprise-button";
 import "./music/music-page-system.css";
+import "./music/music-home.css";
 import { reopenMusicMix } from "@/lib/music/recent-context";
 import { MusicGenres, type MusicGenreEntry } from "./music/music-genres";
 import { MusicExploreBands } from "./music/music-explore-bands";
@@ -1559,7 +1560,9 @@ function MusicViewContent({ active }: { active: boolean }) {
                   data-scroll-anchor="tabs"
                   className="music-navigation flex flex-wrap items-center justify-between gap-3"
                 >
-                  <MusicTabs className="min-w-0 flex-1" value={visibleTab} onChange={changeTab} />
+                  <div className="min-w-0 flex-1">
+                    <MusicTabs value={visibleTab} onChange={changeTab} />
+                  </div>
                   {visibleTab === "forYou" && (
                     <MusicSurpriseButton
                       genres={tastes}

@@ -20,7 +20,7 @@ test("measures latency and throughput from a ranged read", async () => {
     sampleBytes: 1_000_000,
     now: () => times[clock++] ?? 620,
     fetchImpl: (async (_url: unknown, init?: RequestInit) => {
-      assert.equal((init?.headers as Record<string, string>).Range, "bytes=0-999999");
+      assert.equal((init?.headers as Record<string, string> | undefined)?.Range, "bytes=0-999999");
       return new Response(bodyOf(1_000_000), { status: 206 });
     }) as typeof fetch,
   });

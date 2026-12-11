@@ -7,7 +7,7 @@ test("the chosen playback cache folder reaches native startup", async () => {
   const bridge = h.createBridge({ anime4k: false, hdrToSdr: false, cacheDir: " W:/video-cache " });
   await bridge.load({ url: "https://example.com/video.mkv" });
   const start = h.commands.find(c => c.command === "mpv_start");
-  assert.equal((start?.args.args as { cacheDir: string }).cacheDir, "W:/video-cache");
+  assert.equal((start?.args.args as { cacheDir: string } | undefined)?.cacheDir, "W:/video-cache");
   bridge.destroy();
   await flushBridge();
 });

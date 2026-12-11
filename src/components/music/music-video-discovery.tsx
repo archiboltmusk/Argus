@@ -284,6 +284,9 @@ export function MusicVideoDiscovery({
       </button>
     </form>
   );
+  if (compact && current && (current.error || (!current.tracks.length && !current.next))) {
+    return null;
+  }
   return (
     <section
       ref={root}
