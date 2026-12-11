@@ -75,7 +75,7 @@ jobs:
           workspaces: argus-core
       - run: cargo check --target wasm32-unknown-unknown
       - name: Install wasm-pack
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.48.5
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.48.5
         with:
           tool: wasm-pack
       - run: wasm-pack build --target bundler --out-dir pkg
