@@ -25,25 +25,12 @@
   --music-art-wash: color-mix(in srgb, var(--music-art-tone) 12%, var(--color-canvas));
 }
 
+/* Outer dock container stays transparent & non-blocking so the floating
+   Liquid Glass pill sits cleanly above content without trapping fixed portals. */
 [data-music-dock]:not([data-music-dock-tab]) {
-  -webkit-backdrop-filter: saturate(190%) blur(34px);
-  backdrop-filter: saturate(190%) blur(34px);
-  background: color-mix(in srgb, var(--color-canvas) 74%, transparent);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 -14px 40px -14px rgba(0, 0, 0, 0.65);
-}
-[data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
-  background: color-mix(in srgb, var(--music-art-wash) 78%, transparent);
-}
-html[data-os="macos"] [data-music-dock]:not([data-music-dock-tab]) {
-  -webkit-backdrop-filter: saturate(190%) blur(34px);
-  backdrop-filter: saturate(190%) blur(34px);
-  background: color-mix(in srgb, var(--color-canvas) 76%, transparent);
-}
-html[data-os="macos"] [data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
-  background: color-mix(in srgb, var(--music-art-wash) 80%, transparent);
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 [data-art-colors] .music-dock-play {
   background: var(--music-art-accent);
@@ -595,5 +582,321 @@ html[data-os="macos"] [data-music-dock][data-art-colors]:not([data-music-dock-ta
 @media (prefers-reduced-motion: reduce) {
   .music-dock-auto-hide {
     transition: none;
+  }
+}
+
+/* ============================================================================
+   BitChord Apple Liquid Glass Floating Pill
+   ============================================================================ */
+.music-pill-shell {
+  padding: 0 20px 18px;
+}
+
+.music-pill {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: min(740px, calc(100% - 24px));
+  height: 64px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  -webkit-backdrop-filter: saturate(210%) blur(42px);
+  backdrop-filter: saturate(210%) blur(42px);
+  background: linear-gradient(
+    180deg,
+    rgba(44, 44, 48, 0.72) 0%,
+    rgba(24, 24, 28, 0.78) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 20px 50px -12px rgba(0, 0, 0, 0.68),
+    0 4px 16px rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.92);
+  transition:
+    background 260ms ease,
+    border-color 260ms ease,
+    box-shadow 260ms ease;
+}
+
+[data-art-colors] .music-pill {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--music-art-wash) 66%, rgba(36, 36, 40, 0.68)) 0%,
+    color-mix(in srgb, var(--music-art-wash) 52%, rgba(18, 18, 22, 0.78)) 100%
+  );
+}
+
+.music-pill-transport {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.music-pill-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  color: rgba(255, 255, 255, 0.72);
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 120ms ease;
+}
+.music-pill-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+.music-pill-btn.is-active {
+  color: #fff;
+}
+.music-pill-btn.is-accent {
+  color: #f43f5e;
+}
+.music-pill-btn:active {
+  transform: scale(0.92);
+}
+
+.music-pill-play {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: #fff;
+  transition:
+    background-color 140ms ease,
+    transform 120ms ease;
+}
+.music-pill-play:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  transform: scale(1.05);
+}
+.music-pill-play:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.music-pill-center {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  gap: 5px;
+}
+
+.music-pill-track-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.music-pill-art {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.music-pill-art-expand {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.music-pill-art:hover .music-pill-art-expand,
+.music-pill-art:focus-visible .music-pill-art-expand {
+  opacity: 1;
+}
+
+.music-pill-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.music-pill-title {
+  text-align: start;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.music-pill-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.music-pill-artist {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-pill-seek {
+  position: relative;
+  height: 10px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+}
+.music-pill-seek-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 2.5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  pointer-events: none;
+  transition: height 140ms ease;
+}
+.music-pill-seek:is(:hover, [data-dragging]) .music-pill-seek-track {
+  height: 4px;
+}
+.music-pill-seek-preview {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: rgba(255, 255, 255, 0.26);
+}
+.music-pill-seek-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.9);
+}
+.music-pill-seek-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(28, 28, 30, 0.94);
+  color: #fff;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.music-pill-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.music-pill-more-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 14px);
+  z-index: 80;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+  -webkit-backdrop-filter: saturate(190%) blur(28px);
+  backdrop-filter: saturate(190%) blur(28px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.music-pill-more-pop button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.9);
+  text-align: start;
+}
+.music-pill-more-pop button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.music-pill-pop-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.music-pill-vol-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.music-pill-vol-pop {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  display: block;
+  overflow: hidden;
+  width: 40px;
+  height: 132px;
+  margin-inline-start: -20px;
+  border-radius: 14px;
+  background: rgba(28, 28, 30, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: saturate(190%) blur(24px);
+  backdrop-filter: saturate(190%) blur(24px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0s linear 0.16s;
+  z-index: 60;
+}
+.music-pill-vol-wrap:is(:hover, :focus-within) .music-pill-vol-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s, 0s, 0s;
+}
+.music-pill-vol-pop .music-dock-volume {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 108px;
+  height: 40px;
+  max-width: none;
+  margin: -20px 0 0 -54px;
+  transform: rotate(-90deg);
+  transform-origin: center center;
+}
+
+@container (max-width: 640px) {
+  .music-pill {
+    gap: 8px;
+    padding: 0 12px;
+    width: calc(100% - 16px);
+  }
+  .music-pill-transport .music-pill-btn:first-child,
+  .music-pill-transport .music-pill-btn:last-child {
+    display: none;
   }
 }

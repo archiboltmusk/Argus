@@ -22,6 +22,8 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
+import { ListMusic, Maximize, MoreHorizontal, SlidersHorizontal, Speaker } from "@/components/icons/music-icons";
 import { MusicGlyph } from "@/components/icons/music-glyph";
 import { MusicQueue, cycleMusicRepeat, toggleMusicShuffle, useMusicTransport } from "./music-queue";
 import { Poster } from "@/components/poster";
@@ -32,7 +34,6 @@ import {
   clearMusicError,
   closeMusicPlayer,
   getMusicState,
-  isMusicVideoActive,
   nextMusic,
   previousMusic,
   playMusic,
@@ -43,19 +44,12 @@ import {
   useMusicPlayer,
 } from "@/lib/music/player";
 import { useView } from "@/lib/view";
-import { useSettings } from "@/lib/settings";
 import { MusicSourcePicker } from "./music-source-picker";
 import { requestMusicConnection } from "./music-connections";
 import { MusicServiceLogo } from "./music-service-logo";
-import { MusicQualityBadge } from "./music-quality-badge";
 import { useMusicTrackContextMenu } from "./music-track-menu";
-import { useMusicDockLayout } from "@/lib/music/dock-layout";
-import { MusicDockVisualizer } from "./music-dock-visualizer";
 import { MusicLikeButton } from "./music-like-button";
-import { MusicDockOverflow, type MusicDockAction } from "./music-dock-overflow";
 import { MusicDockTooltip } from "./music-dock-tooltip";
-import { getMusicPlaybackOrigin, musicTitleTarget } from "@/lib/music/playback-origin";
-import { requestMusicPlaylist } from "@/lib/music/navigation";
 import { MusicNowPlaying } from "./music-now-playing";
 import { useMusicAppearance, useMusicArtworkColor } from "@/lib/music/appearance";
 import { requestMusicExplore, requestMusicPanel } from "@/lib/music/navigation";
@@ -64,22 +58,13 @@ import type { MusicAlbumRef, MusicArtistRef, MusicTrack } from "@/lib/music/type
 import { musicSourceName } from "@/lib/music/recovery";
 import { musicVolumeCeiling, useMusicAudioSettings } from "@/lib/music/audio-settings";
 import { getMusicSpeakerState, subscribeMusicSpeakerState } from "@/lib/music/casting";
-import { MusicSleepTimer } from "./music-sleep-timer";
 import { setMusicSleepEndOfTrack, useMusicSleepTimer } from "@/lib/music/sleep-timer";
 import "./music-dock.css";
 
-const DOCK_HEIGHT = 76;
+const DOCK_HEIGHT = 84;
 const TAB_HEIGHT = 48;
 const SKIP_AFTER_SECONDS = 20;
 const SETTLE_MS = 1200;
-
-const MUSIC_TIME_FONT = {
-  fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
-} as const;
-
-const ICON_BUTTON =
-  "music-dock-icon grid h-11 w-11 shrink-0 place-items-center text-ink-muted transition-colors duration-200 ease-out";
-const ICON_BUTTON_ON = `${ICON_BUTTON} music-dock-icon-on`;
 
 function timeLabel(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
@@ -180,8 +165,20 @@ export function MusicDock() {
   const autoHideTimer = useRef<number | null>(null);
   const dockPointer = useRef<{ x: number; y: number } | null>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const [closing, setClosing] = useState(false);
   const closeSource = useCallback(() => setSourceOpen(false), []);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (event: globalThis.PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [moreOpen]);
   useEffect(() => {
     const recover = () => {
       setQueueOpen(false);
@@ -223,9 +220,7 @@ export function MusicDock() {
     }
     setExpanded(false);
   }, [topKind]);
-  const { settings: dockSettings } = useSettings();
   const appearance = useMusicAppearance();
-  const dockParts = useMusicDockLayout();
   const autoHideEnabled = useMusicDockAutoHide();
   const { profile: recording, display } = useRecordingProfile(player.current);
   const artworkColor = useMusicArtworkColor(display?.artwork, appearance.artworkColors);
@@ -249,64 +244,7 @@ export function MusicDock() {
     const timer = window.setTimeout(() => setCeilingShift(false), 340);
     return () => window.clearTimeout(timer);
   }, [volumeCeiling]);
-  // Mirrors the secondary controls so a narrow dock loses none of them, only their icons.
-  const overflowActions = (): MusicDockAction[] => {
-    const out: MusicDockAction[] = [];
-    if (dockParts.queue)
-      out.push({
-        id: "queue",
-        label: t("music.transport.openQueue"),
-        icon: <MusicGlyph name="queue" size={17} />,
-        run: openQueue,
-        active: queueOpen,
-      });
-    if (dockParts.like)
-      out.push({
-        id: "like",
-        label: t(liked ? "music.unsaveTrack" : "music.saveTrack"),
-        icon: <MusicGlyph name={liked ? "heart-filled" : "heart"} size={17} />,
-        run: () => toggleMusicLiked(),
-        active: liked,
-      });
-    if (dockParts.source)
-      out.push({
-        id: "source",
-        label: t("music.source.another"),
-        icon: (
-          <MusicServiceLogo
-            source={current?.connectorId ?? ""}
-            itemId={current?.id ?? ""}
-            size={17}
-          />
-        ),
-        run: changeSource,
-      });
-    if (dockParts.cast || speaker.active)
-      out.push({
-        id: "cast",
-        label: t("music.cast.title"),
-        icon: <MusicGlyph name="speaker" size={17} />,
-        run: openSpeakers,
-        active: speaker.active,
-      });
-    if (dockParts.audio)
-      out.push({
-        id: "audio",
-        label: t("music.audio.title"),
-        icon: <MusicGlyph name="audio-settings" size={17} />,
-        run: openAudio,
-      });
-    out.push({
-      id: "sleep",
-      label: sleepTimer.active
-        ? `Sleep timer (${sleepTimer.label})`
-        : "Stop after this track",
-      icon: <MusicGlyph name="clock" size={17} />,
-      run: setMusicSleepEndOfTrack,
-      active: sleepTimer.active,
-    });
-    return out;
-  };
+
 
   useEffect(() => {
     draggingRef.current = false;
@@ -701,194 +639,42 @@ export function MusicDock() {
               : {}),
           } as CSSProperties
         }
-        className="music-dock-auto-hide @container fixed bottom-0 z-[120] border-t border-edge bg-canvas text-ink"
+        className="music-dock-auto-hide music-pill-shell @container pointer-events-none fixed bottom-0 z-[120] flex items-end justify-center"
       >
-
-        {expanded && (
-          <MusicNowPlaying
-            inset={inset}
-            dockRef={dockRef}
-            closing={nowExit.closing}
-            onClose={nowExit.close}
-            onExplore={exploreFromDock}
-            onAudio={openAudio}
-            onSpeakers={openSpeakers}
-            onSource={changeSource}
-            onQueue={openQueue}
-          />
-        )}
-        <div
-          className="music-dock-seek"
-          data-dragging={dragging || undefined}
-          onPointerMove={(event) => {
-            approachThumb(event, position / duration);
-            const rect = event.currentTarget.getBoundingClientRect();
-            setHoverFrac(
-              rect.width ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0,
-            );
-          }}
-          onPointerLeave={(event) => {
-            event.currentTarget.style.removeProperty("--dock-thumb-approach");
-            setHoverFrac(null);
-          }}
-        >
-          <span className="music-dock-seek-track" aria-hidden="true">
-            {hoverFrac !== null && !resolving && (
-              <span className="music-dock-seek-preview" style={{ width: `${hoverFrac * 100}%` }} />
-            )}
-            <span className="music-dock-seek-fill" style={{ width: percent }} />
-            {dockSettings.musicSeekThumb &&
-              (dockSettings.musicSeekThumbHover === false || hoverFrac !== null || dragging) && (
-                <span
-                  className="music-dock-seek-thumb"
-                  style={{ insetInlineStart: `clamp(12px, ${percent}, calc(100% - 12px))` }}
-                />
-              )}
-          </span>
-          {hoverFrac !== null && !resolving && (
-            <span
-              className="music-dock-seek-tip"
-              aria-hidden="true"
-              style={{ insetInlineStart: `clamp(22px, ${hoverFrac * 100}%, calc(100% - 22px))` }}
-            >
-              {timeLabel(hoverFrac * duration)}
-            </span>
+        {expanded &&
+          createPortal(
+            <MusicNowPlaying
+              inset={0}
+              dockRef={dockRef}
+              closing={nowExit.closing}
+              onClose={nowExit.close}
+              onExplore={exploreFromDock}
+              onAudio={openAudio}
+              onSpeakers={openSpeakers}
+              onSource={changeSource}
+              onQueue={openQueue}
+            />,
+            document.body,
           )}
-          <input
-            type="range"
-            min={0}
-            max={duration}
-            step={1}
-            value={position}
-            disabled={resolving}
-            aria-label={t("music.position")}
-            aria-valuetext={`${timeLabel(position)} / ${timeLabel(duration)}`}
-            onPointerDown={(event) => {
-              if (event.button !== 0 || resolving) return;
-              draggingRef.current = true;
-              setDragging(true);
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerUp={onPointerUp}
-            onPointerCancel={cancelScrub}
-            onLostPointerCapture={() => {
-              if (draggingRef.current) cancelScrub();
-            }}
-            onBlur={(event) => commitScrub(Number(event.currentTarget.value))}
-            onChange={(event) => {
-              const value = Number(event.currentTarget.value);
-              setScrub(value);
-              if (!draggingRef.current) seekMusic(value);
-            }}
-            className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent opacity-0 disabled:cursor-default"
-          />
-        </div>
 
-        <div className="grid h-full grid-cols-[1fr_auto_auto] items-center gap-1 px-3 pt-2 pb-2 @[700px]:gap-2 @[700px]:px-5 @[900px]:grid-cols-[1fr_auto_1fr]">
-          <div className="flex items-center gap-2 @[900px]:pe-4">
-            <button
-              type="button"
-              data-music-dock-hide
-              className={`music-dock-hide ${ICON_BUTTON}`}
-              aria-label={t("music.dock.hide")}
-              data-music-tooltip=""
-              onClick={() => {
-                setQueueOpen(false);
-                setExpanded(false);
-                collapseExit.close();
-              }}
-            >
-              <MusicGlyph name="collapse" size={19} aria-hidden="true" />
-            </button>
-            <div className="music-dock-track flex min-w-0 flex-1 items-center gap-3 text-start">
-              <button
-                data-music-dock-art
-                data-music-tooltip=""
-                type="button"
-                aria-expanded={expanded}
-                aria-label={t(expanded ? "music.now.collapse" : "music.now.expand")}
-                onClick={() => {
-                  setQueueOpen(false);
-                  setExpanded((open) => !open);
-                }}
-                onContextMenu={artMenu.onContextMenu}
-                className="block size-11 shrink-0 overflow-hidden rounded-md bg-elevated"
-              >
-                <Poster
-                  src={display.artwork}
-                  seed={`track:${current.connectorId ?? ""}:${current.sourceId ?? current.id}`}
-                  ratio="square"
-                  className="w-full [--poster-radius:0px]"
-                />
-              </button>
-              <div className="flex min-w-0 max-w-[28ch] flex-col">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExpanded(false);
-                    setView("music");
-                    const target = musicTitleTarget(getMusicPlaybackOrigin());
-                    if (target.kind === "playlist")
-                      requestMusicPlaylist(target.playlistId, display.id);
-                    else if (target.kind === "similar")
-                      requestMusicExplore({ kind: "similar", track: display });
-                    else
-                      requestMusicExplore({
-                        kind: "album",
-                        track: display,
-                        album: recording?.album,
-                      });
-                  }}
-                  className="truncate text-start text-[13px] font-semibold text-ink"
-                  title={display.title}
-                >
-                  {display.title}
-                </button>
-                <MusicArtistLink
-                  name={
-                    artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
-                  }
-                  track={current}
-                  className="text-[12px] text-ink-subtle"
-                  onArtist={(name) => {
-                    setExpanded(false);
-                    setView("music");
-                    requestMusicExplore({ kind: "artist", track: { ...display, artist: name } });
-                  }}
-                />
-              </div>
-              <MusicLikeButton
-                key={`${current.connectorId}:${current.sourceId ?? current.id}`}
-                dock
-                liked={liked}
-                onToggle={() => toggleMusicLiked()}
-                size={18}
-                className={`${dockParts.like ? "" : "hidden"} ${ICON_BUTTON}`}
-              />
-              <MusicDockVisualizer
-                track={current}
-                enabled={appearance.dockVisualizer}
-                playing={playing}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center gap-0.5">
+        <div className="music-pill pointer-events-auto">
+          {/* Left: Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat) */}
+          <div className="music-pill-transport">
             <button
               type="button"
               onClick={toggleMusicShuffle}
               aria-pressed={transport.shuffle}
               data-music-tooltip=""
               aria-label={t("music.transport.shuffle")}
-              className={`${dockParts.shuffle ? "hidden @[600px]:grid" : "hidden"} ${transport.shuffle ? ICON_BUTTON_ON : ICON_BUTTON}`}
+              className={`music-pill-btn ${transport.shuffle ? "is-active" : ""}`}
             >
-              <MusicGlyph name="shuffle" size={18} aria-hidden="true" />
+              <MusicGlyph name="shuffle" size={16} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => previousMusic()}
               aria-label={t("music.previous")}
-              className={ICON_BUTTON}
+              className="music-pill-btn"
             >
               <MusicGlyph name="previous" size={18} aria-hidden="true" />
             </button>
@@ -897,7 +683,7 @@ export function MusicDock() {
               onClick={toggleMusicPlayback}
               disabled={resolving}
               aria-label={playing ? t("music.pause") : t("music.play")}
-              className="music-dock-play grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-opacity duration-200 ease-out disabled:opacity-55"
+              className="music-pill-play"
             >
               {resolving ? (
                 <MusicGlyph name="loading" size={20} className="animate-spin" aria-hidden="true" />
@@ -911,7 +697,7 @@ export function MusicDock() {
               type="button"
               onClick={() => nextMusic()}
               aria-label={t("music.next")}
-              className={ICON_BUTTON}
+              className="music-pill-btn"
             >
               <MusicGlyph name="next" size={18} aria-hidden="true" />
             </button>
@@ -921,202 +707,340 @@ export function MusicDock() {
               aria-pressed={transport.repeat !== "off"}
               aria-label={repeatLabel}
               data-music-tooltip=""
-              className={`${dockParts.repeat ? "hidden @[600px]:grid" : "hidden"} ${transport.repeat === "off" ? ICON_BUTTON : ICON_BUTTON_ON}`}
+              className={`music-pill-btn ${transport.repeat === "off" ? "" : "is-active"}`}
             >
               {transport.repeat === "one" ? (
-                <MusicGlyph name="repeat-one" size={18} aria-hidden="true" />
+                <MusicGlyph name="repeat-one" size={16} aria-hidden="true" />
               ) : (
-                <MusicGlyph name="repeat" size={18} aria-hidden="true" />
+                <MusicGlyph name="repeat" size={16} aria-hidden="true" />
               )}
             </button>
+          </div>
+
+          {/* Center: Artwork (with hover expand) + Title/Artist + Thin Progress Bar */}
+          <div className="music-pill-center">
+            <div className="music-pill-track-row">
+              <button
+                data-music-dock-art
+                type="button"
+                aria-expanded={expanded}
+                aria-label={t(expanded ? "music.now.collapse" : "music.now.expand")}
+                onClick={() => {
+                  setQueueOpen(false);
+                  setExpanded((open) => !open);
+                }}
+                onContextMenu={artMenu.onContextMenu}
+                className="music-pill-art group"
+              >
+                <Poster
+                  src={display.artwork}
+                  seed={`track:${current.connectorId ?? ""}:${current.sourceId ?? current.id}`}
+                  ratio="square"
+                  className="w-full [--poster-radius:0px]"
+                />
+                <span className="music-pill-art-expand" aria-hidden="true">
+                  <Maximize size={14} />
+                </span>
+              </button>
+              <div className="music-pill-meta">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQueueOpen(false);
+                    setExpanded(true);
+                  }}
+                  className="music-pill-title"
+                  title={display.title}
+                >
+                  {display.title}
+                </button>
+                <MusicArtistLink
+                  name={
+                    artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
+                  }
+                  track={current}
+                  className="music-pill-artist"
+                  onArtist={(name) => {
+                    setExpanded(false);
+                    setView("music");
+                    requestMusicExplore({ kind: "artist", track: { ...display, artist: name } });
+                  }}
+                />
+              </div>
+            </div>
+            <div
+              className="music-pill-seek"
+              data-dragging={dragging || undefined}
+              onPointerMove={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setHoverFrac(
+                  rect.width
+                    ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+                    : 0,
+                );
+              }}
+              onPointerLeave={() => setHoverFrac(null)}
+            >
+              <span className="music-pill-seek-track" aria-hidden="true">
+                {hoverFrac !== null && !resolving && (
+                  <span
+                    className="music-pill-seek-preview"
+                    style={{ width: `${hoverFrac * 100}%` }}
+                  />
+                )}
+                <span className="music-pill-seek-fill" style={{ width: percent }} />
+              </span>
+              {hoverFrac !== null && !resolving && (
+                <span
+                  className="music-pill-seek-tip"
+                  aria-hidden="true"
+                  style={{
+                    insetInlineStart: `clamp(22px, ${hoverFrac * 100}%, calc(100% - 22px))`,
+                  }}
+                >
+                  {timeLabel(hoverFrac * duration)}
+                </span>
+              )}
+              <input
+                type="range"
+                min={0}
+                max={duration}
+                step={1}
+                value={position}
+                disabled={resolving}
+                aria-label={t("music.position")}
+                aria-valuetext={`${timeLabel(position)} / ${timeLabel(duration)}`}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || resolving) return;
+                  draggingRef.current = true;
+                  setDragging(true);
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerUp={onPointerUp}
+                onPointerCancel={cancelScrub}
+                onLostPointerCapture={() => {
+                  if (draggingRef.current) cancelScrub();
+                }}
+                onBlur={(event) => commitScrub(Number(event.currentTarget.value))}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  setScrub(value);
+                  if (!draggingRef.current) seekMusic(value);
+                }}
+                className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent opacity-0 disabled:cursor-default"
+              />
+            </div>
+          </div>
+
+          {/* Right: Favorite, More (...), Lyrics, Queue, Volume */}
+          <div className="music-pill-actions">
+            <MusicLikeButton
+              key={`${current.connectorId}:${current.sourceId ?? current.id}`}
+              dock
+              liked={liked}
+              onToggle={() => toggleMusicLiked()}
+              size={17}
+              className="music-pill-btn"
+            />
+
+            <div className="relative" ref={moreRef}>
+              <button
+                ref={sourceButton}
+                type="button"
+                onClick={() => setMoreOpen((open) => !open)}
+                aria-expanded={moreOpen}
+                aria-label="More options"
+                className={`music-pill-btn ${moreOpen ? "is-active" : ""}`}
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+              {moreOpen && (
+                <div className="music-pill-more-pop" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setQueueOpen(false);
+                      setExpanded(true);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <Maximize size={14} />
+                    <span>Full-Screen Player</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      changeSource();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <MusicServiceLogo
+                      source={current.connectorId ?? ""}
+                      itemId={current.id}
+                      size={14}
+                    />
+                    <span>{t("music.source.another")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      openSpeakers();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    {speaker.active && speaker.device ? (
+                      <CastIcon device={speaker.device} size={14} />
+                    ) : (
+                      <Speaker size={14} />
+                    )}
+                    <span>
+                      {speaker.active && speaker.device
+                        ? speaker.device.name
+                        : t("music.cast.title")}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      openAudio();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <SlidersHorizontal size={14} />
+                    <span>{t("music.audio.title")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMusicSleepEndOfTrack();
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <MusicGlyph name="clock" size={14} />
+                    <span>
+                      {sleepTimer.active
+                        ? `Sleep timer (${sleepTimer.label})`
+                        : "Stop after this track"}
+                    </span>
+                  </button>
+                  <div className="music-pill-pop-divider" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setQueueOpen(false);
+                      setExpanded(false);
+                      setMoreOpen(false);
+                      collapseExit.close();
+                    }}
+                  >
+                    <MusicGlyph name="collapse" size={14} />
+                    <span>{t("music.dock.hide")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={closing}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setClosing(true);
+                      void closeMusicPlayer()
+                        .then(() => {
+                          setSourceOpen(false);
+                          setQueueOpen(false);
+                          setExpanded(false);
+                        })
+                        .catch(() => {})
+                        .finally(() => setClosing(false));
+                    }}
+                  >
+                    <MusicGlyph name="close" size={14} />
+                    <span>{t("music.player.close")}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQueueOpen(false);
+                setExpanded((open) => !open);
+              }}
+              aria-expanded={expanded}
+              aria-label="Lyrics"
+              data-music-tooltip=""
+              className={`music-pill-btn ${expanded ? "is-accent" : ""}`}
+            >
+              <MusicGlyph name="lyrics" size={17} aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               onClick={openQueue}
               aria-expanded={queueOpen}
               aria-label={t("music.transport.openQueue")}
               data-music-tooltip=""
-              className={`${speaker.active ? "hidden @[700px]:grid" : ""} @[1050px]:hidden ${queueOpen ? ICON_BUTTON_ON : ICON_BUTTON}`}
+              className={`music-pill-btn ${queueOpen ? "is-active" : ""}`}
             >
-              <MusicGlyph name="queue" size={18} aria-hidden="true" />
+              <ListMusic size={17} aria-hidden="true" />
             </button>
-            {speaker.active && speaker.device && (
-              <button
-                type="button"
-                onClick={openSpeakers}
-                aria-label={`${t("music.cast.title")} · ${speaker.device.name}`}
-                data-music-tooltip=""
-                className={`@[700px]:hidden ${ICON_BUTTON_ON}`}
-              >
-                <span className="music-dock-device size-8">
-                  <CastIcon device={speaker.device} size={32} />
-                </span>
-              </button>
-            )}
-          </div>
 
-          <div className="flex items-center justify-end gap-1">
-            <div className="hidden items-center justify-end gap-1 @[700px]:flex">
-              {dockParts.quality && !isMusicVideoActive() && (
-                <span className="hidden shrink-0 @[1320px]:inline-flex">
-                  <MusicQualityBadge track={current} />
-                </span>
-              )}
-              {dockParts.source && (
-                <button
-                  ref={sourceButton}
-                  data-dock-wide="1"
-                  type="button"
-                  onClick={changeSource}
-                  aria-haspopup="dialog"
-                  aria-expanded={sourceOpen}
-                  aria-label={t("music.source.another")}
-                  data-music-tooltip=""
-                  className={ICON_BUTTON}
-                >
-                  <MusicServiceLogo
-                    source={current.connectorId ?? ""}
-                    itemId={current.id}
-                    size={20}
-                  />
-                </button>
-              )}
-              {dockParts.time && (
-                <span
-                  style={MUSIC_TIME_FONT}
-                  className="hidden shrink-0 ps-1 pe-1 text-[15px] font-semibold tabular-nums text-ink @[820px]:block"
-                >
-                  {timeLabel(position)}
-                  <span className="mx-1 text-ink-subtle">/</span>
-                  <span className="text-ink-subtle">{timeLabel(duration)}</span>
-                </span>
-              )}
+            <span className="music-pill-vol-wrap">
               <button
                 type="button"
-                onClick={openQueue}
-                aria-expanded={queueOpen}
-                aria-label={t("music.transport.openQueue")}
-                data-music-tooltip=""
-                className={`${dockParts.queue ? "hidden @[1050px]:grid" : "hidden"} ${queueOpen ? ICON_BUTTON_ON : ICON_BUTTON}`}
+                onClick={() => setMusicVolume(player.volume > 0 ? 0 : audibleVolume.current)}
+                disabled={speaker.active}
+                aria-label={t(player.volume > 0 ? "music.mute" : "music.unmute")}
+                aria-pressed={player.volume === 0}
+                className="music-pill-btn"
               >
-                <MusicGlyph name="queue" size={18} aria-hidden="true" />
+                {player.volume === 0 ? (
+                  <MusicGlyph name="volume-mute" size={17} aria-hidden="true" />
+                ) : (
+                  <MusicGlyph name="volume-high" size={17} aria-hidden="true" />
+                )}
               </button>
-              <span className="music-dock-vol-wrap">
-                <button
-                  type="button"
-                  onClick={() => setMusicVolume(player.volume > 0 ? 0 : audibleVolume.current)}
-                  disabled={speaker.active}
-                  aria-label={t(player.volume > 0 ? "music.mute" : "music.unmute")}
-                  aria-pressed={player.volume === 0}
-                  className={ICON_BUTTON}
+              <span className="music-pill-vol-pop">
+                <span
+                  ref={attachVolumeWheel}
+                  className="music-dock-volume flex h-11 w-24 shrink-0 items-center"
+                  data-rescale={ceilingShift || undefined}
+                  data-music-tooltip={`${t("music.volume")} · ${Math.round(player.volume * 100)}%`}
+                  onPointerMove={(event) => approachThumb(event, player.volume / volumeCeiling)}
+                  onPointerLeave={(event) =>
+                    event.currentTarget.style.removeProperty("--dock-thumb-approach")
+                  }
                 >
-                  {player.volume === 0 ? (
-                    <MusicGlyph name="volume-mute" size={18} aria-hidden="true" />
-                  ) : (
-                    <MusicGlyph name="volume-high" size={18} aria-hidden="true" />
-                  )}
-                </button>
-                <span className="music-dock-vol-pop">
-                  <span
-                    ref={attachVolumeWheel}
-                    className={`music-dock-volume h-11 w-20 shrink-0 items-center ${dockParts.volume ? "flex" : "hidden"}`}
-                    data-rescale={ceilingShift || undefined}
-                    data-music-tooltip={`${t("music.volume")} · ${Math.round(player.volume * 100)}%`}
-                    onPointerMove={(event) => approachThumb(event, player.volume / volumeCeiling)}
-                    onPointerLeave={(event) =>
-                      event.currentTarget.style.removeProperty("--dock-thumb-approach")
-                    }
-                  >
-                    <span className="music-dock-vol-rail" aria-hidden="true">
-                      <span
-                        className="music-dock-vol-fill"
-                        style={{
-                          width: `calc(${Math.max(
-                            0,
-                            Math.min(1, player.volume / volumeCeiling),
-                          )} * (100% - 12px) + 12px)`,
-                        }}
-                      />
-                    </span>
-                    <Slider
-                      value={player.volume}
-                      min={0}
-                      max={volumeCeiling}
-                      step={0.02}
-                      onChange={setMusicVolume}
-                      disabled={speaker.active}
-                      ariaLabel={t("music.volume")}
-                      className="block w-full"
+                  <span className="music-dock-vol-rail" aria-hidden="true">
+                    <span
+                      className="music-dock-vol-fill"
+                      style={{
+                        width: `calc(${Math.max(
+                          0,
+                          Math.min(1, player.volume / volumeCeiling),
+                        )} * (100% - 12px) + 12px)`,
+                      }}
                     />
                   </span>
+                  <Slider
+                    value={player.volume}
+                    min={0}
+                    max={volumeCeiling}
+                    step={0.02}
+                    onChange={setMusicVolume}
+                    disabled={speaker.active}
+                    ariaLabel={t("music.volume")}
+                    className="block w-full"
+                  />
                 </span>
               </span>
-              {(dockParts.cast || speaker.active) && (
-                <button
-                  type="button"
-                  data-dock-wide="1"
-                  onClick={openSpeakers}
-                  aria-label={
-                    speaker.active && speaker.device
-                      ? `${t("music.cast.title")} · ${speaker.device.name}`
-                      : t("music.cast.title")
-                  }
-                  data-music-tooltip=""
-                  className={speaker.active ? ICON_BUTTON_ON : ICON_BUTTON}
-                >
-                  {speaker.active && speaker.device ? (
-                    <span className="music-dock-device size-8">
-                      <CastIcon device={speaker.device} size={32} />
-                    </span>
-                  ) : (
-                    <MusicGlyph name="speaker" size={18} aria-hidden="true" />
-                  )}
-                </button>
-              )}
-              {dockParts.audio && (
-                <button
-                  type="button"
-                  data-dock-wide="1"
-                  onClick={openAudio}
-                  aria-label={t("music.audio.title")}
-                  data-music-tooltip=""
-                  className={ICON_BUTTON}
-                >
-                  <MusicGlyph name="audio-settings" size={18} aria-hidden="true" />
-                </button>
-              )}
-              <MusicSleepTimer
-                className={`hidden @[960px]:grid ${ICON_BUTTON}`}
-                activeClassName={`hidden @[960px]:grid ${ICON_BUTTON_ON}`}
-              />
-            </div>
-            {current && (
-              <MusicDockOverflow
-                actions={overflowActions()}
-                title={display?.title ?? current.title}
-                className={`@[1150px]:hidden ${ICON_BUTTON}`}
-              />
-            )}
-            <button
-              type="button"
-              data-music-dock-close
-              disabled={closing}
-              aria-label={t("music.player.close")}
-              data-music-tooltip=""
-              className={ICON_BUTTON}
-              onClick={() => {
-                setClosing(true);
-                void closeMusicPlayer()
-                  .then(() => {
-                    setSourceOpen(false);
-                    setQueueOpen(false);
-                    setExpanded(false);
-                  })
-                  .catch(() => {})
-                  .finally(() => setClosing(false));
-              }}
-            >
-              <MusicGlyph name="close" size={18} aria-hidden="true" />
-            </button>
+            </span>
           </div>
         </div>
 

@@ -1,9 +1,8 @@
 .music-now-playing {
   position: fixed;
-  /* Overlap the dock by a pixel so no hairline shows where they meet, while still
-     ending at the dock so the transport controls stay clickable. */
-  inset-block: 0 calc(var(--argus-dock-gap, 76px) - 1px);
+  inset-block: 0;
   inset-inline-end: 0;
+  z-index: 200;
   display: flex;
   flex-direction: column;
   overflow: hidden;

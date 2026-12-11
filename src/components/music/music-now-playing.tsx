@@ -391,7 +391,7 @@ function NowPlayingLyricList({
 }
 
 export const MusicNowPlaying = memo(function MusicNowPlaying({
-  inset,
+  inset: _inset,
   dockRef,
   closing = false,
   onClose,
@@ -781,7 +781,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       <div
         data-tauri-drag-region
         className="music-now-window-drag"
-        style={{ insetInlineStart: inset }}
+        style={{ insetInlineStart: 0 }}
         aria-hidden="true"
       />
       <section
@@ -790,7 +790,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
         data-closing={closing ? "1" : undefined}
         data-immersive={immersive ? "1" : undefined}
         data-theatre={theatre ? "1" : undefined}
-        style={{ insetInlineStart: inset } as CSSProperties}
+        style={{ insetInlineStart: 0 } as CSSProperties}
         aria-label={t("music.now.title")}
       >
         {shifting && <span className="music-now-veil" aria-hidden="true" />}
