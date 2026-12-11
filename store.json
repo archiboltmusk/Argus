@@ -18,10 +18,10 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "3.18.4",
-          "date": "2026-12-09",
-          "localizedDescription": "- **fix(ci,android,apple)**: fix memory_only new_session call/test and build tvOS/visionOS via xcodebuild",
-          "downloadURL": "https://github.com/archiboltmusk/Argus/releases/download/v3.18.4/Argus-iOS-iPadOS.ipa",
+          "version": "3.18.5",
+          "date": "2026-12-11",
+          "localizedDescription": "- **Redesign Music For You browse page to match BitChord layout**: Redesign Music For You browse page to match BitChord layout\n- **feat(music)**: BitChord Apple Liquid Glass pill dock & portal full-screen player\n- **Upgrade Music Settings and Now Playing to BitChord UI parity**: Upgrade Music Settings and Now Playing to BitChord UI parity\n- **feat(music)**: mirror Now Playing visuals and lyric settings into Audio Settings\n- **feat(music)**: add sleep timer, PaxSenix/lyric settings, and animated artwork backdrop\n- **Upgrade music UI, frosted glass dock/queue, Apple Music-style lyrics, and AutoPlay to match BitChord**: Upgrade music UI, frosted glass dock/queue, Apple Music-style lyrics, and AutoPlay to match BitChord\n- **Fix E0502 borrow checker error in parse_synced_lrc and update Cargo.lock**: Fix E0502 borrow checker error in parse_synced_lrc and update Cargo.lock\n- **feat(music)**: add Automix DSP, Best Part jump, ListenBrainz scrobbling, Deezer/addons/extension bridge, and PWA support\n- **feat(music)**: add Automix planner, 13-provider lyrics waterfall, inline stats, and .lrc export\n- **feat(music)**: add clean-room BitChord-inspired lossless policy, word-synced LRC, and Stats for Nerds\n- **feat(android)**: upgrade Kotlin PageSpecRenderer to full v2.1.0 obsidian parity\n- **fix(parity)**: wire pageSpec sections, inline TV SVG sprite, D-pad nav zones, and obsidian backdrop\n- **feat(parity)**: align iOS, tvOS, and Smart TV shells with Mac v2.1.0 obsidian design language\n- **Wire argus-spec into argus-ffi/argus-core, expand 13-page renderers, add CI drift gate and companion audio-only HLS transcode**: Wire argus-spec into argus-ffi/argus-core, expand 13-page renderers, add CI drift gate and companion audio-only HLS transcode\n- **Implement Argus unification contract, token generator, argus-spec crate, and native PageSpec renderers**: Implement Argus unification contract, token generator, argus-spec crate, and native PageSpec renderers\n- **Add 1080p screenshot gallery",
+          "downloadURL": "https://github.com/archiboltmusk/Argus/releases/download/v3.18.5/Argus-iOS-iPadOS.ipa",
           "size": 48000000,
           "minOSVersion": "16.0"
         }

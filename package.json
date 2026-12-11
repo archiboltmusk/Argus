@@ -1,6 +1,6 @@
 {
   "name": "argus",
-  "version": "3.18.4",
+  "version": "3.18.5",
   "private": true,
   "license": "MIT",
   "type": "module",
