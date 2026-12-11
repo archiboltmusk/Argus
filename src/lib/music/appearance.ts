@@ -6,6 +6,7 @@ import { broadcastWindowState, subscribeWindowState } from "./window-sync";
 const KEY = "harbor.music.appearance.v1";
 type Appearance = {
   artworkColors: boolean;
+  animatedArtwork: boolean;
   levels: boolean;
   dockVisualizer: boolean;
   immersive: boolean;
@@ -16,6 +17,7 @@ function read(): Appearance {
     const value = JSON.parse(readMusicPreference(KEY) ?? "{}");
     return {
       artworkColors: value.artworkColors !== false,
+      animatedArtwork: value.animatedArtwork !== false,
       levels: value.levels !== false,
       dockVisualizer: value.dockVisualizer === true,
       immersive: value.immersive === true,
@@ -24,6 +26,7 @@ function read(): Appearance {
   } catch {
     return {
       artworkColors: true,
+      animatedArtwork: true,
       levels: true,
       dockVisualizer: false,
       immersive: false,

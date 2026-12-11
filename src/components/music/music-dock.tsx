@@ -64,6 +64,8 @@ import type { MusicAlbumRef, MusicArtistRef, MusicTrack } from "@/lib/music/type
 import { musicSourceName } from "@/lib/music/recovery";
 import { musicVolumeCeiling, useMusicAudioSettings } from "@/lib/music/audio-settings";
 import { getMusicSpeakerState, subscribeMusicSpeakerState } from "@/lib/music/casting";
+import { MusicSleepTimer } from "./music-sleep-timer";
+import { setMusicSleepEndOfTrack, useMusicSleepTimer } from "@/lib/music/sleep-timer";
 import "./music-dock.css";
 
 const DOCK_HEIGHT = 76;
@@ -160,6 +162,7 @@ export function MusicDock() {
     getMusicSpeakerState,
   );
   const transport = useMusicTransport();
+  const sleepTimer = useMusicSleepTimer();
   useMusicAudioSettings();
   const { topKind, setView, chromeHidden } = useView();
   const dockRef = useRef<HTMLElement | null>(null);
@@ -293,6 +296,15 @@ export function MusicDock() {
         icon: <MusicGlyph name="audio-settings" size={17} />,
         run: openAudio,
       });
+    out.push({
+      id: "sleep",
+      label: sleepTimer.active
+        ? `Sleep timer (${sleepTimer.label})`
+        : "Stop after this track",
+      icon: <MusicGlyph name="clock" size={17} />,
+      run: setMusicSleepEndOfTrack,
+      active: sleepTimer.active,
+    });
     return out;
   };
 
@@ -1072,6 +1084,10 @@ export function MusicDock() {
                   <MusicGlyph name="audio-settings" size={18} aria-hidden="true" />
                 </button>
               )}
+              <MusicSleepTimer
+                className={`hidden @[960px]:grid ${ICON_BUTTON}`}
+                activeClassName={`hidden @[960px]:grid ${ICON_BUTTON_ON}`}
+              />
             </div>
             {current && (
               <MusicDockOverflow

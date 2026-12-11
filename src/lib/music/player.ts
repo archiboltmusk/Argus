@@ -131,6 +131,7 @@ import {
   stopMusicSpeaker,
   subscribeMusicSpeakerState,
 } from "./casting";
+import { consumeStopAfterTrack, setMusicSleepExpireHandler } from "./sleep-timer";
 
 const LIKED_KEY = "harbor.music.liked.v1";
 const RECENTS_KEY = "harbor.music.recents.v1";
@@ -2075,6 +2076,15 @@ export function followMusicQueue(): () => void {
 
 export function nextMusic(auto = false): void {
   if (!state.current) return;
+  if (auto && consumeStopAfterTrack()) {
+    pendingRecommendationEnd = null;
+    enginePrimed = false;
+    if (getMusicSpeakerState().active) void pauseMusicSpeaker().catch(() => {});
+    else if (ownsMusicVideo()) videoController?.setPaused(true);
+    else void musicInvoke("music_engine_pause", { paused: true }).catch(() => {});
+    publish({ phase: "paused", currentTime: state.duration });
+    return;
+  }
   if (auto && followingListenHost) {
     enginePrimed = false;
     publish({ phase: "paused", currentTime: state.duration });
@@ -2380,6 +2390,8 @@ subscribeMusicSpeakerState(() => {
     if (speaker.errorKey) publish({ phase: "error", error: speaker.errorKey });
   }
 });
+
+setMusicSleepExpireHandler(pauseMusicPlayer);
 
 if (typeof navigator !== "undefined" && "mediaSession" in navigator && !isWindowsDesktop()) {
   navigator.mediaSession.setActionHandler("play", () => {

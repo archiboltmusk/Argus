@@ -4,6 +4,7 @@ const KEY = "harbor.music.lyrics.netease.v1";
 const PROVIDER_KEY = "harbor.music.lyrics.provider.v1";
 const SYLLABLE_KEY = "harbor.music.lyrics.syllable.v1";
 const CUSTOM_ENDPOINT_KEY = "harbor.music.lyrics.custom-endpoint.v1";
+const PAXSENIX_KEY = "harbor.music.lyrics.paxsenix-key.v1";
 
 const listeners = new Set<() => void>();
 
@@ -52,6 +53,17 @@ export function setCustomLyricsEndpoint(url: string): void {
     throw new Error("Custom lyrics endpoint must use https://");
   }
   writeMusicPreference(CUSTOM_ENDPOINT_KEY, clean);
+  notify();
+}
+
+export function getPaxSenixApiKey(): string {
+  return (readMusicPreference(PAXSENIX_KEY) ?? "").trim();
+}
+
+export function setPaxSenixApiKey(apiKey: string): void {
+  const clean = apiKey.trim();
+  if (getPaxSenixApiKey() === clean) return;
+  writeMusicPreference(PAXSENIX_KEY, clean);
   notify();
 }
 

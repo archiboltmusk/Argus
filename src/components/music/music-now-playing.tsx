@@ -24,7 +24,9 @@ import {
   ArrowUpRight,
   AudioLines,
   BarChart3,
+  Check,
   ChevronUp,
+  Film,
   Globe2,
   Heart,
   Loader2,
@@ -35,6 +37,7 @@ import {
   Speaker,
   Video,
   Wallpaper,
+  X,
 } from "@/components/icons/music-icons";
 import { MusicGlyph } from "@/components/icons/music-glyph";
 import { Poster } from "@/components/poster";
@@ -65,10 +68,16 @@ import { useMusicClock, useMusicPlayback } from "@/lib/music/use-music-playback"
 import { useMusicTransport } from "@/lib/music/transport";
 import { loadTrackLyrics, lyricIndexAt, type LyricLine } from "@/lib/music/lyrics";
 import {
+  getCustomLyricsEndpoint,
+  getPaxSenixApiKey,
   getPreferSyllableTiming,
   getSelectedLyricsProvider,
+  setCustomLyricsEndpoint,
+  setNeteaseLyricsEnabled,
+  setPaxSenixApiKey,
   setPreferSyllableTiming,
   setSelectedLyricsProvider,
+  subscribeLyricsProviders,
 } from "@/lib/music/lyrics-provider-settings";
 import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
 import {
@@ -401,6 +410,16 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const [lyricTranslationFailed, setLyricTranslationFailed] = useState(false);
   const [lyricProvider, setLyricProvider] = useState<string>(getSelectedLyricsProvider);
   const [preferSyllable, setPreferSyllable] = useState<boolean>(getPreferSyllableTiming);
+  const [lyricSettingsOpen, setLyricSettingsOpen] = useState(false);
+  const [paxsenixKeyInput, setPaxsenixKeyInput] = useState<string>(getPaxSenixApiKey);
+  const [customEndpointInput, setCustomEndpointInput] = useState<string>(getCustomLyricsEndpoint);
+  const [lyricSettingsError, setLyricSettingsError] = useState<string | null>(null);
+  const [lyricSettingsVersion, setLyricSettingsVersion] = useState(0);
+  useEffect(() => {
+    return subscribeLyricsProviders(() => {
+      setLyricSettingsVersion((v) => v + 1);
+    });
+  }, []);
   const lyricTranslationRun = useRef(0);
   const [outputs, setOutputs] = useState<Array<{ name: string; description: string }>>([]);
   const current = player.current;
@@ -620,7 +639,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       alive = false;
       controller.abort();
     };
-  }, [current, neteaseLyrics]);
+  }, [current, neteaseLyrics, lyricSettingsVersion]);
   useEffect(() => {
     if (hasLyrics !== false) return;
     setKaraoke(false);
@@ -646,7 +665,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       controller.abort();
       window.clearTimeout(giveUp);
     };
-  }, [panel, current, neteaseLyrics, lyricProvider, preferSyllable]);
+  }, [panel, current, neteaseLyrics, lyricProvider, preferSyllable, lyricSettingsVersion]);
 
   // Rebuilt only when the queue or the play order changes, not on every render.
   const next = useMemo(
@@ -686,6 +705,16 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
         aria-label={t("music.now.title")}
       >
         {shifting && <span className="music-now-veil" aria-hidden="true" />}
+        {appearance.animatedArtwork && !video && display.artwork && (
+          <div
+            className="music-now-animated-bg"
+            data-playing={player.phase === "playing" ? "1" : undefined}
+            aria-hidden="true"
+          >
+            <img src={display.artwork} alt="" className="music-now-animated-bg-a" />
+            <img src={display.artwork} alt="" className="music-now-animated-bg-b" />
+          </div>
+        )}
         <header className="music-now-header">
           <button
             ref={closeRef}
@@ -707,6 +736,17 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
               <Palette size={17} aria-hidden="true" />
               <span>{t("music.now.colors")}</span>
             </button>
+            {!video && (
+              <button
+                type="button"
+                aria-pressed={appearance.animatedArtwork}
+                onClick={() => setMusicAppearance({ animatedArtwork: !appearance.animatedArtwork })}
+                title="Animated art"
+              >
+                <Film size={17} aria-hidden="true" />
+                <span>Animated art</span>
+              </button>
+            )}
             <button
               type="button"
               aria-pressed={appearance.levels}
@@ -768,6 +808,11 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
               <div
                 ref={artwork}
                 className="music-now-artwork"
+                data-animated={
+                  appearance.animatedArtwork && !video && player.phase === "playing"
+                    ? "1"
+                    : undefined
+                }
                 style={video && !immersive ? { aspectRatio: "16 / 9" } : undefined}
                 onContextMenu={artMenu.onContextMenu}
               >
@@ -1152,7 +1197,112 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                             <ArrowDown size={14} />
                             <span>.lrc</span>
                           </button>
+                          <button
+                            type="button"
+                            className="music-now-lyric-live"
+                            data-on={lyricSettingsOpen ? "1" : undefined}
+                            aria-pressed={lyricSettingsOpen}
+                            onClick={() => {
+                              setLyricSettingsOpen((open) => !open);
+                              setLyricSettingsError(null);
+                            }}
+                            title="Lyric settings"
+                          >
+                            <SlidersHorizontal size={14} />
+                            <span>Settings</span>
+                          </button>
                         </div>
+                        {lyricSettingsOpen && (
+                          <form
+                            className="music-now-lyric-settings"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              setLyricSettingsError(null);
+                              try {
+                                setCustomLyricsEndpoint(customEndpointInput);
+                                setPaxSenixApiKey(paxsenixKeyInput);
+                                setLyricSettingsOpen(false);
+                              } catch (err) {
+                                setLyricSettingsError(
+                                  err instanceof Error ? err.message : "Invalid lyric settings",
+                                );
+                              }
+                            }}
+                          >
+                            <label className="music-now-lyric-setting-row">
+                              <span>PaxSenix API key</span>
+                              <input
+                                type="password"
+                                value={paxsenixKeyInput}
+                                onChange={(e) => setPaxsenixKeyInput(e.target.value)}
+                                placeholder="Optional Bearer token"
+                                autoComplete="off"
+                                spellCheck={false}
+                              />
+                            </label>
+                            <label className="music-now-lyric-setting-row">
+                              <span>Custom HTTPS server</span>
+                              <input
+                                type="url"
+                                value={customEndpointInput}
+                                onChange={(e) => setCustomEndpointInput(e.target.value)}
+                                placeholder="https://lyrics.example.com"
+                                autoComplete="off"
+                                spellCheck={false}
+                              />
+                            </label>
+                            <div className="music-now-lyric-setting-toggles">
+                              <button
+                                type="button"
+                                className="music-now-lyric-live"
+                                data-on={neteaseLyrics ? "1" : undefined}
+                                aria-pressed={neteaseLyrics}
+                                onClick={() => setNeteaseLyricsEnabled(!neteaseLyrics)}
+                              >
+                                <span>NetEase fallback</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="music-now-lyric-live"
+                                data-on={preferSyllable ? "1" : undefined}
+                                aria-pressed={preferSyllable}
+                                onClick={() => {
+                                  setPreferSyllable((v) => {
+                                    const nextVal = !v;
+                                    setPreferSyllableTiming(nextVal);
+                                    return nextVal;
+                                  });
+                                }}
+                              >
+                                <span>Syllable timing</span>
+                              </button>
+                            </div>
+                            {lyricSettingsError && (
+                              <p className="music-now-lyric-setting-error" role="alert">
+                                {lyricSettingsError}
+                              </p>
+                            )}
+                            <div className="music-now-lyric-setting-actions">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaxsenixKeyInput("");
+                                  setCustomEndpointInput("");
+                                  setPaxSenixApiKey("");
+                                  setCustomLyricsEndpoint("");
+                                  setLyricSettingsError(null);
+                                }}
+                              >
+                                <X size={13} />
+                                <span>Clear</span>
+                              </button>
+                              <button type="submit" data-primary="1">
+                                <Check size={13} />
+                                <span>Save</span>
+                              </button>
+                            </div>
+                          </form>
+                        )}
                         {liveSync && !plainLyrics && (
                           <div className="music-now-lyric-live-hint" role="status">
                             <span>
@@ -1250,6 +1400,85 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                               : "No lyrics for this track",
                           )}
                         </p>
+                        {lyricsState === "empty" && (
+                          <button
+                            type="button"
+                            className="music-now-lyric-live"
+                            data-on={lyricSettingsOpen ? "1" : undefined}
+                            onClick={() => {
+                              setLyricSettingsOpen((open) => !open);
+                              setLyricSettingsError(null);
+                            }}
+                          >
+                            <SlidersHorizontal size={14} />
+                            <span>Lyric settings</span>
+                          </button>
+                        )}
+                        {lyricsState === "empty" && lyricSettingsOpen && (
+                          <form
+                            className="music-now-lyric-settings w-full"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              setLyricSettingsError(null);
+                              try {
+                                setCustomLyricsEndpoint(customEndpointInput);
+                                setPaxSenixApiKey(paxsenixKeyInput);
+                                setLyricSettingsOpen(false);
+                              } catch (err) {
+                                setLyricSettingsError(
+                                  err instanceof Error ? err.message : "Invalid lyric settings",
+                                );
+                              }
+                            }}
+                          >
+                            <label className="music-now-lyric-setting-row">
+                              <span>PaxSenix API key</span>
+                              <input
+                                type="password"
+                                value={paxsenixKeyInput}
+                                onChange={(e) => setPaxsenixKeyInput(e.target.value)}
+                                placeholder="Optional Bearer token"
+                                autoComplete="off"
+                                spellCheck={false}
+                              />
+                            </label>
+                            <label className="music-now-lyric-setting-row">
+                              <span>Custom HTTPS server</span>
+                              <input
+                                type="url"
+                                value={customEndpointInput}
+                                onChange={(e) => setCustomEndpointInput(e.target.value)}
+                                placeholder="https://lyrics.example.com"
+                                autoComplete="off"
+                                spellCheck={false}
+                              />
+                            </label>
+                            {lyricSettingsError && (
+                              <p className="music-now-lyric-setting-error" role="alert">
+                                {lyricSettingsError}
+                              </p>
+                            )}
+                            <div className="music-now-lyric-setting-actions">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaxsenixKeyInput("");
+                                  setCustomEndpointInput("");
+                                  setPaxSenixApiKey("");
+                                  setCustomLyricsEndpoint("");
+                                  setLyricSettingsError(null);
+                                }}
+                              >
+                                <X size={13} />
+                                <span>Clear</span>
+                              </button>
+                              <button type="submit" data-primary="1">
+                                <Check size={13} />
+                                <span>Save</span>
+                              </button>
+                            </div>
+                          </form>
+                        )}
                       </div>
                     )
                   ) : panel === "signal" ? (

@@ -3,6 +3,7 @@ import type { MusicTrack } from "./types";
 import { backingTrackVersion } from "./source-version";
 import {
   getCustomLyricsEndpoint,
+  getPaxSenixApiKey,
   getPreferSyllableTiming,
   getSelectedLyricsProvider,
   neteaseLyricsEnabled,
@@ -1261,6 +1262,92 @@ async function fetchCustomEndpointLyrics(
   }
 }
 
+async function fetchPaxSenixLyrics(
+  track: MusicTrack,
+  apiKey: string,
+  signal: AbortSignal,
+): Promise<LyricLine[] | null> {
+  const title = lyricTitle(track.title, track.artist);
+  const artist = text(track.artist).trim();
+  if (!title || !artist) return null;
+  const params = new URLSearchParams({
+    q: `${artist} ${title}`,
+    title,
+    artist,
+    ...(track.album ? { album: track.album } : {}),
+    ...(seconds(track.durationSeconds) > 0
+      ? { duration: String(Math.round(seconds(track.durationSeconds))) }
+      : {}),
+  });
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  for (const base of ["https://api.paxsenix.org", "https://lyrics.paxsenix.org"]) {
+    if (signal.aborted) return null;
+    try {
+      const response = await safeFetch(`${base}/lyrics/search?${params}`, {
+        headers,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(7_000)]),
+      });
+      if (!response.ok) continue;
+      const data = (await response.json()) as {
+        syncedLyrics?: string;
+        lrc?: string;
+        plainLyrics?: string;
+        lyricsfile?: string;
+        lines?: Array<{
+          timeTag?: string;
+          startTimeMs?: number | string;
+          words?: string | Array<{ text?: string; startTimeMs?: number; endTimeMs?: number }>;
+        }>;
+      } | null;
+      if (!data) continue;
+      if (typeof data.lyricsfile === "string") {
+        const wordLines = parseLyricsfile(data.lyricsfile);
+        if (wordLines.some((l) => l.words?.length)) return wordLines;
+      }
+      if (Array.isArray(data.lines) && data.lines.length > 0) {
+        const parsed: LyricLine[] = [];
+        for (const row of data.lines) {
+          let at: number | undefined;
+          if (typeof row.startTimeMs === "number" || typeof row.startTimeMs === "string") {
+            const ms = Number(row.startTimeMs);
+            if (Number.isFinite(ms) && ms >= 0) at = ms / 1000;
+          } else if (typeof row.timeTag === "string") {
+            const match = /^(\d{1,4}):([0-5]?\d)(?:[.:](\d{1,3}))?$/.exec(row.timeTag.trim());
+            if (match) at = stampSeconds(match[1], match[2], match[3]);
+          }
+          if (at === undefined) continue;
+          if (Array.isArray(row.words)) {
+            const words: LyricWord[] = [];
+            for (const w of row.words) {
+              if (typeof w?.text !== "string") continue;
+              const wAt = typeof w.startTimeMs === "number" ? w.startTimeMs / 1000 : at;
+              const wEnd = typeof w.endTimeMs === "number" ? w.endTimeMs / 1000 : undefined;
+              words.push({ at: wAt, text: w.text, ...(wEnd !== undefined ? { end: wEnd } : {}) });
+            }
+            const body = words.map((w) => w.text).join("").trim();
+            if (body) parsed.push({ at, text: body, ...(words.length ? { words } : {}) });
+          } else if (typeof row.words === "string" && row.words.trim()) {
+            parsed.push({ at, text: row.words.trim() });
+          }
+        }
+        if (hasTimedLyrics(parsed)) return parsed.sort((a, b) => a.at - b.at);
+      }
+      const lrcText = typeof data.syncedLyrics === "string" ? data.syncedLyrics : data.lrc;
+      if (typeof lrcText === "string") {
+        const parsed = parseLrc(lrcText);
+        if (hasTimedLyrics(parsed)) return parsed;
+      }
+      if (typeof data.plainLyrics === "string" && data.plainLyrics.trim()) {
+        return plainLines(data.plainLyrics);
+      }
+    } catch {
+      /* Try next PaxSenix mirror */
+    }
+  }
+  return null;
+}
+
 async function fetchLyrics(
   track: MusicTrack,
   signal: AbortSignal,
@@ -1269,6 +1356,12 @@ async function fetchLyrics(
   const preferSyllable = getPreferSyllableTiming();
   const customEndpoint = getCustomLyricsEndpoint();
   const selectedProvider = getSelectedLyricsProvider();
+  const paxsenixKey = getPaxSenixApiKey();
+
+  if (selectedProvider === "PaxSenix") {
+    const paxLines = await fetchPaxSenixLyrics(track, paxsenixKey, signal);
+    if (paxLines) return paxLines;
+  }
 
   if (customEndpoint && (preferSyllable || selectedProvider !== "LRCLIB")) {
     const customLines = await fetchCustomEndpointLyrics(
@@ -1278,6 +1371,13 @@ async function fetchLyrics(
     );
     if (customLines && (!preferSyllable || customLines.some((l) => l.words?.length))) {
       return customLines;
+    }
+  }
+
+  if (selectedProvider === "Best available" && paxsenixKey) {
+    const paxLines = await fetchPaxSenixLyrics(track, paxsenixKey, signal);
+    if (paxLines && (!preferSyllable || paxLines.some((l) => l.words?.length))) {
+      return paxLines;
     }
   }
 
@@ -1325,7 +1425,8 @@ export function loadTrackLyrics(
   const provider = getSelectedLyricsProvider();
   const syllable = getPreferSyllableTiming();
   const custom = getCustomLyricsEndpoint();
-  const key = `${identity(track)}|${fallback ? "netease" : "lrclib"}|${provider}|${syllable ? "syl" : "line"}|${custom}`;
+  const paxKey = getPaxSenixApiKey();
+  const key = `${identity(track)}|${fallback ? "netease" : "lrclib"}|${provider}|${syllable ? "syl" : "line"}|${custom}|${paxKey ? "pax" : ""}`;
   let request = cache.get(key);
   if (request && request.expiresAt <= Date.now()) {
     cache.delete(key);
