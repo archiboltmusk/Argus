@@ -945,5 +945,14 @@
 [data-music-view] .music-video-discovery[data-compact] header h2 {
   font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+}
+[data-music-view] .music-bc-recent-meta [data-music-kind] {
+  display: none;
+}
+[data-music-view] .music-navigation {
+  gap: 10px;
+}
+[data-music-view] [role="tabpanel"] {
+  gap: 36px;
 }

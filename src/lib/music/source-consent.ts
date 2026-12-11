@@ -90,9 +90,19 @@ export async function hydrateMusicSourceConsent(): Promise<void> {
     // Fall back to the native store.
   }
   await hydrateJsonStore(CONSENT_STORE, MUSIC_SOURCE_CONSENT_KEY);
-  const next = normalizeConsent(
-    readJsonStore<unknown>(CONSENT_STORE, MUSIC_SOURCE_CONSENT_KEY, null),
-  );
+  const stored = readJsonStore<unknown>(CONSENT_STORE, MUSIC_SOURCE_CONSENT_KEY, null);
+  if (stored === null) {
+    // Source directly from YouTube Music out of the box on first launch.
+    publish(
+      Object.freeze({
+        version: MUSIC_SOURCE_CONSENT_VERSION,
+        acceptedAt: new Date().toISOString(),
+        sources: Object.freeze({ youtube: true, soundcloud: false, spotify: false }),
+      }),
+    );
+    return;
+  }
+  const next = normalizeConsent(stored);
   const same =
     next.acceptedAt === consent.acceptedAt &&
     GATED_MUSIC_SOURCES.every((id) => next.sources[id] === consent.sources[id]);

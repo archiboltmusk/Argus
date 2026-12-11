@@ -29,6 +29,27 @@ export function YouTubeMusicAccount({
     setBusy("open");
     setFailure(null);
     void openYouTubeMusic()
+      .then(() => {
+        if (account) return;
+        let attempts = 0;
+        const timer = window.setInterval(() => {
+          attempts += 1;
+          if (attempts > 72) {
+            window.clearInterval(timer);
+            return;
+          }
+          void connectSource("youtube")
+            .then(() => {
+              window.clearInterval(timer);
+              onRefresh();
+              window.dispatchEvent(new Event("harbor:music-library-changed"));
+              void closeYouTubeMusic().catch(() => {});
+            })
+            .catch(() => {
+              // Still signing in inside the webview window.
+            });
+        }, 2500);
+      })
       .catch((reason) => setFailure(errorText(reason)))
       .finally(() => setBusy(null));
   };

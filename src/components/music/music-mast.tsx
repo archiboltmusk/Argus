@@ -189,31 +189,33 @@ export function MusicMast({
 
   return (
     <header
-      className={`music-page-mast flex min-w-0 flex-wrap items-center justify-between gap-5 ${className}`}
+      className={`music-page-mast flex min-w-0 flex-wrap items-center justify-between gap-4 ${className}`}
     >
-      <div className="min-w-0">
-        <h1 tabIndex={-1} className="text-[32px] font-bold leading-tight tracking-tight text-ink">
+      <div className="flex min-w-0 items-center gap-3">
+        <h1
+          tabIndex={-1}
+          className="text-[30px] font-bold leading-tight tracking-[-0.03em] text-ink"
+        >
           {t("music.title")}
         </h1>
-        <div
-          aria-live="polite"
-          className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-[13px] text-ink-subtle"
-        >
-          <SourceCount
-            status={status}
-            error={error}
-            connected={connected}
-            total={connections.length}
-            onRetry={reload}
-          />
-        </div>
+        {status === "error" ? (
+          <div aria-live="polite" className="flex items-center gap-2 text-[12.5px] text-ink-subtle">
+            <SourceCount
+              status={status}
+              error={error}
+              connected={connected}
+              total={connections.length}
+              onRetry={reload}
+            />
+          </div>
+        ) : null}
       </div>
 
       <form
         ref={formRef}
         role="search"
         onSubmit={submit}
-        className="flex h-11 w-full max-w-full min-w-0 items-center gap-2 rounded-lg bg-elevated px-2 ring-1 ring-edge-soft/70 transition-[box-shadow,background-color] duration-200 ease-out focus-within:ring-ink-muted sm:w-[min(400px,100%)]"
+        className="flex h-10 w-full max-w-full min-w-0 items-center gap-2 rounded-full bg-white/[0.06] px-3 ring-1 ring-white/[0.09] backdrop-blur-md transition-[box-shadow,background-color] duration-200 ease-out hover:bg-white/[0.08] hover:ring-white/[0.16] focus-within:bg-white/[0.09] focus-within:ring-white/25 sm:w-[min(360px,100%)]"
       >
         <button
           type="submit"

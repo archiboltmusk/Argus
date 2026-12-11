@@ -27,10 +27,48 @@ const YTM_BLANK_URL: &str = "about:blank";
 #[tauri::command]
 pub async fn ytmusic_open(app: AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window(YTM_LABEL) {
-        let _ = existing.close();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
     }
-    tauri_plugin_opener::open_url(YTM_URL, None::<&str>)
-        .map_err(|error| format!("open YouTube Music in default browser: {error}"))
+
+    let parsed = Url::parse(YTM_URL).map_err(|error| format!("parse url: {error}"))?;
+    let data_directory = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("app_data_dir: {error}"))?
+        .join("ytmusic");
+
+    let app_for_main = app.clone();
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    app.run_on_main_thread(move || {
+        let mut builder =
+            WebviewWindowBuilder::new(&app_for_main, YTM_LABEL, WebviewUrl::External(parsed))
+                .title("YouTube Music — Sign In")
+                .inner_size(1100.0, 760.0)
+                .min_inner_size(760.0, 560.0)
+                .center()
+                .resizable(true)
+                .focused(true);
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        {
+            builder = builder.data_directory(data_directory);
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        let _ = data_directory;
+        let result = builder
+            .build()
+            .map(|window| {
+                let _ = window.show();
+                let _ = window.set_focus();
+            })
+            .map_err(|error| format!("open YouTube Music window: {error}"));
+        let _ = tx.send(result);
+    })
+    .map_err(|error| format!("run_on_main_thread: {error}"))?;
+
+    rx.recv()
+        .map_err(|error| format!("YouTube Music window did not report back: {error}"))?
 }
 
 #[tauri::command]

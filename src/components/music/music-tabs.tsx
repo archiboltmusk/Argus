@@ -112,8 +112,15 @@ export function MusicTabs({
       ref={listRef}
       role="tablist"
       aria-label={t("music.sections")}
-      className={`relative flex h-[45px] items-end gap-[22px] border-b border-edge-soft ${className}`}
+      className={`relative inline-flex w-fit items-center gap-1 rounded-full bg-white/[0.06] p-1 ring-1 ring-white/[0.08] ${className}`}
     >
+      {indicator ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_8px_rgba(0,0,0,0.28)] transition-[transform,width] duration-200 ease-out"
+          style={{ width: `${indicator.width}px`, transform: `translateX(${indicator.left}px)` }}
+        />
+      ) : null}
       {MUSIC_TABS.map((tab, index) => {
         const selected = tab === value;
         const count = counts?.[tab];
@@ -130,8 +137,8 @@ export function MusicTabs({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={`flex h-[45px] items-end gap-2 pb-3 text-[13px] font-bold transition-colors duration-200 ease-out ${
-              selected ? "text-ink" : "text-ink-subtle hover:text-ink"
+            className={`relative z-10 flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors duration-200 ease-out ${
+              selected ? "text-ink" : "text-ink-muted hover:text-ink"
             }`}
           >
             <span>{t(TAB_LABEL_KEY[tab])}</span>
@@ -143,13 +150,6 @@ export function MusicTabs({
           </button>
         );
       })}
-      {indicator ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-[-1px] left-0 h-0.5 rounded-full bg-accent transition-[transform,width] duration-200 ease-out"
-          style={{ width: `${indicator.width}px`, transform: `translateX(${indicator.left}px)` }}
-        />
-      ) : null}
     </div>
   );
 }
