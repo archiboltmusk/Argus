@@ -135,7 +135,7 @@ futures = "0.3"
 lofty = "0.22"
 # Spotify Premium playback. Keep librespot component crates in lockstep.
 parking_lot = "0.13"
-tokio-tungstenite = "0.28"
+tokio-tungstenite = "0.29"
 librespot-core = "0.8"
 librespot-metadata = "0.8"
 librespot-playback = "0.8"
