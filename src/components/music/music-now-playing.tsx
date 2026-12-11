@@ -20,23 +20,29 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowDown,
-  ArrowUpRight,
   AudioLines,
   BarChart3,
   Check,
-  ChevronUp,
+  ChevronDown,
+  Download,
   Film,
   Globe2,
   Heart,
+  ListMusic,
   Loader2,
   Maximize,
+  Minimize,
+  MoreHorizontal,
   Palette,
+  Pause,
+  Play,
   Search,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
   Speaker,
   Video,
-  Wallpaper,
   X,
 } from "@/components/icons/music-icons";
 import { MusicGlyph } from "@/components/icons/music-glyph";
@@ -63,21 +69,29 @@ import { aiIsGroq, aiKey } from "@/lib/ai-models";
 import { translateLyrics } from "@/lib/music/lyrics-translation";
 import { Dropdown } from "@/components/dropdown";
 import { pushBackHandler } from "@/lib/back-intercept";
-import { getMusicState, seekMusic, toggleMusicLiked, isMusicVideoActive } from "@/lib/music/player";
+import {
+  enqueueMusic,
+  getMusicState,
+  isMusicVideoActive,
+  nextMusic,
+  playNextMusic,
+  previousMusic,
+  seekMusic,
+  toggleMusicLiked,
+  toggleMusicPlayback,
+} from "@/lib/music/player";
 import { useMusicClock, useMusicPlayback } from "@/lib/music/use-music-playback";
-import { useMusicTransport } from "@/lib/music/transport";
+import {
+  cycleMusicRepeat,
+  toggleMusicShuffle,
+  useMusicTransport,
+} from "@/lib/music/transport";
 import { loadTrackLyrics, lyricIndexAt, type LyricLine } from "@/lib/music/lyrics";
 import {
-  getCustomLyricsEndpoint,
-  getPaxSenixApiKey,
-  getPreferSyllableTiming,
+  getEnabledLyricsProviders,
   getSelectedLyricsProvider,
-  setCustomLyricsEndpoint,
-  setNeteaseLyricsEnabled,
-  setPaxSenixApiKey,
-  setPreferSyllableTiming,
   setSelectedLyricsProvider,
-  subscribeLyricsProviders,
+  useLyricsProviderVersion,
 } from "@/lib/music/lyrics-provider-settings";
 import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
 import {
@@ -94,35 +108,25 @@ import { loadMusicAudioDevices, useMusicAudioSettings } from "@/lib/music/audio-
 import type { MusicAudioSettingsValue } from "@/lib/music/audio-settings";
 import type { SyncPoint } from "@/lib/subtitles/text-sync";
 import { setMusicAppearance, useMusicAppearance } from "@/lib/music/appearance";
-import { musicSourceName } from "@/lib/music/recovery";
 import type { MusicExploreRequest } from "@/lib/music/navigation";
-import { MusicServiceLogo } from "./music-service-logo";
-import { MusicQualityBadge } from "./music-quality-badge";
 import { MusicSignalDetails, MusicLevelMeter } from "./music-signal-details";
 import { MusicStatsNerds } from "./music-stats-nerds";
 import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { getMusicSpeakerState } from "@/lib/music/casting";
 import { musicTrackQuality } from "@/lib/music/quality";
+import { MusicLyricsSourcesModal } from "./music-lyrics-sources-modal";
 import "./music-now-playing.css";
 
 const NOW_LIKE_SPOKES = [0, 45, 90, 135, 180, 225, 270, 315];
 const LYRIC_TARGET_KEY = "harbor.lyrics.translate-to.v1";
-const LYRIC_PROVIDER_OPTIONS = [
-  "Best available",
-  "lrc.red",
-  "BiniLyrics",
-  "BetterLyrics",
-  "BetterLyrics Portato",
-  "PaxSenix",
-  "LyricsPlus",
-  "Unison",
-  "YouTube captions",
-  "YouTube Music",
-  "KuGou",
-  "LRCLIB",
-  "Musixmatch",
-  "Genius"
-] as const;
+
+function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const whole = Math.floor(seconds);
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
 function serializeLyricsToLrc(lines: LyricLine[], title: string, artist: string): string {
   const header = [`[ti:${title}]`, `[ar:${artist}]`, "[by:Argus]"];
@@ -149,8 +153,6 @@ function savedLyricTarget(): UiLanguage {
   return getUiLanguage();
 }
 
-// LRCLib exposes a single lyric version, so the original stays visible and the translation sits
-// underneath it; lines that already match the selected language are left alone.
 type LyricTranslation = { language: UiLanguage; lines: (string | null)[] };
 
 const lyricTranslationDiffers = (lines: (string | null)[], source: LyricLine[]): boolean =>
@@ -160,9 +162,62 @@ const lyricTranslationDiffers = (lines: (string | null)[], source: LyricLine[]):
   });
 
 /**
- * The meter store publishes on every poll, so the widget that reads it owns its own subscription.
- * Keeping it out of the panel is what stops a live reading from re-rendering the queue beside it.
+ * Isolated scrubber subscribing to useMusicClock() so playback ticks never re-render
+ * the surrounding Now Playing layout, artwork, or queue.
  */
+const NowPlayingScrubber = memo(function NowPlayingScrubber({
+  duration,
+}: {
+  duration: number;
+}) {
+  const clock = useMusicClock();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const total = duration > 0 ? duration : Math.max(clock, 1);
+  const pct = Math.min(100, Math.max(0, (clock / total) * 100));
+  const remaining = Math.max(0, total - clock);
+
+  const seekAtClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el || total <= 0) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    seekMusic(ratio * total);
+  };
+
+  return (
+    <div className="bitchord-scrubber">
+      <div
+        ref={trackRef}
+        className="bitchord-scrubber-bar"
+        role="slider"
+        tabIndex={0}
+        aria-label="Seek position"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(total)}
+        aria-valuenow={Math.round(clock)}
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          seekAtClientX(event.clientX);
+        }}
+        onPointerMove={(event) => {
+          if (event.buttons === 1) seekAtClientX(event.clientX);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") seekMusic(Math.min(total, clock + 5));
+          if (event.key === "ArrowLeft") seekMusic(Math.max(0, clock - 5));
+        }}
+      >
+        <div className="bitchord-scrubber-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="bitchord-scrubber-times">
+        <span>{formatClock(clock)}</span>
+        <span>-{formatClock(remaining)}</span>
+      </div>
+    </div>
+  );
+});
+
 function NowPlayingLevels({ track, enabled }: { track: MusicTrack; enabled: boolean }) {
   const meter = useMusicAudioMeter(track, enabled);
   return (
@@ -172,7 +227,6 @@ function NowPlayingLevels({ track, enabled }: { track: MusicTrack; enabled: bool
   );
 }
 
-/** Same reason as the levels beside the artwork: only this block follows the meter. */
 function NowPlayingSignal({
   track,
   enabled,
@@ -205,11 +259,6 @@ function NowPlayingSignal({
   );
 }
 
-/**
- * Timed lyrics are the one part of this window that has to follow the playback clock, so the list
- * subscribes to it directly. The panel above renders only when the track, queue or a control
- * changes, and the line highlight costs a render of these lines alone.
- */
 function NowPlayingLyricList({
   lines,
   lyricOffset,
@@ -257,10 +306,11 @@ function NowPlayingLyricList({
       lineHeight: line.clientHeight,
       viewHeight: list.clientHeight,
       maxScroll: list.scrollHeight - list.clientHeight,
-      anchor: 0.5,
+      anchor: 0.42,
     });
     list.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   }, [active, lines.length, plain]);
+
   return (
     <ol ref={listRef} className="music-now-lyrics" data-plain={plain ? "1" : undefined}>
       {lines.map((line, index) => {
@@ -367,19 +417,29 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
 }) {
   const t = useT();
   const { settings } = useSettings();
-  // The catalog state without the clock: a position tick must not redraw the whole window.
   const { followingQueue } = useListenTogether();
   const player = useMusicPlayback();
   const transport = useMusicTransport();
   const appearance = useMusicAppearance();
   const audio = useMusicAudioSettings();
+  const lyricVersion = useLyricsProviderVersion();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [panel, setPanel] = useState<"queue" | "signal" | "about" | "lyrics">("queue");
+
+  // BitChord defaults to Lyrics view on the right column
+  const [panel, setPanel] = useState<"lyrics" | "queue" | "about" | "signal">("lyrics");
   const [searching, setSearching] = useState(false);
   const [searchExit, setSearchExit] = useState(false);
   const [burst, setBurst] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [providerMenuOpen, setProviderMenuOpen] = useState(false);
+  const [lyricsModalOpen, setLyricsModalOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const moreRef = useRef<HTMLDivElement>(null);
+  const providerMenuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLButtonElement>(null);
   const searchSlotRef = useRef<HTMLDivElement>(null);
+
   const closeSearch = useCallback(() => {
     if (searchSlotRef.current?.contains(document.activeElement))
       searchRef.current?.focus({ preventScroll: true });
@@ -390,6 +450,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     }
     setSearchExit(true);
   }, []);
+
   useEffect(() => {
     if (!searchExit) return;
     const id = window.setTimeout(() => {
@@ -398,6 +459,33 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     }, 190);
     return () => window.clearTimeout(id);
   }, [searchExit]);
+
+  useEffect(() => {
+    if (!moreOpen && !providerMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (moreOpen && moreRef.current && target && !moreRef.current.contains(target)) {
+        setMoreOpen(false);
+      }
+      if (
+        providerMenuOpen &&
+        providerMenuRef.current &&
+        target &&
+        !providerMenuRef.current.contains(target)
+      ) {
+        setProviderMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [moreOpen, providerMenuOpen]);
+
+  useEffect(() => {
+    const syncFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", syncFs);
+    return () => document.removeEventListener("fullscreenchange", syncFs);
+  }, []);
+
   const neteaseLyrics = useNeteaseLyricsEnabled();
   const [karaoke, setKaraoke] = useState(false);
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
@@ -409,19 +497,9 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const [lyricTranslating, setLyricTranslating] = useState(false);
   const [lyricTranslationFailed, setLyricTranslationFailed] = useState(false);
   const [lyricProvider, setLyricProvider] = useState<string>(getSelectedLyricsProvider);
-  const [preferSyllable, setPreferSyllable] = useState<boolean>(getPreferSyllableTiming);
-  const [lyricSettingsOpen, setLyricSettingsOpen] = useState(false);
-  const [paxsenixKeyInput, setPaxsenixKeyInput] = useState<string>(getPaxSenixApiKey);
-  const [customEndpointInput, setCustomEndpointInput] = useState<string>(getCustomLyricsEndpoint);
-  const [lyricSettingsError, setLyricSettingsError] = useState<string | null>(null);
-  const [lyricSettingsVersion, setLyricSettingsVersion] = useState(0);
-  useEffect(() => {
-    return subscribeLyricsProviders(() => {
-      setLyricSettingsVersion((v) => v + 1);
-    });
-  }, []);
   const lyricTranslationRun = useRef(0);
   const [outputs, setOutputs] = useState<Array<{ name: string; description: string }>>([]);
+
   const current = player.current;
   const { profile: recording, display } = useRecordingProfile(current);
   const speaker = getMusicSpeakerState();
@@ -432,9 +510,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const video = current?.mediaKind === "video";
   const immersive = video && appearance.immersive;
   const theatre = video && appearance.theatre && !immersive;
-  // Immersive swaps position, inset, aspect-ratio and radius at once, and none of those can be
-  // transitioned, so the frame snaps. A veil rises over the swap and clears once it has landed,
-  // which reads as a deliberate cut and works the same going in as coming out.
+
   const [shifting, setShifting] = useState(false);
   const wasImmersive = useRef(immersive);
   useEffect(() => {
@@ -444,13 +520,12 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     const timer = setTimeout(() => setShifting(false), 520);
     return () => clearTimeout(timer);
   }, [immersive]);
+
   const artwork = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   hostRef.current ??= document.createElement("div");
   const host = hostRef.current;
-  // One permanent host for the picture. Fullscreen moves this node between the artwork box and
-  // the overlay stage instead of re-rendering the surface somewhere else, so the surface instance
-  // survives the move and the media elements never reload.
+
   useLayoutEffect(() => {
     if (!video) return;
     host.style.borderRadius = "inherit";
@@ -465,8 +540,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       host.remove();
     };
   }, [video, host]);
-  // Fullscreen belongs to this panel's picture: an audio track or a closed panel ends it, rather
-  // than leaving the overlay covering the app with nothing behind it.
+
   useEffect(() => {
     if (!video) exitMusicVideoFullscreen();
     return exitMusicVideoFullscreen;
@@ -495,6 +569,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       alive = false;
     };
   }, []);
+
   useEffect(() => {
     const dock = dockRef.current;
     if (!dock) return;
@@ -511,7 +586,6 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     obscured.forEach((node) => {
       node.inert = true;
     });
-    // Inert stops input, not painting: the stylesheet parks the covered page's animations.
     root.dataset.musicNowPlaying = "on";
     const raf = requestAnimationFrame(() => closeRef.current?.focus({ preventScroll: true }));
     const removeBack = pushBackHandler(() => {
@@ -530,7 +604,6 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
         return;
       }
     };
-    // Bubble after nested controls so their own Escape handling wins.
     document.addEventListener("keydown", keydown);
     return () => {
       cancelAnimationFrame(raf);
@@ -572,6 +645,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     setLyricTranslating(false);
     setLyricTranslationFailed(false);
   }, [current?.id, lyricTarget]);
+
   const toggleLyricTranslation = useCallback(async () => {
     if (lyricTranslationOn) {
       setLyricTranslationOn(false);
@@ -603,6 +677,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       if (run === lyricTranslationRun.current) setLyricTranslating(false);
     }
   }, [lyricTarget, lyricTranslation, lyricTranslationOn, lyricTranslating, lyrics, settings]);
+
   const timedLyrics = applyLyricSync(lyrics, syncPoints);
   const plainLyrics = lyrics[0]?.unsynced === true;
   const seekLyric = useCallback(
@@ -615,7 +690,6 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const alignLyric = useCallback(
     (index: number) => {
       const line = lyrics[index];
-      // Read the clock on demand: subscribing to it here would redraw the queue every tick.
       const at = getMusicState().currentTime;
       if (!line || line.unsynced || !Number.isFinite(at)) return;
       setSyncPoints(addLyricSyncPoint(syncPoints, { t: line.at, at: at - lyricOffset }));
@@ -623,6 +697,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     },
     [lyrics, lyricOffset, setSyncPoints, syncPoints],
   );
+
   useEffect(() => {
     if (!current) return;
     let alive = true;
@@ -639,12 +714,13 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       alive = false;
       controller.abort();
     };
-  }, [current, neteaseLyrics, lyricSettingsVersion]);
+  }, [current, neteaseLyrics, lyricVersion]);
+
   useEffect(() => {
     if (hasLyrics !== false) return;
     setKaraoke(false);
-    // Keep the lyrics tab available even when a lookup misses or is rate limited.
   }, [hasLyrics]);
+
   useEffect(() => {
     if (panel !== "lyrics" || !current) return;
     let alive = true;
@@ -665,9 +741,8 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       controller.abort();
       window.clearTimeout(giveUp);
     };
-  }, [panel, current, neteaseLyrics, lyricProvider, preferSyllable, lyricSettingsVersion]);
+  }, [panel, current, neteaseLyrics, lyricProvider, lyricVersion]);
 
-  // Rebuilt only when the queue or the play order changes, not on every render.
   const next = useMemo(
     () => musicUpcoming(player.queue, player.queueIndex, 40),
     [player.queue, player.queueIndex, transport],
@@ -677,7 +752,10 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     [onExplore],
   );
 
-  const lyricsOff = hasLyrics === false;
+  const enabledProviders = useMemo(() => {
+    void lyricVersion;
+    return getEnabledLyricsProviders();
+  }, [lyricVersion]);
 
   if (!current || !display) return null;
   const liked = isMusicLiked(player.likedIds, current);
@@ -686,6 +764,17 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
     : outputs.find((device) => device.name === audio.settings.device)?.description;
   const upNext = next;
   const upNextQueue = player.queue;
+  const q = !isMusicVideoActive() ? musicTrackQuality(current) : null;
+  const signalSummary =
+    q?.detail ?? (current.mediaKind === "video" ? "Opus/AAC · 48 kHz" : "Lossless · PCM");
+  const outLabel = output ?? "CoreAudio";
+  const nextTrack = upNext[0];
+  const activeProviderLabel =
+    lyricProvider === "Best available"
+      ? lyrics[0]?.provider
+        ? lyrics[0].provider.toUpperCase()
+        : "Best available"
+      : lyricProvider;
 
   return (
     <>
@@ -715,96 +804,50 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
             <img src={display.artwork} alt="" className="music-now-animated-bg-b" />
           </div>
         )}
-        <header className="music-now-header">
+
+        {/* Top-left & Top-right BitChord corner controls */}
+        <header className="bitchord-now-top">
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="music-now-back"
+            className="bitchord-corner-btn"
             aria-label={t("music.now.collapse")}
+            title={t("music.now.collapse")}
           >
-            <ArrowDown size={20} aria-hidden="true" />
-            <span>{t("music.now.title")}</span>
+            <X size={20} aria-hidden="true" />
           </button>
-          <div className="music-now-options">
-            <button
-              type="button"
-              aria-pressed={appearance.artworkColors}
-              onClick={() => setMusicAppearance({ artworkColors: !appearance.artworkColors })}
-              title={t("music.now.colors")}
-            >
-              <Palette size={17} aria-hidden="true" />
-              <span>{t("music.now.colors")}</span>
-            </button>
-            {!video && (
-              <button
-                type="button"
-                aria-pressed={appearance.animatedArtwork}
-                onClick={() => setMusicAppearance({ animatedArtwork: !appearance.animatedArtwork })}
-                title="Animated art"
-              >
-                <Film size={17} aria-hidden="true" />
-                <span>Animated art</span>
-              </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (video) {
+                toggleMusicVideoFullscreen();
+                return;
+              }
+              if (document.fullscreenElement) {
+                void document.exitFullscreen().catch(() => {});
+              } else {
+                void document.documentElement.requestFullscreen?.().catch(() => {});
+              }
+            }}
+            className="bitchord-corner-btn"
+            aria-label={t("Fullscreen")}
+            title={t("Fullscreen")}
+          >
+            {isFullscreen ? (
+              <Minimize size={18} aria-hidden="true" />
+            ) : (
+              <Maximize size={18} aria-hidden="true" />
             )}
-            <button
-              type="button"
-              aria-pressed={appearance.levels}
-              onClick={() => setMusicAppearance({ levels: !appearance.levels })}
-              title={t("music.quality.levels")}
-            >
-              <AudioLines size={17} aria-hidden="true" />
-              <span>{t("music.quality.levels")}</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={appearance.dockVisualizer}
-              onClick={() => setMusicAppearance({ dockVisualizer: !appearance.dockVisualizer })}
-              title={t("music.now.visualizer")}
-            >
-              <BarChart3 size={17} aria-hidden="true" />
-              <span>{t("music.now.visualizer")}</span>
-            </button>
-            {video && (
-              <button
-                type="button"
-                aria-pressed={appearance.immersive}
-                onClick={() =>
-                  setMusicAppearance({ immersive: !appearance.immersive, theatre: false })
-                }
-                title={t("Immersive")}
-              >
-                <Wallpaper size={17} aria-hidden="true" />
-                <span>{t("Immersive")}</span>
-              </button>
-            )}
-            {video && (
-              <button
-                type="button"
-                aria-pressed={theatre}
-                onClick={() => setMusicAppearance({ theatre: !theatre, immersive: false })}
-                title={t("Theatre mode")}
-              >
-                <ChevronUp size={17} aria-hidden="true" />
-                <span>{t("Theatre mode")}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              aria-pressed={karaoke}
-              disabled={lyricsOff}
-              onClick={() => setKaraoke((open) => !open)}
-              title={t("Karaoke")}
-            >
-              <MusicGlyph name="microphone" size={17} />
-              <span>{t("Karaoke")}</span>
-            </button>
-          </div>
+          </button>
         </header>
+
         <div className="music-now-scroll">
-          <div className="music-now-layout">
+          <div className="music-now-layout bitchord-now-layout">
             {artMenu.menu}
-            <div className="music-now-art-column" data-video={video ? "1" : undefined}>
+            {/* Left Column: Artwork + Metadata + Stats for Nerds + Scrubber + Transport */}
+            <div className="music-now-art-column bitchord-left-col" data-video={video ? "1" : undefined}>
               <div
                 ref={artwork}
                 className="music-now-artwork"
@@ -835,86 +878,50 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                   enabled={player.phase !== "resolving" && !isMusicVideoActive() && !speaker.active}
                 />
               )}
-            </div>
-            <div className="music-now-content">
-              <button type="button" onClick={onSource} className="music-now-source">
-                <MusicServiceLogo
-                  source={current.connectorId ?? ""}
-                  itemId={current.id}
-                  size={22}
-                />
-                <span>{musicSourceName(current)}</span>
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </button>
-              <MusicNowTitle key={current.id} title={display.title} />
-              <div className="music-now-artist">
-                <MusicArtistLink
-                  name={
-                    artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
-                  }
-                  track={current}
-                  onArtist={(name) => onExplore("artist", undefined, { ...display, artist: name })}
-                />
-                <ArrowUpRight size={18} aria-hidden="true" />
-              </div>
-              {display.album && (
-                <button
-                  type="button"
-                  className="music-now-album"
-                  onClick={() => onExplore("album")}
-                >
-                  {display.album}
-                  <ArrowUpRight size={14} aria-hidden="true" />
-                </button>
-              )}
-              {(() => {
-                const q = !isMusicVideoActive() ? musicTrackQuality(current) : null;
-                const signalSummary = q?.detail ?? (current.mediaKind === "video" ? "Opus/AAC · 48 kHz" : "Lossless · PCM");
-                const outLabel = output ?? "CoreAudio";
-                const nextTrack = upNext[0];
-                return (
-                  <div className="music-now-inline-nerds" title={t("Stats for Nerds")}>
-                    <span>
-                      {signalSummary} · {outLabel} · Wi-Fi {audio.settings.wifiQualityCeiling} / Cell{" "}
-                      {audio.settings.cellularQualityCeiling}
-                    </span>
-                    <span className="music-now-inline-automix">
-                      {audio.settings.automixEnabled ? "Automix" : "Crossfade"} ·{" "}
-                      {nextTrack
-                        ? `${audio.settings.automixMaxBars}-bar cap · ${nextTrack.title}`
-                        : "analysed (120 BPM · 11B · grid 1.00)"}
-                    </span>
+
+              {/* Metadata + Favorite + More button */}
+              <div className="bitchord-meta-row">
+                <div className="bitchord-meta-copy">
+                  <MusicNowTitle key={current.id} title={display.title} />
+                  <div className="bitchord-meta-sub">
+                    <MusicArtistLink
+                      name={
+                        artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
+                      }
+                      track={current}
+                      onArtist={(name) =>
+                        onExplore("artist", undefined, { ...display, artist: name })
+                      }
+                    />
+                    {display.album && (
+                      <>
+                        <span className="bitchord-meta-dash"> — </span>
+                        <button
+                          type="button"
+                          className="bitchord-meta-album"
+                          onClick={() => onExplore("album")}
+                        >
+                          {display.album}
+                        </button>
+                      </>
+                    )}
                   </div>
-                );
-              })()}
-              <div className="music-now-actions">
-                <HoverTooltip label={t("music.now.videos")} side="top" align="center">
-                  <button
-                    type="button"
-                    onClick={() => onExplore("videos")}
-                    className="music-now-action music-now-videos"
-                    aria-label={t("music.now.videos")}
-                  >
-                    <Video size={22} aria-hidden="true" />
-                  </button>
-                </HoverTooltip>
-                {video && (
-                  <HoverTooltip label={t("Fullscreen")} side="top" align="center">
-                    <button
-                      type="button"
-                      onClick={toggleMusicVideoFullscreen}
-                      className="music-now-action"
-                      aria-label={t("Fullscreen")}
-                    >
-                      <Maximize size={22} aria-hidden="true" />
-                    </button>
-                  </HoverTooltip>
-                )}
-                <HoverTooltip
-                  label={t(liked ? "music.unsaveTrack" : "music.saveTrack")}
-                  side="top"
-                  align="center"
-                >
+                  {appearance.showStatsForNerds && (
+                    <div className="bitchord-nerds-lines" title={t("Stats for Nerds")}>
+                      <span>
+                        {signalSummary} · {outLabel}
+                      </span>
+                      <span>
+                        {audio.settings.automixEnabled ? "Automix" : "Crossfade"} ·{" "}
+                        {nextTrack
+                          ? `${audio.settings.automixMaxBars}-bar cap · next: ${nextTrack.title}`
+                          : "analysed (120 BPM · 11B · grid 1.00)"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bitchord-meta-actions" ref={moreRef}>
                   <button
                     type="button"
                     data-burst={burst || undefined}
@@ -924,9 +931,9 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                     }}
                     aria-pressed={liked}
                     aria-label={t(liked ? "music.unsaveTrack" : "music.saveTrack")}
-                    className="music-now-action"
+                    className="bitchord-circle-btn"
                   >
-                    <Heart size={22} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
+                    <Heart size={16} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
                     {burst > 0 && liked && (
                       <span key={burst} className="dock-like-burst" aria-hidden="true">
                         <span className="dock-like-ring" />
@@ -937,7 +944,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                             style={
                               {
                                 "--rotate": `${rotate}deg`,
-                                "--translate-y": index % 2 ? "-16px" : "-21px",
+                                "--translate-y": index % 2 ? "-14px" : "-18px",
                               } as CSSProperties
                             }
                           />
@@ -945,185 +952,347 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                       </span>
                     )}
                   </button>
-                </HoverTooltip>
-                <HoverTooltip label="Best Part (Chorus Jump)" side="top" align="center">
+
                   <button
                     type="button"
-                    onClick={() => {
-                      const dur = current.durationSeconds > 20 ? current.durationSeconds : 180;
-                      const timed = lyrics.filter((l) => !l.unsynced && l.at >= dur * 0.2 && l.at <= dur * 0.68);
-                      const targetSec = timed.length >= 4 ? timed[Math.floor(timed.length * 0.25)].at : dur * 0.32;
-                      seekMusic(targetSec);
-                    }}
-                    className="music-now-action"
-                    aria-label="Jump to best part"
+                    className="bitchord-circle-btn"
+                    aria-label="More options"
+                    aria-expanded={moreOpen}
+                    onClick={() => setMoreOpen((open) => !open)}
                   >
-                    <BarChart3 size={20} aria-hidden="true" />
+                    <MoreHorizontal size={16} aria-hidden="true" />
                   </button>
-                </HoverTooltip>
-                <button
-                  type="button"
-                  onClick={() => setPanel("signal")}
-                  className="music-now-quality"
-                  aria-label={t("music.now.signal")}
-                >
-                  {!isMusicVideoActive() && musicTrackQuality(current) ? (
-                    <MusicQualityBadge track={current} showEvidence />
-                  ) : (
-                    <>
-                      <AudioLines size={17} />
-                      <span>{t("music.now.signal")}</span>
-                    </>
+
+                  {moreOpen && (
+                    <div className="bitchord-more-popover" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          playNextMusic(current);
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <ListMusic size={14} />
+                        <span>Play Next</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          enqueueMusic(current);
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <MusicGlyph name="queue" size={14} />
+                        <span>Add to Queue</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          toggleMusicLiked(current);
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <Heart size={14} fill={liked ? "currentColor" : "none"} />
+                        <span>{liked ? "Remove Favorite" : "Favorite"}</span>
+                      </button>
+                      <div className="bitchord-popover-divider" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          const dur = current.durationSeconds > 20 ? current.durationSeconds : 180;
+                          const timed = lyrics.filter(
+                            (l) => !l.unsynced && l.at >= dur * 0.2 && l.at <= dur * 0.68,
+                          );
+                          const targetSec =
+                            timed.length >= 4
+                              ? timed[Math.floor(timed.length * 0.25)].at
+                              : dur * 0.32;
+                          seekMusic(targetSec);
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <BarChart3 size={14} />
+                        <span>Best Part (Chorus Jump)</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setPanel("signal");
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <AudioLines size={14} />
+                        <span>{t("music.now.signal")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setPanel("about");
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <Search size={14} />
+                        <span>{t("music.artist.about")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onExplore("videos");
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <Video size={14} />
+                        <span>{t("music.now.videos")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onSource();
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <Globe2 size={14} />
+                        <span>Open Source</span>
+                      </button>
+                      <div className="bitchord-popover-divider" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMusicAppearance({ artworkColors: !appearance.artworkColors });
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <Palette size={14} />
+                        <span>
+                          Artwork Colors {appearance.artworkColors ? "· On" : "· Off"}
+                        </span>
+                      </button>
+                      {!video && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMusicAppearance({ animatedArtwork: !appearance.animatedArtwork });
+                            setMoreOpen(false);
+                          }}
+                        >
+                          <Film size={14} />
+                          <span>
+                            Animated Artwork {appearance.animatedArtwork ? "· On" : "· Off"}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={hasLyrics === false}
+                        onClick={() => {
+                          setKaraoke((k) => !k);
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <MusicGlyph name="microphone" size={14} />
+                        <span>{t("Karaoke")}</span>
+                      </button>
+                    </div>
                   )}
-                </button>
-              </div>
-              <div className="music-now-tabs" role="tablist" aria-label={t("music.now.details")}>
-                {(["queue", "about", "lyrics", "signal"] as const).map((id, index, ids) => (
-                  <button
-                    key={id}
-                    type="button"
-                    id={`music-now-tab-${id}`}
-                    role="tab"
-                    aria-selected={panel === id}
-                    aria-controls={searching ? undefined : `music-now-panel-${id}`}
-                    tabIndex={panel === id ? 0 : -1}
-                    onClick={() => {
-                      closeSearch();
-                      setPanel(id);
-                    }}
-                    onKeyDown={(event) => {
-                      const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
-                      const step =
-                        event.key === "ArrowRight"
-                          ? rtl
-                            ? -1
-                            : 1
-                          : event.key === "ArrowLeft"
-                            ? rtl
-                              ? 1
-                              : -1
-                            : 0;
-                      const hop = (index + step + ids.length) % ids.length;
-                      const target =
-                        event.key === "Home"
-                          ? ids[0]
-                          : event.key === "End"
-                            ? ids[ids.length - 1]
-                            : step
-                              ? ids[hop]
-                              : null;
-                      if (target) {
-                        event.preventDefault();
-                        closeSearch();
-                        setPanel(target);
-                        document.getElementById(`music-now-tab-${target}`)?.focus();
-                      }
-                    }}
-                  >
-                    {t(
-                      id === "queue"
-                        ? "music.now.next"
-                        : id === "about"
-                          ? "music.artist.about"
-                          : id === "lyrics"
-                            ? "Lyrics"
-                            : "music.now.signal",
-                    )}
-                  </button>
-                ))}
-                <button
-                  ref={searchRef}
-                  type="button"
-                  onClick={() => {
-                    if (searching && !searchExit) {
-                      closeSearch();
-                      return;
-                    }
-                    setSearchExit(false);
-                    setSearching(true);
-                  }}
-                  className="music-now-all-queue"
-                  aria-pressed={searching && !searchExit}
-                  aria-label={t("music.searchPlaceholder")}
-                  title={t("music.searchPlaceholder")}
-                >
-                  <Search size={17} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onQueue}
-                  className="music-now-all-queue"
-                  aria-label={t("music.transport.openQueue")}
-                >
-                  <MusicGlyph name="queue" size={17} aria-hidden="true" />
-                </button>
+                </div>
               </div>
 
-              {searching ? (
-                <div
-                  ref={searchSlotRef}
-                  className="music-now-search-slot"
-                  data-exit={searchExit ? "1" : undefined}
+              {/* Scrubber */}
+              <NowPlayingScrubber duration={current.durationSeconds} />
+
+              {/* Centered Transport */}
+              <div className="bitchord-transport">
+                <button
+                  type="button"
+                  className="bitchord-transport-btn"
+                  data-active={transport.shuffle ? "1" : undefined}
+                  aria-pressed={transport.shuffle}
+                  aria-label="Shuffle"
+                  onClick={toggleMusicShuffle}
                 >
-                  <MusicNowSearch onClose={closeSearch} />
-                </div>
-              ) : (
-                <div
-                  role="tabpanel"
-                  id={`music-now-panel-${panel}`}
-                  aria-labelledby={`music-now-tab-${panel}`}
-                  className="music-now-panel"
-                  data-panel={panel}
+                  <Shuffle size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="bitchord-transport-btn"
+                  aria-label="Previous track"
+                  onClick={previousMusic}
                 >
-                  {panel === "about" ? (
-                    <MusicListeningDetails
-                      track={display}
-                      profile={recording}
-                      onArtist={(artist) => onExplore("artist", artist)}
-                    />
-                  ) : panel === "lyrics" ? (
-                    lyricsState === "ready" ? (
-                      <>
-                        <div className="music-now-lyric-tools">
-                          <Dropdown
-                            value={lyricProvider}
-                            onChange={(value) => {
-                              setLyricProvider(value);
-                              setSelectedLyricsProvider(value);
-                            }}
-                            ariaLabel="Lyric provider"
-                            size="sm"
-                            options={LYRIC_PROVIDER_OPTIONS.map((name) => ({
-                              value: name,
-                              label: name,
-                            }))}
-                            className="w-[9.25rem] [&>button]:h-7 [&>button]:rounded-full [&>button]:bg-white/[0.06] [&>button]:px-2.5 [&>button]:text-[12px]"
-                          />
+                  <SkipBack size={22} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="bitchord-transport-play"
+                  aria-label={player.phase === "playing" ? "Pause" : "Play"}
+                  onClick={toggleMusicPlayback}
+                >
+                  {player.phase === "playing" ? (
+                    <Pause size={28} fill="currentColor" aria-hidden="true" />
+                  ) : (
+                    <Play size={28} fill="currentColor" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="bitchord-transport-btn"
+                  aria-label="Next track"
+                  onClick={() => nextMusic(false)}
+                >
+                  <SkipForward size={22} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="bitchord-transport-btn"
+                  data-active={transport.repeat !== "off" ? "1" : undefined}
+                  aria-label={`Repeat: ${transport.repeat}`}
+                  onClick={cycleMusicRepeat}
+                >
+                  <MusicGlyph
+                    name={transport.repeat === "one" ? "repeat-one" : "repeat"}
+                    size={16}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Right Column: Lyrics (default) or Queue / About / Signal */}
+            <div className="music-now-content bitchord-right-col">
+              {panel === "lyrics" && !searching ? (
+                <div className="bitchord-lyrics-stage">
+                  <div className="bitchord-lyrics-topbar">
+                    <div className="bitchord-provider-wrap" ref={providerMenuRef}>
+                      <button
+                        type="button"
+                        className="bitchord-provider-trigger"
+                        aria-expanded={providerMenuOpen}
+                        onClick={() => setProviderMenuOpen((open) => !open)}
+                      >
+                        <span>{activeProviderLabel}</span>
+                        <ChevronDown size={13} aria-hidden="true" />
+                      </button>
+
+                      {providerMenuOpen && (
+                        <div className="bitchord-provider-menu" role="menu">
                           <button
                             type="button"
-                            className="music-now-lyric-live"
-                            data-on={preferSyllable ? "1" : undefined}
-                            aria-pressed={preferSyllable}
+                            role="menuitem"
+                            className="bitchord-provider-item"
                             onClick={() => {
-                              setPreferSyllable((v) => {
-                                const nextVal = !v;
-                                setPreferSyllableTiming(nextVal);
-                                return nextVal;
-                              });
+                              setLyricProvider("Best available");
+                              setSelectedLyricsProvider("Best available");
+                              setProviderMenuOpen(false);
                             }}
-                            title="Prefer syllable timing"
                           >
-                            <span>Syllable</span>
+                            <span className="bitchord-provider-check">
+                              {lyricProvider === "Best available" && <Check size={13} />}
+                            </span>
+                            <span>Best available</span>
                           </button>
+
+                          <div className="bitchord-provider-group-label">Providers</div>
+
+                          <div className="bitchord-provider-scroll">
+                            {enabledProviders.map((name) => (
+                              <button
+                                key={name}
+                                type="button"
+                                role="menuitem"
+                                className="bitchord-provider-item"
+                                onClick={() => {
+                                  setLyricProvider(name);
+                                  setSelectedLyricsProvider(name);
+                                  setProviderMenuOpen(false);
+                                }}
+                              >
+                                <span className="bitchord-provider-check">
+                                  {lyricProvider === name && <Check size={13} />}
+                                </span>
+                                <span>{name}</span>
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="bitchord-popover-divider" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="bitchord-provider-item"
+                            onClick={() => {
+                              setProviderMenuOpen(false);
+                              setLyricsModalOpen(true);
+                            }}
+                          >
+                            <span className="bitchord-provider-check" />
+                            <span>Lyric Settings...</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bitchord-lyrics-tools">
+                      {!plainLyrics && lyricsState === "ready" && (
+                        <HoverTooltip label={t("Live sync")} side="bottom" align="center">
+                          <button
+                            type="button"
+                            className="bitchord-tool-icon"
+                            data-on={liveSync ? "1" : undefined}
+                            aria-pressed={liveSync}
+                            aria-label={t("Live sync")}
+                            onClick={() => {
+                              setLiveSync((open) => !open);
+                              setSyncPick(null);
+                            }}
+                          >
+                            <AudioLines size={15} />
+                          </button>
+                        </HoverTooltip>
+                      )}
+
+                      {lyricsState === "ready" && (
+                        <>
+                          <HoverTooltip
+                            label={lyricTranslationOn ? t("Show original") : t("Translate")}
+                            side="bottom"
+                            align="center"
+                          >
+                            <button
+                              type="button"
+                              className="bitchord-tool-icon"
+                              data-on={lyricTranslationOn ? "1" : undefined}
+                              data-failed={lyricTranslationFailed ? "1" : undefined}
+                              aria-pressed={lyricTranslationOn}
+                              disabled={lyricTranslating}
+                              aria-label={t("Translate")}
+                              onClick={() => void toggleLyricTranslation()}
+                            >
+                              {lyricTranslating ? (
+                                <Loader2 size={15} className="animate-spin" />
+                              ) : (
+                                <Globe2 size={15} />
+                              )}
+                            </button>
+                          </HoverTooltip>
+
                           <Dropdown
                             value={lyricTarget}
                             onChange={(value) => {
-                              const next = value as UiLanguage;
-                              setLyricTarget(next);
+                              const nextLang = value as UiLanguage;
+                              setLyricTarget(nextLang);
                               try {
-                                localStorage.setItem(LYRIC_TARGET_KEY, next);
+                                localStorage.setItem(LYRIC_TARGET_KEY, nextLang);
                               } catch {
-                                /* The choice still applies for this session. */
+                                /* Session-only fallback */
                               }
                             }}
                             ariaLabel={t("Translate lyrics to")}
@@ -1133,413 +1302,320 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                               label: nativeLabel,
                               dir: "auto",
                             }))}
-                            className="w-[8.5rem] [&>button]:h-7 [&>button]:rounded-full [&>button]:bg-white/[0.06] [&>button]:px-2.5 [&>button]:text-[12px]"
+                            className="bitchord-lang-pill"
                           />
-                          <button
-                            type="button"
-                            className="music-now-lyric-translate"
-                            data-on={lyricTranslationOn ? "1" : undefined}
-                            data-failed={lyricTranslationFailed ? "1" : undefined}
-                            aria-pressed={lyricTranslationOn}
-                            disabled={lyricTranslating}
-                            onClick={() => void toggleLyricTranslation()}
-                            title={lyricTranslationOn ? t("Show original") : t("Translate")}
-                          >
-                            {lyricTranslating ? (
-                              <Loader2 size={14} className="animate-spin" />
-                            ) : (
-                              <Globe2 size={14} />
-                            )}
-                            <span>
-                              {lyricTranslating
-                                ? `${t("Translate")}…`
-                                : lyricTranslationFailed
-                                  ? t("Try again")
-                                  : lyricTranslationOn
-                                    ? t("Show original")
-                                    : t("Translate")}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            className="music-now-lyric-live"
-                            disabled={plainLyrics}
-                            data-on={liveSync && !plainLyrics ? "1" : undefined}
-                            aria-pressed={liveSync && !plainLyrics}
-                            onClick={() => {
-                              setLiveSync((open) => !open);
-                              setSyncPick(null);
-                            }}
-                            title={t("Live sync")}
-                          >
-                            <AudioLines size={14} />
-                            <span>{t("Live sync")}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="music-now-lyric-live"
-                            onClick={() => {
-                              const content = serializeLyricsToLrc(
-                                timedLyrics,
-                                display.title,
-                                display.artist,
-                              );
-                              const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-                              const url = URL.createObjectURL(blob);
-                              const link = document.createElement("a");
-                              link.href = url;
-                              link.download = `${display.artist} - ${display.title}.lrc`;
-                              link.click();
-                              URL.revokeObjectURL(url);
-                            }}
-                            title="Export .lrc"
-                          >
-                            <ArrowDown size={14} />
-                            <span>.lrc</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="music-now-lyric-live"
-                            data-on={lyricSettingsOpen ? "1" : undefined}
-                            aria-pressed={lyricSettingsOpen}
-                            onClick={() => {
-                              setLyricSettingsOpen((open) => !open);
-                              setLyricSettingsError(null);
-                            }}
-                            title="Lyric settings"
-                          >
-                            <SlidersHorizontal size={14} />
-                            <span>Settings</span>
-                          </button>
-                        </div>
-                        {lyricSettingsOpen && (
-                          <form
-                            className="music-now-lyric-settings"
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              setLyricSettingsError(null);
-                              try {
-                                setCustomLyricsEndpoint(customEndpointInput);
-                                setPaxSenixApiKey(paxsenixKeyInput);
-                                setLyricSettingsOpen(false);
-                              } catch (err) {
-                                setLyricSettingsError(
-                                  err instanceof Error ? err.message : "Invalid lyric settings",
-                                );
-                              }
-                            }}
-                          >
-                            <label className="music-now-lyric-setting-row">
-                              <span>PaxSenix API key</span>
-                              <input
-                                type="password"
-                                value={paxsenixKeyInput}
-                                onChange={(e) => setPaxsenixKeyInput(e.target.value)}
-                                placeholder="Optional Bearer token"
-                                autoComplete="off"
-                                spellCheck={false}
-                              />
-                            </label>
-                            <label className="music-now-lyric-setting-row">
-                              <span>Custom HTTPS server</span>
-                              <input
-                                type="url"
-                                value={customEndpointInput}
-                                onChange={(e) => setCustomEndpointInput(e.target.value)}
-                                placeholder="https://lyrics.example.com"
-                                autoComplete="off"
-                                spellCheck={false}
-                              />
-                            </label>
-                            <div className="music-now-lyric-setting-toggles">
-                              <button
-                                type="button"
-                                className="music-now-lyric-live"
-                                data-on={neteaseLyrics ? "1" : undefined}
-                                aria-pressed={neteaseLyrics}
-                                onClick={() => setNeteaseLyricsEnabled(!neteaseLyrics)}
-                              >
-                                <span>NetEase fallback</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="music-now-lyric-live"
-                                data-on={preferSyllable ? "1" : undefined}
-                                aria-pressed={preferSyllable}
-                                onClick={() => {
-                                  setPreferSyllable((v) => {
-                                    const nextVal = !v;
-                                    setPreferSyllableTiming(nextVal);
-                                    return nextVal;
-                                  });
-                                }}
-                              >
-                                <span>Syllable timing</span>
-                              </button>
-                            </div>
-                            {lyricSettingsError && (
-                              <p className="music-now-lyric-setting-error" role="alert">
-                                {lyricSettingsError}
-                              </p>
-                            )}
-                            <div className="music-now-lyric-setting-actions">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPaxsenixKeyInput("");
-                                  setCustomEndpointInput("");
-                                  setPaxSenixApiKey("");
-                                  setCustomLyricsEndpoint("");
-                                  setLyricSettingsError(null);
-                                }}
-                              >
-                                <X size={13} />
-                                <span>Clear</span>
-                              </button>
-                              <button type="submit" data-primary="1">
-                                <Check size={13} />
-                                <span>Save</span>
-                              </button>
-                            </div>
-                          </form>
-                        )}
-                        {liveSync && !plainLyrics && (
-                          <div className="music-now-lyric-live-hint" role="status">
-                            <span>
-                              {syncPoints.length === 0
-                                ? t(
-                                    "Play until you hear a line. Tap that same line below, then choose Align to now.",
-                                  )
-                                : syncPoints.length === 1
-                                  ? t(
-                                      "Timing is aligned. If it becomes early or late later, repeat this at another line.",
-                                    )
-                                  : t("Timing and drift are corrected. Check playback, then save.")}
-                            </span>
-                            {syncPoints.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSyncPoints([]);
-                                  setSyncPick(null);
-                                }}
-                              >
-                                {t("Reset")}
-                              </button>
-                            )}
+
+                          <HoverTooltip label="Download .lrc" side="bottom" align="center">
                             <button
                               type="button"
-                              data-primary="1"
+                              className="bitchord-tool-icon"
+                              aria-label="Download .lrc"
                               onClick={() => {
-                                setLiveSync(false);
-                                setSyncPick(null);
+                                const content = serializeLyricsToLrc(
+                                  timedLyrics,
+                                  display.title,
+                                  display.artist,
+                                );
+                                const blob = new Blob([content], {
+                                  type: "text/plain;charset=utf-8",
+                                });
+                                const url = URL.createObjectURL(blob);
+                                const link = document.createElement("a");
+                                link.href = url;
+                                link.download = `${display.artist} - ${display.title}.lrc`;
+                                link.click();
+                                URL.revokeObjectURL(url);
                               }}
                             >
-                              {t("Save")}
+                              <Download size={15} />
                             </button>
-                          </div>
-                        )}
-                        {!plainLyrics && (
-                          <div className="music-now-lyric-sync">
-                            <span>{t("Lyric sync")}</span>
-                            <button
-                              type="button"
-                              onClick={() => nudgeLyrics(-LYRIC_OFFSET_STEP)}
-                              aria-label={t("Lyrics earlier")}
-                              title={t("Lyrics earlier")}
-                            >
-                              -
-                            </button>
-                            <em>
-                              {lyricOffset === 0
-                                ? "0.00s"
-                                : `${lyricOffset > 0 ? "+" : ""}${lyricOffset.toFixed(2)}s`}
-                            </em>
-                            <button
-                              type="button"
-                              onClick={() => nudgeLyrics(LYRIC_OFFSET_STEP)}
-                              aria-label={t("Lyrics later")}
-                              title={t("Lyrics later")}
-                            >
-                              +
-                            </button>
-                          </div>
-                        )}
-                        {lyrics[0]?.provider === "netease" && (
-                          <div className="music-now-lyric-sync">NetEase Cloud Music</div>
-                        )}
-                        {plainLyrics && (
-                          <div className="music-now-lyric-sync" role="status">
-                            {t("Unsynced lyrics")} · LRCLIB
-                          </div>
-                        )}
-                        <NowPlayingLyricList
-                          lines={timedLyrics}
-                          lyricOffset={lyricOffset}
-                          translation={
-                            lyricTranslationOn && lyricTranslation?.language === lyricTarget
-                              ? lyricTranslation.lines
-                              : null
-                          }
-                          target={lyricTarget}
-                          syncPoints={syncPoints}
-                          liveSync={liveSync && !plainLyrics}
-                          syncPick={syncPick}
-                          onPick={(index) => setSyncPick((pick) => (pick === index ? null : index))}
-                          onSeek={seekLyric}
-                          onAlign={alignLyric}
-                        />
-                      </>
-                    ) : (
-                      <div className="music-now-empty">
-                        <MusicGlyph name="lyrics" size={23} />
-                        <p>
-                          {t(
-                            lyricsState === "loading"
-                              ? "Finding lyrics"
-                              : "No lyrics for this track",
-                          )}
-                        </p>
-                        {lyricsState === "empty" && (
-                          <button
-                            type="button"
-                            className="music-now-lyric-live"
-                            data-on={lyricSettingsOpen ? "1" : undefined}
-                            onClick={() => {
-                              setLyricSettingsOpen((open) => !open);
-                              setLyricSettingsError(null);
-                            }}
-                          >
-                            <SlidersHorizontal size={14} />
-                            <span>Lyric settings</span>
-                          </button>
-                        )}
-                        {lyricsState === "empty" && lyricSettingsOpen && (
-                          <form
-                            className="music-now-lyric-settings w-full"
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              setLyricSettingsError(null);
-                              try {
-                                setCustomLyricsEndpoint(customEndpointInput);
-                                setPaxSenixApiKey(paxsenixKeyInput);
-                                setLyricSettingsOpen(false);
-                              } catch (err) {
-                                setLyricSettingsError(
-                                  err instanceof Error ? err.message : "Invalid lyric settings",
-                                );
-                              }
-                            }}
-                          >
-                            <label className="music-now-lyric-setting-row">
-                              <span>PaxSenix API key</span>
-                              <input
-                                type="password"
-                                value={paxsenixKeyInput}
-                                onChange={(e) => setPaxsenixKeyInput(e.target.value)}
-                                placeholder="Optional Bearer token"
-                                autoComplete="off"
-                                spellCheck={false}
-                              />
-                            </label>
-                            <label className="music-now-lyric-setting-row">
-                              <span>Custom HTTPS server</span>
-                              <input
-                                type="url"
-                                value={customEndpointInput}
-                                onChange={(e) => setCustomEndpointInput(e.target.value)}
-                                placeholder="https://lyrics.example.com"
-                                autoComplete="off"
-                                spellCheck={false}
-                              />
-                            </label>
-                            {lyricSettingsError && (
-                              <p className="music-now-lyric-setting-error" role="alert">
-                                {lyricSettingsError}
-                              </p>
-                            )}
-                            <div className="music-now-lyric-setting-actions">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPaxsenixKeyInput("");
-                                  setCustomEndpointInput("");
-                                  setPaxSenixApiKey("");
-                                  setCustomLyricsEndpoint("");
-                                  setLyricSettingsError(null);
-                                }}
-                              >
-                                <X size={13} />
-                                <span>Clear</span>
-                              </button>
-                              <button type="submit" data-primary="1">
-                                <Check size={13} />
-                                <span>Save</span>
-                              </button>
-                            </div>
-                          </form>
-                        )}
-                      </div>
-                    )
-                  ) : panel === "signal" ? (
-                    <>
-                      <NowPlayingSignal
-                        track={current}
-                        enabled={
-                          !speaker.active && player.phase !== "resolving" && !isMusicVideoActive()
-                        }
-                        speakerActive={speaker.active}
-                        outputLabel={output}
-                        transportCodec={speaker.active ? speaker.transportCodec : undefined}
-                        audioSettings={speaker.active ? undefined : audio.settings}
-                      />
-                      <MusicStatsNerds
-                        track={current}
-                        outputDevice={output ?? "CoreAudio · Default"}
-                      />
-                    </>
-                  ) : followingQueue ? (
-                    <ListenAlongUpNext />
-                  ) : (
-                    <MusicQueueContinuation remaining={upNext.length}>
-                      {upNext.length > 0 && (
-                        <ol className="music-now-next-list">
-                          {upNext.map((track, index) => (
-                            <MusicUpNextRow
-                              key={`${track.connectorId}:${track.id}:${index}`}
-                              track={track}
-                              queue={upNextQueue}
-                              onArtist={openUpNextArtist}
-                            />
-                          ))}
-                        </ol>
+                          </HoverTooltip>
+                        </>
                       )}
-                    </MusicQueueContinuation>
+                    </div>
+                  </div>
+
+                  {liveSync && !plainLyrics && lyricsState === "ready" && (
+                    <div className="music-now-lyric-live-hint" role="status">
+                      <span>
+                        {syncPoints.length === 0
+                          ? t(
+                              "Play until you hear a line. Tap that same line below, then choose Align to now.",
+                            )
+                          : syncPoints.length === 1
+                            ? t(
+                                "Timing is aligned. If it becomes early or late later, repeat this at another line.",
+                              )
+                            : t("Timing and drift are corrected. Check playback, then save.")}
+                      </span>
+                      {syncPoints.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSyncPoints([]);
+                            setSyncPick(null);
+                          }}
+                        >
+                          {t("Reset")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-primary="1"
+                        onClick={() => {
+                          setLiveSync(false);
+                          setSyncPick(null);
+                        }}
+                      >
+                        {t("Save")}
+                      </button>
+                    </div>
+                  )}
+
+                  {liveSync && !plainLyrics && lyricsState === "ready" && (
+                    <div className="music-now-lyric-sync">
+                      <span>{t("Lyric sync")}</span>
+                      <button
+                        type="button"
+                        onClick={() => nudgeLyrics(-LYRIC_OFFSET_STEP)}
+                        aria-label={t("Lyrics earlier")}
+                      >
+                        -
+                      </button>
+                      <em>
+                        {lyricOffset === 0
+                          ? "0.00s"
+                          : `${lyricOffset > 0 ? "+" : ""}${lyricOffset.toFixed(2)}s`}
+                      </em>
+                      <button
+                        type="button"
+                        onClick={() => nudgeLyrics(LYRIC_OFFSET_STEP)}
+                        aria-label={t("Lyrics later")}
+                      >
+                        +
+                      </button>
+                    </div>
+                  )}
+
+                  {lyricsState === "ready" ? (
+                    <NowPlayingLyricList
+                      lines={timedLyrics}
+                      lyricOffset={lyricOffset}
+                      translation={
+                        lyricTranslationOn && lyricTranslation?.language === lyricTarget
+                          ? lyricTranslation.lines
+                          : null
+                      }
+                      target={lyricTarget}
+                      syncPoints={syncPoints}
+                      liveSync={liveSync && !plainLyrics}
+                      syncPick={syncPick}
+                      onPick={(index) => setSyncPick((pick) => (pick === index ? null : index))}
+                      onSeek={seekLyric}
+                      onAlign={alignLyric}
+                    />
+                  ) : (
+                    <div className="music-now-empty">
+                      <MusicGlyph name="lyrics" size={24} />
+                      <p>
+                        {t(
+                          lyricsState === "loading" ? "Finding lyrics" : "No lyrics for this track",
+                        )}
+                      </p>
+                      {lyricsState === "empty" && (
+                        <button
+                          type="button"
+                          className="music-now-lyric-live"
+                          onClick={() => setLyricsModalOpen(true)}
+                        >
+                          <SlidersHorizontal size={14} />
+                          <span>Lyric Settings...</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
+              ) : (
+                <>
+                  <div className="music-now-tabs" role="tablist" aria-label={t("music.now.details")}>
+                    {(["queue", "about", "lyrics", "signal"] as const).map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        id={`music-now-tab-${id}`}
+                        role="tab"
+                        aria-selected={panel === id}
+                        tabIndex={panel === id ? 0 : -1}
+                        onClick={() => {
+                          closeSearch();
+                          setPanel(id);
+                        }}
+                      >
+                        {t(
+                          id === "queue"
+                            ? "music.now.next"
+                            : id === "about"
+                              ? "music.artist.about"
+                              : id === "lyrics"
+                                ? "Lyrics"
+                                : "music.now.signal",
+                        )}
+                      </button>
+                    ))}
+                    <button
+                      ref={searchRef}
+                      type="button"
+                      onClick={() => {
+                        if (searching && !searchExit) {
+                          closeSearch();
+                          return;
+                        }
+                        setSearchExit(false);
+                        setSearching(true);
+                      }}
+                      className="music-now-all-queue"
+                      aria-pressed={searching && !searchExit}
+                      aria-label={t("music.searchPlaceholder")}
+                      title={t("music.searchPlaceholder")}
+                    >
+                      <Search size={17} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onQueue}
+                      className="music-now-all-queue"
+                      aria-label={t("music.transport.openQueue")}
+                    >
+                      <MusicGlyph name="queue" size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {searching ? (
+                    <div
+                      ref={searchSlotRef}
+                      className="music-now-search-slot"
+                      data-exit={searchExit ? "1" : undefined}
+                    >
+                      <MusicNowSearch onClose={closeSearch} />
+                    </div>
+                  ) : (
+                    <div
+                      role="tabpanel"
+                      id={`music-now-panel-${panel}`}
+                      aria-labelledby={`music-now-tab-${panel}`}
+                      className="music-now-panel"
+                      data-panel={panel}
+                    >
+                      {panel === "about" ? (
+                        <MusicListeningDetails
+                          track={display}
+                          profile={recording}
+                          onArtist={(artist) => onExplore("artist", artist)}
+                        />
+                      ) : panel === "signal" ? (
+                        <>
+                          <NowPlayingSignal
+                            track={current}
+                            enabled={
+                              !speaker.active &&
+                              player.phase !== "resolving" &&
+                              !isMusicVideoActive()
+                            }
+                            speakerActive={speaker.active}
+                            outputLabel={output}
+                            transportCodec={speaker.active ? speaker.transportCodec : undefined}
+                            audioSettings={speaker.active ? undefined : audio.settings}
+                          />
+                          <MusicStatsNerds
+                            track={current}
+                            outputDevice={output ?? "CoreAudio · Default"}
+                          />
+                        </>
+                      ) : followingQueue ? (
+                        <ListenAlongUpNext />
+                      ) : (
+                        <MusicQueueContinuation remaining={upNext.length}>
+                          {upNext.length > 0 && (
+                            <ol className="music-now-next-list">
+                              {upNext.map((track, index) => (
+                                <MusicUpNextRow
+                                  key={`${track.connectorId}:${track.id}:${index}`}
+                                  track={track}
+                                  queue={upNextQueue}
+                                  onArtist={openUpNextArtist}
+                                />
+                              ))}
+                            </ol>
+                          )}
+                        </MusicQueueContinuation>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
         </div>
-        <div className="music-now-footer">
-          <div className="music-now-output">
-            <button type="button" onClick={onSpeakers}>
+
+        {/* Bottom-left & Bottom-right BitChord corner controls */}
+        <footer className="bitchord-now-bottom">
+          <button
+            type="button"
+            className="bitchord-corner-pill"
+            data-active={panel === "lyrics" && !searching ? "1" : undefined}
+            aria-label="Lyrics"
+            title="Lyrics"
+            onClick={() => {
+              closeSearch();
+              setPanel((currentPanel) => (currentPanel === "lyrics" ? "queue" : "lyrics"));
+            }}
+          >
+            <MusicGlyph name="lyrics" size={17} />
+          </button>
+
+          <div className="bitchord-bottom-right">
+            <button
+              type="button"
+              className="bitchord-corner-pill"
+              data-active={panel === "queue" && !searching ? "1" : undefined}
+              aria-label={t("music.now.next")}
+              title={t("music.now.next")}
+              onClick={() => {
+                closeSearch();
+                setPanel((currentPanel) => (currentPanel === "queue" ? "lyrics" : "queue"));
+              }}
+            >
+              <ListMusic size={17} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className="bitchord-corner-pill"
+              aria-label={output ?? t("music.now.output")}
+              title={output ?? t("music.now.output")}
+              onClick={onSpeakers}
+            >
               {speaker.active && speaker.device ? (
-                <span className="music-dock-device size-7">
-                  <CastIcon device={speaker.device} size={28} />
-                </span>
+                <CastIcon device={speaker.device} size={18} />
               ) : (
                 <Speaker size={17} aria-hidden="true" />
               )}
-              <span>{output ?? t("music.now.output")}</span>
             </button>
-            <button type="button" onClick={onAudio}>
-              <SlidersHorizontal size={17} aria-hidden="true" />
-              {t("music.audio.title")}
+
+            <button
+              type="button"
+              className="bitchord-corner-pill"
+              aria-label={t("music.audio.title")}
+              title={t("music.audio.title")}
+              onClick={onAudio}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </footer>
+
         <MusicKaraoke open={karaoke} onClose={() => setKaraoke(false)} />
+        <MusicLyricsSourcesModal open={lyricsModalOpen} onClose={() => setLyricsModalOpen(false)} />
       </section>
     </>
   );

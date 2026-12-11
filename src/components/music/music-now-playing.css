@@ -1605,3 +1605,425 @@
     animation: none;
   }
 }
+
+/* ============================================================================
+   BitChord Full-Screen Now Playing Layout
+   ============================================================================ */
+.music-now-playing {
+  padding: 20px clamp(20px, 3vw, 48px) 18px;
+}
+
+.bitchord-now-top,
+.bitchord-now-bottom {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  min-height: 36px;
+}
+
+.bitchord-bottom-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bitchord-corner-btn,
+.bitchord-corner-pill {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.68);
+  background: transparent;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.bitchord-corner-btn:hover,
+.bitchord-corner-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.bitchord-corner-pill[data-active="1"] {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.bitchord-now-layout {
+  max-width: 1160px;
+  gap: clamp(32px, 5vw, 78px);
+  align-items: center;
+  padding-inline: clamp(8px, 2vw, 32px);
+}
+
+.bitchord-left-col {
+  max-width: 430px;
+  position: static;
+  align-self: center;
+}
+.bitchord-left-col .music-now-artwork {
+  border-radius: 14px;
+}
+
+.bitchord-meta-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 18px;
+}
+.bitchord-meta-copy {
+  min-width: 0;
+  flex: 1;
+}
+.bitchord-meta-copy h1 {
+  font-size: clamp(19px, 1.5vw, 22px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: #fff;
+}
+.bitchord-meta-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 3px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.35;
+}
+.bitchord-meta-dash {
+  white-space: pre;
+  color: rgba(255, 255, 255, 0.45);
+}
+.bitchord-meta-album {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 24ch;
+}
+.bitchord-meta-album:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bitchord-nerds-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: rgba(255, 255, 255, 0.46);
+  font-variant-numeric: tabular-nums;
+}
+.bitchord-nerds-lines span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bitchord-meta-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.bitchord-circle-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 120ms ease;
+}
+.bitchord-circle-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.bitchord-circle-btn[aria-pressed="true"] {
+  color: #f43f5e;
+}
+
+.bitchord-more-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bitchord-more-popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.9);
+  text-align: start;
+}
+.bitchord-more-popover button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.bitchord-more-popover button:disabled {
+  opacity: 0.4;
+}
+.bitchord-popover-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Scrubber & Transport */
+.bitchord-scrubber {
+  margin-top: 16px;
+}
+.bitchord-scrubber-bar {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  overflow: hidden;
+  transition: height 140ms ease;
+}
+.bitchord-scrubber-bar:hover {
+  height: 6px;
+}
+.bitchord-scrubber-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #fff;
+  pointer-events: none;
+}
+.bitchord-scrubber-times {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.bitchord-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 10px;
+}
+.bitchord-transport-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.78);
+  transition:
+    color 140ms ease,
+    transform 120ms ease;
+}
+.bitchord-transport-btn:hover {
+  color: #fff;
+  transform: scale(1.06);
+}
+.bitchord-transport-btn[data-active="1"] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+.bitchord-transport-play {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  color: #fff;
+  transition: transform 120ms ease;
+}
+.bitchord-transport-play:hover {
+  transform: scale(1.08);
+}
+
+/* Right Column: BitChord Lyrics Stage */
+.bitchord-right-col {
+  padding-inline: 0;
+  margin-inline-start: 0;
+  height: min(72vh, 640px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bitchord-lyrics-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.bitchord-lyrics-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex: none;
+}
+
+.bitchord-provider-wrap {
+  position: relative;
+}
+.bitchord-provider-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 550;
+  color: rgba(255, 255, 255, 0.68);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.bitchord-provider-trigger:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.bitchord-provider-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 215px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  display: flex;
+  flex-direction: column;
+}
+.bitchord-provider-group-label {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.45);
+}
+.bitchord-provider-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.bitchord-provider-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: start;
+}
+.bitchord-provider-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.bitchord-provider-check {
+  width: 14px;
+  display: inline-grid;
+  place-items: center;
+  color: #f43f5e;
+  flex-shrink: 0;
+}
+
+.bitchord-lyrics-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bitchord-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.56);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.bitchord-tool-icon:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.bitchord-tool-icon[data-on="1"] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+.bitchord-tool-icon[data-failed="1"] {
+  color: #ff6b5e;
+}
+.bitchord-lang-pill {
+  width: 5.5rem;
+}
+.bitchord-lang-pill > button {
+  height: 26px;
+  min-height: 26px;
+  border-radius: 7px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.bitchord-lyrics-stage .music-now-lyrics {
+  max-height: none;
+  flex: 1 1 0;
+  padding: 20px 0 48px;
+}
+.bitchord-lyrics-stage .music-now-lyrics button {
+  font-size: clamp(22px, 2.15vw, 28px);
+  font-weight: 750;
+  line-height: 1.32;
+  padding: 10px 10px;
+}
+

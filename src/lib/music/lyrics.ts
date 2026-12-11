@@ -3,6 +3,8 @@ import type { MusicTrack } from "./types";
 import { backingTrackVersion } from "./source-version";
 import {
   getCustomLyricsEndpoint,
+  getEnabledLyricsProviders,
+  getLyricsProviderOrder,
   getPaxSenixApiKey,
   getPreferSyllableTiming,
   getSelectedLyricsProvider,
@@ -1357,8 +1359,17 @@ async function fetchLyrics(
   const customEndpoint = getCustomLyricsEndpoint();
   const selectedProvider = getSelectedLyricsProvider();
   const paxsenixKey = getPaxSenixApiKey();
+  const enabledSet = new Set(getEnabledLyricsProviders());
+  const order = getLyricsProviderOrder();
+  const paxEnabled =
+    enabledSet.has("PaxSenix") ||
+    enabledSet.has("PaxSenix: Spotify") ||
+    enabledSet.has("PaxSenix: Musixmatch");
+  const lrclibEnabled = enabledSet.has("LRCLIB");
+  const paxIndex = order.findIndex((p) => p.startsWith("PaxSenix"));
+  const lrclibIndex = order.indexOf("LRCLIB");
 
-  if (selectedProvider === "PaxSenix") {
+  if (selectedProvider === "PaxSenix" && paxEnabled) {
     const paxLines = await fetchPaxSenixLyrics(track, paxsenixKey, signal);
     if (paxLines) return paxLines;
   }
@@ -1374,11 +1385,23 @@ async function fetchLyrics(
     }
   }
 
-  if (selectedProvider === "Best available" && paxsenixKey) {
+  if (
+    selectedProvider === "Best available" &&
+    paxEnabled &&
+    (paxsenixKey || (paxIndex >= 0 && (lrclibIndex < 0 || paxIndex < lrclibIndex)))
+  ) {
     const paxLines = await fetchPaxSenixLyrics(track, paxsenixKey, signal);
     if (paxLines && (!preferSyllable || paxLines.some((l) => l.words?.length))) {
       return paxLines;
     }
+  }
+
+  if (!lrclibEnabled && selectedProvider !== "LRCLIB") {
+    if (paxEnabled) {
+      const paxLines = await fetchPaxSenixLyrics(track, paxsenixKey, signal);
+      if (paxLines) return paxLines;
+    }
+    return null;
   }
 
   if (!fallback) return fetchLrclibLyrics(track, signal);
@@ -1426,7 +1449,9 @@ export function loadTrackLyrics(
   const syllable = getPreferSyllableTiming();
   const custom = getCustomLyricsEndpoint();
   const paxKey = getPaxSenixApiKey();
-  const key = `${identity(track)}|${fallback ? "netease" : "lrclib"}|${provider}|${syllable ? "syl" : "line"}|${custom}|${paxKey ? "pax" : ""}`;
+  const orderKey = getLyricsProviderOrder().join(",");
+  const enabledKey = getEnabledLyricsProviders().join(",");
+  const key = `${identity(track)}|${fallback ? "netease" : "lrclib"}|${provider}|${syllable ? "syl" : "line"}|${custom}|${paxKey ? "pax" : ""}|${orderKey}|${enabledKey}`;
   let request = cache.get(key);
   if (request && request.expiresAt <= Date.now()) {
     cache.delete(key);

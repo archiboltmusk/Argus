@@ -11,6 +11,7 @@ type Appearance = {
   dockVisualizer: boolean;
   immersive: boolean;
   theatre: boolean;
+  showStatsForNerds: boolean;
 };
 function read(): Appearance {
   try {
@@ -22,6 +23,7 @@ function read(): Appearance {
       dockVisualizer: value.dockVisualizer === true,
       immersive: value.immersive === true,
       theatre: value.theatre === true,
+      showStatsForNerds: value.showStatsForNerds !== false,
     };
   } catch {
     return {
@@ -31,6 +33,7 @@ function read(): Appearance {
       dockVisualizer: false,
       immersive: false,
       theatre: false,
+      showStatsForNerds: true,
     };
   }
 }

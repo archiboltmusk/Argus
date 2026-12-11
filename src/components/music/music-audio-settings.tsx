@@ -7,7 +7,7 @@ import {
   preferredMusicSource,
   setPreferredMusicSource,
 } from "@/lib/music/sources";
-import { ArrowLeft, Disc3, Plus, RefreshCw, X } from "@/components/icons/music-icons";
+import { ArrowLeft, ChevronRight, Disc3, Plus, RefreshCw, X } from "@/components/icons/music-icons";
 import { UiIcon } from "@/components/ui-icon";
 import { useSettings } from "@/lib/settings";
 import { openDjDeck } from "@/lib/music/dj-deck";
@@ -48,17 +48,16 @@ import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { MusicSignalDetails } from "./music-signal-details";
 import { setMusicAppearance, useMusicAppearance } from "@/lib/music/appearance";
 import {
+  setPlaylistAutoplayEnabled,
+  usePlaylistAutoplay,
+} from "@/lib/music/playlist-autoplay";
+import {
   getCustomLyricsEndpoint,
-  getPaxSenixApiKey,
-  getPreferSyllableTiming,
   getSelectedLyricsProvider,
-  setCustomLyricsEndpoint,
-  setNeteaseLyricsEnabled,
-  setPaxSenixApiKey,
-  setPreferSyllableTiming,
   setSelectedLyricsProvider,
+  useLyricsProviderVersion,
 } from "@/lib/music/lyrics-provider-settings";
-import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
+import { MusicLyricsSourcesModal } from "./music-lyrics-sources-modal";
 import "./music-audio-settings.css";
 
 function PreferredSourceRow() {
@@ -215,6 +214,7 @@ export function MusicAudioSettings({
           />
           <p>{t("music.audio.videoQualityHint")}</p>
         </section>
+        <BitChordSettingsCards draft={draft} live={live} />
         <ListeningProfiles draft={draft} update={update} />
         <section className="music-audio-section">
           <div className="music-audio-row">
@@ -487,7 +487,6 @@ export function MusicAudioSettings({
           <p>{t("music.audio.boostHelp")}</p>
         </section>
         <ListeningControls draft={draft} update={update} />
-        <AppearanceAndLyricsSection />
         <MusicDockParts />
         <footer data-dirty={dirty || undefined}>
           <button
@@ -793,162 +792,234 @@ const AUDIO_LYRIC_PROVIDER_OPTIONS = [
   "Genius",
 ] as const;
 
-function AppearanceAndLyricsSection() {
+function BitChordSettingsCards({
+  draft,
+  live,
+}: {
+  draft: MusicAudioSettingsValue;
+  live: (value: Partial<MusicAudioSettingsValue>) => void;
+}) {
   const appearance = useMusicAppearance();
-  const neteaseEnabled = useNeteaseLyricsEnabled();
+  const autoplay = usePlaylistAutoplay();
+  useLyricsProviderVersion();
   const [provider, setProvider] = useState<string>(getSelectedLyricsProvider);
-  const [syllable, setSyllable] = useState<boolean>(getPreferSyllableTiming);
-  const [paxKey, setPaxKey] = useState<string>(getPaxSenixApiKey);
-  const [customEndpoint, setCustomEndpoint] = useState<string>(getCustomLyricsEndpoint);
-  const [endpointError, setEndpointError] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [lyricsModalOpen, setLyricsModalOpen] = useState(false);
+  const customEndpoint = getCustomLyricsEndpoint();
 
   return (
-    <>
-      <section className="music-audio-section">
-        <div className="music-audio-row">
-          <span className="music-audio-title">Now Playing &amp; Visuals</span>
-        </div>
-        <label className="music-audio-toggle">
-          <input
-            type="checkbox"
-            checked={appearance.animatedArtwork}
-            onChange={(event) => setMusicAppearance({ animatedArtwork: event.target.checked })}
-          />
-          Animated artwork backdrop
-        </label>
-        <label className="music-audio-toggle">
-          <input
-            type="checkbox"
-            checked={appearance.artworkColors}
-            onChange={(event) => setMusicAppearance({ artworkColors: event.target.checked })}
-          />
-          Dynamic artwork colors
-        </label>
-        <label className="music-audio-toggle">
-          <input
-            type="checkbox"
-            checked={appearance.dockVisualizer}
-            onChange={(event) => setMusicAppearance({ dockVisualizer: event.target.checked })}
-          />
-          Dock visualizer
-        </label>
-        <label className="music-audio-toggle">
-          <input
-            type="checkbox"
-            checked={appearance.levels}
-            onChange={(event) => setMusicAppearance({ levels: event.target.checked })}
-          />
-          Level meter
-        </label>
-      </section>
+    <div className="bitchord-settings-stack">
+      <div className="bitchord-section-group">
+        <span className="bitchord-section-label">PLAYBACK</span>
+        <div className="bitchord-card">
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>AutoPlay</strong>
+              <span>When the queue ends, keep playing similar music.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoplay}
+              aria-label="AutoPlay"
+              className="bitchord-switch"
+              data-on={autoplay ? "1" : undefined}
+              onClick={() => setPlaylistAutoplayEnabled(!autoplay)}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
 
-      <section className="music-audio-section">
-        <div className="music-audio-row">
-          <label>Lyrics &amp; Providers</label>
-        </div>
-        <Dropdown
-          value={provider}
-          ariaLabel="Preferred lyric provider"
-          className="music-audio-output"
-          onChange={(next) => {
-            setProvider(next);
-            setSelectedLyricsProvider(next);
-          }}
-          options={AUDIO_LYRIC_PROVIDER_OPTIONS.map((name) => ({
-            value: name,
-            label: name,
-          }))}
-        />
-        <label className="music-audio-toggle" style={{ marginTop: 14 }}>
-          <input
-            type="checkbox"
-            checked={syllable}
-            onChange={(event) => {
-              const next = event.target.checked;
-              setSyllable(next);
-              setPreferSyllableTiming(next);
-            }}
-          />
-          Prefer syllable-timed lyrics
-        </label>
-        <label className="music-audio-toggle">
-          <input
-            type="checkbox"
-            checked={neteaseEnabled}
-            onChange={(event) => setNeteaseLyricsEnabled(event.target.checked)}
-          />
-          NetEase Cloud Music fallback
-        </label>
-        <div className="music-audio-lyric-inputs">
-          <label className="music-audio-lyric-field">
-            <span>PaxSenix API key</span>
-            <input
-              type="password"
-              value={paxKey}
-              onChange={(event) => {
-                setPaxKey(event.target.value);
-                setSavedNotice(false);
-              }}
-              placeholder="Optional Bearer token"
-              autoComplete="off"
-              spellCheck={false}
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Crossfade</strong>
+            </div>
+            <Dropdown
+              value={draft.automixEnabled ? "automix" : "crossfade"}
+              ariaLabel="Crossfade"
+              className="bitchord-pill-select"
+              onChange={(value) => live({ automixEnabled: value === "automix" })}
+              options={[
+                { value: "automix", label: "Automix" },
+                { value: "crossfade", label: "Crossfade" },
+              ]}
             />
-          </label>
-          <label className="music-audio-lyric-field">
-            <span>Custom HTTPS lyrics server</span>
-            <input
-              type="url"
-              value={customEndpoint}
-              onChange={(event) => {
-                setCustomEndpoint(event.target.value);
-                setEndpointError(null);
-                setSavedNotice(false);
-              }}
-              placeholder="https://lyrics.example.com"
-              autoComplete="off"
-              spellCheck={false}
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Blend Length</strong>
+            </div>
+            <Dropdown
+              value={String(draft.automixMaxBars)}
+              ariaLabel="Blend Length"
+              className="bitchord-pill-select"
+              onChange={(value) => live({ automixMaxBars: Number(value) })}
+              options={[16, 12, 8, 4, 2].map((bars) => ({
+                value: String(bars),
+                label: `Up to ${bars} bars`,
+              }))}
             />
-          </label>
-          {endpointError && (
-            <p className="music-broadcast-failed" role="alert">
-              {endpointError}
-            </p>
-          )}
-          <div className="music-audio-lyric-actions">
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Show Stats for Nerds</strong>
+              <span>
+                Codec, bitrate and sample rate under the artist in the full-screen player, and what
+                Automix is doing.
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => {
-                setPaxKey("");
-                setCustomEndpoint("");
-                setPaxSenixApiKey("");
-                setCustomLyricsEndpoint("");
-                setEndpointError(null);
-                setSavedNotice(true);
-              }}
+              role="switch"
+              aria-checked={appearance.showStatsForNerds}
+              aria-label="Show Stats for Nerds"
+              className="bitchord-switch"
+              data-on={appearance.showStatsForNerds ? "1" : undefined}
+              onClick={() =>
+                setMusicAppearance({ showStatsForNerds: !appearance.showStatsForNerds })
+              }
             >
-              Clear
+              <span className="bitchord-switch-thumb" />
             </button>
-            <button
-              type="button"
-              className="music-audio-apply"
-              onClick={() => {
-                setEndpointError(null);
-                try {
-                  setCustomLyricsEndpoint(customEndpoint);
-                  setPaxSenixApiKey(paxKey);
-                  setSavedNotice(true);
-                } catch (err) {
-                  setEndpointError(err instanceof Error ? err.message : "Invalid HTTPS URL");
-                }
-              }}
-            >
-              Save lyric settings
-            </button>
-            {savedNotice && <span role="status">Saved</span>}
           </div>
         </div>
-      </section>
-    </>
+        <p className="bitchord-section-note">
+          Automix finds each song&apos;s tempo, key and phrases, then blends on the beat: the next
+          song is time-stretched to match, and the bass swaps over halfway. Where it can, it loops
+          a few instrumental bars of each song and ramps the tempo between them. Songs it can&apos;t
+          read in time play to the end and crossfade.
+        </p>
+      </div>
+
+      <div className="bitchord-section-group">
+        <span className="bitchord-section-label">LYRICS</span>
+        <div className="bitchord-card">
+          <button
+            type="button"
+            className="bitchord-row bitchord-row-btn"
+            onClick={() => setLyricsModalOpen(true)}
+          >
+            <div className="bitchord-row-copy">
+              <strong>Lyric Sources</strong>
+            </div>
+            <span className="bitchord-row-trailing">
+              <span>Order, sources, syllable timing</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </span>
+          </button>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Preferred Provider</strong>
+            </div>
+            <Dropdown
+              value={provider}
+              ariaLabel="Preferred Provider"
+              className="bitchord-pill-select"
+              onChange={(next) => {
+                setProvider(next);
+                setSelectedLyricsProvider(next);
+              }}
+              options={AUDIO_LYRIC_PROVIDER_OPTIONS.map((name) => ({
+                value: name,
+                label: name,
+              }))}
+            />
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Lyric Sources Access</strong>
+            </div>
+            <span className="bitchord-row-trailing">
+              <span>{customEndpoint ? "Custom server" : "Allowed"}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="bitchord-section-group">
+        <span className="bitchord-section-label">NOW PLAYING &amp; VISUALS</span>
+        <div className="bitchord-card">
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Animated Artwork</strong>
+              <span>Subtle living motion behind the full-screen player and album artwork.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={appearance.animatedArtwork}
+              aria-label="Animated Artwork"
+              className="bitchord-switch"
+              data-on={appearance.animatedArtwork ? "1" : undefined}
+              onClick={() => setMusicAppearance({ animatedArtwork: !appearance.animatedArtwork })}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Dynamic Artwork Colors</strong>
+              <span>Blend the Now Playing backdrop to match the current album cover.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={appearance.artworkColors}
+              aria-label="Dynamic Artwork Colors"
+              className="bitchord-switch"
+              data-on={appearance.artworkColors ? "1" : undefined}
+              onClick={() => setMusicAppearance({ artworkColors: !appearance.artworkColors })}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Dock Visualizer</strong>
+              <span>Show live audio bars inside the floating playback dock.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={appearance.dockVisualizer}
+              aria-label="Dock Visualizer"
+              className="bitchord-switch"
+              data-on={appearance.dockVisualizer ? "1" : undefined}
+              onClick={() => setMusicAppearance({ dockVisualizer: !appearance.dockVisualizer })}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Level Meter</strong>
+              <span>Display real-time stereo headroom meters beneath the artwork.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={appearance.levels}
+              aria-label="Level Meter"
+              className="bitchord-switch"
+              data-on={appearance.levels ? "1" : undefined}
+              onClick={() => setMusicAppearance({ levels: !appearance.levels })}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <MusicLyricsSourcesModal
+        open={lyricsModalOpen}
+        onClose={() => setLyricsModalOpen(false)}
+      />
+    </div>
   );
 }

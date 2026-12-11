@@ -741,3 +741,111 @@
   font-size: 12.5px;
   color: var(--color-ink-muted);
 }
+
+/* BitChord grouped settings cards */
+.bitchord-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding-block: 16px 24px;
+  border-top: 1px solid var(--color-edge-soft);
+}
+.bitchord-section-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bitchord-section-label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.52);
+  padding-inline: 4px;
+}
+.bitchord-card {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.bitchord-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 16px;
+  min-height: 52px;
+}
+.bitchord-row + .bitchord-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.bitchord-row-btn {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 0;
+  background: transparent;
+  padding: 13px 16px;
+  text-align: start;
+  transition: background-color 140ms ease;
+}
+.bitchord-row-btn:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.bitchord-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.bitchord-row-copy strong {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--color-ink);
+  line-height: 1.3;
+}
+.bitchord-row-copy span {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.56);
+}
+.bitchord-row-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.bitchord-pill-select {
+  width: auto;
+  flex-shrink: 0;
+}
+.bitchord-pill-select > button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-ink);
+  gap: 8px;
+}
+.bitchord-pill-select > button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.bitchord-section-note {
+  margin: 2px 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.48);
+}
+.music-audio-settings .bitchord-switch {
+  min-height: 24px;
+  padding: 0;
+  border-radius: 999px;
+}
+
