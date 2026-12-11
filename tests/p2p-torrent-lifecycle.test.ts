@@ -24,7 +24,7 @@ const castResolve = read("src/views/player/cast-resolve.ts");
 const downloads = read("src/lib/download/downloads-store.ts");
 const playerDownload = read("src/views/player/hooks/use-video-download.ts");
 const magnetCard = read("src/components/search/magnet-card.tsx");
-const app = read("src/App.tsx");
+const app = read("src/app/desktop-shell.tsx");
 const dhtBoot = read("src-tauri/src/torrent_engine/dht_boot.rs");
 const autoRetry = read("src/views/player/hooks/use-auto-retry.ts");
 

@@ -113,6 +113,9 @@ async function fixture(remembered = true) {
     "@/lib/player/synthetic-chapters": {
       synthesizeChapters: () => [],
     },
+    "@/lib/player/device-profiles": {
+      getDevicePlaybackProfile: () => null,
+    },
   };
   const source = readFileSync(
     new URL("../src/views/player/hooks/use-track-autoload.ts", import.meta.url),
@@ -140,6 +143,7 @@ async function fixture(remembered = true) {
     subProvidersEnabled: { addons: false },
     audioNormalize: false,
     audioProfile: "off",
+    playerSeparateDisplay: { mode: "off" },
   };
   function Fixture({ audioTracks }: { audioTracks: TrackInfo[] }) {
     exports.useTrackAutoload({

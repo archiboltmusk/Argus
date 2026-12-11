@@ -201,6 +201,10 @@ function fixture(respond?: (command: string, args?: any) => unknown, realCasting
       readStoredMusicPreference: () => null,
       writeMusicPreference: () => {},
     },
+    "./sleep-timer": {
+      consumeStopAfterTrack: () => false,
+      setMusicSleepExpireHandler: () => {},
+    },
     "./hidden-recents": { unhideMusicRecent: () => {} },
     "./audio-settings": {
       initializeMusicAudioSettings: async () => {},

@@ -81,7 +81,7 @@ test("expanding Now Playing removes the dock's fixed-position containing block",
   const dock = read("src/components/music/music-dock.tsx");
   const styles = read("src/components/music/music-dock.css");
   assert.match(dock, /data-expanded=\{expanded \|\| undefined\}/);
-  assert.match(dock, /\{expanded && \(\s*<MusicNowPlaying/);
+  assert.match(dock, /\{expanded &&\s*(?:createPortal\(\s*)?<MusicNowPlaying/);
   assert.match(
     styles,
     /\.music-dock-auto-hide\[data-expanded\]\s*\{[^}]*animation: none;[^}]*transition: none;[^}]*transform: none;[^}]*will-change: auto;/s,

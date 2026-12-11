@@ -9,9 +9,9 @@ import { createRoot } from "react-dom/client";
 import { playerLoadIdentity } from "../src/lib/player/load-identity";
 
 test("the actual App picker element forwards continuation and remounts for each context request", () => {
-  const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
   const file = ts.createSourceFile(
-    "App.tsx",
+    "desktop-shell.tsx",
     source,
     ts.ScriptTarget.Latest,
     true,

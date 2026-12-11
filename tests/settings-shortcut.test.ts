@@ -91,7 +91,7 @@ test("typing targets retain ownership of the global shortcut", () => {
 });
 
 test("Shell consumes save before playback guards and navigates only outside playback", () => {
-  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
   const effect = effectContaining(app, '"globalSettingsOpen"');
   const order = [
     effect.indexOf("shouldHandleGlobalKeyboardEvent(e)"),
@@ -126,7 +126,7 @@ test("Shell defers implicit zoom aliases owned by a Settings rebind", () => {
     "globalSettingsOpen",
   );
 
-  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
   const effect = effectContaining(app, "const isDefaultUiScaleUp");
   const guard = effect.indexOf('findHotkeyMatch(e, overrides, "Global")');
   const implicitAlias = effect.indexOf("isDefaultUiScaleUp(e)");

@@ -17,8 +17,10 @@ for (const [requested, expected] of [
     try {
       mkdirSync(join(cwd, "src-tauri"));
       const file = join(cwd, "src-tauri/tauri.conf.json");
+      const iosFile = join(cwd, "src-tauri/tauri.ios.conf.json");
       writeFileSync(join(cwd, "package.json"), JSON.stringify({ version: "3.0.0" }));
       writeFileSync(file, JSON.stringify({ version: "3.0.0", plugins: { updater: {} } }));
+      writeFileSync(iosFile, JSON.stringify({ version: "3.0.0" }));
       const result = spawnSync(process.execPath, [script], {
         cwd,
         env: {
@@ -30,6 +32,7 @@ for (const [requested, expected] of [
       });
       assert.equal(result.status, 0, result.stderr?.toString());
       assert.equal(JSON.parse(readFileSync(file, "utf8")).version, expected);
+      assert.equal(JSON.parse(readFileSync(iosFile, "utf8")).version, expected);
       assert.equal(JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).version, expected);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -42,8 +45,10 @@ test("release stamping refuses an absent signing key without changing versions",
   try {
     mkdirSync(join(cwd, "src-tauri"));
     const file = join(cwd, "src-tauri/tauri.conf.json");
+    const iosFile = join(cwd, "src-tauri/tauri.ios.conf.json");
     const original = JSON.stringify({ version: "3.0.0", plugins: { updater: {} } });
     writeFileSync(file, original);
+    writeFileSync(iosFile, JSON.stringify({ version: "3.0.0" }));
     writeFileSync(join(cwd, "package.json"), JSON.stringify({ version: "3.0.0" }));
     const result = spawnSync(process.execPath, [script], {
       cwd,

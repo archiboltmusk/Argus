@@ -378,7 +378,7 @@ test("the nav jump key stays off every other Big Picture binding", () => {
 });
 
 test("Big Picture autostart is a launch-only check, not a live setting reaction", () => {
-  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
   // The launch check must be consumed before the outcome is known, so flipping
   // "Open in Big Picture" on later never enters Big Picture immediately.
   assert.match(

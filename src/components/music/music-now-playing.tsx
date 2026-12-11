@@ -81,11 +81,7 @@ import {
   toggleMusicPlayback,
 } from "@/lib/music/player";
 import { useMusicClock, useMusicPlayback } from "@/lib/music/use-music-playback";
-import {
-  cycleMusicRepeat,
-  toggleMusicShuffle,
-  useMusicTransport,
-} from "@/lib/music/transport";
+import { cycleMusicRepeat, toggleMusicShuffle, useMusicTransport } from "@/lib/music/transport";
 import { loadTrackLyrics, lyricIndexAt, type LyricLine } from "@/lib/music/lyrics";
 import {
   getEnabledLyricsProviders,
@@ -165,11 +161,7 @@ const lyricTranslationDiffers = (lines: (string | null)[], source: LyricLine[]):
  * Isolated scrubber subscribing to useMusicClock() so playback ticks never re-render
  * the surrounding Now Playing layout, artwork, or queue.
  */
-const NowPlayingScrubber = memo(function NowPlayingScrubber({
-  duration,
-}: {
-  duration: number;
-}) {
+const NowPlayingScrubber = memo(function NowPlayingScrubber({ duration }: { duration: number }) {
   const clock = useMusicClock();
   const trackRef = useRef<HTMLDivElement>(null);
   const total = duration > 0 ? duration : Math.max(clock, 1);
@@ -847,7 +839,10 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
           <div className="music-now-layout bitchord-now-layout">
             {artMenu.menu}
             {/* Left Column: Artwork + Metadata + Stats for Nerds + Scrubber + Transport */}
-            <div className="music-now-art-column bitchord-left-col" data-video={video ? "1" : undefined}>
+            <div
+              className="music-now-art-column bitchord-left-col"
+              data-video={video ? "1" : undefined}
+            >
               <div
                 ref={artwork}
                 className="music-now-artwork"
@@ -886,7 +881,9 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                   <div className="bitchord-meta-sub">
                     <MusicArtistLink
                       name={
-                        artistCreditParts(current.artist).length > 1 ? current.artist : display.artist
+                        artistCreditParts(current.artist).length > 1
+                          ? current.artist
+                          : display.artist
                       }
                       track={current}
                       onArtist={(name) =>
@@ -1072,9 +1069,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                         }}
                       >
                         <Palette size={14} />
-                        <span>
-                          Artwork Colors {appearance.artworkColors ? "· On" : "· Off"}
-                        </span>
+                        <span>Artwork Colors {appearance.artworkColors ? "· On" : "· Off"}</span>
                       </button>
                       {!video && (
                         <button
@@ -1437,7 +1432,11 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                 </div>
               ) : (
                 <>
-                  <div className="music-now-tabs" role="tablist" aria-label={t("music.now.details")}>
+                  <div
+                    className="music-now-tabs"
+                    role="tablist"
+                    aria-label={t("music.now.details")}
+                  >
                     {(["queue", "about", "lyrics", "signal"] as const).map((id) => (
                       <button
                         key={id}
@@ -1445,6 +1444,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                         id={`music-now-tab-${id}`}
                         role="tab"
                         aria-selected={panel === id}
+                        aria-controls={searching ? undefined : `music-now-panel-${id}`}
                         tabIndex={panel === id ? 0 : -1}
                         onClick={() => {
                           closeSearch();

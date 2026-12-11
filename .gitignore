@@ -165,5 +165,7 @@ everyday-acceptance.json
 .flatpak-work/
 apple/.build/
 apple/Package.resolved
+**/xcuserdata/
+*.xcuserstate
 umrsp-engine/Cargo.lock
 

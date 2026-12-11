@@ -33,6 +33,10 @@ test("audio defaults are neutral and boost requires affirmative enablement", () 
     pitch: 0,
     broadcastEnabled: false,
     broadcastDevice: "auto",
+    wifiQualityCeiling: "hi-res",
+    cellularQualityCeiling: "high",
+    automixEnabled: true,
+    automixMaxBars: 16,
   });
   assert.equal(normalizeMusicAudio({ volumeLimit: 5 }).volumeLimit, 1);
   const value = normalizeMusicAudio({

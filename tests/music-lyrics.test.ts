@@ -59,6 +59,13 @@ function build(
       if (name === "./lyrics-provider-settings")
         return {
           neteaseLyricsEnabled: () => netease?.enabled === true,
+          getSelectedLyricsProvider: () => "Best available",
+          getEnabledLyricsProviders: () => ["LRCLIB"],
+          isLyricsProviderEnabled: () => true,
+          getPreferSyllableTiming: () => false,
+          getCustomLyricsEndpoint: () => "",
+          getLyricsProviderOrder: () => ["LRCLIB"],
+          getPaxSenixApiKey: () => "",
           subscribeLyricsProviders: (listener: () => void) => {
             listeners.add(listener);
             return () => listeners.delete(listener);

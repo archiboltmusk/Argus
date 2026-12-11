@@ -28,9 +28,9 @@ const LOCALES = [
 
 const GUARD = "if (!current || !display) return null;";
 
-function optionsRow(): string {
-  const at = TSX.indexOf('<div className="music-now-options">');
-  assert.ok(at > 0, "expected the header options row");
+function moreMenu(): string {
+  const at = TSX.indexOf('<div className="bitchord-more-popover" role="menu">');
+  assert.ok(at > 0, "expected the more options popover");
   return TSX.slice(at, TSX.indexOf("</div>", at));
 }
 
@@ -49,21 +49,18 @@ function rule(selector: string): string {
   return at < 0 ? "" : base.slice(at + 1, base.indexOf("}", at));
 }
 
-test("Karaoke sits in the header options row beside the visualizer", () => {
-  const row = optionsRow();
-  const visualizer = row.indexOf("music.now.visualizer");
-  const karaoke = row.indexOf('t("Karaoke")');
-  assert.ok(visualizer > 0, "visualizer button must stay in the options row");
-  assert.ok(karaoke > visualizer, "the Karaoke button belongs after the visualizer button");
+test("Karaoke sits in the more options popover", () => {
+  const menu = moreMenu();
+  const karaoke = menu.indexOf('t("Karaoke")');
+  assert.ok(karaoke > 0, "the Karaoke button belongs in the more options popover");
 });
 
-test("the Karaoke button keeps the shape the other option buttons use", () => {
-  const row = optionsRow();
-  const button = row.slice(row.lastIndexOf("<button", row.indexOf('t("Karaoke")')));
+test("the Karaoke button keeps its accessible menuitem shape", () => {
+  const menu = moreMenu();
+  const button = menu.slice(menu.lastIndexOf("<button", menu.indexOf('t("Karaoke")')));
   assert.match(button, /type="button"/);
-  assert.match(button, /aria-pressed=\{karaoke\}/);
-  assert.match(button, /title=\{t\("Karaoke"\)\}/);
-  assert.match(button, /size=\{17\}/);
+  assert.match(button, /role="menuitem"/);
+  assert.match(button, /disabled=\{hasLyrics === false\}/);
   assert.match(button, /<span>\{t\("Karaoke"\)\}<\/span>/);
 });
 
@@ -82,7 +79,7 @@ test("the karaoke view is rendered on the shared contract", () => {
 });
 
 test("lyrics is a member of the tab array, so it inherits the roving tabindex", () => {
-  const array = /\(\[([^\]]*)\] as const\)\.map\(\(id, index, ids\)/.exec(TSX);
+  const array = /\(\[([^\]]*)\] as const\)\.map\(\(id/.exec(TSX);
   assert.ok(array, "expected the tab id array feeding the tablist");
   const ids = array[1].split(",").map((part) => part.trim().replace(/"/g, ""));
   assert.ok(ids.includes("lyrics"), `lyrics must be a tab, got ${ids.join(", ")}`);
@@ -127,7 +124,7 @@ test("the lyrics language is selectable and remembered", () => {
   assert.match(TSX, /const LYRIC_TARGET_KEY = "harbor\.lyrics\.translate-to\.v1"/);
   assert.match(TSX, /<Dropdown/);
   assert.match(TSX, /LANGUAGES\.map/);
-  assert.match(TSX, /localStorage\.setItem\(LYRIC_TARGET_KEY, next\)/);
+  assert.match(TSX, /localStorage\.setItem\(LYRIC_TARGET_KEY,\s*(?:next|nextLang)\)/);
 });
 
 test("live sync aligns a tapped line to the moment it was heard", () => {

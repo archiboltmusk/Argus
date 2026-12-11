@@ -172,6 +172,10 @@ function player() {
       readStoredMusicPreference: () => null,
       writeMusicPreference: () => {},
     },
+    "./sleep-timer": {
+      consumeStopAfterTrack: () => false,
+      setMusicSleepExpireHandler: () => {},
+    },
     "./hidden-recents": { unhideMusicRecent: () => {} },
     "./audio-settings": {
       initializeMusicAudioSettings: async () => {},

@@ -239,6 +239,9 @@ function playerEndFixture(generated: boolean) {
   const scope = {
     state,
     autoSkipped: new Set(),
+    consumeStopAfterTrack: () => false,
+    isPlaylistOrigin: () => false,
+    startRecommendationQueue: () => {},
     getMusicTransport: () => transport,
     hasMusicQueueAutomation: () => false,
     playlistAutoplayEligible: () => false,

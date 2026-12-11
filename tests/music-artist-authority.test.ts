@@ -85,6 +85,9 @@ function offline() {
   };
   build(modules, "@/lib/cache", "lib/cache.ts");
   build(modules, "./search-normalize", "lib/music/search-normalize.ts");
+  build(modules, "./artist-recording-match", "lib/music/artist-recording-match.ts");
+  modules["./catalog"] = { artistTop: async () => [] };
+  modules["@/lib/progressive-rows"] = { withTimeout: (promise: Promise<unknown>) => promise };
   build(modules, "./artist-popularity", "lib/music/artist-popularity.ts");
   const authority = build(
     modules,

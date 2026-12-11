@@ -216,6 +216,10 @@ function player(localStorage: unknown) {
         restoreMusicPlaybackOrigin: () => {},
       },
       "./preferences": prefs,
+      "./sleep-timer": {
+        consumeStopAfterTrack: () => false,
+        setMusicSleepExpireHandler: () => {},
+      },
       "./hidden-recents": { unhideMusicRecent: () => {} },
       "./audio-settings": {
         initializeMusicAudioSettings: async () => {},

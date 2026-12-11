@@ -271,6 +271,7 @@ function contextFixture(disk = new Map<string, unknown>(), readGate?: Promise<vo
     },
     "./playlist-membership": { musicTrackKeys },
     "./track-identity": { dedupeMusicTracks },
+    "./artist-blocks": { filterBlockedTracks: (input: MusicTrack[]) => input },
   });
   const origin = load<typeof import("../src/lib/music/playback-origin")>("playback-origin", {
     react,
@@ -386,6 +387,9 @@ function sessionFixture(
     "./playback-origin": history.origin,
     "./recent-context": history.contexts,
     "./queue-automation": automation,
+    "./artist-blocks": {
+      filterBlockedTracks: (input: MusicTrack[]) => input,
+    },
     "./surprise-catalog": {
       createSurpriseCatalog: () => ({
         warm: async () => options.warmGate,

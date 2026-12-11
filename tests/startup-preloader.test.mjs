@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 
 test("view warmup starts one import per idle turn, recovers from failure and cancels on unmount", async () => {
-  const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
   const hook = source.slice(
     source.indexOf("function useViewPreloader("),
     source.indexOf("const KEEP_ALIVE_MS"),

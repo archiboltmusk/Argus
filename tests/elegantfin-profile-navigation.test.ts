@@ -9,9 +9,9 @@ import { requestOpenProfile, subscribeOpenProfile } from "../src/lib/social/open
 import { WINDOW_ARGUS } from "../src/views/settings/theme-panel/theme-studio/cheat-sheet-data.ts";
 import { createThemeDom } from "./helpers/elegantfin-dom.ts";
 
-const appText = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const appText = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
 const appSource = ts.createSourceFile(
-  "App.tsx",
+  "desktop-shell.tsx",
   appText,
   ts.ScriptTarget.ESNext,
   true,

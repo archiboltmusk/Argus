@@ -190,6 +190,10 @@ function fixture({ preferred = null, candidates = [] } = {}) {
       subscribeMusicSpeakerState: noop,
     },
     "./hidden-recents": { unhideMusicRecent: noop },
+    "./sleep-timer": {
+      consumeStopAfterTrack: () => false,
+      setMusicSleepExpireHandler: noop,
+    },
   });
   const hook = load("use-collection-playback", {
     "./source-request": sourceRequest,

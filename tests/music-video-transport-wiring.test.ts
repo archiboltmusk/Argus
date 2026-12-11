@@ -186,6 +186,11 @@ function loadPlayer() {
         getMusicPlaybackOrigin: () => null,
         restoreMusicPlaybackOrigin: () => {},
       };
+    if (name === "./sleep-timer")
+      return {
+        consumeStopAfterTrack: () => false,
+        setMusicSleepExpireHandler: () => {},
+      };
     if (name === "@/lib/cast-ownership") return { stopCastOwner: () => {} };
     if (name === "./track-identity") return { dedupeMusicTracks, sameMusicTrack };
     if (name === "./deck-sync")

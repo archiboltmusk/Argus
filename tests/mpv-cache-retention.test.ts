@@ -35,7 +35,7 @@ test("the torrent cache keeps its own cap and retention", () => {
   const defaults = readFileSync(at("src/lib/settings/defaults.ts"), "utf8");
   assert.match(defaults, /streamCacheRetentionHours: \d+/);
   assert.match(defaults, /streamCacheMaxGb: \d+/);
-  const app = readFileSync(at("src/App.tsx"), "utf8");
+  const app = readFileSync(at("src/app/desktop-shell.tsx"), "utf8");
   assert.match(app, /torrentEngineSetOptions\(/);
   assert.match(app, /settings\.streamCacheMaxGb/);
 });

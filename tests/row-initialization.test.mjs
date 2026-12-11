@@ -81,6 +81,8 @@ test("row initialization consumes observer width and passes the known page scrol
   new Function("require", "exports", code)((name) => mocks[name] ?? {}, exports);
   const root = createRoot(document.querySelector("#app"));
   const scroller = document.createElement("main");
+  scroller.appendChild(document.querySelector("#app"));
+  dom.window.document.body.appendChild(scroller);
   try {
     await React.act(() =>
       root.render(

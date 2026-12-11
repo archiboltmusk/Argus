@@ -201,7 +201,7 @@ test("the original Settings shortcut ignores playback and respects remapping out
   const h = harness();
   document.body.tabIndex = -1;
   document.body.focus();
-  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/app/desktop-shell.tsx", import.meta.url), "utf8");
   const marker = app.indexOf('"globalSettingsOpen"');
   const effect = ts.transpileModule(
     app.slice(

@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  quickLibraryAvailable,
-  quickLibraryMode,
-} from "../src/lib/features/quick-library.ts";
+import { quickLibraryAvailable, quickLibraryMode } from "../src/lib/features/quick-library.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -51,7 +48,7 @@ test("game settings stay out of search and the calendar when Games is disabled",
   assert.match(nav, /\(o\.feature !== "games" \|\| gamesEnabled\)/);
   assert.match(nav, /\(o\.feature !== "library" \|\| libraryEnabled\)/);
 
-  const app = read("src/App.tsx");
+  const app = read("src/app/desktop-shell.tsx");
   assert.match(app, /gamesAllowed=\{!kid && GAMES_IN_NAV && installFeatures\.games\}/);
   assert.match(app, /enabled=\{installFeatures\.games && !kid/);
   assert.match(app, /<GameLibraryDock visible=\{quickLibraryVisible && !gamesTop\} \/>/);

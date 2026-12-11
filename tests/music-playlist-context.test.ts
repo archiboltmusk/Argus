@@ -93,14 +93,15 @@ test("origin is cleared when playback starts from something that is not a playli
   assert.equal(getMusicPlaybackOrigin(), null);
 });
 
-test("the dock title decides through the shared helper, not its own inline branch", () => {
+test("the dock title expands Now Playing while track context menu routes via musicTitleTarget", () => {
   assert.ok(
-    dock.includes("musicTitleTarget(getMusicPlaybackOrigin())"),
-    "music-dock.tsx must route the title click through musicTitleTarget",
+    dock.includes('className="music-pill-title"') && dock.includes("setExpanded(true)"),
+    "music-dock.tsx must expand Now Playing on title click",
   );
+  const trackMenu = src("components/music/music-track-menu.tsx");
   assert.ok(
-    dock.includes("requestMusicPlaylist(target.playlistId, display.id)"),
-    "playlist targets must still open the playlist at the track",
+    trackMenu.includes("musicTitleTarget(origin)"),
+    "music-track-menu.tsx must route through musicTitleTarget",
   );
 });
 
