@@ -1,0 +1,61 @@
+{
+  "contractVersion": "1.0.0",
+  "architecture": "shared-rust-core-plus-declarative-pagespec-with-native-renderers",
+  "targets": [
+    "iphone",
+    "ipad",
+    "android_phone",
+    "android_tablet",
+    "android_tv",
+    "apple_tvos",
+    "samsung_tizen",
+    "lg_webos",
+    "roku",
+    "pc",
+    "projectors"
+  ],
+  "sizeClasses": {
+    "compact": { "maxDp": 599, "navContainer": "bottom_bar_5_tabs" },
+    "medium": { "minDp": 600, "maxDp": 839, "navContainer": "collapsible_rail_80dp_list_detail" },
+    "expanded": { "minDp": 840, "maxDp": 1279, "navContainer": "persistent_sidebar_240dp" },
+    "ten_foot": { "minDp": 1280, "navContainer": "auto_collapsing_focus_rail" }
+  },
+  "canonicalPages": [
+    "home",
+    "discover",
+    "search",
+    "library",
+    "detail",
+    "player",
+    "music",
+    "reading",
+    "games",
+    "downloads",
+    "profiles",
+    "settings",
+    "device_link"
+  ],
+  "primaryDeviceMatrix": {
+    "video": { "primary": ["android_tv", "apple_tvos", "samsung_tizen", "lg_webos", "roku", "projectors"], "secondary": ["iphone", "ipad", "android_phone", "android_tablet", "pc"] },
+    "music": { "primary": ["iphone", "android_phone"], "secondary": ["ipad", "android_tablet", "pc"], "ambientOnly": ["android_tv", "apple_tvos", "samsung_tizen", "lg_webos", "roku"] },
+    "reading": { "primary": ["ipad", "android_tablet"], "secondary": ["iphone", "android_phone", "pc"], "captionsOnly": ["android_tv", "apple_tvos", "samsung_tizen", "lg_webos", "roku"] },
+    "gaming": { "primary": ["iphone", "android_phone", "pc"], "secondary": ["ipad", "android_tablet", "android_tv", "apple_tvos"] }
+  },
+  "engines": {
+    "apple": "AetherEngine (FFmpeg demux + fMP4 HLS -> AVPlayer/VideoToolbox + dav1d/libavcodec software fallback)",
+    "android": "Media3 (ExoPlayer) + media3-decoder-ffmpeg (MatroskaExtractor + DTS/TrueHD decode or HDMI passthrough)",
+    "pc": "libmpv (vo=gpu-next, hwdec=auto-safe, spline HDR tone-mapping, native libass)",
+    "tizen_webos": "Native AVPlay / system player for MKV; Shaka Player for HLS/DASH; companion-server HLS audio transcode fallback",
+    "roku": "Native Video node + server-side HLS remux/transcode when MKV codec/subtitle outside native matrix"
+  },
+  "definitionOfDone": [
+    "100% rendered from argus-core PageSpec without hardcoded UI data",
+    "Zero hardcoded hex colors, font sizes, or spacing outside ArgusTokens",
+    "Fluid across Compact/Medium/Expanded/10-Foot without locked orientation",
+    "Input completeness (>=48dp touch, zero D-pad focus traps, full keyboard shortcuts)",
+    "Clears platform safe-area and TV overscan insets",
+    "Loading skeleton, empty state, offline fallback, and actionable error state implemented",
+    "Progress, scrobble, and profile state persist across kill and sync within 5s",
+    "60fps scroll on cached 2:3 and 16:9 poster rails"
+  ]
+}

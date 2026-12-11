@@ -1,0 +1,10 @@
+[package]
+name = "argus-spec"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Platform-neutral PageSpec v1 schema, size-class navigation contract, and MKV playback router for Argus."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

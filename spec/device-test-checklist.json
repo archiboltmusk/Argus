@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0",
+  "mkvTortureSuite": [
+    "dolby_vision_profile_7_uhd_mkv",
+    "dts_hd_master_audio_7_1_mkv",
+    "dolby_truehd_atmos_mkv",
+    "ass_ssa_styled_subtitles_mkv",
+    "variable_frame_rate_vfr_mkv"
+  ],
+  "phaseGates": {
+    "phase0_contract_freeze": [
+      "design-tokens/argus-tokens.json v2.1.0 generates Swift, Kotlin, CSS, and JS outputs",
+      "argus-spec compiles and passes all 13 PageSpec fixture and MKV routing unit tests"
+    ],
+    "phase1_rust_core_android_phone": [
+      "All 13 canonical pages render from PageSpec on physical Android phone",
+      "Media3 + FFmpeg plays all 5 MKV torture-test files",
+      "Offline downloads and background sync survive process kill"
+    ],
+    "phase2_ipad_swiftui_aether": [
+      "All 13 pages render identically on physical iPad (Medium/Expanded/Stage Manager)",
+      "External keyboard shortcuts (Cmd+K, Space, Arrows) verified",
+      "AetherEngine plays MKV DV Profile 7->8.1 (<300ms) and triggers software fallback on AV1/DTS-HD MA"
+    ],
+    "phase3_native_tv_android_tv_tvos": [
+      "D-pad / Siri Remote navigation across all 13 pages with zero IllegalStateException on fast carousel scroll",
+      "FocusRequester initial focus + focusRestorer() verified on Android TV; @FocusState + focusSection() on tvOS",
+      "60/80pt (tvOS) and 27/48dp (Android TV) overscan safe zones verified on 1080p and 4K TVs"
+    ],
+    "phase4_pc_and_web_tv_shells": [
+      "PC (Windows/macOS/Linux) libmpv HDR tone mapping + libass verified",
+      "Samsung Tizen (.wgt) & LG webOS (.ipk) play MKV via AVPlay/native video and auto-fallback to companion HLS audio transcode",
+      "Roku channel (.zip) navigates via PageSpec templates and plays MKV via server HLS transcode"
+    ]
+  }
+}
