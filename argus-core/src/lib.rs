@@ -7,6 +7,7 @@
 pub mod debrid;
 pub mod fallback;
 pub mod merge;
+pub mod music;
 pub mod node;
 pub mod parser;
 pub mod scoring;
@@ -41,6 +42,24 @@ pub fn resolve_mkv_route_js(platform: JsValue, probe: JsValue) -> Result<JsValue
     let probe: argus_spec::mkv::MkvProbe = serde_wasm_bindgen::from_value(probe).map_err(to_js_err)?;
     let route = argus_spec::mkv::resolve_mkv_route(plat, &probe);
     serde_wasm_bindgen::to_value(&route).map_err(to_js_err)
+}
+
+#[wasm_bindgen(js_name = rankMusicSources)]
+pub fn rank_music_sources_js(candidates: JsValue, policy: JsValue) -> Result<JsValue, JsValue> {
+    let list: Vec<music::MusicTrackCandidate> = serde_wasm_bindgen::from_value(candidates).map_err(to_js_err)?;
+    let pol: music::MusicPlaybackPolicy = if policy.is_undefined() || policy.is_null() {
+        music::MusicPlaybackPolicy::default()
+    } else {
+        serde_wasm_bindgen::from_value(policy).map_err(to_js_err)?
+    };
+    let ranked = music::rank_music_sources(list, &pol);
+    serde_wasm_bindgen::to_value(&ranked).map_err(to_js_err)
+}
+
+#[wasm_bindgen(js_name = parseSyncedLrc)]
+pub fn parse_synced_lrc_js(raw_lrc: String) -> Result<JsValue, JsValue> {
+    let lines = music::parse_synced_lrc(&raw_lrc);
+    serde_wasm_bindgen::to_value(&lines).map_err(to_js_err)
 }
 
 #[wasm_bindgen(start)]

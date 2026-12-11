@@ -1,0 +1,293 @@
+//! Shared music resolution, lossless ranking, word-synced LRC parsing, and audiophile policy.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MusicSourceKind {
+    LocalFile,
+    MacCompanion,
+    Jellyfin,
+    Plex,
+    LosslessAddon,
+    YoutubeMusic,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkCeiling {
+    WifiLossless,
+    CellularConstrained,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicTrackCandidate {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub source: MusicSourceKind,
+    pub codec: String,
+    pub sample_rate_hz: u32,
+    pub bit_depth: u8,
+    pub bitrate_kbps: u32,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RankedMusicCandidate {
+    pub candidate: MusicTrackCandidate,
+    pub score: i32,
+    pub tier_label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicPlaybackPolicy {
+    pub crossfade_ms: u32,
+    pub gapless: bool,
+    pub skip_silence: bool,
+    pub usb_bit_perfect: bool,
+    pub network_ceiling: NetworkCeiling,
+    pub allow_lossless_on_cellular: bool,
+}
+
+impl Default for MusicPlaybackPolicy {
+    fn default() -> Self {
+        Self {
+            crossfade_ms: 0,
+            gapless: true,
+            skip_silence: false,
+            usb_bit_perfect: true,
+            network_ceiling: NetworkCeiling::WifiLossless,
+            allow_lossless_on_cellular: false,
+        }
+    }
+}
+
+pub fn rank_music_sources(
+    candidates: Vec<MusicTrackCandidate>,
+    policy: &MusicPlaybackPolicy,
+) -> Vec<RankedMusicCandidate> {
+    let mut ranked: Vec<RankedMusicCandidate> = candidates
+        .into_iter()
+        .map(|c| {
+            let codec_up = c.codec.to_uppercase();
+            let is_lossless = matches!(codec_up.as_str(), "FLAC" | "ALAC" | "WAV" | "AIFF" | "DSD");
+            let is_hires = is_lossless && (c.bit_depth >= 24 || c.sample_rate_hz >= 48_000);
+
+            let source_score = match c.source {
+                MusicSourceKind::LocalFile => 500,
+                MusicSourceKind::MacCompanion => 450,
+                MusicSourceKind::Jellyfin | MusicSourceKind::Plex => 400,
+                MusicSourceKind::LosslessAddon => 350,
+                MusicSourceKind::YoutubeMusic => 150,
+            };
+
+            let quality_score = if policy.network_ceiling == NetworkCeiling::CellularConstrained
+                && !policy.allow_lossless_on_cellular
+            {
+                // On constrained cellular, prefer efficient Opus/AAC over multi-megabyte lossless
+                if !is_lossless && c.bitrate_kbps >= 128 {
+                    250
+                } else {
+                    100
+                }
+            } else if is_hires {
+                350
+            } else if is_lossless {
+                260
+            } else {
+                (c.bitrate_kbps.min(320) as i32) / 2
+            };
+
+            let tier_label = if is_hires {
+                format!("Hi-Res {} · {}-bit/{}kHz", codec_up, c.bit_depth.max(24), c.sample_rate_hz / 1000)
+            } else if is_lossless {
+                format!("Lossless {} · {}-bit/{}kHz", codec_up, c.bit_depth.max(16), c.sample_rate_hz.max(44100) / 1000)
+            } else {
+                format!("{} · {}kbps", codec_up, c.bitrate_kbps.max(128))
+            };
+
+            RankedMusicCandidate {
+                candidate: c,
+                score: source_score + quality_score,
+                tier_label,
+            }
+        })
+        .collect();
+
+    ranked.sort_by(|a, b| b.score.cmp(&a.score));
+    ranked
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricWord {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricLine {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+    pub words: Vec<LyricWord>,
+}
+
+fn parse_timestamp_ms(tag: &str) -> Option<u64> {
+    let clean = tag.trim();
+    let (mins_str, sec_part) = clean.split_once(':')?;
+    let mins: u64 = mins_str.parse().ok()?;
+    let (secs_str, frac_str) = match sec_part.split_once('.') {
+        Some((s, f)) => (s, f),
+        None => (sec_part, "0"),
+    };
+    let secs: u64 = secs_str.parse().ok()?;
+    let frac_ms: u64 = match frac_str.len() {
+        0 => 0,
+        1 => frac_str.parse::<u64>().ok()? * 100,
+        2 => frac_str.parse::<u64>().ok()? * 10,
+        _ => frac_str[..3].parse::<u64>().ok()?,
+    };
+    Some(mins * 60_000 + secs * 1_000 + frac_ms)
+}
+
+/// Parses standard `[mm:ss.xx]` LRC and enhanced word-synced `<mm:ss.xx>` LRC.
+pub fn parse_synced_lrc(raw_lrc: &str) -> Vec<LyricLine> {
+    let mut lines: Vec<LyricLine> = Vec::new();
+
+    for raw_line in raw_lrc.lines() {
+        let trimmed = raw_line.trim();
+        if !trimmed.starts_with('[') {
+            continue;
+        }
+        let Some(close_idx) = trimmed.find(']') else {
+            continue;
+        };
+        let ts_str = &trimmed[1..close_idx];
+        let Some(line_start_ms) = parse_timestamp_ms(ts_str) else {
+            continue;
+        };
+        let body = trimmed[close_idx + 1..].trim();
+        if body.is_empty() {
+            continue;
+        }
+
+        let mut words: Vec<LyricWord> = Vec::new();
+        let mut plain_parts: Vec<String> = Vec::new();
+
+        if body.contains('<') && body.contains('>') {
+            let mut rest = body;
+            while let Some(lt) = rest.find('<') {
+                let prefix = rest[..lt].trim();
+                if !prefix.is_empty() && words.is_empty() {
+                    words.push(LyricWord {
+                        start_ms: line_start_ms,
+                        end_ms: line_start_ms + 300,
+                        text: prefix.to_string(),
+                    });
+                    plain_parts.push(prefix.to_string());
+                }
+                let after_lt = &rest[lt + 1..];
+                let Some(gt) = after_lt.find('>') else {
+                    break;
+                };
+                let w_ts = parse_timestamp_ms(&after_lt[..gt]).unwrap_or(line_start_ms);
+                let after_gt = &after_lt[gt + 1..];
+                let next_lt = after_gt.find('<').unwrap_or(after_gt.len());
+                let word_text = after_gt[..next_lt].trim();
+                if !word_text.is_empty() {
+                    if let Some(prev) = words.last_mut() {
+                        prev.end_ms = w_ts.max(prev.start_ms + 50);
+                    }
+                    words.push(LyricWord {
+                        start_ms: w_ts,
+                        end_ms: w_ts + 350,
+                        text: word_text.to_string(),
+                    });
+                    plain_parts.push(word_text.to_string());
+                }
+                rest = &after_gt[next_lt..];
+            }
+        }
+
+        let text = if plain_parts.is_empty() {
+            body.to_string()
+        } else {
+            plain_parts.join(" ")
+        };
+
+        lines.push(LyricLine {
+            start_ms: line_start_ms,
+            end_ms: line_start_ms + 4_000,
+            text,
+            words,
+        });
+    }
+
+    lines.sort_by_key(|l| l.start_ms);
+    for i in 0..lines.len().saturating_sub(1) {
+        let next_start = lines[i + 1].start_ms;
+        lines[i].end_ms = next_start.max(lines[i].start_ms + 200);
+        if let Some(last_word) = lines[i].words.last_mut() {
+            last_word.end_ms = lines[i].end_ms.max(last_word.start_ms + 50);
+        }
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lossless_local_outranks_ytm_on_wifi() {
+        let candidates = vec![
+            MusicTrackCandidate {
+                id: "ytm".into(),
+                title: "Track".into(),
+                artist: "Artist".into(),
+                album: None,
+                source: MusicSourceKind::YoutubeMusic,
+                codec: "OPUS".into(),
+                sample_rate_hz: 48_000,
+                bit_depth: 16,
+                bitrate_kbps: 160,
+                url: "https://ytm.example/1".into(),
+            },
+            MusicTrackCandidate {
+                id: "flac".into(),
+                title: "Track".into(),
+                artist: "Artist".into(),
+                album: None,
+                source: MusicSourceKind::MacCompanion,
+                codec: "FLAC".into(),
+                sample_rate_hz: 96_000,
+                bit_depth: 24,
+                bitrate_kbps: 2800,
+                url: "http://mac.local/1.flac".into(),
+            },
+        ];
+        let ranked = rank_music_sources(candidates, &MusicPlaybackPolicy::default());
+        assert_eq!(ranked[0].candidate.id, "flac");
+        assert!(ranked[0].tier_label.starts_with("Hi-Res FLAC"));
+    }
+
+    #[test]
+    fn parses_enhanced_word_synced_lrc() {
+        let raw = "[00:12.50]<00:12.50>Hello <00:13.00>world\n[00:15.00]Next line";
+        let lines = parse_synced_lrc(raw);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].start_ms, 12_500);
+        assert_eq!(lines[0].end_ms, 15_000);
+        assert_eq!(lines[0].words.len(), 2);
+        assert_eq!(lines[0].words[0].text, "Hello");
+        assert_eq!(lines[0].words[1].start_ms, 13_000);
+    }
+}

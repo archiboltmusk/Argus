@@ -84,6 +84,7 @@ import type { MusicExploreRequest } from "@/lib/music/navigation";
 import { MusicServiceLogo } from "./music-service-logo";
 import { MusicQualityBadge } from "./music-quality-badge";
 import { MusicSignalDetails, MusicLevelMeter } from "./music-signal-details";
+import { MusicStatsNerds } from "./music-stats-nerds";
 import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { getMusicSpeakerState } from "@/lib/music/casting";
 import { musicTrackQuality } from "@/lib/music/quality";
@@ -1126,16 +1127,22 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                       </div>
                     )
                   ) : panel === "signal" ? (
-                    <NowPlayingSignal
-                      track={current}
-                      enabled={
-                        !speaker.active && player.phase !== "resolving" && !isMusicVideoActive()
-                      }
-                      speakerActive={speaker.active}
-                      outputLabel={output}
-                      transportCodec={speaker.active ? speaker.transportCodec : undefined}
-                      audioSettings={speaker.active ? undefined : audio.settings}
-                    />
+                    <>
+                      <NowPlayingSignal
+                        track={current}
+                        enabled={
+                          !speaker.active && player.phase !== "resolving" && !isMusicVideoActive()
+                        }
+                        speakerActive={speaker.active}
+                        outputLabel={output}
+                        transportCodec={speaker.active ? speaker.transportCodec : undefined}
+                        audioSettings={speaker.active ? undefined : audio.settings}
+                      />
+                      <MusicStatsNerds
+                        track={current}
+                        outputDevice={output ?? "CoreAudio · Default"}
+                      />
+                    </>
                   ) : followingQueue ? (
                     <ListenAlongUpNext />
                   ) : (
