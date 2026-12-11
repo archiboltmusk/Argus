@@ -18,7 +18,7 @@ import {
   MusicConnections,
   useMusicConnections,
 } from "@/components/music/music-connections";
-import { MusicHomeHero } from "./music/music-home-hero";
+
 import { MusicTastes, readMusicTastes, useMusicTasteRows } from "./music/music-tastes";
 import { MusicCatalogRow } from "@/components/music/music-catalog-row";
 import { MusicSectionError } from "@/components/music/music-track-grid";
@@ -103,7 +103,7 @@ import { tracksOf, type MusicBand, type MusicBandContext } from "./music/music-b
 import { catalogBands, ytMusicBands } from "./music/music-catalog-bands";
 import { splitHomeRows } from "./music/music-home-rows";
 import { madeForYouBand } from "./music/music-made-for-you-band";
-import { jumpBackInBand } from "./music/music-jump-back-in";
+
 import { pinnedPlaylistsBand } from "./music/music-pinned-playlists";
 import { newReleaseCtaBand } from "./music/music-new-release-ctas";
 import { personalBands } from "./music/music-personal-bands";
@@ -1258,11 +1258,26 @@ function MusicViewContent({ active }: { active: boolean }) {
   const spotifyRows = spotifyBands(context, spotifyHomeRows);
   const catalog = catalogBands(context);
   const bands: MusicBand[] = [];
-  // Sits between the hero's source options and Jump back in, so pinned
-  // playlists read as part of the home page rather than a library away.
+  if (personal.recents) bands.push(personal.recents);
+  if (personal.recentContexts) bands.push(personal.recentContexts);
+  bands.push({
+    key: "music:videos",
+    title: t("music.now.videos"),
+    catalog: true,
+    render: () => (
+      <MusicVideoDiscovery
+        compact
+        active={active}
+        query={
+          player.recents[0]?.artist ? `${player.recents[0].artist} music videos` : "music videos"
+        }
+        onWatch={openVideo}
+      />
+    ),
+  });
+  const madeForYou = madeForYouBand(context);
+  if (madeForYou) bands.push(madeForYou);
   bands.push(pinnedPlaylistsBand(context));
-  const jumpBackIn = jumpBackInBand(context);
-  if (jumpBackIn) bands.push(jumpBackIn);
   if (tasteRows.loading && !tasteRows.rows.length)
     bands.push({
       key: "music:taste-loading",
@@ -1296,10 +1311,6 @@ function MusicViewContent({ active }: { active: boolean }) {
     });
   bands.push(...spotifyRows);
   if (data.library?.playlists.length) bands.push(personal.playlists);
-  const madeForYou = madeForYouBand(context);
-  if (madeForYou) bands.push(madeForYou);
-  if (personal.recents) bands.push(personal.recents);
-  if (personal.recentContexts) bands.push(personal.recentContexts);
   if (slots.server.length) bands.push(...catalog.server);
   if (data.homeStatus !== "ready" || slots.newReleases.length) bands.push(catalog.newReleases);
   if (personal.fresh) bands.push(personal.fresh);
@@ -1308,24 +1319,7 @@ function MusicViewContent({ active }: { active: boolean }) {
     bands.push(catalog.charts);
   const newReleaseCtas = newReleaseCtaBand(context);
   if (newReleaseCtas) bands.push(newReleaseCtas);
-  // YouTube Music's own shelves sit together above the video discovery instead of in the
-  // page's extras tail, where they were buried behind every Harbor row.
   bands.push(...ytMusicBands(context, youtubeRows));
-  bands.push({
-    key: "music:videos",
-    title: t("music.now.videos"),
-    catalog: true,
-    render: () => (
-      <MusicVideoDiscovery
-        controlsInHeader
-        active={active}
-        query={
-          player.recents[0]?.artist ? `${player.recents[0].artist} music videos` : "music videos"
-        }
-        onWatch={openVideo}
-      />
-    ),
-  });
   if (player.likedTracks.length || player.queue.length) bands.push(personal.queue);
   if (data.homeStatus !== "ready" || slots.stations.length) bands.push(...catalog.stations);
   bands.push(...catalog.extras);
@@ -1604,20 +1598,7 @@ function MusicViewContent({ active }: { active: boolean }) {
                   tabIndex={0}
                   className="flex flex-col gap-8 outline-none"
                 >
-                  {visibleTab === "forYou" && (
-                    <section data-scroll-anchor="hero">
-                      <MusicHomeHero
-                        rows={data.homeRows}
-                        recent={player.recents}
-                        loading={data.homeStatus === "loading"}
-                        active={active}
-                        onOpen={openItem}
-                        onConnect={openConnections}
-                        onPlaylists={() => openDiscovery("playlists")}
-                        onTastes={() => openDiscovery("tastes")}
-                      />
-                    </section>
-                  )}
+
                   {visibleTab === "explore" && (
                     <>
                       <MusicGenres

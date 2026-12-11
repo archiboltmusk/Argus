@@ -39,6 +39,7 @@ export function MusicVideoDiscovery({
   headerContent,
   titleKey,
   controlsInHeader = false,
+  compact = false,
   onWatch,
 }: {
   query?: string;
@@ -52,6 +53,7 @@ export function MusicVideoDiscovery({
   /** Overrides the heading so sibling rows read as distinct sections. */
   titleKey?: string;
   controlsInHeader?: boolean;
+  compact?: boolean;
   onWatch: (track: MusicTrack, queue: MusicTrack[]) => void;
 }) {
   const t = useT();
@@ -287,18 +289,21 @@ export function MusicVideoDiscovery({
       ref={root}
       className="music-video-discovery"
       data-header-controls={controlsInHeader || undefined}
+      data-compact={compact || undefined}
       aria-label={t(heading)}
     >
       <header>
         <div>
           <h2>
-            {glyph}
+            {!compact && glyph}
             {t(heading)}
           </h2>
-          <p>
-            <img src={youtubeLogo} alt="" />
-            {t(regular ? "music.videos.youtubeSource" : "music.videos.source")}
-          </p>
+          {!compact && (
+            <p>
+              <img src={youtubeLogo} alt="" />
+              {t(regular ? "music.videos.youtubeSource" : "music.videos.source")}
+            </p>
+          )}
           {tabs && (
             <div className="music-video-kinds" role="tablist" aria-label={t("music.videos.title")}>
               {tabs.map((entry) => (
@@ -318,7 +323,9 @@ export function MusicVideoDiscovery({
             </div>
           )}
         </div>
-        {controlsInHeader ? (
+        {compact ? (
+          railControls
+        ) : controlsInHeader ? (
           <div className="music-video-header-tools">
             {railControls}
             {searchForm}
@@ -385,19 +392,21 @@ export function MusicVideoDiscovery({
                   <strong className="max-w-full">{track.title}</strong>
                 </button>
                 <MusicArtistLink name={track.artist} track={track} className="music-video-artist" />
-                <button
-                  type="button"
-                  className="music-video-watch"
-                  onClick={() => onWatch(track, current.tracks)}
-                >
-                  <Play size={13} />
-                  {t("music.videos.action")}
-                </button>
+                {!compact && (
+                  <button
+                    type="button"
+                    className="music-video-watch"
+                    onClick={() => onWatch(track, current.tracks)}
+                  >
+                    <Play size={13} />
+                    {t("music.videos.action")}
+                  </button>
+                )}
               </div>
             ))}
           </div>
           {itemMenu.menu}
-          {!controlsInHeader && railControls}
+          {!controlsInHeader && !compact && railControls}
         </>
       )}
     </section>

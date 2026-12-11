@@ -1,7 +1,9 @@
 import { useRef, useState, type MouseEvent } from "react";
-import { Music2, Plus, X } from "@/components/icons/music-icons";
+import { ChevronRight, Music2, Play, Plus, X } from "@/components/icons/music-icons";
 import { hideMusicRecent, isMusicRecentHidden } from "@/lib/music/hidden-recents";
-import { MusicTrackMixChip, MusicTrackPlaylistChip } from "@/components/music/music-playlist-chip";
+import { MusicNowPlayingMark } from "@/components/music/music-now-playing-mark";
+import { nowPlayingMatches } from "@/lib/music/now-playing-key";
+import { useMusicNowPlaying } from "@/lib/music/use-now-playing";
 import { MusicMediaBadge } from "@/components/music/music-media-badge";
 import { MusicArtistLink } from "@/components/music/music-artist-link";
 import { MUSIC_SHELF_MIN, MusicCatalogRow } from "@/components/music/music-catalog-row";
@@ -124,10 +126,22 @@ function NewPlaylistTile({
   );
 }
 
-function MusicRecentsRow({ ctx, title }: { ctx: MusicBandContext; title: string }) {
+function MusicRecentsRow({
+  ctx,
+  title,
+  fallbackTracks,
+}: {
+  ctx: MusicBandContext;
+  title: string;
+  fallbackTracks?: MusicTrack[];
+}) {
   const t = ctx.t;
-  const recents = ctx.player.recents.filter((track) => !isMusicRecentHidden(track.id)).slice(0, 18);
-  const items = recents.map(trackItem);
+  const now = useMusicNowPlaying();
+  const isFallback =
+    ctx.player.recents.filter((track) => !isMusicRecentHidden(track.id)).length === 0;
+  const recents = isFallback
+    ? (fallbackTracks ?? []).slice(0, 12)
+    : ctx.player.recents.filter((track) => !isMusicRecentHidden(track.id)).slice(0, 12);
   const anchor = useRef<HTMLElement | null>(null);
   const [menu, setMenu] = useState<{ track: MusicTrack; x: number; y: number } | null>(null);
   const { goToArtist } = useMusicNavigate();
@@ -153,45 +167,81 @@ function MusicRecentsRow({ ctx, title }: { ctx: MusicBandContext; title: string 
     setMenu({ track, x: event.clientX, y: event.clientY });
   };
 
+  const playRow = (item: MusicTrack) => {
+    recordMusicLibraryPlayback("recent", title, recents);
+    ctx.playTrack(item, recents);
+  };
+
   return (
-    <section className="music-quick-section">
-      <MusicSectionHead title={title} onViewAll={ctx.openLibrary} />
-      <div className="music-quick-grid">
-        {recents.slice(0, 8).map((item) => (
-          <div key={item.id} className="music-quick-item" onContextMenu={openMenu(item)}>
-            <button
-              type="button"
-              className="music-quick-remove"
-              aria-label={t("music.recents.remove", { title: item.title })}
-              title={t("music.recents.remove", { title: item.title })}
-              onClick={(event) => {
-                event.stopPropagation();
-                hideMusicRecent(item.id);
-              }}
+    <section className="music-bc-recent-section">
+      <div className="music-bc-recent-head">
+        <button
+          type="button"
+          className="music-bc-recent-title-btn"
+          onClick={() => ctx.openLibrary({ view: "recent" })}
+        >
+          <span>{title}</span>
+          <ChevronRight size={20} strokeWidth={2.2} className="dir-icon" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="music-bc-recent-grid">
+        {recents.map((item) => {
+          const playing =
+            (now.phase === "playing" || now.phase === "resolving") &&
+            nowPlayingMatches(now, item);
+          return (
+            <div
+              key={item.id}
+              className="music-bc-recent-item"
+              data-playing={playing || undefined}
+              onContextMenu={openMenu(item)}
             >
-              <X size={13} aria-hidden="true" />
-            </button>
-            <button
-              className="music-quick-art"
-              type="button"
-              aria-label={t("music.card.openItem", { title: item.title })}
-              onClick={() => ctx.openItem(trackItem(item), items)}
-            >
-              {item.artwork ? <img src={item.artwork} alt="" /> : <Music2 size={24} aria-hidden />}
-            </button>
-            <div className="music-quick-copy">
-              <button type="button" onClick={() => ctx.openItem(trackItem(item), items)}>
-                <strong>{item.title}</strong>
+              <button
+                className="music-bc-recent-art"
+                type="button"
+                aria-label={t("music.playTrack", { title: item.title, artist: item.artist })}
+                onClick={() => playRow(item)}
+              >
+                {item.artwork ? <img src={item.artwork} alt="" /> : <Music2 size={18} aria-hidden />}
+                <span className="music-bc-recent-play" aria-hidden="true">
+                  <Play size={15} fill="currentColor" />
+                </span>
+                {playing && <MusicNowPlayingMark loading={now.phase === "resolving"} />}
               </button>
-              <MusicArtistLink name={item.artist} track={item} className="music-quick-artist" />
-              <div className="music-quick-indicators">
-                <MusicMediaBadge kind={item.mediaKind} />
-                <MusicTrackPlaylistChip track={item} />
-                <MusicTrackMixChip track={item} />
+              <div className="music-bc-recent-copy">
+                <button
+                  type="button"
+                  className="music-bc-recent-track-btn"
+                  onClick={() => playRow(item)}
+                >
+                  <strong>{item.title}</strong>
+                </button>
+                <div className="music-bc-recent-meta">
+                  <MusicArtistLink
+                    name={item.artist}
+                    track={item}
+                    className="music-bc-recent-artist"
+                  />
+                  <MusicMediaBadge kind={item.mediaKind} compact />
+                </div>
               </div>
+              {!isFallback && (
+                <button
+                  type="button"
+                  className="music-bc-recent-remove"
+                  aria-label={t("music.recents.remove", { title: item.title })}
+                  title={t("music.recents.remove", { title: item.title })}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    hideMusicRecent(item.id);
+                  }}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <MusicTrackMenu
         anchorRef={anchor}
@@ -205,13 +255,19 @@ function MusicRecentsRow({ ctx, title }: { ctx: MusicBandContext; title: string 
 }
 
 function recentsBand(ctx: MusicBandContext): MusicBand | null {
-  const recents = ctx.player.recents.filter((track) => !isMusicRecentHidden(track.id)).slice(0, 18);
-  if (recents.length === 0) return null;
+  const recents = ctx.player.recents.filter((track) => !isMusicRecentHidden(track.id)).slice(0, 12);
+  const fallback =
+    recents.length === 0
+      ? (ctx.slots.charts[0]?.items ?? [])
+          .filter((item): item is Extract<MusicCatalogItem, { kind: "track" }> => item.kind === "track")
+          .slice(0, 12)
+      : [];
+  if (recents.length === 0 && fallback.length === 0) return null;
   return {
     key: "recents",
-    title: ctx.t("music.row.recents"),
+    title: recents.length > 0 ? ctx.t("music.library.recent") : ctx.t("music.row.charts"),
     catalog: false,
-    render: (title) => <MusicRecentsRow ctx={ctx} title={title} />,
+    render: (title) => <MusicRecentsRow ctx={ctx} title={title} fallbackTracks={fallback} />,
   };
 }
 

@@ -169,10 +169,11 @@ function MusicRecentContextsRow({
     >
       <MusicCatalogRow
         playingItemId={busy}
+        min={178}
         row={localRow(
           "recent-contexts",
           title,
-          t("music.recentContexts.subtitle"),
+          "",
           "covers",
           contextItems(contexts, t),
         )}
@@ -210,7 +211,7 @@ export function recentContextsBand(ctx: MusicBandContext): MusicBand | null {
   if (getMusicRecentContexts().length === 0) return null;
   return {
     key: "recent-contexts",
-    title: ctx.t("music.recentContexts.title"),
+    title: "Listen again",
     catalog: false,
     render: (title) => (
       <MusicRecentContextsRow t={ctx.t} title={title} current={ctx.player.current} />

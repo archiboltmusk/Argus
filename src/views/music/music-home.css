@@ -782,3 +782,168 @@
 [data-music-view] [data-scroll-anchor="row:liked"] + [data-scroll-anchor="row:rolling-stone"] {
   margin-block-start: 48px;
 }
+
+/* ── BitChord Recently Played (3x4 compact grid) & browse aesthetics ── */
+.music-bc-recent-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.music-bc-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.music-bc-recent-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--color-ink);
+  transition: opacity 150ms ease;
+}
+.music-bc-recent-title-btn:hover {
+  opacity: 0.85;
+}
+.music-bc-recent-title-btn svg {
+  color: var(--color-ink-muted);
+  transition: transform 160ms ease, color 160ms ease;
+}
+.music-bc-recent-title-btn:hover svg {
+  color: var(--color-ink);
+  transform: translateX(2px);
+}
+.music-bc-recent-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 16px;
+}
+@media (min-width: 600px) {
+  .music-bc-recent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  .music-bc-recent-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.music-bc-recent-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 8px;
+  margin-inline: -8px;
+  border-radius: 8px;
+  transition: background-color 150ms ease;
+}
+.music-bc-recent-item:hover,
+.music-bc-recent-item:focus-within {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+.music-bc-recent-item[data-playing="true"] {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+.music-bc-recent-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-elevated);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  color: var(--color-ink-muted);
+}
+.music-bc-recent-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.music-bc-recent-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.music-bc-recent-item:hover .music-bc-recent-play,
+.music-bc-recent-art:focus-visible .music-bc-recent-play {
+  opacity: 1;
+}
+.music-bc-recent-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+.music-bc-recent-track-btn {
+  display: block;
+  max-width: 100%;
+  text-align: start;
+}
+.music-bc-recent-track-btn strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-ink);
+}
+.music-bc-recent-item[data-playing="true"] .music-bc-recent-track-btn strong {
+  color: var(--color-accent);
+}
+.music-bc-recent-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.music-bc-recent-artist {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--color-ink-muted);
+}
+.music-bc-recent-remove {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--color-ink-subtle);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.music-bc-recent-item:is(:hover, :focus-within) .music-bc-recent-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+.music-bc-recent-remove:hover {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+[data-music-view] h3 > span:first-child,
+[data-music-view] .music-video-discovery[data-compact] header h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
