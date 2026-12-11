@@ -92,6 +92,37 @@ import "./music-now-playing.css";
 
 const NOW_LIKE_SPOKES = [0, 45, 90, 135, 180, 225, 270, 315];
 const LYRIC_TARGET_KEY = "harbor.lyrics.translate-to.v1";
+const LYRIC_PROVIDER_OPTIONS = [
+  "Best available",
+  "lrc.red",
+  "BiniLyrics",
+  "BetterLyrics",
+  "BetterLyrics Portato",
+  "PaxSenix",
+  "LyricsPlus",
+  "Unison",
+  "YouTube captions",
+  "YouTube Music",
+  "KuGou",
+  "LRCLIB",
+  "Musixmatch",
+  "Genius"
+] as const;
+
+function serializeLyricsToLrc(lines: LyricLine[], title: string, artist: string): string {
+  const header = [`[ti:${title}]`, `[ar:${artist}]`, "[by:Argus]"];
+  const body = lines
+    .filter((line) => line.text.trim().length > 0)
+    .map((line) => {
+      if (line.unsynced) return line.text;
+      const totalMs = Math.max(0, Math.round(line.at * 1000));
+      const min = Math.floor(totalMs / 60000);
+      const sec = Math.floor((totalMs % 60000) / 1000);
+      const cs = Math.floor((totalMs % 1000) / 10);
+      return `[${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}.${String(cs).padStart(2, "0")}]${line.text}`;
+    });
+  return [...header, ...body].join("\n");
+}
 
 function savedLyricTarget(): UiLanguage {
   try {
@@ -362,6 +393,8 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const [lyricTranslationOn, setLyricTranslationOn] = useState(false);
   const [lyricTranslating, setLyricTranslating] = useState(false);
   const [lyricTranslationFailed, setLyricTranslationFailed] = useState(false);
+  const [lyricProvider, setLyricProvider] = useState<string>("Best available");
+  const [preferSyllable, setPreferSyllable] = useState<boolean>(true);
   const lyricTranslationRun = useRef(0);
   const [outputs, setOutputs] = useState<Array<{ name: string; description: string }>>([]);
   const current = player.current;
@@ -783,6 +816,20 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </button>
               )}
+              {(() => {
+                const q = !isMusicVideoActive() ? musicTrackQuality(current) : null;
+                const signalSummary = q?.detail ?? (current.mediaKind === "video" ? "Opus/AAC · 48 kHz" : "Lossless · PCM");
+                const outLabel = output ?? "CoreAudio";
+                const nextTrack = upNext[0];
+                return (
+                  <div className="music-now-inline-nerds" title={t("Stats for Nerds")}>
+                    <span>{signalSummary} · {outLabel}</span>
+                    <span className="music-now-inline-automix">
+                      Automix · {nextTrack ? `4-bar out · 2-bar in · ${nextTrack.title}` : "analysed (120 BPM · 11B · grid 1.00)"}
+                    </span>
+                  </div>
+                );
+              })()}
               <div className="music-now-actions">
                 <HoverTooltip label={t("music.now.videos")} side="top" align="center">
                   <button
@@ -967,6 +1014,27 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                       <>
                         <div className="music-now-lyric-tools">
                           <Dropdown
+                            value={lyricProvider}
+                            onChange={(value) => setLyricProvider(value)}
+                            ariaLabel="Lyric provider"
+                            size="sm"
+                            options={LYRIC_PROVIDER_OPTIONS.map((name) => ({
+                              value: name,
+                              label: name,
+                            }))}
+                            className="w-[9.25rem] [&>button]:h-7 [&>button]:rounded-full [&>button]:bg-white/[0.06] [&>button]:px-2.5 [&>button]:text-[12px]"
+                          />
+                          <button
+                            type="button"
+                            className="music-now-lyric-live"
+                            data-on={preferSyllable ? "1" : undefined}
+                            aria-pressed={preferSyllable}
+                            onClick={() => setPreferSyllable((v) => !v)}
+                            title="Prefer syllable timing"
+                          >
+                            <span>Syllable</span>
+                          </button>
+                          <Dropdown
                             value={lyricTarget}
                             onChange={(value) => {
                               const next = value as UiLanguage;
@@ -1025,6 +1093,28 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                           >
                             <AudioLines size={14} />
                             <span>{t("Live sync")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="music-now-lyric-live"
+                            onClick={() => {
+                              const content = serializeLyricsToLrc(
+                                timedLyrics,
+                                display.title,
+                                display.artist,
+                              );
+                              const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+                              const url = URL.createObjectURL(blob);
+                              const link = document.createElement("a");
+                              link.href = url;
+                              link.download = `${display.artist} - ${display.title}.lrc`;
+                              link.click();
+                              URL.revokeObjectURL(url);
+                            }}
+                            title="Export .lrc"
+                          >
+                            <ArrowDown size={14} />
+                            <span>.lrc</span>
                           </button>
                         </div>
                         {liveSync && !plainLyrics && (

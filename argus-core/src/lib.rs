@@ -62,6 +62,28 @@ pub fn parse_synced_lrc_js(raw_lrc: String) -> Result<JsValue, JsValue> {
     serde_wasm_bindgen::to_value(&lines).map_err(to_js_err)
 }
 
+#[wasm_bindgen(js_name = planAutomixTransition)]
+pub fn plan_automix_transition_js(
+    current: JsValue,
+    next: JsValue,
+    max_blend_bars: u8,
+) -> Result<JsValue, JsValue> {
+    let cur: music::TrackAnalysis = serde_wasm_bindgen::from_value(current).map_err(to_js_err)?;
+    let nxt: music::TrackAnalysis = serde_wasm_bindgen::from_value(next).map_err(to_js_err)?;
+    let plan = music::plan_automix_transition(&cur, &nxt, max_blend_bars);
+    serde_wasm_bindgen::to_value(&plan).map_err(to_js_err)
+}
+
+#[wasm_bindgen(js_name = serializeToLrc)]
+pub fn serialize_to_lrc_js(
+    lines: JsValue,
+    title: Option<String>,
+    artist: Option<String>,
+) -> Result<String, JsValue> {
+    let parsed: Vec<music::LyricLine> = serde_wasm_bindgen::from_value(lines).map_err(to_js_err)?;
+    Ok(music::serialize_to_lrc(&parsed, title.as_deref(), artist.as_deref()))
+}
+
 #[wasm_bindgen(start)]
 pub fn _start() {}
 

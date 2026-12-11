@@ -745,6 +745,23 @@
 .music-now-lyrics li {
   display: flex;
   flex-direction: column;
+  opacity: 0.56;
+  filter: blur(0.6px);
+  transition: opacity 240ms ease, filter 240ms ease;
+}
+.music-now-lyrics li[data-active="1"],
+.music-now-lyrics li:hover {
+  opacity: 1;
+  filter: none;
+}
+.music-now-inline-nerds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--color-ink-subtle);
+  font-variant-numeric: tabular-nums;
 }
 .music-now-lyrics button {
   min-height: 44px;

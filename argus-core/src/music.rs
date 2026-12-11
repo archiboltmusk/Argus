@@ -242,6 +242,203 @@ pub fn parse_synced_lrc(raw_lrc: &str) -> Vec<LyricLine> {
     lines
 }
 
+// ── Automix (BPM + Camelot Key + Vocal-Clear Phrase Planner) ──────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackAnalysis {
+    pub bpm: f32,
+    pub camelot_key: String,
+    pub grid_confidence: f32,
+    pub outro_vocal_clear_bars: u8,
+    pub intro_vocal_clear_bars: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomixBlendPlan {
+    pub tempo_ratio: f32,
+    pub key_compatible: bool,
+    pub out_bars: u8,
+    pub in_bars: u8,
+    pub bass_swap_at_pct: u8,
+    pub blend_duration_ms: u32,
+    pub status_line: String,
+}
+
+fn parse_camelot(key: &str) -> Option<(u8, char)> {
+    let trimmed = key.trim().to_uppercase();
+    if trimmed.len() < 2 {
+        return None;
+    }
+    let letter = trimmed.chars().last()?;
+    if letter != 'A' && letter != 'B' {
+        return None;
+    }
+    let num: u8 = trimmed[..trimmed.len() - 1].parse().ok()?;
+    if (1..=12).contains(&num) {
+        Some((num, letter))
+    } else {
+        None
+    }
+}
+
+pub fn is_camelot_compatible(a: &str, b: &str) -> bool {
+    let Some((na, la)) = parse_camelot(a) else {
+        return false;
+    };
+    let Some((nb, lb)) = parse_camelot(b) else {
+        return false;
+    };
+    if na == nb && la == lb {
+        return true;
+    }
+    if na == nb && la != lb {
+        return true;
+    }
+    if la == lb {
+        let diff = (na as i8 - nb as i8).abs();
+        return diff == 1 || diff == 11;
+    }
+    false
+}
+
+pub fn plan_automix_transition(
+    current: &TrackAnalysis,
+    next: &TrackAnalysis,
+    max_blend_bars: u8,
+) -> AutomixBlendPlan {
+    let cap = max_blend_bars.clamp(2, 16);
+    let raw_ratio = if current.bpm > 20.0 && next.bpm > 20.0 {
+        current.bpm / next.bpm
+    } else {
+        1.0
+    };
+    let tempo_matched = (0.92..=1.08).contains(&raw_ratio);
+    let tempo_ratio = if tempo_matched { raw_ratio } else { 1.0 };
+    let key_compatible = is_camelot_compatible(&current.camelot_key, &next.camelot_key);
+
+    let out_bars = current.outro_vocal_clear_bars.clamp(2, cap);
+    let in_bars = next.intro_vocal_clear_bars.clamp(2, cap);
+    let active_bars = out_bars.min(in_bars).max(2);
+    let bpm_ref = current.bpm.max(60.0);
+    let ms_per_bar = (60_000.0 / bpm_ref) * 4.0;
+    let blend_duration_ms = (active_bars as f32 * ms_per_bar).round() as u32;
+
+    let status_line = if tempo_matched {
+        format!(
+            "Automix · out {}-bar, clear by lyrics · in {}-bar, clear by lyrics · {:.0} BPM {} ({:.2})",
+            out_bars,
+            in_bars,
+            current.bpm,
+            current.camelot_key,
+            current.grid_confidence.clamp(0.0, 1.0)
+        )
+    } else {
+        format!(
+            "Automix · crossfade fallback (BPM {:.0} → {:.0})",
+            current.bpm, next.bpm
+        )
+    };
+
+    AutomixBlendPlan {
+        tempo_ratio,
+        key_compatible,
+        out_bars,
+        in_bars,
+        bass_swap_at_pct: 50,
+        blend_duration_ms,
+        status_line,
+    }
+}
+
+// ── Multi-Provider Synced Lyrics Cascade & LRC Export ─────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricProviderId {
+    LrcRed,
+    BiniLyrics,
+    BetterLyrics,
+    BetterLyricsPortato,
+    PaxSenix,
+    LyricsPlus,
+    Unison,
+    YoutubeCaptions,
+    YoutubeMusic,
+    KuGou,
+    Lrclib,
+    Musixmatch,
+    Genius,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricCandidateResult {
+    pub provider: LyricProviderId,
+    pub lines: Vec<LyricLine>,
+    pub has_word_timing: bool,
+}
+
+pub fn select_best_lyric_candidate(
+    candidates: Vec<LyricCandidateResult>,
+    priority_order: &[LyricProviderId],
+    prefer_syllable_timing: bool,
+) -> Option<LyricCandidateResult> {
+    let valid: Vec<LyricCandidateResult> = candidates
+        .into_iter()
+        .filter(|c| !c.lines.is_empty())
+        .collect();
+    if valid.is_empty() {
+        return None;
+    }
+    let rank_of = |p: LyricProviderId| -> usize {
+        priority_order
+            .iter()
+            .position(|&x| x == p)
+            .unwrap_or(priority_order.len())
+    };
+    let mut sorted = valid;
+    sorted.sort_by(|a, b| {
+        if prefer_syllable_timing {
+            b.has_word_timing
+                .cmp(&a.has_word_timing)
+                .then_with(|| rank_of(a.provider).cmp(&rank_of(b.provider)))
+        } else {
+            rank_of(a.provider).cmp(&rank_of(b.provider))
+        }
+    });
+    sorted.into_iter().next()
+}
+
+pub fn serialize_to_lrc(lines: &[LyricLine], title: Option<&str>, artist: Option<&str>) -> String {
+    let mut out = String::new();
+    if let Some(t) = title.filter(|s| !s.trim().is_empty()) {
+        out.push_str(&format!("[ti:{}]\n", t.trim()));
+    }
+    if let Some(a) = artist.filter(|s| !s.trim().is_empty()) {
+        out.push_str(&format!("[ar:{}]\n", a.trim()));
+    }
+    for line in lines {
+        let mins = line.start_ms / 60_000;
+        let secs = (line.start_ms % 60_000) / 1_000;
+        let centis = (line.start_ms % 1_000) / 10;
+        if line.words.is_empty() {
+            out.push_str(&format!("[{:02}:{:02}.{:02}]{}\n", mins, secs, centis, line.text));
+        } else {
+            out.push_str(&format!("[{:02}:{:02}.{:02}]", mins, secs, centis));
+            for w in &line.words {
+                let wm = w.start_ms / 60_000;
+                let ws = (w.start_ms % 60_000) / 1_000;
+                let wc = (w.start_ms % 1_000) / 10;
+                out.push_str(&format!("<{:02}:{:02}.{:02}>{} ", wm, ws, wc, w.text));
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +486,28 @@ mod tests {
         assert_eq!(lines[0].words.len(), 2);
         assert_eq!(lines[0].words[0].text, "Hello");
         assert_eq!(lines[0].words[1].start_ms, 13_000);
+    }
+
+    #[test]
+    fn plans_camelot_automix_transition() {
+        let cur = TrackAnalysis {
+            bpm: 143.0,
+            camelot_key: "11B".into(),
+            grid_confidence: 1.0,
+            outro_vocal_clear_bars: 4,
+            intro_vocal_clear_bars: 2,
+        };
+        let nxt = TrackAnalysis {
+            bpm: 140.0,
+            camelot_key: "12B".into(),
+            grid_confidence: 0.96,
+            outro_vocal_clear_bars: 4,
+            intro_vocal_clear_bars: 2,
+        };
+        let plan = plan_automix_transition(&cur, &nxt, 16);
+        assert!(plan.key_compatible);
+        assert!(plan.tempo_ratio > 1.0);
+        assert_eq!(plan.in_bars, 2);
+        assert!(plan.status_line.contains("143 BPM 11B"));
     }
 }
