@@ -233,6 +233,7 @@ dependencies = [
 name = "argus-core"
 version = "0.1.0"
 dependencies = [
+ "argus-spec",
  "js-sys",
  "once_cell",
  "regex",
@@ -248,6 +249,14 @@ dependencies = [
 [[package]]
 name = "argus-install-recovery"
 version = "0.1.0"
+
+[[package]]
+name = "argus-spec"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "argus-udfread"

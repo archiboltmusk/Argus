@@ -234,9 +234,10 @@ pub fn parse_synced_lrc(raw_lrc: &str) -> Vec<LyricLine> {
     lines.sort_by_key(|l| l.start_ms);
     for i in 0..lines.len().saturating_sub(1) {
         let next_start = lines[i + 1].start_ms;
-        lines[i].end_ms = next_start.max(lines[i].start_ms + 200);
+        let line_end = next_start.max(lines[i].start_ms + 200);
+        lines[i].end_ms = line_end;
         if let Some(last_word) = lines[i].words.last_mut() {
-            last_word.end_ms = lines[i].end_ms.max(last_word.start_ms + 50);
+            last_word.end_ms = line_end.max(last_word.start_ms + 50);
         }
     }
     lines
