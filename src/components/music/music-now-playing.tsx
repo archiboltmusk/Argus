@@ -646,7 +646,7 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
       controller.abort();
       window.clearTimeout(giveUp);
     };
-  }, [panel, current, neteaseLyrics]);
+  }, [panel, current, neteaseLyrics, lyricProvider, preferSyllable]);
 
   // Rebuilt only when the queue or the play order changes, not on every render.
   const next = useMemo(

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Sparkles, LoaderCircle, Heart, Ellipsis, Play, GripVertical } from "lucide-react";
+import { Infinity as InfinityIcon, LoaderCircle, Heart, Ellipsis, Play, GripVertical } from "lucide-react";
 import { Poster } from "@/components/poster";
 import { useT } from "@/lib/i18n";
 import {
@@ -175,7 +175,7 @@ export function MusicAutoplayPreview() {
   return (
     <section className="music-autoplay-preview" aria-label={t("music.autoplay.recommended")}>
       <h3>
-        <Sparkles size={15} />
+        <InfinityIcon size={16} />
         {t("music.autoplay.recommended")}
       </h3>
       <p>{t("music.autoplay.recommendedHint")}</p>

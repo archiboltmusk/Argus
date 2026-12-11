@@ -24,11 +24,22 @@
   pointer-events: none;
 }
 [data-art-colors] .music-now-playing {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--music-art-accent) 16%, var(--color-canvas)),
-    var(--color-canvas) 68%
-  );
+  background:
+    radial-gradient(
+      120% 90% at 18% 12%,
+      color-mix(in srgb, var(--music-art-accent) 28%, transparent) 0%,
+      transparent 65%
+    ),
+    radial-gradient(
+      90% 80% at 86% 82%,
+      color-mix(in srgb, var(--music-art-tone, var(--music-art-accent)) 18%, transparent) 0%,
+      transparent 62%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--music-art-accent) 18%, var(--color-canvas)),
+      var(--color-canvas) 72%
+    );
 }
 .music-now-header {
   display: flex;
@@ -121,10 +132,13 @@
 }
 .music-now-artwork {
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 16px;
   aspect-ratio: 1;
   width: 100%;
   background: var(--color-surface);
+  box-shadow:
+    0 24px 64px -18px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 .music-now-artwork > * {
   height: 100%;
@@ -730,13 +744,15 @@
   position: relative;
   list-style: none;
   margin: 0;
-  padding: 4px 0;
-  max-height: 330px;
+  padding: 16px 0 32px;
+  max-height: 360px;
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 88%, transparent 100%);
 }
 .music-now-lyrics::-webkit-scrollbar {
   width: 0;
@@ -745,13 +761,21 @@
 .music-now-lyrics li {
   display: flex;
   flex-direction: column;
-  opacity: 0.56;
-  filter: blur(0.6px);
-  transition: opacity 240ms ease, filter 240ms ease;
+  opacity: 0.36;
+  filter: blur(1.1px);
+  transform-origin: start center;
+  transition:
+    opacity 260ms ease,
+    filter 260ms ease,
+    transform 260ms ease;
 }
-.music-now-lyrics li[data-active="1"],
-.music-now-lyrics li:hover {
+.music-now-lyrics li[data-active="1"] {
   opacity: 1;
+  filter: none;
+  transform: scale(1.015);
+}
+.music-now-lyrics li:hover {
+  opacity: 0.92;
   filter: none;
 }
 .music-now-inline-nerds {
@@ -766,22 +790,26 @@
 .music-now-lyrics button {
   min-height: 44px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 9px 12px;
   text-align: start;
-  border-radius: 8px;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.4;
+  border-radius: 10px;
+  font-size: clamp(19px, 1.85vw, 24px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.025em;
   color: var(--color-ink-subtle);
-  transition: color 240ms ease;
+  transition:
+    color 240ms ease,
+    background-color 180ms ease;
 }
 .music-now-lyrics button:hover {
   color: var(--color-ink);
-  background: var(--color-elevated);
+  background: rgba(255, 255, 255, 0.06);
 }
 .music-now-lyrics [data-active="1"] button {
   color: var(--color-ink);
-  font-weight: 650;
+  font-weight: 750;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.25);
 }
 .music-now-lyric-text {
   display: block;
@@ -1413,6 +1441,11 @@
   unicode-bidi: plaintext;
   white-space: pre-wrap;
 }
+.music-now-lyrics .music-lyric-word {
+  transition:
+    opacity 120ms ease-out,
+    color 120ms ease-out;
+}
 .music-now-lyrics .music-lyric-word[data-sung="0"] {
-  opacity: 0.45;
+  opacity: 0.36;
 }

@@ -107,19 +107,24 @@
   letter-spacing: -0.028em;
   overflow-wrap: break-word;
   text-wrap: balance;
-  opacity: 0.45;
+  opacity: 0.38;
+  filter: blur(1.4px);
   transition:
     opacity 260ms ease,
+    filter 260ms ease,
     color 260ms ease;
 }
 .music-karaoke-line[data-line="current"] {
   opacity: 1;
+  filter: none;
 }
 .music-karaoke-line:hover {
-  opacity: 0.85;
+  opacity: 0.88;
+  filter: none;
 }
 .music-karaoke-line[data-line="current"]:hover {
   opacity: 1;
+  filter: none;
 }
 .music-karaoke-note {
   display: flex;
@@ -166,12 +171,16 @@
 
 .music-karaoke-lines[data-plain="1"] .music-karaoke-line {
   opacity: 1;
+  filter: none;
   cursor: default;
 }
 .music-karaoke-line {
   white-space: pre-wrap;
   unicode-bidi: plaintext;
 }
+.music-karaoke .music-lyric-word {
+  transition: opacity 120ms ease-out;
+}
 .music-karaoke .music-lyric-word[data-sung="0"] {
-  opacity: 0.4;
+  opacity: 0.38;
 }

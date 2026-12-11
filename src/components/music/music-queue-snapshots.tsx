@@ -1,6 +1,6 @@
 import { usePlaylistAutoplay, setPlaylistAutoplayEnabled } from "@/lib/music/playlist-autoplay";
 import { useEffect, useId, useRef, useState } from "react";
-import { ListMusic, Save, Trash2, Play, X, LoaderCircle } from "lucide-react";
+import { Infinity as InfinityIcon, ListMusic, Save, Trash2, Play, X, LoaderCircle } from "lucide-react";
 import { Poster } from "@/components/poster";
 import { ModalShell, useModalExit } from "@/components/modal-shell";
 import { useT } from "@/lib/i18n";
@@ -26,6 +26,7 @@ export function MusicQueueSessionActions() {
           checked={autoplay}
           onChange={(e) => setPlaylistAutoplayEnabled(e.target.checked)}
         />
+        <InfinityIcon size={15} aria-hidden />
         {t("music.autoplay.similar")}
       </label>
     </div>

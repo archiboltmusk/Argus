@@ -26,23 +26,24 @@
 }
 
 [data-music-dock]:not([data-music-dock-tab]) {
-  -webkit-backdrop-filter: saturate(190%) blur(36px);
-  backdrop-filter: saturate(190%) blur(36px);
-  background: color-mix(in srgb, var(--color-canvas) 78%, transparent);
+  -webkit-backdrop-filter: saturate(190%) blur(34px);
+  backdrop-filter: saturate(190%) blur(34px);
+  background: color-mix(in srgb, var(--color-canvas) 74%, transparent);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 -12px 36px -16px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 -14px 40px -14px rgba(0, 0, 0, 0.65);
 }
 [data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
-  background: color-mix(in srgb, var(--music-art-wash) 82%, transparent);
+  background: color-mix(in srgb, var(--music-art-wash) 78%, transparent);
 }
 html[data-os="macos"] [data-music-dock]:not([data-music-dock-tab]) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: color-mix(in srgb, var(--color-canvas) 94%, transparent);
+  -webkit-backdrop-filter: saturate(190%) blur(34px);
+  backdrop-filter: saturate(190%) blur(34px);
+  background: color-mix(in srgb, var(--color-canvas) 76%, transparent);
 }
 html[data-os="macos"] [data-music-dock][data-art-colors]:not([data-music-dock-tab]) {
-  background: color-mix(in srgb, var(--music-art-wash) 94%, transparent);
+  background: color-mix(in srgb, var(--music-art-wash) 80%, transparent);
 }
 [data-art-colors] .music-dock-play {
   background: var(--music-art-accent);
@@ -316,10 +317,16 @@ html[data-os="macos"] [data-music-dock][data-art-colors]:not([data-music-dock-ta
   margin-inline-start: 12px;
   padding-inline: 4px 6px;
   overflow: hidden;
-  border-start-start-radius: 12px;
-  border-start-end-radius: 12px;
-  background: var(--color-elevated);
-  box-shadow: 0 -10px 28px -16px rgb(0 0 0 / 0.8);
+  border-start-start-radius: 14px;
+  border-start-end-radius: 14px;
+  -webkit-backdrop-filter: saturate(180%) blur(26px);
+  backdrop-filter: saturate(180%) blur(26px);
+  background: color-mix(in srgb, var(--color-elevated) 78%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 -10px 28px -16px rgb(0 0 0 / 0.8);
   color: var(--color-ink-muted);
   transition:
     background-color 320ms ease-out,
