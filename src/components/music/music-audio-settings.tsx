@@ -46,6 +46,19 @@ import { MusicDockParts } from "./music-dock-parts";
 import { useMusicPlayer } from "@/lib/music/player";
 import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { MusicSignalDetails } from "./music-signal-details";
+import { setMusicAppearance, useMusicAppearance } from "@/lib/music/appearance";
+import {
+  getCustomLyricsEndpoint,
+  getPaxSenixApiKey,
+  getPreferSyllableTiming,
+  getSelectedLyricsProvider,
+  setCustomLyricsEndpoint,
+  setNeteaseLyricsEnabled,
+  setPaxSenixApiKey,
+  setPreferSyllableTiming,
+  setSelectedLyricsProvider,
+} from "@/lib/music/lyrics-provider-settings";
+import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
 import "./music-audio-settings.css";
 
 function PreferredSourceRow() {
@@ -474,6 +487,7 @@ export function MusicAudioSettings({
           <p>{t("music.audio.boostHelp")}</p>
         </section>
         <ListeningControls draft={draft} update={update} />
+        <AppearanceAndLyricsSection />
         <MusicDockParts />
         <footer data-dirty={dirty || undefined}>
           <button
@@ -759,5 +773,182 @@ function SpeedSection({
         </div>
       )}
     </section>
+  );
+}
+
+const AUDIO_LYRIC_PROVIDER_OPTIONS = [
+  "Best available",
+  "lrc.red",
+  "BiniLyrics",
+  "BetterLyrics",
+  "BetterLyrics Portato",
+  "PaxSenix",
+  "LyricsPlus",
+  "Unison",
+  "YouTube captions",
+  "YouTube Music",
+  "KuGou",
+  "LRCLIB",
+  "Musixmatch",
+  "Genius",
+] as const;
+
+function AppearanceAndLyricsSection() {
+  const appearance = useMusicAppearance();
+  const neteaseEnabled = useNeteaseLyricsEnabled();
+  const [provider, setProvider] = useState<string>(getSelectedLyricsProvider);
+  const [syllable, setSyllable] = useState<boolean>(getPreferSyllableTiming);
+  const [paxKey, setPaxKey] = useState<string>(getPaxSenixApiKey);
+  const [customEndpoint, setCustomEndpoint] = useState<string>(getCustomLyricsEndpoint);
+  const [endpointError, setEndpointError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  return (
+    <>
+      <section className="music-audio-section">
+        <div className="music-audio-row">
+          <span className="music-audio-title">Now Playing &amp; Visuals</span>
+        </div>
+        <label className="music-audio-toggle">
+          <input
+            type="checkbox"
+            checked={appearance.animatedArtwork}
+            onChange={(event) => setMusicAppearance({ animatedArtwork: event.target.checked })}
+          />
+          Animated artwork backdrop
+        </label>
+        <label className="music-audio-toggle">
+          <input
+            type="checkbox"
+            checked={appearance.artworkColors}
+            onChange={(event) => setMusicAppearance({ artworkColors: event.target.checked })}
+          />
+          Dynamic artwork colors
+        </label>
+        <label className="music-audio-toggle">
+          <input
+            type="checkbox"
+            checked={appearance.dockVisualizer}
+            onChange={(event) => setMusicAppearance({ dockVisualizer: event.target.checked })}
+          />
+          Dock visualizer
+        </label>
+        <label className="music-audio-toggle">
+          <input
+            type="checkbox"
+            checked={appearance.levels}
+            onChange={(event) => setMusicAppearance({ levels: event.target.checked })}
+          />
+          Level meter
+        </label>
+      </section>
+
+      <section className="music-audio-section">
+        <div className="music-audio-row">
+          <label>Lyrics &amp; Providers</label>
+        </div>
+        <Dropdown
+          value={provider}
+          ariaLabel="Preferred lyric provider"
+          className="music-audio-output"
+          onChange={(next) => {
+            setProvider(next);
+            setSelectedLyricsProvider(next);
+          }}
+          options={AUDIO_LYRIC_PROVIDER_OPTIONS.map((name) => ({
+            value: name,
+            label: name,
+          }))}
+        />
+        <label className="music-audio-toggle" style={{ marginTop: 14 }}>
+          <input
+            type="checkbox"
+            checked={syllable}
+            onChange={(event) => {
+              const next = event.target.checked;
+              setSyllable(next);
+              setPreferSyllableTiming(next);
+            }}
+          />
+          Prefer syllable-timed lyrics
+        </label>
+        <label className="music-audio-toggle">
+          <input
+            type="checkbox"
+            checked={neteaseEnabled}
+            onChange={(event) => setNeteaseLyricsEnabled(event.target.checked)}
+          />
+          NetEase Cloud Music fallback
+        </label>
+        <div className="music-audio-lyric-inputs">
+          <label className="music-audio-lyric-field">
+            <span>PaxSenix API key</span>
+            <input
+              type="password"
+              value={paxKey}
+              onChange={(event) => {
+                setPaxKey(event.target.value);
+                setSavedNotice(false);
+              }}
+              placeholder="Optional Bearer token"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <label className="music-audio-lyric-field">
+            <span>Custom HTTPS lyrics server</span>
+            <input
+              type="url"
+              value={customEndpoint}
+              onChange={(event) => {
+                setCustomEndpoint(event.target.value);
+                setEndpointError(null);
+                setSavedNotice(false);
+              }}
+              placeholder="https://lyrics.example.com"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          {endpointError && (
+            <p className="music-broadcast-failed" role="alert">
+              {endpointError}
+            </p>
+          )}
+          <div className="music-audio-lyric-actions">
+            <button
+              type="button"
+              onClick={() => {
+                setPaxKey("");
+                setCustomEndpoint("");
+                setPaxSenixApiKey("");
+                setCustomLyricsEndpoint("");
+                setEndpointError(null);
+                setSavedNotice(true);
+              }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className="music-audio-apply"
+              onClick={() => {
+                setEndpointError(null);
+                try {
+                  setCustomLyricsEndpoint(customEndpoint);
+                  setPaxSenixApiKey(paxKey);
+                  setSavedNotice(true);
+                } catch (err) {
+                  setEndpointError(err instanceof Error ? err.message : "Invalid HTTPS URL");
+                }
+              }}
+            >
+              Save lyric settings
+            </button>
+            {savedNotice && <span role="status">Saved</span>}
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

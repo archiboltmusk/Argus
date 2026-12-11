@@ -710,3 +710,34 @@
   color: var(--color-danger, #ff6b5e);
   font-size: 12px;
 }
+.music-audio-lyric-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+.music-audio-lyric-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.music-audio-lyric-field input {
+  width: 100%;
+  max-width: 420px;
+  min-height: 40px;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--color-elevated);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+.music-audio-lyric-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.music-audio-lyric-actions span {
+  font-size: 12.5px;
+  color: var(--color-ink-muted);
+}
