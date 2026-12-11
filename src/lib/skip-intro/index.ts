@@ -14,6 +14,7 @@ import { fetchSponsorBlockSegments } from "./sponsorblock";
 import type { SkipSegment } from "./types";
 import { getLocalCache } from "../simkl/activities";
 import { useSettings } from "../settings";
+import { detectIntroSegment } from "../player/skip-intro-matcher";
 
 export type { SkipSegment, SkipKind, SkipSource } from "./types";
 
@@ -203,6 +204,22 @@ export function useSkipSegments(
   return useMemo(() => {
     const base = mergeSegments([adSegments, aniSkip, skipDb, introDb, introDbApp, fromChapters]);
     if (durationSec <= 0) return base;
+    if (!base.some((s) => s.kind === "intro")) {
+      const detected = detectIntroSegment({
+        seriesId: meta.id,
+        season: episode?.season,
+        durationSec,
+        chapterCues: chapters.map((c) => ({ title: c.title, timeSec: c.startSec })),
+      });
+      if (detected && detected.confidence >= 0.7) {
+        base.push({
+          kind: "intro",
+          startSec: detected.startSec,
+          endSec: detected.endSec,
+          source: "chapters",
+        });
+      }
+    }
     const minOutroStart = durationSec * MIN_OUTRO_START_FRACTION;
     return base
       .filter((s) => s.startSec < durationSec)

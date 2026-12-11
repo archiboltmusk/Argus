@@ -59,6 +59,7 @@ async function navigation({
       },
     },
     "@/lib/download/player-src": {},
+    "@/lib/player/zero-wait-binge": { consumePreloadedNextStream: () => null },
   };
   const source = readFileSync(
     new URL("../src/views/player/hooks/use-episode-navigation.ts", import.meta.url),

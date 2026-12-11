@@ -11,6 +11,7 @@ import { isLocalUrl } from "@/lib/player/local-url";
 import { localPlayerSrc } from "@/views/library/local-tab/show-group";
 import { completedDownloadFor } from "@/lib/download/downloads-store";
 import { downloadPlayerSrc } from "@/lib/download/player-src";
+import { consumePreloadedNextStream } from "@/lib/player/zero-wait-binge";
 
 type OpenPicker = (
   meta: Meta,
@@ -188,6 +189,33 @@ export function useEpisodeNavigation(params: {
         }
       }
       const withoutDownload = () => {
+        if (!inRoom && settings.zeroWaitBinge !== false) {
+          const preloaded = consumePreloadedNextStream(
+            targetMeta.id,
+            carried.season,
+            carried.episode,
+          );
+          if (preloaded?.url) {
+            replacePlayerSrc({
+              ...src,
+              meta: targetMeta,
+              episode: carried,
+              url: preloaded.url,
+              title: preloaded.title ?? targetMeta.name,
+              headers:
+                preloaded.behaviorHints?.headers ??
+                preloaded.behaviorHints?.proxyHeaders?.request,
+              notWebReady: preloaded.behaviorHints?.notWebReady,
+              streamRef: {
+                ...src.streamRef,
+                addonId: preloaded.addonId,
+                infoHash: preloaded.infoHash,
+                fileIdx: preloaded.fileIdx,
+              },
+            });
+            return;
+          }
+        }
         setSwappingEp(true);
         openPicker(targetMeta, carried, { autoPlay: true });
         setTimeout(() => setSwappingEp(false), 2000);

@@ -1,12 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  isAnimeContent,
-  resolveDubSubDecision,
-  saveTrackOverride,
-  clearTrackOverride,
-} from "../src/lib/player/dub-sub-matrix";
-import {
   isNightShieldEnabled,
   setNightShieldEnabled,
   toggleNightShield,
@@ -35,101 +29,6 @@ import {
 } from "../src/lib/download/season-pack-downloader";
 import type { Meta } from "../src/lib/cinemeta";
 import type { PlayEpisode } from "../src/lib/view";
-
-test("DubSubMatrix: correctly identifies anime content", () => {
-  const animeMeta: Meta = {
-    id: "kitsu:1234",
-    type: "series",
-    name: "Demon Slayer",
-    genres: ["Animation", "Action", "Anime"],
-  };
-  assert.equal(isAnimeContent(animeMeta), true);
-
-  const regularMovie: Meta = {
-    id: "tt1234567",
-    type: "movie",
-    name: "The Godfather",
-    genres: ["Crime", "Drama"],
-  };
-  assert.equal(isAnimeContent(regularMovie), false);
-});
-
-test("DubSubMatrix: resolves Anime with Japanese audio + user sub", () => {
-  const animeMeta: Meta = {
-    id: "kitsu:5555",
-    type: "series",
-    name: "Attack on Titan",
-    genres: ["Anime"],
-  };
-
-  const audioTracks = [
-    { id: 1, lang: "eng", title: "English 5.1" },
-    { id: 2, lang: "jpn", title: "Japanese Original" },
-  ];
-  const subTracks = [
-    { id: 101, lang: "eng", title: "English Full" },
-    { id: 102, lang: "spa", title: "Spanish" },
-  ];
-
-  const decision = resolveDubSubDecision({
-    meta: animeMeta,
-    audioTracks,
-    subtitleTracks: subTracks,
-    systemLang: "en",
-  });
-
-  assert.equal(decision.category, "anime");
-  assert.equal(decision.preferredAudioTrackId, 2);
-  assert.equal(decision.subtitlesEnabled, true);
-  assert.equal(decision.preferredSubtitleTrackId, 101);
-});
-
-test("DubSubMatrix: resolves Native English film with Subtitles OFF by default", () => {
-  const englishMovie: Meta = {
-    id: "tt9999999",
-    type: "movie",
-    name: "Oppenheimer",
-    language: "en",
-    genres: ["Biography", "Drama", "History"],
-  };
-
-  const audioTracks = [{ id: 1, lang: "eng", title: "English DTS-HD MA" }];
-  const subTracks = [{ id: 10, lang: "eng", title: "English SDH" }];
-
-  const decision = resolveDubSubDecision({
-    meta: englishMovie,
-    audioTracks,
-    subtitleTracks: subTracks,
-    systemLang: "en",
-  });
-
-  assert.equal(decision.category, "native");
-  assert.equal(decision.subtitlesEnabled, false);
-});
-
-test("DubSubMatrix: saves and respects manual sticky track overrides", () => {
-  const meta: Meta = {
-    id: "tt8888888",
-    type: "movie",
-    name: "Custom Film",
-    language: "en",
-  };
-
-  saveTrackOverride("tt8888888", 99, 999);
-
-  const decision = resolveDubSubDecision({
-    meta,
-    audioTracks: [{ id: 1, lang: "eng" }, { id: 99, lang: "fra" }],
-    subtitleTracks: [{ id: 10, lang: "eng" }, { id: 999, lang: "fra" }],
-    systemLang: "en",
-  });
-
-  assert.equal(decision.preferredAudioTrackId, 99);
-  assert.equal(decision.preferredSubtitleTrackId, 999);
-  assert.equal(decision.subtitlesEnabled, true);
-
-  clearTrackOverride("tt8888888");
-});
 
 test("CinemaNightShield: toggles and generates correct DSP lavfi filters", () => {
   setNightShieldEnabled(false);

@@ -138,6 +138,15 @@ export function mpvBridgeHarness(prefs = { volume: 0.35, muted: false }, options
       subscribeDialogueEnhancer: () => () => {},
       isDialogueEnhancementEnabled: () => false,
     },
+    "./eco-battery-optimizer": {
+      inspectBatteryStatus: async () => ({ isCharging: true, levelPercent: 100, isSupported: false }),
+      calculateEcoPlaybackProfile: () => ({
+        isEcoActive: false,
+        scale: "bilinear",
+        hwdec: "auto",
+        disableHeavyPostProcessing: false,
+      }),
+    },
   };
   const module = { exports: {} as { createMpvBridge: (options?: MpvOptions) => PlayerBridge } };
   const windowEvents = new EventTarget();

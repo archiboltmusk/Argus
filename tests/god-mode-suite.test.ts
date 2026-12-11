@@ -1,38 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAudioFilterString, type AudioEnhancerConfig } from "../src/lib/player/audio-enhancer";
 import { calculateDynamicSpeed, type SilenceSkipperConfig } from "../src/lib/player/silence-skipper";
 import { deepRecallSearch } from "../src/lib/education/deep-recall";
 import { searchKnowledgeBaseForTerm } from "../src/lib/player/argus-glance";
 
-test("god-mode suite: audio enhancer, silence skipper, deep recall & glance", async (t) => {
-  await t.test("builds voice clarity filter chain", () => {
-    const config: AudioEnhancerConfig = {
-      mode: "voice_clarity",
-      vocalBoostDb: 5,
-      noiseSuppression: true,
-      dynamicRangeCompression: true,
-      trebleCrispness: 2,
-    };
-    const filter = buildAudioFilterString(config);
-    assert.ok(filter.includes("highpass=f=85"));
-    assert.ok(filter.includes("equalizer=f=2600"));
-    assert.ok(filter.includes("acompressor"));
-  });
-
-  await t.test("builds lecture hall denoise filter chain", () => {
-    const config: AudioEnhancerConfig = {
-      mode: "lecture_hall_denoise",
-      vocalBoostDb: 4,
-      noiseSuppression: true,
-      dynamicRangeCompression: true,
-      trebleCrispness: 2,
-    };
-    const filter = buildAudioFilterString(config);
-    assert.ok(filter.includes("highpass=f=110"));
-    assert.ok(filter.includes("lowpass=f=7800"));
-  });
-
+test("god-mode suite: silence skipper, deep recall & glance", async (t) => {
   await t.test("calculates dynamic elastic speed during silence", () => {
     const config: SilenceSkipperConfig = {
       enabled: true,

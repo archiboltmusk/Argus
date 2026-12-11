@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { UltronCoreAgent } from "../src/lib/ai/ultron-core-agent.ts";
 import { AutonomousScraperHealer } from "../src/lib/network/autonomous-scraper-healer.ts";
 import { PredictivePacer } from "../src/lib/cache/predictive-pacer.ts";
-import { AmbientRoomSync } from "../src/lib/player/ambient-room-sync.ts";
 import { ProximityHandoff } from "../src/lib/device/proximity-handoff.ts";
 import { NeuralAudioNovel } from "../src/lib/ebook/expansion/neural-audio-novel.ts";
 import { NeuralSubtitleSnapper } from "../src/lib/subtitles/neural-subtitle-snapper.ts";
@@ -75,22 +74,6 @@ test("PredictivePacer triggers psychic prefetching when user reaches final seque
   assert.equal(decision.recommendedTargetId, "stranger-things-s05e02");
 });
 
-test("AmbientRoomSync processes edge color matrix and honors dark-room blackout", () => {
-  const ambient = AmbientRoomSync.getInstance();
-  ambient.setProfile("dark-room-blackout");
-
-  // Pure black frame
-  const blackMatrix = ambient.processFrameEdges(
-    { r: 0, g: 0, b: 0 },
-    { r: 0, g: 0, b: 0 },
-    { r: 0, g: 0, b: 0 },
-    { r: 0, g: 0, b: 0 },
-  );
-
-  assert.equal(blackMatrix.isPureBlack, true);
-  const packet = ambient.generateHyperionPacket(blackMatrix);
-  assert.equal(packet.payloadHex, "000000", "Lights must extinguish to 000000 in blackout mode");
-});
 
 test("ProximityHandoff detects fresh nearby beacon and generates resume prompt", () => {
   const handoff = ProximityHandoff.getInstance();

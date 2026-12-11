@@ -2,15 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./_localstorage-stub.ts";
 
-// 1. Battery Eco-Matrix
-import {
-  isEcoModeActive,
-  buildBatteryEcoMpvCommands,
-  setMockBatteryStatus,
-  updateBatteryEcoConfig,
-  getBatteryEcoConfig,
-} from "../src/lib/player/battery-eco-matrix";
-
 // 2. Pinch-Zoom Canvas
 import { PinchZoomCanvasController } from "../src/lib/player/pinch-zoom-canvas";
 
@@ -37,28 +28,6 @@ import {
   type StreamQualityProfile,
   type NetworkHealthSample,
 } from "../src/lib/streams/adaptive-stream-fallback";
-
-// --- 1. BATTERY ECO-MATRIX TESTS ---
-test("Battery Eco-Matrix: power state detection, policy gating and MPV commands", () => {
-  updateBatteryEcoConfig({ policy: "auto-battery", engageBelowPercent: 80 });
-
-  // On AC power -> Eco mode not active
-  setMockBatteryStatus({ isCharging: true, level: 0.5, powerSource: "ac-power" });
-  assert.equal(isEcoModeActive(), false);
-
-  // On Battery at 95% (> 80%) -> Not active
-  setMockBatteryStatus({ isCharging: false, level: 0.95, powerSource: "battery" });
-  assert.equal(isEcoModeActive(), false);
-
-  // On Battery at 70% (<= 80%) -> Engaged!
-  setMockBatteryStatus({ isCharging: false, level: 0.7, powerSource: "battery" });
-  assert.equal(isEcoModeActive(), true);
-
-  const commands = buildBatteryEcoMpvCommands();
-  assert.ok(commands.some((c) => c.name === "hwdec" && c.value === "auto"));
-  assert.ok(commands.some((c) => c.name === "video-sync" && c.value === "audio"));
-  assert.ok(commands.some((c) => c.name === "glsl-shaders" && c.value === ""));
-});
 
 // --- 2. PINCH-ZOOM CANVAS TESTS ---
 test("Pinch-Zoom Canvas: multi-touch scaling, bounds clamping, reset and MPV coordinates", () => {

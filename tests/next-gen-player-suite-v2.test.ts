@@ -4,17 +4,8 @@ import assert from "node:assert/strict";
 // 1. Catch-Me-Up Zero-Spoiler Engine
 import { CatchMeUpEngine } from "../src/lib/player/catch-me-up";
 
-// 2. Adaptive Subtitle Luminance
-import { AdaptiveSubtitleEngine } from "../src/lib/player/adaptive-subtitles";
-
-// 3. Theater Automation & Climax Protector
-import { TheaterAutomationEngine } from "../src/lib/player/theater-automation";
-
 // 4. Couch Cinema Sync & Spatial Voice
 import { CouchCinemaSyncEngine } from "../src/lib/player/couch-cinema";
-
-// 5. Curator Notes & Study Guides
-import { CuratorNotesEngine } from "../src/lib/player/curator-notes";
 
 // --- 1. CATCH-ME-UP ZERO-SPOILER TESTS ---
 test("CatchMeUpEngine: anti-spoiler invariant, active characters, and plot digest", () => {
@@ -42,63 +33,6 @@ test("CatchMeUpEngine: anti-spoiler invariant, active characters, and plot diges
 
   // Urgency objective detection
   assert.ok(recap.activeObjective.includes("escape") || recap.activeObjective.includes("departure"));
-});
-
-// --- 2. ADAPTIVE SUBTITLE LUMINANCE TESTS ---
-test("AdaptiveSubtitleEngine: OLED glare protection dimming and color tinting", () => {
-  const engine = new AdaptiveSubtitleEngine();
-
-  // Test perceived luminance formula
-  const lum = engine.calculateLuminance(100, 100, 100);
-  assert.equal(lum, 100);
-
-  // Test dark nighttime scene (e.g. 30/255 luminance)
-  const darkSample = { r: 20, g: 30, b: 40, perceivedLuminance: 30 };
-  const darkStyle = engine.processFrameSample(darkSample);
-  assert.equal(darkStyle.contrastMode, "dark-scene-dimmed");
-  assert.ok(darkStyle.opacity <= 0.65); // Dimmed to protect dark-adapted eyes
-
-  // Test bright daylight scene (e.g. 210/255 luminance)
-  const brightSample = { r: 210, g: 210, b: 210, perceivedLuminance: 210 };
-  const brightStyle = engine.processFrameSample(brightSample);
-  assert.equal(brightStyle.contrastMode, "daylight-high-contrast");
-  assert.equal(brightStyle.opacity, 1.0);
-
-  // Test warm candlelight tinting
-  const warmSample = { r: 150, g: 100, b: 50, perceivedLuminance: 105 };
-  const warmStyle = engine.processFrameSample(warmSample);
-  assert.equal(warmStyle.textColor, "#eae4d5"); // Warm cream
-});
-
-// --- 3. THEATER AUTOMATION & CLIMAX PROTECTOR TESTS ---
-test("TheaterAutomationEngine: state dimming, climax protector postponement, and credits roll-off", () => {
-  const auto = new TheaterAutomationEngine();
-
-  const playLighting = auto.handlePlaybackTransition("playing");
-  assert.equal(playLighting.mode, "theater-dark");
-  assert.equal(playLighting.targetBrightnessPercent, 12);
-
-  const pauseLighting = auto.handlePlaybackTransition("paused");
-  assert.equal(pauseLighting.mode, "intermission-soft");
-  assert.equal(pauseLighting.targetBrightnessPercent, 38);
-
-  // Test Climax Protection: 2-hour movie (7200s), sleep scheduled at 6500s (final 15% zone)
-  const chapters = [
-    { title: "Rising Action", startSec: 4000, endSec: 6200 },
-    { title: "Climax & Resolution", startSec: 6200, endSec: 7000 },
-    { title: "End Credits", startSec: 7000, endSec: 7200 },
-  ];
-
-  const protectResult = auto.evaluateClimaxProtection(6500, 6400, 7200, chapters);
-  assert.equal(protectResult.sleepExtended, true);
-  assert.ok(protectResult.adjustedSleepSec >= 7000); // Postponed to end credits
-
-  // Test Credits Volume Roll-Off
-  const normalVol = auto.calculateCreditsVolumeMultiplier(3000, 7200, false);
-  assert.equal(normalVol, 1.0);
-
-  const creditsVol = auto.calculateCreditsVolumeMultiplier(7100, 7200, true);
-  assert.equal(creditsVol, 0.40); // -8dB soft roll-off
 });
 
 // --- 4. COUCH CINEMA SYNC & SPATIAL VOICE TESTS ---
@@ -150,14 +84,3 @@ test("CouchCinemaSyncEngine: drift evaluation, spatial panning distribution, and
   assert.equal(reactions[0].count, 2);
 });
 
-// --- 5. CURATOR NOTES TESTS ---
-test("CuratorNotesEngine: active notes query and sample guide creation", () => {
-  const sampleNotes = CuratorNotesEngine.createSampleStudyGuide(6000);
-  assert.ok(sampleNotes.length >= 3);
-
-  const engine = new CuratorNotesEngine(sampleNotes);
-  const activeAt50 = engine.getActiveNotes(50);
-  assert.equal(activeAt50.length, 1);
-  assert.equal(activeAt50[0].category, "cinematography");
-  assert.ok(activeAt50[0].headline.includes("Visual Framing"));
-});

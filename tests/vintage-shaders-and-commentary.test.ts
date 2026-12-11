@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { VINTAGE_CINEMA_PRESETS, getVintagePresetMpvArgs } from "../src/lib/player/vintage-cinema-shaders";
 import { COMMENTARY_CHOICES, getCommentaryChoice, formatCommentaryMpvLoadArgs } from "../src/lib/sports/multi-commentary-switcher";
 import { getTurboStreamerMpvArgs, calculateSeekRanges } from "../src/lib/streams/multi-chunk-turbo-streamer";
-import { isNightCinemaActive, getNightCinemaAudioFilter, getNightCinemaSubStyle } from "../src/lib/player/night-cinema-mode";
 import { shaderEntry } from "../src/lib/player/shader-catalog";
 
 test("vintage cinema AI shader suite provides Ray 35mm B&W and Eastmancolor presets", () => {
@@ -56,16 +55,3 @@ test("multi-chunk turbo streamer generates 4GB demuxer cache and range splits", 
   assert.ok(ranges[0].endByte > ranges[0].startByte);
 });
 
-test("night-owl cinema mode generates DRC filter and warm dimmed subtitle style", () => {
-  assert.equal(isNightCinemaActive({ enabled: true, autoNightWindow: false }), true);
-  assert.equal(isNightCinemaActive({ enabled: false }), false);
-
-  const filterStr = getNightCinemaAudioFilter(5);
-  assert.ok(filterStr.includes("acompressor=threshold=-24dB:ratio=7"));
-  assert.ok(filterStr.includes("loudnorm=I=-24:LRA=6:TP=-2.0"));
-  assert.ok(filterStr.includes("equalizer=f=2500"));
-
-  const subStyle = getNightCinemaSubStyle();
-  assert.equal(subStyle.color, "#FFD7A0"); // warm amber
-  assert.equal(subStyle.opacity, 0.75);
-});

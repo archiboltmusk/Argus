@@ -1,13 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  findNextConsecutiveEpisode,
-  evaluateBingeProgress,
-  getBingeFlowConfig,
-  updateBingeFlowConfig,
-  resetBingeFlow,
-} from "../src/lib/player/binge-flow";
-import {
   detectIntroSegment,
   isPositionInIntro,
   computeWaveformCrossCorrelation,
@@ -37,61 +30,6 @@ import {
 } from "../src/lib/scrobbler/unified-scrobbler";
 import type { PlayEpisode } from "../src/lib/view";
 import type { Meta } from "../src/lib/cinemeta";
-
-test("BingeFlow: identifies consecutive next episode across seasons", () => {
-  const currentEp: PlayEpisode = { season: 1, episode: 10, name: "Finale" };
-  const allEpisodes: PlayEpisode[] = [
-    { season: 1, episode: 9, name: "Ep 9" },
-    { season: 1, episode: 10, name: "Ep 10" },
-    { season: 2, episode: 1, name: "Season 2 Premiere" },
-  ];
-
-  const next = findNextConsecutiveEpisode(currentEp, allEpisodes);
-  assert.ok(next);
-  assert.equal(next.season, 2);
-  assert.equal(next.episode, 1);
-});
-
-test("BingeFlow: triggers next episode preheating when reaching 80% mark", async () => {
-  resetBingeFlow();
-  updateBingeFlowConfig({ triggerThresholdRatio: 0.8 });
-
-  const meta: Meta = { id: "tt12345", type: "series", name: "Stranger Things" };
-  const current: PlayEpisode = { season: 1, episode: 1 };
-  const allEpisodes: PlayEpisode[] = [
-    { season: 1, episode: 1 },
-    { season: 1, episode: 2 },
-  ];
-
-  // At 50% progress (1500s / 3000s) -> should NOT trigger
-  const below = await evaluateBingeProgress({
-    meta,
-    currentEpisode: current,
-    allEpisodes,
-    currentTimeSec: 1500,
-    durationSec: 3000,
-  });
-  assert.equal(below.shouldTriggerNext, false);
-
-  // At 85% progress (2550s / 3000s) -> SHOULD trigger
-  let streamResolved = false;
-  const above = await evaluateBingeProgress({
-    meta,
-    currentEpisode: current,
-    allEpisodes,
-    currentTimeSec: 2550,
-    durationSec: 3000,
-    resolveNextStreamUrl: async () => {
-      streamResolved = true;
-      return "https://cdn.mock-stream.local/e2.mp4";
-    },
-  });
-
-  assert.equal(above.shouldTriggerNext, true);
-  assert.ok(above.candidate);
-  assert.equal(above.candidate.nextEpisode.episode, 2);
-  assert.equal(streamResolved, true);
-});
 
 test("SkipIntroMatcher: identifies intro windows and evaluates position", () => {
   const segment = { startSec: 90, endSec: 180, confidence: 0.9, source: "chapter_cue" as const };

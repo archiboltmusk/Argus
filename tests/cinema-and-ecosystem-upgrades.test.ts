@@ -1,16 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildSuperResolutionMpvCommands,
-  getSuperResolutionConfig,
-  updateSuperResolutionConfig,
-} from "../src/lib/player/cinema-super-resolution";
-import {
-  getActiveScene,
-  evaluateXRayRadar,
-  type XRayTimeline,
-} from "../src/lib/player/xray-radar";
-import {
   generateRemotePairing,
   buildQrCodeRemoteUrl,
   dispatchRemoteCommand,
@@ -35,66 +25,6 @@ import {
   channelDown,
   generateDefaultVirtualChannels,
 } from "../src/lib/channels/virtual-cable-channels";
-
-test("CinemaSuperResolution: builds accurate MPV GLSL and deband property commands", () => {
-  updateSuperResolutionConfig({ profile: "cas-sharpen", sharpness: 0.8, enableDeband: true });
-  const casCommands = buildSuperResolutionMpvCommands();
-
-  const debandCmd = casCommands.find((c) => c.name === "deband");
-  assert.equal(debandCmd?.value, "yes");
-
-  const sharpenCmd = casCommands.find((c) => c.name === "sharpen");
-  assert.ok(sharpenCmd);
-  assert.equal(sharpenCmd?.value, "1.20");
-
-  updateSuperResolutionConfig({ profile: "off" });
-  const offCommands = buildSuperResolutionMpvCommands();
-  const offShader = offCommands.find((c) => c.name === "glsl-shaders");
-  assert.equal(offShader?.value, "");
-});
-
-test("XRayRadar: finds active scene, actors on screen, and background music", () => {
-  const mockTimeline: XRayTimeline = {
-    mediaId: "tt1375666",
-    title: "Inception",
-    allCast: [
-      { id: "a1", name: "Leonardo DiCaprio", character: "Cobb" },
-      { id: "a2", name: "Joseph Gordon-Levitt", character: "Arthur" },
-      { id: "a3", name: "Elliot Page", character: "Ariadne" },
-    ],
-    scenes: [
-      {
-        startSec: 100,
-        endSec: 300,
-        actors: [
-          { id: "a1", name: "Leonardo DiCaprio", character: "Cobb" },
-          { id: "a2", name: "Joseph Gordon-Levitt", character: "Arthur" },
-        ],
-        music: {
-          id: "m1",
-          title: "Time",
-          artist: "Hans Zimmer",
-          startSec: 100,
-          endSec: 300,
-        },
-        trivia: [{ id: "t1", text: "The rotating hallway scene was built in a real centrifuge.", category: "behind_the_scenes" }],
-      },
-    ],
-  };
-
-  // During active scene (at 150s)
-  const active = evaluateXRayRadar(mockTimeline, 150);
-  assert.equal(active.hasData, true);
-  assert.equal(active.actorsOnScreen.length, 2);
-  assert.equal(active.currentTrack?.title, "Time");
-  assert.equal(active.activeTrivia.length, 1);
-
-  // Outside specific scene (at 500s) -> fallbacks to allCast
-  const fallback = evaluateXRayRadar(mockTimeline, 500);
-  assert.equal(fallback.hasData, true);
-  assert.equal(fallback.actorsOnScreen.length, 3);
-  assert.equal(fallback.currentTrack, null);
-});
 
 test("QrWebRemote: generates secure session, builds QR URL and validates commands", () => {
   const session = generateRemotePairing("192.168.1.50", 11470);

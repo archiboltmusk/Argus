@@ -1,6 +1,7 @@
 import { cancelPickerSearch } from "@/lib/player/background-picker-search";
 import { useHandoffReceipt } from "./player/hooks/use-handoff-receipt";
-import { buildHandoffShareUrl } from "@/lib/lan-handoff";
+import { PinchZoomCanvasController } from "@/lib/player/pinch-zoom-canvas";
+import { PlayerTransformToolbar } from "./player/player-transform-toolbar";
 import { PlaybackHelp } from "@/components/player/playback-help";
 import { useSourceMemory } from "./player/hooks/use-source-memory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1090,7 +1091,24 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
       /* ignore */
     }
   }, [src.meta.id, videoTransform]);
+  const pinchZoomRef = useRef<PinchZoomCanvasController | null>(null);
+  if (!pinchZoomRef.current) pinchZoomRef.current = new PinchZoomCanvasController();
+  const [pinchZoomState, setPinchZoomState] = useState(() => pinchZoomRef.current!.getTransform());
+  useEffect(() => {
+    const ctrl = pinchZoomRef.current!;
+    return ctrl.subscribe(setPinchZoomState);
+  }, []);
+  useEffect(() => {
+    pinchZoomRef.current?.reset();
+  }, [src.url]);
+  useEffect(() => {
+    if (engine !== "mpv") return;
+    const log2 = pinchZoomState.isZoomed ? Math.log2(pinchZoomState.scale) : 0;
+    bridgeRef.current?.setVideoZoom(log2);
+  }, [engine, pinchZoomState.isZoomed, pinchZoomState.scale]);
+  const pinchZoomCss = pinchZoomState.isZoomed ? pinchZoomRef.current.toCssTransform() : "";
   const videoTransformCss = [
+    pinchZoomCss,
     videoTransform.flipH ? "scaleX(-1)" : "",
     videoTransform.rotate ? `rotate(${videoTransform.rotate}deg)` : "",
   ]
@@ -1987,6 +2005,18 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
           playPauseToggle();
           if (resuming) hideForResume();
         }}
+        onWheel={(e) => {
+          if (!e.ctrlKey || drawMode || pipMode || screenLocked) return;
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          pinchZoomRef.current?.setViewportSize(rect.width, rect.height);
+          const multiplier = Math.exp(-e.deltaY * 0.01);
+          pinchZoomRef.current?.handlePinchZoom(multiplier, e.clientX - rect.left, e.clientY - rect.top);
+        }}
+        onDoubleClick={(e) => {
+          if (e.target !== e.currentTarget || !pinchZoomState.isZoomed || drawMode || pipMode || screenLocked) return;
+          pinchZoomRef.current?.reset();
+        }}
       />
       {docked && (
         <SportsDockControls
@@ -2154,60 +2184,16 @@ function NativePlayerView({ src }: { src: PlayerSrc }) {
         }}
       />
       {showChrome && !screenLocked && !docked && !pipMode && (
-        <div className="pointer-events-auto fixed end-5 top-20 z-[120] flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[11.5px] font-semibold text-white/90 backdrop-blur-md">
-          <button
-            type="button"
-            onClick={() => setVideoTransform((prev) => ({ ...prev, flipH: !prev.flipH }))}
-            title="Mirror / Flip horizontally"
-            className={`rounded-full px-2.5 py-1 transition-colors ${
-              videoTransform.flipH ? "bg-accent text-accent-contrast" : "hover:bg-white/15"
-            }`}
-          >
-            Mirror
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setVideoTransform((prev) => ({
-                ...prev,
-                rotate: ((prev.rotate + 90) % 360) as 0 | 90 | 180 | 270,
-              }))
-            }
-            title="Rotate 90°"
-            className={`rounded-full px-2.5 py-1 transition-colors ${
-              videoTransform.rotate !== 0 ? "bg-accent text-accent-contrast" : "hover:bg-white/15"
-            }`}
-          >
-            {videoTransform.rotate !== 0 ? `${videoTransform.rotate}°` : "Rotate"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const url = buildHandoffShareUrl({
-                title: src.title ?? src.meta.name,
-                streamUrl: liveUrl,
-                positionMs: Math.max(0, Math.round(getPlaybackPosition() * 1000)),
-                durationMs: snap.durationSec > 0 ? Math.round(snap.durationSec * 1000) : undefined,
-                metaId: src.meta.id,
-                season: src.episode?.season,
-                episode: src.episode?.episode,
-                timestamp: Date.now(),
-              });
-              if (navigator.clipboard?.writeText) {
-                void navigator.clipboard.writeText(url).then(
-                  () => showSyncToast("ok", t("Handoff link copied")),
-                  () => showSyncToast("error", t("Couldn't copy handoff link")),
-                );
-              } else {
-                showSyncToast("error", t("Clipboard unavailable"));
-              }
-            }}
-            title={t("Copy handoff link to resume on another device")}
-            className="rounded-full px-2.5 py-1 transition-colors hover:bg-white/15"
-          >
-            {t("Handoff")}
-          </button>
-        </div>
+        <PlayerTransformToolbar
+          src={src}
+          liveUrl={liveUrl}
+          durationSec={snap.durationSec}
+          videoTransform={videoTransform}
+          onChangeTransform={setVideoTransform}
+          isZoomed={pinchZoomState.isZoomed}
+          onResetZoom={() => pinchZoomRef.current?.reset()}
+          onToast={showSyncToast}
+        />
       )}
     </main>
   );

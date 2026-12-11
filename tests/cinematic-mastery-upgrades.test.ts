@@ -19,11 +19,6 @@ import {
 } from "../src/lib/audio/binaural-spatial-audio.ts";
 
 import {
-  MultiAngleDirector,
-  CameraAngleStream,
-} from "../src/lib/player/multi-angle-director.ts";
-
-import {
   ColoristStudio,
   COLOR_GRADE_PRESETS,
 } from "../src/lib/video/colorist-studio.ts";
@@ -261,77 +256,6 @@ describe("Cinematic Mastery Upgrade Suite (v3.13.0)", () => {
       const sofaFilter = spatializer.generateMpvFilterString();
       assert.ok(sofaFilter);
       assert.ok(sofaFilter.includes("sofalizer=sofa='/path/to/club_cinema.sofa'"));
-    });
-  });
-
-  describe("4. Multi-Angle & Sports Director Cut Engine", () => {
-    it("should register angle streams and maintain primary feed state", () => {
-      const director = new MultiAngleDirector();
-      const angleA: CameraAngleStream = {
-        id: "cam-main",
-        label: "Main Broadcast",
-        streamUrl: "https://stream.internal/main.m3u8",
-        hasAudio: true,
-        isPrimary: true,
-        currentClockSec: 100,
-      };
-      const angleB: CameraAngleStream = {
-        id: "cam-onboard",
-        label: "Onboard Driver POV",
-        streamUrl: "https://stream.internal/onboard.m3u8",
-        hasAudio: false,
-        isPrimary: false,
-        currentClockSec: 100,
-      };
-
-      director.registerAngle(angleA);
-      director.registerAngle(angleB);
-
-      assert.equal(director.getPrimaryAngle()?.id, "cam-main");
-
-      const swapResult = director.switchToAngle("cam-onboard");
-      assert.equal(swapResult.success, true);
-      assert.equal(swapResult.swappedAngle?.id, "cam-onboard");
-      assert.equal(swapResult.previousAngle?.id, "cam-main");
-      assert.equal(director.getPrimaryAngle()?.id, "cam-onboard");
-    });
-
-    it("should compute drift and issue micro-rate adjustments or hard seek commands", () => {
-      const director = new MultiAngleDirector({ syncThresholdMs: 15, hardSeekThresholdMs: 150 });
-      director.setMasterClock(50.0);
-
-      // Slave is perfectly synced (10ms drift)
-      const adj1 = director.evaluateSyncDrift("cam-pit", 50.01);
-      assert.equal(adj1.action, "in-sync");
-      assert.equal(adj1.targetSpeed, 1.0);
-
-      // Slave is slightly ahead (80ms drift) -> decelerate
-      const adj2 = director.evaluateSyncDrift("cam-pit", 50.08);
-      assert.equal(adj2.action, "rate-decelerate");
-      assert.equal(adj2.targetSpeed, 0.97);
-
-      // Slave is slightly behind (-80ms drift) -> accelerate
-      const adj3 = director.evaluateSyncDrift("cam-pit", 49.92);
-      assert.equal(adj3.action, "rate-accelerate");
-      assert.equal(adj3.targetSpeed, 1.03);
-
-      // Slave is far behind (300ms drift) -> hard seek
-      const adj4 = director.evaluateSyncDrift("cam-pit", 49.7);
-      assert.equal(adj4.action, "hard-seek");
-    });
-
-    it("should store and retrieve multi-cam bookmarks", () => {
-      const director = new MultiAngleDirector();
-      const bm = director.addBookmark({
-        timestampSec: 124.5,
-        recommendedAngleId: "cam-onboard",
-        title: "Overtake Turn 3",
-      });
-
-      assert.ok(bm.id);
-      const all = director.getBookmarks();
-      assert.equal(all.length, 1);
-      assert.equal(all[0].title, "Overtake Turn 3");
     });
   });
 

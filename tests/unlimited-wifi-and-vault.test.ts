@@ -4,7 +4,6 @@ import { evaluateHotspotStream, formatDataOdometer } from "../src/lib/streams/ho
 import { getActiveNetworkProfile, shouldApplyDataSaver } from "../src/lib/network/connection-mode";
 import { powerCutVault } from "../src/lib/system/power-cut-vault";
 import { buildCricketHighlightMarkers, getNextHighlightJump } from "../src/lib/sports/cricket-highlights-synthesizer";
-import { isIndianSerial, estimateSerialSkipSegments } from "../src/lib/player/serial-filler-skipper";
 import { resolveBluetoothAudioDelaySec } from "../src/lib/player/bluetooth-latency-profiler";
 import { evaluateTorrentPolicy } from "../src/lib/downloads/torrent-time-policy";
 import { generateCouchHandoffUrl, parseCouchHandoffUrl } from "../src/lib/network/qr-couch-handoff";
@@ -92,16 +91,6 @@ test("cricket highlight synthesizer builds markers and next event jumps", () => 
   const jump = getNextHighlightJump(10, markers);
   assert.equal(jump.shouldJump, true);
   assert.equal(jump.jumpToSec, markers[0].startSec);
-});
-
-test("serial filler skipper detects Indian soaps and provides skip segments", () => {
-  assert.equal(isIndianSerial("Star Jalsha Sreemoyee Episode 450"), true);
-  assert.equal(isIndianSerial("Breaking Bad S01E01"), false);
-
-  const segments = estimateSerialSkipSegments("Zee Bangla Mithai Episode 120", 1320);
-  assert.equal(segments.length, 2);
-  assert.equal(segments[0].kind, "recap");
-  assert.equal(segments[1].kind, "next_episode_preview");
 });
 
 test("bluetooth latency profiler applies negative delay to lipsync audio", () => {

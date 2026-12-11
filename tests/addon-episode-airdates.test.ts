@@ -133,6 +133,7 @@ function nativeAdjacent(meta: Meta): { prev: PlayEpisode | null; next: PlayEpiso
       "@/views/library/local-tab/show-group": {},
       "@/lib/download/downloads-store": {},
       "@/lib/download/player-src": {},
+      "@/lib/player/zero-wait-binge": { consumePreloadedNextStream: () => null },
     },
     "\nexports.addonVideoAdjacent = addonVideoAdjacent;",
   );

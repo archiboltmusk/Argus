@@ -48,6 +48,7 @@ import {
   subscribeDialogueEnhancer,
 } from "./audio/neural-dialogue-enhancer";
 import { buildSpatializerFilterString, subscribeSpatializer } from "./binaural-spatializer";
+import { calculateEcoPlaybackProfile, inspectBatteryStatus } from "./eco-battery-optimizer";
 
 export type MpvProbe = {
   available: boolean;
@@ -1374,6 +1375,12 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
             markPlaybackTrace(activeTraceId, "loadfile-accepted");
             await invoke("mpv_restore_media_surface");
             await ensureGeometryTracking(opts);
+            void inspectBatteryStatus().then((bat) => {
+              const eco = calculateEcoPlaybackProfile(bat);
+              if (eco.isEcoActive) {
+                void invoke("mpv_set_property", { name: "scale", value: eco.scale }).catch(() => {});
+              }
+            });
             void addSeedSubtitles(src.subtitles, activeLoadId);
             window.dispatchEvent(new Event("argus:mpv-refresh-geom"));
             return;
@@ -1416,6 +1423,12 @@ export function createMpvBridge(mpvOptions?: MpvOptions): PlayerBridge {
         currentIsLive = nextIsLive;
         currentStartupProfile = nextStartupProfile;
         void addSeedSubtitles(src.subtitles, activeLoadId);
+        void inspectBatteryStatus().then((bat) => {
+          const eco = calculateEcoPlaybackProfile(bat);
+          if (eco.isEcoActive) {
+            void invoke("mpv_set_property", { name: "scale", value: eco.scale }).catch(() => {});
+          }
+        });
         if (opts.embed) {
           await invoke("mpv_set_property", { name: "sub-visibility", value: false }).catch(
             () => {},

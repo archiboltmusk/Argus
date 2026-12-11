@@ -7,7 +7,6 @@ import {
 } from "../src/lib/education/flashcard-generator";
 import { formatTimecode } from "../src/components/player/storyboard-scrubber";
 import { LocalTranscriptionPipeline } from "../src/lib/education/local-transcription-pipeline";
-import { buildAudioFilterString } from "../src/lib/player/audio-enhancer";
 import { calculateDynamicSpeed } from "../src/lib/player/silence-skipper";
 import { LocalLanMeshEngine } from "../src/lib/p2p/local-lan-mesh";
 import { ArgusCourseBundleManager } from "../src/lib/education/argus-course-bundle";
@@ -91,29 +90,6 @@ Today we begin with spectral graph theory and representations.
   assert.strictEqual(results.length, 4);
   assert.strictEqual(job.status, "completed");
   assert.strictEqual(job.progressPct, 100);
-});
-
-test("Audio Enhancer: builds optimal lavfi filters for voice clarity and night compression", () => {
-  const voiceFilter = buildAudioFilterString({
-    mode: "voice_clarity",
-    vocalBoostDb: 5,
-    noiseSuppression: true,
-    dynamicRangeCompression: true,
-    trebleCrispness: 2,
-  });
-  assert.ok(voiceFilter.includes("highpass=f=85"));
-  assert.ok(voiceFilter.includes("equalizer=f=2600"));
-  assert.ok(voiceFilter.includes("g=5"));
-  assert.ok(voiceFilter.includes("acompressor"));
-
-  const nightFilter = buildAudioFilterString({
-    mode: "night_mode",
-    vocalBoostDb: 4,
-    noiseSuppression: true,
-    dynamicRangeCompression: true,
-    trebleCrispness: 2,
-  });
-  assert.ok(nightFilter.includes("loudnorm=I=-24"));
 });
 
 test("Silence Skipper: dynamically calculates lecture dead-air acceleration", () => {

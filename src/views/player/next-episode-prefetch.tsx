@@ -10,7 +10,8 @@ import { buildEpisodePipelineInput } from "@/lib/streams/episode-pipeline-input"
 import { parseStream } from "@/lib/streams/parser/parser-stream";
 import { isPluginAddon } from "@/lib/streams/plugins";
 import { probeTopStreams } from "@/lib/streams/top-stream-prober";
-import { prepareCachedDebridStreams } from "@/lib/debrid/playback-preparation";
+import { getPreparedDebridLink, prepareCachedDebridStreams } from "@/lib/debrid/playback-preparation";
+import { storePreloadedNextStream } from "@/lib/player/zero-wait-binge";
 import type { PlayEpisode } from "@/lib/view";
 import { useAddons } from "@/views/play-picker/use-addons";
 import { useAnimeAltTitles } from "@/views/play-picker/use-anime-alt-titles";
@@ -112,9 +113,27 @@ export function NextEpisodePrefetch({
         if (!top) return;
         if (top.url) {
           await probeTopStreams([top], 1, ac.signal);
+          if (!ac.signal.aborted) {
+            storePreloadedNextStream(meta.id, nextEpisode, top);
+          }
         } else if (debrids.length > 0) {
           const hint = { season: nextEpisode.season ?? null, episode: nextEpisode.episode ?? null };
-          await prepareCachedDebridStreams([parseStream(top)], debrids, hint, ac.signal);
+          const parsed = parseStream(top);
+          await prepareCachedDebridStreams([parsed], debrids, hint, ac.signal);
+          if (ac.signal.aborted) return;
+          for (const debrid of debrids) {
+            const link = await getPreparedDebridLink(parsed, debrid, hint, ac.signal);
+            if (link?.url) {
+              storePreloadedNextStream(meta.id, nextEpisode, {
+                ...parsed,
+                url: link.url,
+                behaviorHints: link.headers
+                  ? { ...parsed.behaviorHints, proxyHeaders: { request: link.headers } }
+                  : parsed.behaviorHints,
+              });
+              break;
+            }
+          }
         }
       })()
         .catch(() => {})
