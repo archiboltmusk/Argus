@@ -90,6 +90,8 @@
     streamPicker: null,
     activePlayback: null,
     isResolvingStreams: false,
+    initialHeroFocused: true,
+    pageSpec: null,
     statusMessage: ""
   };
 
@@ -170,16 +172,18 @@
     var style = document.createElement("style");
     style.id = "argus-mac-tv-styles";
     style.textContent = [
-      "body { margin: 0; background: var(--argus-bg-canvas, #0E0F12); color: var(--argus-text-primary, #F6F7FA); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif; overflow: hidden; }",
-      "#argus-tv-root { padding: var(--argus-tv-safe-v, 27px) var(--argus-tv-safe-h, 48px); height: 100vh; box-sizing: border-box; overflow-y: auto; }",
-      ".tv-glass-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 24px; margin-bottom: 24px; border-radius: 999px; background: var(--argus-bg-surface, #16171B); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); }",
+      ":root { --argus-bg-canvas: #050507; --argus-bg-surface: #0D0E14; --argus-bg-elevated: #151722; --argus-bg-elevated-high: #1F2230; --argus-accent-brand: #7C6AEF; --argus-accent-white: #FFFFFF; --argus-border-subtle: rgba(255,255,255,0.08); --argus-focus-ring: #FFFFFF; }",
+      "body { margin: 0; background: var(--argus-bg-canvas, #050507); color: var(--argus-text-primary, #F6F7FA); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif; overflow: hidden; }",
+      "#argus-tv-root { padding: var(--argus-tv-safe-v, 27px) var(--argus-tv-safe-h, 48px); height: 100vh; box-sizing: border-box; overflow-y: auto; background: radial-gradient(circle at 18% -10%, rgba(124,106,239,0.16), transparent 52%), var(--argus-bg-canvas, #050507); }",
+      ".tv-glass-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 24px; margin-bottom: 24px; border-radius: 999px; background: rgba(13,14,20,0.9); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); }",
       ".tv-brand { font-size: 26px; font-weight: 800; color: var(--argus-accent-white, #FFFFFF); letter-spacing: 0.12em; }",
       ".tv-nav-pills { display: flex; gap: 8px; align-items: center; }",
-      ".tv-nav-pill { background: transparent; color: var(--argus-text-secondary, #B5B8C0); border: 1px solid transparent; border-radius: 999px; padding: 8px 18px; font-size: 15px; font-weight: 600; cursor: pointer; }",
-      ".tv-nav-pill.is-active { background: var(--argus-accent-white, #FFFFFF); color: #0E0F12; border-color: transparent; font-weight: 700; }",
+      ".tv-nav-pill { display: inline-flex; align-items: center; gap: 8px; background: transparent; color: var(--argus-text-secondary, #B5B8C0); border: 1px solid transparent; border-radius: 999px; padding: 8px 18px; font-size: 15px; font-weight: 600; cursor: pointer; }",
+      ".tv-nav-pill.is-active { background: var(--argus-accent-white, #FFFFFF); color: #050507; border-color: transparent; font-weight: 700; }",
       ".tv-nav-pill:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); transform: scale(1.04); }",
+      ".tv-icon { width: 16px; height: 16px; display: inline-block; vertical-align: middle; flex-shrink: 0; }",
       ".tv-search-wrap { display: flex; gap: 10px; align-items: center; flex: 1; max-width: 440px; }",
-      ".tv-search-input { flex: 1; background: var(--argus-bg-elevated, #1F2128); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); color: var(--argus-text-primary, #F6F7FA); border-radius: 999px; padding: 8px 16px; font-size: 16px; }",
+      ".tv-search-input { flex: 1; background: var(--argus-bg-elevated, #151722); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); color: var(--argus-text-primary, #F6F7FA); border-radius: 999px; padding: 8px 16px; font-size: 16px; }",
       ".tv-search-input:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); }",
       ".tv-status { font-size: 16px; color: var(--argus-text-secondary, #B5B8C0); }",
       ".tv-hero { position: relative; height: var(--argus-tv-hero-height, 560px); border-radius: var(--argus-tv-glass-radius, 22px); overflow: hidden; margin-bottom: 36px; border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); background: var(--argus-bg-surface, #16171B); }",
@@ -208,9 +212,9 @@
       ".tv-card-progress-bar { height: 100%; background: var(--argus-accent-crimson, #F43F5E); }",
       ".tv-card-rating { position: absolute; top: 10px; right: 10px; background: rgba(14,15,18,0.85); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); color: #F5C518; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }",
       ".tv-card-title { display: block; padding: 10px 12px; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-      ".tv-btn { background: var(--argus-bg-elevated, #1F2128); color: var(--argus-text-primary, #F6F7FA); border: 2px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); border-radius: 999px; padding: 12px 24px; font-size: 18px; font-weight: 600; cursor: pointer; }",
+      ".tv-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--argus-bg-elevated, #151722); color: var(--argus-text-primary, #F6F7FA); border: 2px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); border-radius: 999px; padding: 12px 24px; font-size: 18px; font-weight: 600; cursor: pointer; }",
       ".tv-btn:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); transform: scale(1.04); }",
-      ".tv-btn-primary { background: var(--argus-accent-white, #FFFFFF); color: #0E0F12; border-color: transparent; font-weight: 700; }",
+      ".tv-btn-primary { background: var(--argus-accent-white, #FFFFFF); color: #050507; border-color: transparent; font-weight: 700; }",
       ".tv-btn-primary:focus { background: var(--argus-accent-white, #FFFFFF); color: #0E0F12; border-color: var(--argus-accent-crimson, #F43F5E); }",
       ".tv-btn-crimson { background: var(--argus-accent-crimson, #F43F5E); color: #FFFFFF; border-color: transparent; font-weight: 700; }",
       ".tv-btn-watchlisted { color: var(--argus-accent-white, #FFFFFF); border-color: var(--argus-accent-white, #FFFFFF); }",
@@ -267,11 +271,36 @@
       ".tv-splash-conn { font-size: 12px; letter-spacing: 0.35em; color: #B5B8C0; }",
       "@keyframes tvPulse { 0%, 100% { opacity: 0.65; transform: scale(0.95); } 50% { opacity: 1; transform: scale(1.06); } }",
       ".tv-picker-hero { padding: 22px; border-radius: 18px; background: #16171B; border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 12px; }",
-      ".tv-mode-pills { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #16171B; border: 1px solid rgba(255,255,255,0.08); }",
+      ".tv-mode-pills { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #0D0E14; border: 1px solid rgba(255,255,255,0.08); }",
       ".tv-mode-pill { border: none; background: transparent; color: #B5B8C0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }",
-      ".tv-mode-pill.is-active { background: #F43F5E; color: #FFFFFF; }"
+      ".tv-mode-pill.is-active { background: #7C6AEF; color: #FFFFFF; }"
     ].join("\n");
     document.head.appendChild(style);
+  }
+
+  function tvIcon(symbolId) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "tv-icon");
+    svg.setAttribute("aria-hidden", "true");
+    var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "./shared/icons.svg#" + symbolId);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function fetchCompanionPageSpec() {
+    if (!state.companionUrl) return Promise.resolve(null);
+    var base = state.companionUrl.replace(/\/+$/, "");
+    return fetch(base + "/api/page-spec/home")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (spec) {
+        if (spec && Array.isArray(spec.sections)) {
+          state.pageSpec = spec;
+          render();
+        }
+        return spec;
+      })
+      .catch(function () { return null; });
   }
 
   function ensurePlayerHud() {
@@ -1271,25 +1300,25 @@
     homePill.className = "tv-nav-pill" + (state.activeTab === "home" ? " is-active" : "");
     homePill.dataset.action = "switch-tab";
     homePill.dataset.tab = "home";
-    homePill.textContent = "Home";
+    homePill.append(tvIcon("icon-home"), document.createTextNode("Home"));
 
     var wlPill = document.createElement("button");
     wlPill.className = "tv-nav-pill" + (state.activeTab === "watchlist" ? " is-active" : "");
     wlPill.dataset.action = "switch-tab";
     wlPill.dataset.tab = "watchlist";
-    wlPill.textContent = "Watchlist (" + state.watchlistIds.length + ")";
+    wlPill.append(tvIcon("icon-library"), document.createTextNode("Watchlist (" + state.watchlistIds.length + ")"));
 
     var addonsPill = document.createElement("button");
     addonsPill.className = "tv-nav-pill" + (state.activeTab === "addons" ? " is-active" : "");
     addonsPill.dataset.action = "switch-tab";
     addonsPill.dataset.tab = "addons";
-    addonsPill.textContent = "Addons (" + state.addonUrls.length + ")";
+    addonsPill.append(tvIcon("icon-compass"), document.createTextNode("Addons (" + state.addonUrls.length + ")"));
 
     var settingsPill = document.createElement("button");
     settingsPill.className = "tv-nav-pill" + (state.activeTab === "settings" ? " is-active" : "");
     settingsPill.dataset.action = "switch-tab";
     settingsPill.dataset.tab = "settings";
-    settingsPill.textContent = "Settings";
+    settingsPill.append(tvIcon("icon-settings"), document.createTextNode("Settings"));
 
     navPills.append(homePill, wlPill, addonsPill, settingsPill);
 
@@ -1372,9 +1401,10 @@
       var hBtns = document.createElement("div");
       hBtns.className = "tv-pill-row";
       var inspectBtn = document.createElement("button");
+      inspectBtn.id = "tv-hero-primary-btn";
       inspectBtn.className = "tv-btn tv-btn-primary focusable";
       inspectBtn.dataset.action = "inspect-hero";
-      inspectBtn.textContent = "Details & Play";
+      inspectBtn.append(tvIcon("icon-play"), document.createTextNode("Watch Now"));
 
       var heroWlBtn = document.createElement("button");
       var heroSaved = isWatchlisted(heroItem.id);
@@ -1457,10 +1487,15 @@
       root.appendChild(section);
     });
 
-    var activeCard = root.querySelector('.tv-card[data-row="' + state.focusedRow + '"][data-col="' + state.focusedCol + '"]');
-    if (activeCard && document.activeElement !== el("tv-search-input")) {
-      activeCard.focus();
-      activeCard.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    var heroPrimary = el("tv-hero-primary-btn");
+    if (state.initialHeroFocused && state.activeTab === "home" && heroPrimary && document.activeElement !== el("tv-search-input")) {
+      heroPrimary.focus();
+    } else {
+      var activeCard = root.querySelector('.tv-card[data-row="' + state.focusedRow + '"][data-col="' + state.focusedCol + '"]');
+      if (activeCard && document.activeElement !== el("tv-search-input")) {
+        activeCard.focus();
+        activeCard.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      }
     }
   }
 
@@ -1569,19 +1604,23 @@
     var currentRow = rows[state.focusedRow] || [];
     if (e.key === "ArrowRight") {
       e.preventDefault();
+      state.initialHeroFocused = false;
       state.focusedCol = Math.min(currentRow.length - 1, state.focusedCol + 1);
       render();
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
+      state.initialHeroFocused = false;
       state.focusedCol = Math.max(0, state.focusedCol - 1);
       render();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
+      state.initialHeroFocused = false;
       state.focusedRow = Math.min(rows.length - 1, state.focusedRow + 1);
       state.focusedCol = Math.min((rows[state.focusedRow] || []).length - 1, state.focusedCol);
       render();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      state.initialHeroFocused = false;
       state.focusedRow = Math.max(0, state.focusedRow - 1);
       state.focusedCol = Math.min((rows[state.focusedRow] || []).length - 1, state.focusedCol);
       render();
@@ -1722,6 +1761,7 @@
     state.movies = (res[0].metas || []).slice(0, 18);
     state.series = (res[1].metas || []).slice(0, 18);
     loadAddonManifestsAndCatalogs();
+    fetchCompanionPageSpec();
     render();
   });
 })();

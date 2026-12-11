@@ -698,6 +698,9 @@ private struct ArgusPosterTile: View {
             }
         }
         .padding(.leading, rank != nil ? 10 : 0)
+        #if os(iOS)
+        .hoverEffect(.lift)
+        #endif
     }
 }
 
@@ -1358,8 +1361,10 @@ private struct ArgusTrailerCard: View {
 private struct ArgusHomeView: View {
     let sizeClass: ArgusSizeClass
     @ObservedObject var store: ArgusIOSStore
-    @State private var activeMacPage: ArgusMacPage = .home
-    @State private var activeVertical: String? = nil
+    @Binding var activeMacPage: ArgusMacPage
+    @Binding var activeVertical: String?
+    var onOpenCommandSearch: (() -> Void)? = nil
+    @ObservedObject private var watchTogether = ArgusWatchTogetherService.shared
     @State private var browseSelectedItem: ArgusMediaItem? = nil
     @State private var showAddonStore = false
 
@@ -1389,66 +1394,68 @@ private struct ArgusHomeView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: ArgusTokens.Layout.sectionSpacingTouch) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(browsePages) { page in
-                            let isSelected = activeVertical == nil && activeMacPage == page
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    activeVertical = nil
-                                    activeMacPage = page
+                if sizeClass == .compact {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(browsePages) { page in
+                                let isSelected = activeVertical == nil && activeMacPage == page
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        activeVertical = nil
+                                        activeMacPage = page
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: page.icon)
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Text(page.rawValue)
+                                            .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+                                    }
+                                    .foregroundStyle(isSelected ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        isSelected ? AnyShapeStyle(ArgusTokens.Colors.accentWhite) : AnyShapeStyle(ArgusTokens.Colors.bgSurface),
+                                        in: Capsule()
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(isSelected ? Color.clear : ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+                                    )
                                 }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: page.icon)
-                                        .font(.system(size: 12, weight: .semibold))
-                                    Text(page.rawValue)
-                                        .font(.system(size: 13, weight: isSelected ? .bold : .medium))
-                                }
-                                .foregroundStyle(isSelected ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(
-                                    isSelected ? AnyShapeStyle(ArgusTokens.Colors.accentWhite) : AnyShapeStyle(ArgusTokens.Colors.bgSurface),
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(isSelected ? Color.clear : ArgusTokens.Colors.borderSubtle, lineWidth: 1)
-                                )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                        }
-                        ForEach(verticalTabs, id: \.id) { v in
-                            let isSelected = activeVertical == v.id
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.18)) {
-                                    activeVertical = v.id
+                            ForEach(verticalTabs, id: \.id) { v in
+                                let isSelected = activeVertical == v.id
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        activeVertical = v.id
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: v.icon)
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Text(v.label)
+                                            .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+                                    }
+                                    .foregroundStyle(isSelected ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        isSelected ? AnyShapeStyle(ArgusTokens.Colors.accentWhite) : AnyShapeStyle(ArgusTokens.Colors.bgSurface),
+                                        in: Capsule()
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(isSelected ? Color.clear : ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+                                    )
                                 }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: v.icon)
-                                        .font(.system(size: 12, weight: .semibold))
-                                    Text(v.label)
-                                        .font(.system(size: 13, weight: isSelected ? .bold : .medium))
-                                }
-                                .foregroundStyle(isSelected ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(
-                                    isSelected ? AnyShapeStyle(ArgusTokens.Colors.accentWhite) : AnyShapeStyle(ArgusTokens.Colors.bgSurface),
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(isSelected ? Color.clear : ArgusTokens.Colors.borderSubtle, lineWidth: 1)
-                                )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
                     }
-                    .padding(.horizontal, sizeClass == .compact ? 16 : 28)
-                    .padding(.top, 8)
                 }
 
                 if let activeVertical {
@@ -1499,6 +1506,38 @@ private struct ArgusHomeView: View {
                             .padding(.horizontal, 18)
                             .padding(.vertical, 9)
                             .background(ArgusTokens.Colors.accentAmber, in: Capsule())
+                        }
+                        .padding(16)
+                        .argusGlassSurface(cornerRadius: 18)
+                        .padding(.horizontal, sizeClass == .compact ? 16 : 28)
+                    }
+
+                    if let room = watchTogether.activeRoom {
+                        HStack(spacing: 14) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(ArgusTokens.Colors.accentBrand)
+                                .frame(width: 38, height: 38)
+                                .background(ArgusTokens.Colors.accentBrand.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("WATCH TOGETHER · \(room.code)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .tracking(1.4)
+                                    .foregroundStyle(ArgusTokens.Colors.accentBrand)
+                                Text(room.mediaTitle)
+                                    .font(ArgusTokens.Typography.titleCard.font(for: sizeClass))
+                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                            }
+                            Spacer()
+                            Button("Leave") {
+                                watchTogether.leaveRoom()
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .argusGlassPill()
+                            .buttonStyle(.plain)
                         }
                         .padding(16)
                         .argusGlassSurface(cornerRadius: 18)
@@ -1556,7 +1595,7 @@ private struct ArgusHomeView: View {
             }
             .padding(.bottom, 32)
         }
-        .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+        .background(ArgusThemeBackdrop())
         .navigationDestination(isPresented: Binding(
             get: { browseSelectedItem != nil },
             set: { if !$0 { browseSelectedItem = nil } }
@@ -1583,7 +1622,15 @@ private struct ArgusHomeView: View {
                         .foregroundStyle(ArgusTokens.Colors.textPrimary)
                 }
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    onOpenCommandSearch?()
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                }
+                .keyboardShortcut("k", modifiers: .command)
+
                 Button {
                     Task { await store.loadAll() }
                 } label: {
@@ -1771,7 +1818,7 @@ private struct ArgusLibraryView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(ArgusTokens.Colors.bgCanvas)
                         .frame(maxWidth: .infinity, minHeight: ArgusTokens.Layout.minTouchTarget - 4)
-                        .background(ArgusTokens.Colors.accentAmber, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(ArgusTokens.Colors.accentWhite, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, sizeClass == .compact ? 16 : 28)
@@ -1784,7 +1831,7 @@ private struct ArgusLibraryView: View {
             }
             .padding(.vertical, 20)
         }
-        .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+        .background(ArgusThemeBackdrop())
         .navigationTitle("Library")
     }
 }
@@ -2585,11 +2632,114 @@ private struct ArgusSourcePickerView: View {
     }
 }
 
+private struct ArgusCommandSearchOverlay: View {
+    let sizeClass: ArgusSizeClass
+    @ObservedObject var store: ArgusIOSStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(ArgusTokens.Colors.textMuted)
+                    TextField("Search movies, series, actors…", text: $query)
+                        .textFieldStyle(.plain)
+                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                        .focused($fieldFocused)
+                        .onSubmit {
+                            Task { await store.search(query) }
+                        }
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                            store.searchResults = []
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(ArgusTokens.Colors.textMuted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(ArgusTokens.Colors.bgElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+                )
+                .padding(16)
+
+                ScrollView {
+                    if store.searchResults.isEmpty {
+                        ArgusEmptyStateView(
+                            title: "Quick Search",
+                            systemImage: "command",
+                            message: "Type a title and press Return to search across Cinemeta and installed addons."
+                        )
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(store.searchResults) { item in
+                                NavigationLink {
+                                    ArgusIOSDetailView(item: item, sizeClass: sizeClass, store: store)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ArgusCachedPoster(url: item.poster, maxPixelSize: 160)
+                                            .frame(width: 44, height: 66)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(item.displayTitle)
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                                .lineLimit(1)
+                                            Text([item.displayKind.capitalized, item.releaseInfo].compactMap { $0 }.joined(separator: " · "))
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(ArgusTokens.Colors.textSecondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(ArgusTokens.Colors.textMuted)
+                                    }
+                                    .padding(10)
+                                    .background(ArgusTokens.Colors.bgSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 20)
+                    }
+                }
+            }
+            .background(ArgusThemeBackdrop())
+            .navigationTitle("Command Search")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .onAppear { fieldFocused = true }
+        }
+    }
+}
+
 @main
 struct ArgusIOSApp: App {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var store = ArgusIOSStore()
     @State private var selectedTab: ArgusIOSTab? = .home
+    @State private var activeMacPage: ArgusMacPage = .home
+    @State private var activeVertical: String? = nil
+    @State private var sidebarDestination: String? = "page:Home"
+    @State private var showCommandSearch = false
     @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "argus.onboarding.completed")
 
     private var sizeClass: ArgusSizeClass {
@@ -2600,11 +2750,18 @@ struct ArgusIOSApp: App {
         WindowGroup {
             Group {
                 if sizeClass == .compact {
-                    // Keep the iOS floating pill TabView design
                     TabView(selection: Binding(get: { selectedTab ?? .home }, set: { selectedTab = $0 })) {
-                        NavigationStack { ArgusHomeView(sizeClass: sizeClass, store: store) }
-                            .tabItem { Label(ArgusIOSTab.home.rawValue, systemImage: ArgusIOSTab.home.icon) }
-                            .tag(ArgusIOSTab.home)
+                        NavigationStack {
+                            ArgusHomeView(
+                                sizeClass: sizeClass,
+                                store: store,
+                                activeMacPage: $activeMacPage,
+                                activeVertical: $activeVertical,
+                                onOpenCommandSearch: { showCommandSearch = true }
+                            )
+                        }
+                        .tabItem { Label(ArgusIOSTab.home.rawValue, systemImage: ArgusIOSTab.home.icon) }
+                        .tag(ArgusIOSTab.home)
                         NavigationStack { ArgusSearchView(sizeClass: sizeClass, store: store) }
                             .tabItem { Label(ArgusIOSTab.search.rawValue, systemImage: ArgusIOSTab.search.icon) }
                             .tag(ArgusIOSTab.search)
@@ -2620,26 +2777,72 @@ struct ArgusIOSApp: App {
                     }
                     .tint(ArgusTokens.Colors.accentWhite)
                 } else {
-                    // Keep the iOS floating pill TabView design on iPadOS as well
-                    TabView(selection: Binding(get: { selectedTab ?? .home }, set: { selectedTab = $0 })) {
-                        NavigationStack { ArgusHomeView(sizeClass: sizeClass, store: store) }
-                            .tabItem { Label(ArgusIOSTab.home.rawValue, systemImage: ArgusIOSTab.home.icon) }
-                            .tag(ArgusIOSTab.home)
-                        NavigationStack { ArgusSearchView(sizeClass: sizeClass, store: store) }
-                            .tabItem { Label(ArgusIOSTab.search.rawValue, systemImage: ArgusIOSTab.search.icon) }
-                            .tag(ArgusIOSTab.search)
-                        NavigationStack { ArgusLiveTVView(sizeClass: sizeClass, store: store) }
-                            .tabItem { Label(ArgusIOSTab.liveTV.rawValue, systemImage: ArgusIOSTab.liveTV.icon) }
-                            .tag(ArgusIOSTab.liveTV)
-                        NavigationStack { ArgusLibraryView(sizeClass: sizeClass, store: store) }
-                            .tabItem { Label(ArgusIOSTab.library.rawValue, systemImage: ArgusIOSTab.library.icon) }
-                            .tag(ArgusIOSTab.library)
-                        NavigationStack { ArgusSettingsView() }
-                            .tabItem { Label(ArgusIOSTab.settings.rawValue, systemImage: ArgusIOSTab.settings.icon) }
-                            .tag(ArgusIOSTab.settings)
+                    NavigationSplitView {
+                        List(selection: $sidebarDestination) {
+                            Section("Browse") {
+                                ForEach([ArgusMacPage.home, .discover, .catalogs, .movies, .shows, .anime, .calendar, .liveTV], id: \.self) { page in
+                                    Label(page.rawValue, systemImage: page.icon)
+                                        .tag("page:\(page.rawValue)")
+                                }
+                            }
+                            Section("Library") {
+                                Label("Watchlist", systemImage: "bookmark.fill").tag("watchlist")
+                                Label("Downloads", systemImage: "arrow.down.circle.fill").tag("vertical:downloads")
+                                Label("Playlists", systemImage: "list.bullet.rectangle").tag("vertical:playlists")
+                                Label("Music", systemImage: "music.note").tag("vertical:music")
+                                Label("Manga", systemImage: "book.pages.fill").tag("vertical:manga")
+                                Label("eBooks", systemImage: "books.vertical.fill").tag("vertical:ebooks")
+                                Label("Sports", systemImage: "sportscourt.fill").tag("vertical:sports")
+                            }
+                            Section("System") {
+                                Label("Search", systemImage: "magnifyingglass").tag("search")
+                                Label("Settings", systemImage: "gearshape.fill").tag("settings")
+                            }
+                        }
+                        .listStyle(.sidebar)
+                        .scrollContentBackground(.hidden)
+                        .background(ArgusTokens.Colors.bgSurface)
+                        .navigationTitle("Argus")
+                    } detail: {
+                        NavigationStack {
+                            switch sidebarDestination ?? "page:Home" {
+                            case "page:Live TV":
+                                ArgusLiveTVView(sizeClass: sizeClass, store: store)
+                            case "watchlist":
+                                ArgusLibraryView(sizeClass: sizeClass, store: store)
+                            case "search":
+                                ArgusSearchView(sizeClass: sizeClass, store: store)
+                            case "settings":
+                                ArgusSettingsView()
+                                    .navigationTitle("Settings")
+                            default:
+                                ArgusHomeView(
+                                    sizeClass: sizeClass,
+                                    store: store,
+                                    activeMacPage: $activeMacPage,
+                                    activeVertical: $activeVertical,
+                                    onOpenCommandSearch: { showCommandSearch = true }
+                                )
+                            }
+                        }
                     }
                     .tint(ArgusTokens.Colors.accentWhite)
+                    .onChange(of: sidebarDestination) { _, dest in
+                        guard let dest else { return }
+                        if dest.hasPrefix("page:") {
+                            let name = String(dest.dropFirst(5))
+                            if let page = ArgusMacPage.allCases.first(where: { $0.rawValue == name }) {
+                                activeVertical = nil
+                                activeMacPage = page
+                            }
+                        } else if dest.hasPrefix("vertical:") {
+                            activeVertical = String(dest.dropFirst(9))
+                        }
+                    }
                 }
+            }
+            .sheet(isPresented: $showCommandSearch) {
+                ArgusCommandSearchOverlay(sizeClass: sizeClass, store: store)
             }
             .preferredColorScheme(.dark)
             .task {

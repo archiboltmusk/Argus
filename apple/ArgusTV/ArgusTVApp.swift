@@ -332,6 +332,7 @@ final class ArgusTVStore: ObservableObject {
 private struct ArgusTVHeroSpotlight: View {
     let items: [ArgusMediaItem]
     @ObservedObject var store: ArgusTVStore
+    var initialFocused: FocusState<Bool>.Binding
     @State private var activeIndex = 0
 
     var body: some View {
@@ -408,15 +409,27 @@ private struct ArgusTVHeroSpotlight: View {
                             ArgusTVDetailView(item: item, store: store)
                         } label: {
                             Label("Watch Now", systemImage: "play.fill")
+                                .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(ArgusTokens.Colors.bgCanvas)
+                                .padding(.horizontal, 28)
+                                .padding(.vertical, 14)
+                                .background(ArgusTokens.Colors.accentWhite, in: Capsule())
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(ArgusTokens.Colors.accentWhite)
+                        .buttonStyle(.plain)
+                        .focused(initialFocused)
 
-                        Button(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist") {
+                        Button {
                             store.toggleWatchlist(item.id)
+                        } label: {
+                            Text(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 14)
+                                .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.plain)
                     }
                     .padding(.top, 6)
                 }
@@ -693,7 +706,7 @@ private struct ArgusTVDetailView: View {
                             .lineLimit(4)
                             .frame(maxWidth: 760, alignment: .leading)
 
-                        HStack(spacing: 18) {
+                        HStack(spacing: 16) {
                             if item.displayKind == "movie" || item.streamUrl != nil {
                                 Button {
                                     let title = detail?.name ?? item.displayTitle
@@ -701,34 +714,61 @@ private struct ArgusTVDetailView: View {
                                     Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl, poster: poster) }
                                 } label: {
                                     Label("Play", systemImage: "play.fill")
+                                        .font(.system(size: 20, weight: .semibold))
                                         .foregroundStyle(ArgusTokens.Colors.bgCanvas)
+                                        .padding(.horizontal, 28)
+                                        .padding(.vertical, 14)
+                                        .background(ArgusTokens.Colors.accentWhite, in: Capsule())
                                 }
-                                .buttonStyle(.borderedProminent)
-                                .tint(ArgusTokens.Colors.accentWhite)
+                                .buttonStyle(.plain)
 
                                 if !store.addonUrls.isEmpty {
-                                    Button("Choose Stream") {
+                                    Button {
                                         let title = detail?.name ?? item.displayTitle
                                         let poster = detail?.background ?? item.background ?? detail?.poster ?? item.poster
                                         Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl, forcePicker: true, poster: poster) }
+                                    } label: {
+                                        Text("Choose Stream")
+                                            .font(.system(size: 18, weight: .medium))
+                                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                            .padding(.horizontal, 22)
+                                            .padding(.vertical, 14)
+                                            .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                            .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.plain)
                                 }
                             }
-                            Button(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist") {
+                            Button {
                                 store.toggleWatchlist(item.id)
+                            } label: {
+                                Text(store.watchlistIds.contains(item.id) ? "In Watchlist ✓" : "+ Watchlist")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 14)
+                                    .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.plain)
 
-                            Button("Add to Simkl") {
+                            Button {
                                 Task {
                                     let ok = await ArgusTrackerService.shared.addToSimklWatchlist(imdbId: item.id, mediaType: item.displayKind)
                                     actionFeedback = ok ? "Added to Simkl" : "Set Simkl token in Settings"
                                 }
+                            } label: {
+                                Text("Add to Simkl")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 14)
+                                    .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.plain)
 
-                            Button("Watch Together") {
+                            Button {
                                 Task {
                                     let title = detail?.name ?? item.displayTitle
                                     let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
@@ -737,12 +777,20 @@ private struct ArgusTVDetailView: View {
                                         store.playUrl(best.url, title: title)
                                     }
                                 }
+                            } label: {
+                                Text("Watch Together")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 14)
+                                    .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.plain)
 
                             if item.displayKind == "movie" || item.streamUrl != nil {
                                 let isDownloaded = downloadManager.localPlaybackURL(for: item.id) != nil
-                                Button(isDownloaded ? "Downloaded ✓" : "Download") {
+                                Button {
                                     Task {
                                         let title = detail?.name ?? item.displayTitle
                                         if let direct = item.streamUrl {
@@ -756,8 +804,16 @@ private struct ArgusTVDetailView: View {
                                             }
                                         }
                                     }
+                                } label: {
+                                    Text(isDownloaded ? "Downloaded ✓" : "Download")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .foregroundStyle(isDownloaded ? ArgusTokens.Colors.semanticSuccess : ArgusTokens.Colors.textPrimary)
+                                        .padding(.horizontal, 22)
+                                        .padding(.vertical, 14)
+                                        .background(ArgusTokens.Colors.bgElevated, in: Capsule())
+                                        .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.plain)
                             }
                         }
                         .padding(.top, 8)
@@ -936,7 +992,7 @@ private struct ArgusTVDetailView: View {
         }
         .background(
             ZStack {
-                ArgusTokens.Colors.bgCanvas
+                ArgusThemeBackdrop()
                 if let ambient {
                     RadialGradient(
                         colors: [ambient.primary.opacity(0.28), ambient.secondary.opacity(0.12), .clear],
@@ -999,6 +1055,33 @@ private struct ArgusTVShelf: View {
     }
 }
 
+private enum ArgusTVDiscoverTab: String, CaseIterable, Identifiable {
+    case discover = "Discover"
+    case catalogs = "Catalogs"
+    case movies = "Movies"
+    case shows = "Shows"
+    case anime = "Anime"
+    case calendar = "Calendar"
+    case downloads = "Downloads"
+    case sports = "Sports"
+    case playlists = "Playlists"
+
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .discover: return "safari.fill"
+        case .catalogs: return "square.grid.2x2.fill"
+        case .movies: return "film.fill"
+        case .shows: return "tv.fill"
+        case .anime: return "sparkles"
+        case .calendar: return "calendar"
+        case .downloads: return "arrow.down.circle.fill"
+        case .sports: return "sportscourt.fill"
+        case .playlists: return "list.bullet.rectangle"
+        }
+    }
+}
+
 @main
 struct ArgusTVApp: App {
     @StateObject private var store = ArgusTVStore()
@@ -1007,7 +1090,7 @@ struct ArgusTVApp: App {
     @State private var selectedLiveGroup = "All"
     @FocusState private var initialFocused: Bool
     @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "argus.onboarding.completed")
-    @State private var tvBrowsePage: ArgusMacPage = .discover
+    @State private var tvDiscoverTab: ArgusTVDiscoverTab = .discover
     @State private var tvBrowseItem: ArgusMediaItem? = nil
     @State private var tvShowAddonStore = false
 
@@ -1048,11 +1131,10 @@ struct ArgusTVApp: App {
                                 Spacer()
                                 Button("Refresh") { Task { await store.loadAll() } }
                                     .buttonStyle(.bordered)
-                                    .focused($initialFocused)
                             }
 
                             if !heroPool.isEmpty {
-                                ArgusTVHeroSpotlight(items: heroPool, store: store)
+                                ArgusTVHeroSpotlight(items: heroPool, store: store, initialFocused: $initialFocused)
                             }
 
                             if let handoff = store.pendingHandoff {
@@ -1101,7 +1183,7 @@ struct ArgusTVApp: App {
                         .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
                         .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                    .background(ArgusThemeBackdrop())
                 }
                 .tabItem { Label("Home", systemImage: "house.fill") }
 
@@ -1110,22 +1192,26 @@ struct ArgusTVApp: App {
                         VStack(alignment: .leading, spacing: 24) {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 12) {
-                                    ForEach([ArgusMacPage.discover, .catalogs, .movies, .shows, .anime, .calendar], id: \.self) { page in
-                                        let active = tvBrowsePage == page
+                                    ForEach(ArgusTVDiscoverTab.allCases) { tab in
+                                        let active = tvDiscoverTab == tab
                                         Button {
-                                            tvBrowsePage = page
+                                            tvDiscoverTab = tab
                                         } label: {
-                                            Label(page.rawValue, systemImage: page.icon)
+                                            Label(tab.rawValue, systemImage: tab.icon)
+                                                .font(.system(size: 18, weight: active ? .bold : .medium))
                                                 .foregroundStyle(active ? ArgusTokens.Colors.bgCanvas : ArgusTokens.Colors.textPrimary)
+                                                .padding(.horizontal, 20)
+                                                .padding(.vertical, 10)
+                                                .background(active ? ArgusTokens.Colors.accentWhite : ArgusTokens.Colors.bgElevated, in: Capsule())
+                                                .overlay(Capsule().strokeBorder(active ? Color.clear : ArgusTokens.Colors.borderSubtle, lineWidth: 1))
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .tint(active ? ArgusTokens.Colors.accentWhite : ArgusTokens.Colors.bgElevated)
+                                        .buttonStyle(.plain)
                                     }
                                 }
                                 .padding(.vertical, 4)
                             }
 
-                            switch tvBrowsePage {
+                            switch tvDiscoverTab {
                             case .discover:
                                 ArgusDiscoverView { item in tvBrowseItem = item }
                             case .catalogs:
@@ -1142,19 +1228,20 @@ struct ArgusTVApp: App {
                                 ArgusAnimePageView { item in tvBrowseItem = item }
                             case .calendar:
                                 ArgusCalendarView { item in tvBrowseItem = item }
-                            default:
-                                EmptyView()
+                            case .downloads:
+                                ArgusDownloadsView { dl, localUrl in
+                                    store.playUrl(localUrl.absoluteString, title: dl.title)
+                                }
+                            case .sports:
+                                ArgusSportsPageView()
+                            case .playlists:
+                                ArgusPlaylistsPageView(onPlayItem: { item in tvBrowseItem = item })
                             }
-                            ArgusDownloadsView { dl, localUrl in
-                                store.playUrl(localUrl.absoluteString, title: dl.title)
-                            }
-                            ArgusSportsPageView()
-                            ArgusPlaylistsPageView(onPlayItem: { item in tvBrowseItem = item })
                         }
                         .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
                         .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                    .background(ArgusThemeBackdrop())
                     .navigationDestination(item: $tvBrowseItem) { item in
                         ArgusTVDetailView(item: item, store: store)
                     }
