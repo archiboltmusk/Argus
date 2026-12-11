@@ -49,6 +49,68 @@ sealed class PageSectionNode {
         val items: List<MediaCardNode>
     ) : PageSectionNode()
 
+    data class Grid(
+        val id: String,
+        val title: String,
+        val items: List<MediaCardNode>
+    ) : PageSectionNode()
+
+    data class DetailHeader(
+        val id: String,
+        val title: String,
+        val metaLine: String,
+        val synopsis: String,
+        val primaryCta: String
+    ) : PageSectionNode()
+
+    data class TrackList(
+        val id: String,
+        val title: String,
+        val trackTitles: List<String>
+    ) : PageSectionNode()
+
+    data class ReaderCanvas(
+        val id: String,
+        val title: String,
+        val chapterLabel: String,
+        val toneMode: String,
+        val preloadPercent: Int
+    ) : PageSectionNode()
+
+    data class PlayerSurface(
+        val id: String,
+        val title: String,
+        val engineLabel: String,
+        val subOffsetMs: Int,
+        val introSkipReady: Boolean
+    ) : PageSectionNode()
+
+    data class DownloadQueue(
+        val id: String,
+        val usedGb: Float,
+        val quotaGb: Float,
+        val items: List<MediaCardNode>
+    ) : PageSectionNode()
+
+    data class ProfileGrid(
+        val id: String,
+        val activeProfileId: String,
+        val items: List<MediaCardNode>
+    ) : PageSectionNode()
+
+    data class SettingsGroup(
+        val id: String,
+        val title: String,
+        val rows: List<Pair<String, String>>
+    ) : PageSectionNode()
+
+    data class DevicePairCard(
+        val id: String,
+        val title: String,
+        val pairCode: String,
+        val lanHost: String
+    ) : PageSectionNode()
+
     data class Notice(
         val id: String,
         val title: String,
@@ -56,11 +118,14 @@ sealed class PageSectionNode {
     ) : PageSectionNode()
 }
 
+data class NavItemNode(val pageId: String, val label: String, val icon: String, val primaryBar: Boolean)
+
 data class PageSpecModel(
     val pageId: String,
     val title: String,
     val sizeClass: ArgusSizeClass,
     val safeInset: SafeInsetSpec,
+    val navItems: List<NavItemNode> = emptyList(),
     val sections: List<PageSectionNode>
 )
 
@@ -98,6 +163,15 @@ fun ArgusPageSpecScreen(
             when (section) {
                 is PageSectionNode.Hero -> section.id
                 is PageSectionNode.Rail -> section.id
+                is PageSectionNode.Grid -> section.id
+                is PageSectionNode.DetailHeader -> section.id
+                is PageSectionNode.TrackList -> section.id
+                is PageSectionNode.ReaderCanvas -> section.id
+                is PageSectionNode.PlayerSurface -> section.id
+                is PageSectionNode.DownloadQueue -> section.id
+                is PageSectionNode.ProfileGrid -> section.id
+                is PageSectionNode.SettingsGroup -> section.id
+                is PageSectionNode.DevicePairCard -> section.id
                 is PageSectionNode.Notice -> section.id
             }
         }) { section ->
@@ -217,6 +291,39 @@ fun ArgusPageSpecScreen(
                             text = section.message,
                             color = ArgusGeneratedTokens.Colors.textSecondary
                         )
+                    }
+                }
+
+                is PageSectionNode.Grid,
+                is PageSectionNode.DetailHeader,
+                is PageSectionNode.TrackList,
+                is PageSectionNode.ReaderCanvas,
+                is PageSectionNode.PlayerSurface,
+                is PageSectionNode.DownloadQueue,
+                is PageSectionNode.ProfileGrid,
+                is PageSectionNode.SettingsGroup,
+                is PageSectionNode.DevicePairCard -> {
+                    val label = when (section) {
+                        is PageSectionNode.Grid -> section.title
+                        is PageSectionNode.DetailHeader -> section.title
+                        is PageSectionNode.TrackList -> section.title
+                        is PageSectionNode.ReaderCanvas -> "${section.title} · ${section.chapterLabel}"
+                        is PageSectionNode.PlayerSurface -> "${section.title} · ${section.engineLabel}"
+                        is PageSectionNode.DownloadQueue -> "Downloads (${section.usedGb} / ${section.quotaGb} GB)"
+                        is PageSectionNode.ProfileGrid -> "Profiles (${section.activeProfileId})"
+                        is PageSectionNode.SettingsGroup -> section.title
+                        is PageSectionNode.DevicePairCard -> "${section.title} (${section.pairCode})"
+                        else -> spec.title
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(ArgusGeneratedTokens.Layout.posterCornerRadiusTouch))
+                            .background(ArgusGeneratedTokens.Colors.bgSurface)
+                            .border(1.dp, ArgusGeneratedTokens.Colors.borderSubtle, RoundedCornerShape(ArgusGeneratedTokens.Layout.posterCornerRadiusTouch))
+                            .padding(16.dp)
+                    ) {
+                        Text(text = label, color = ArgusGeneratedTokens.Colors.textPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

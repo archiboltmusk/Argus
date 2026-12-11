@@ -226,3 +226,41 @@ pub extern "C" fn argus_store_import_sync_json(
         Err(_) => -4,
     }
 }
+
+#[no_mangle]
+pub extern "C" fn argus_spec_version() -> *mut c_char {
+    string_to_c(argus_spec::CONTRACT_VERSION.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn argus_build_page_json(
+    page_id_json: *const c_char,
+    platform_json: *const c_char,
+    width_dp: u32,
+) -> *mut c_char {
+    let page_raw = cstr_to_str(page_id_json).unwrap_or("\"home\"");
+    let plat_raw = cstr_to_str(platform_json).unwrap_or("\"android_phone\"");
+    let page_id: argus_spec::pages::PageId =
+        serde_json::from_str(page_raw).unwrap_or(argus_spec::pages::PageId::Home);
+    let platform: argus_spec::TargetPlatform =
+        serde_json::from_str(plat_raw).unwrap_or(argus_spec::TargetPlatform::AndroidPhone);
+    let spec = argus_spec::pages::build_skeleton_page(page_id, platform, width_dp);
+    string_to_c(serde_json::to_string(&spec).unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}")))
+}
+
+#[no_mangle]
+pub extern "C" fn argus_resolve_mkv_route_json(
+    platform_json: *const c_char,
+    probe_json: *const c_char,
+) -> *mut c_char {
+    let plat_raw = cstr_to_str(platform_json).unwrap_or("\"android_phone\"");
+    let probe_raw = cstr_to_str(probe_json).unwrap_or("{}");
+    let platform: argus_spec::TargetPlatform =
+        serde_json::from_str(plat_raw).unwrap_or(argus_spec::TargetPlatform::AndroidPhone);
+    let probe: argus_spec::mkv::MkvProbe = match serde_json::from_str(probe_raw) {
+        Ok(p) => p,
+        Err(e) => return string_to_c(format!("{{\"error\":\"{e}\"}}")),
+    };
+    let route = argus_spec::mkv::resolve_mkv_route(platform, &probe);
+    string_to_c(serde_json::to_string(&route).unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}")))
+}

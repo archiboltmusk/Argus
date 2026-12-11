@@ -27,6 +27,22 @@ pub fn argus_core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+#[wasm_bindgen(js_name = buildPageSpec)]
+pub fn build_page_spec_js(page_id: JsValue, platform: JsValue, width_dp: u32) -> Result<JsValue, JsValue> {
+    let page: argus_spec::pages::PageId = serde_wasm_bindgen::from_value(page_id).map_err(to_js_err)?;
+    let plat: argus_spec::TargetPlatform = serde_wasm_bindgen::from_value(platform).map_err(to_js_err)?;
+    let spec = argus_spec::pages::build_skeleton_page(page, plat, width_dp);
+    serde_wasm_bindgen::to_value(&spec).map_err(to_js_err)
+}
+
+#[wasm_bindgen(js_name = resolveMkvRoute)]
+pub fn resolve_mkv_route_js(platform: JsValue, probe: JsValue) -> Result<JsValue, JsValue> {
+    let plat: argus_spec::TargetPlatform = serde_wasm_bindgen::from_value(platform).map_err(to_js_err)?;
+    let probe: argus_spec::mkv::MkvProbe = serde_wasm_bindgen::from_value(probe).map_err(to_js_err)?;
+    let route = argus_spec::mkv::resolve_mkv_route(plat, &probe);
+    serde_wasm_bindgen::to_value(&route).map_err(to_js_err)
+}
+
 #[wasm_bindgen(start)]
 pub fn _start() {}
 

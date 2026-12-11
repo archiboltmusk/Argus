@@ -4,10 +4,18 @@ on:
   push:
     paths:
       - "argus-core/**"
+      - "argus-spec/**"
+      - "argus-ffi/**"
+      - "design-tokens/**"
+      - "scripts/generate-tokens.mjs"
       - ".github/workflows/argus-core.yml"
   pull_request:
     paths:
       - "argus-core/**"
+      - "argus-spec/**"
+      - "argus-ffi/**"
+      - "design-tokens/**"
+      - "scripts/generate-tokens.mjs"
       - ".github/workflows/argus-core.yml"
 
 permissions:
@@ -71,3 +79,25 @@ jobs:
         with:
           tool: wasm-pack
       - run: wasm-pack build --target bundler --out-dir pkg
+
+  unification-gate:
+    name: argus-spec & token-drift gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify zero token drift
+        run: |
+          node scripts/generate-tokens.mjs
+          git diff --exit-code design-tokens/ unification/generated/ smart-tv/shared/argus-tokens.css smart-tv/shared/argus-tokens.js
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Test argus-spec & argus-ffi
+        run: |
+          cargo test --manifest-path argus-spec/Cargo.toml
+          cargo check --manifest-path argus-ffi/Cargo.toml

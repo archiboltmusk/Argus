@@ -21,15 +21,41 @@ public struct ArgusMediaCardSwift: Identifiable, Codable {
 public enum ArgusPageSectionSwift: Identifiable {
     case hero(id: String, title: String, subtitle: String, primaryCta: String)
     case rail(id: String, title: String, items: [ArgusMediaCardSwift])
+    case grid(id: String, title: String, items: [ArgusMediaCardSwift])
+    case detailHeader(id: String, title: String, metaLine: String, synopsis: String, primaryCta: String)
+    case trackList(id: String, title: String, tracks: [String])
+    case readerCanvas(id: String, title: String, chapterLabel: String, toneMode: String, preloadPercent: Int)
+    case playerSurface(id: String, title: String, engineLabel: String, subOffsetMs: Int, introSkipReady: Bool)
+    case downloadQueue(id: String, usedGb: Double, quotaGb: Double, items: [ArgusMediaCardSwift])
+    case profileGrid(id: String, activeProfileId: String, items: [ArgusMediaCardSwift])
+    case settingsGroup(id: String, title: String, rows: [(String, String)])
+    case devicePairCard(id: String, title: String, pairCode: String, lanHost: String)
     case notice(id: String, title: String, message: String)
 
     public var id: String {
         switch self {
         case .hero(let id, _, _, _): return id
         case .rail(let id, _, _): return id
+        case .grid(let id, _, _): return id
+        case .detailHeader(let id, _, _, _, _): return id
+        case .trackList(let id, _, _): return id
+        case .readerCanvas(let id, _, _, _, _): return id
+        case .playerSurface(let id, _, _, _, _): return id
+        case .downloadQueue(let id, _, _, _): return id
+        case .profileGrid(let id, _, _): return id
+        case .settingsGroup(let id, _, _): return id
+        case .devicePairCard(let id, _, _, _): return id
         case .notice(let id, _, _): return id
         }
     }
+}
+
+public struct ArgusNavItemSwift: Identifiable {
+    public let pageId: String
+    public let label: String
+    public let icon: String
+    public let primaryBar: Bool
+    public var id: String { pageId }
 }
 
 public struct ArgusPageSpecSwift {
@@ -37,6 +63,7 @@ public struct ArgusPageSpecSwift {
     public let title: String
     public let sizeClass: ArgusSizeClassSwift
     public let safeInset: ArgusSafeInsetSwift
+    public let navItems: [ArgusNavItemSwift]
     public let sections: [ArgusPageSectionSwift]
 }
 
@@ -138,6 +165,39 @@ public struct ArgusPageSpecView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color(red: 0.082, green: 0.090, blue: 0.133))
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    case .grid(_, let title, _),
+                         .detailHeader(_, let title, _, _, _),
+                         .trackList(_, let title, _),
+                         .readerCanvas(_, let title, _, _, _),
+                         .playerSurface(_, let title, _, _, _),
+                         .settingsGroup(_, let title, _),
+                         .devicePairCard(_, let title, _, _):
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title).font(.headline).foregroundStyle(Color.white)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(red: 0.051, green: 0.055, blue: 0.078))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    case .downloadQueue(_, let usedGb, let quotaGb, _):
+                        Text("Downloads: \(String(format: "%.1f", usedGb)) / \(String(format: "%.1f", quotaGb)) GB")
+                            .font(.headline)
+                            .foregroundStyle(Color.white)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(red: 0.051, green: 0.055, blue: 0.078))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    case .profileGrid(_, let activeProfileId, _):
+                        Text("Active Profile: \(activeProfileId)")
+                            .font(.headline)
+                            .foregroundStyle(Color.white)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(red: 0.051, green: 0.055, blue: 0.078))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
             }

@@ -148,11 +148,15 @@ async function startRemuxSession(sessionId, session) {
   } else {
     args.push("-map", "0:v:0?", "-map", "0:a:0?");
   }
+  const audioCodec = session.audioTranscode ? (session.audioCodec === "eac3" ? "eac3" : "aac") : "copy";
+  args.push("-c:v", "copy", "-c:a", audioCodec);
+  if (session.audioTranscode) {
+    args.push("-b:a", audioCodec === "eac3" ? "384k" : "192k", "-ac", audioCodec === "eac3" ? "6" : "2");
+  }
+  if (session.forceCfr) {
+    args.push("-fps_mode", "cfr");
+  }
   args.push(
-    "-c:v",
-    "copy",
-    "-c:a",
-    "copy",
     "-hls_time",
     "4",
     "-hls_segment_type",
@@ -412,6 +416,9 @@ const server = http.createServer(async (req, res) => {
       const sessionId = randomUUID();
       const transcode = Boolean(body.transcode);
       const remuxFmp4 = Boolean(body.remuxFmp4);
+      const audioTranscode = Boolean(body.audioTranscode);
+      const audioCodec = body.audioCodec === "eac3" ? "eac3" : "aac";
+      const forceCfr = Boolean(body.forceCfr);
       const fallbackUrls = Array.isArray(body.fallbackUrls)
         ? body.fallbackUrls.map((u) => validateTarget(u))
         : [];
@@ -424,6 +431,9 @@ const server = http.createServer(async (req, res) => {
           body.fallbackHeaders && typeof body.fallbackHeaders === "object" ? body.fallbackHeaders : {},
         transcode,
         remuxFmp4,
+        audioTranscode,
+        audioCodec,
+        forceCfr,
         createdAt: Date.now(),
         remuxDir: null,
         remuxProcess: null,
@@ -636,6 +646,9 @@ const server = http.createServer(async (req, res) => {
       const infoHash = typeof body.infoHash === "string" ? body.infoHash.trim() : "";
       const remuxFmp4 = Boolean(body.remuxFmp4);
       const transcode = Boolean(body.transcode);
+      const audioTranscode = Boolean(body.audioTranscode);
+      const audioCodec = body.audioCodec === "eac3" ? "eac3" : "aac";
+      const forceCfr = Boolean(body.forceCfr);
       if (rawUrl) {
         const validated = validateTarget(rawUrl);
         if (!remuxFmp4 && !transcode) {
@@ -652,6 +665,9 @@ const server = http.createServer(async (req, res) => {
           fallbackHeaders: {},
           transcode,
           remuxFmp4,
+          audioTranscode,
+          audioCodec,
+          forceCfr,
           createdAt: Date.now(),
           remuxDir: null,
           remuxProcess: null,
