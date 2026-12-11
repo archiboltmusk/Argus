@@ -190,11 +190,9 @@ export function MusicConnectionRow({
             </strong>
             <span className="text-[11px] text-ink-muted">
               {t(
-                isGatedMusicSource(connection.id) && !musicSourceAllowed(connection.id)
-                  ? "music.consent.needed"
-                  : connection.anonymous && connection.status === "connected"
-                    ? "music.connections.statusAvailable"
-                    : STATUS_LABEL[connection.status],
+                connection.anonymous && connection.status === "connected"
+                  ? "music.connections.statusAvailable"
+                  : STATUS_LABEL[connection.status],
               )}
             </span>
           </span>
@@ -413,31 +411,14 @@ function RowAction({
   if (connection.status === "unavailable") return <span />;
   if (isGatedMusicSource(connection.id)) {
     const allowed = musicSourceAllowed(connection.id);
-    // Anonymous sources (YouTube, SoundCloud) have no account to sign into, so the consent
-    // switch is also their on/off control. Account-based sources keep their normal action.
     if (connection.anonymous) {
       return (
         <button
           type="button"
-          onClick={() =>
-            allowed
-              ? setMusicSourceEnabled(connection.id as GatedMusicSource, false)
-              : requestMusicSourceConsent(undefined, connection.id as GatedMusicSource)
-          }
+          onClick={() => setMusicSourceEnabled(connection.id as GatedMusicSource, !allowed)}
           className={allowed ? SECONDARY_BUTTON : PRIMARY_BUTTON}
         >
-          {t(allowed ? "music.consent.turnOff" : "music.consent.review")}
-        </button>
-      );
-    }
-    if (!allowed) {
-      return (
-        <button
-          type="button"
-          onClick={() => requestMusicSourceConsent(undefined, connection.id as GatedMusicSource)}
-          className={PRIMARY_BUTTON}
-        >
-          {t("music.consent.review")}
+          {allowed ? t("music.consent.turnOff") : "Enable"}
         </button>
       );
     }

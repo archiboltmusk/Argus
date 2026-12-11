@@ -255,8 +255,8 @@ function nextWarmTarget(): MusicTrack | undefined {
 }
 
 function warmNextTrack(): void {
-  // Let foreground playback settle before spending any requests on a neighbour.
-  if (state.currentTime < 3 || getMusicSpeakerState().active || nextTrackWarmup.isSuspended())
+  // Pre-warm as soon as foreground playback starts so next-track switches are instant.
+  if (state.currentTime < 0.5 || getMusicSpeakerState().active || nextTrackWarmup.isSuspended())
     return;
   const target = nextWarmTarget();
   if (!target || target.mediaKind === "video") return;
@@ -265,16 +265,12 @@ function warmNextTrack(): void {
     (target.connectorId === "catalog" && !target.playbackUrl) ||
     !musicPlaybackSourceAllowed(target) ||
     shouldResolvePreferredSource(target, preferred, false, false);
-  // Only warm YouTube audio; short-lived SoundCloud URLs and Spotify's own
-  // preload mechanism need different timing. Never resolve raw catalog IDs.
-  if ((resolve ? preferred || state.current?.connectorId : target.connectorId) !== "youtube")
-    return;
   const key = `${activeProfile}:${queueTrackKey(target)}:${target.connectorId}:${target.id}:${preferred}`;
   const current = () => {
     const next = nextWarmTarget();
     return (
       !!next &&
-      state.currentTime >= 3 &&
+      state.currentTime >= 0.5 &&
       !getMusicSpeakerState().active &&
       key ===
         `${activeProfile}:${queueTrackKey(next)}:${next.connectorId}:${next.id}:${readMusicPreference("harbor.music.preferred-source.v1") || "youtube"}`
@@ -283,7 +279,7 @@ function warmNextTrack(): void {
   void nextTrackWarmup.run(key, current, async (stillCurrent) => {
     let playable = target;
     if (resolve) {
-      const candidates = (await sourcesFor(target, PRELOAD_TTL_MS, false, "youtube")).filter(
+      const candidates = (await sourcesFor(target, PRELOAD_TTL_MS, false, preferred)).filter(
         (candidate) => candidate.health !== "offline" && candidate.track.connectorId !== "catalog",
       );
       if (!stillCurrent()) return false;
@@ -296,12 +292,7 @@ function warmNextTrack(): void {
       if (!match) return false;
       playable = match.track;
     }
-    if (
-      !stillCurrent() ||
-      playable.connectorId !== "youtube" ||
-      !musicPlaybackSourceAllowed(playable)
-    )
-      return false;
+    if (!stillCurrent() || !musicPlaybackSourceAllowed(playable)) return false;
     return musicInvoke<boolean>("music_prewarm_track", { track: playable });
   });
 }

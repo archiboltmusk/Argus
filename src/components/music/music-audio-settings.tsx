@@ -679,7 +679,7 @@ function SpeedSection({
           label={t("music.speed.speed")}
           value={draft.speed}
           min={0.5}
-          max={1.6}
+          max={2.0}
           step={0.01}
           readout={`${draft.speed.toFixed(2)}×`}
           onChange={(speed) => live({ speed })}
@@ -801,6 +801,7 @@ function BitChordSettingsCards({
 }) {
   const appearance = useMusicAppearance();
   const autoplay = usePlaylistAutoplay();
+  const { settings, update } = useSettings();
   useLyricsProviderVersion();
   const [provider, setProvider] = useState<string>(getSelectedLyricsProvider);
   const [lyricsModalOpen, setLyricsModalOpen] = useState(false);
@@ -831,11 +832,32 @@ function BitChordSettingsCards({
 
           <div className="bitchord-row">
             <div className="bitchord-row-copy">
-              <strong>Crossfade</strong>
+              <strong>Audio Quality Ceiling</strong>
+              <span>Maximum stream bitrate requested from supported sources.</span>
+            </div>
+            <Dropdown
+              value={draft.qualityCeiling}
+              ariaLabel="Audio Quality Ceiling"
+              className="bitchord-pill-select"
+              onChange={(value) =>
+                live({ qualityCeiling: value as MusicAudioSettingsValue["qualityCeiling"] })
+              }
+              options={[
+                { value: "low", label: "Low · 64 kbps" },
+                { value: "medium", label: "Medium · 171 kbps" },
+                { value: "high", label: "High · 320 kbps" },
+                { value: "lossless", label: "Lossless · FLAC" },
+              ]}
+            />
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Transition Mode</strong>
             </div>
             <Dropdown
               value={draft.automixEnabled ? "automix" : "crossfade"}
-              ariaLabel="Crossfade"
+              ariaLabel="Transition Mode"
               className="bitchord-pill-select"
               onChange={(value) => live({ automixEnabled: value === "automix" })}
               options={[
@@ -843,6 +865,28 @@ function BitChordSettingsCards({
                 { value: "crossfade", label: "Crossfade" },
               ]}
             />
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Crossfade Duration</strong>
+              <span>Overlap tracks smoothly between 0 and 12 seconds.</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={12}
+                step={0.5}
+                value={draft.crossfadeSeconds}
+                aria-label="Crossfade Duration"
+                className="harbor-slider w-28"
+                onChange={(e) => live({ crossfadeSeconds: Number(e.target.value) })}
+              />
+              <span className="w-10 text-end font-mono text-xs text-ink-muted">
+                {draft.crossfadeSeconds === 0 ? "Off" : `${draft.crossfadeSeconds}s`}
+              </span>
+            </div>
           </div>
 
           <div className="bitchord-row">
@@ -859,6 +903,68 @@ function BitChordSettingsCards({
                 label: `Up to ${bars} bars`,
               }))}
             />
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Skip Silence</strong>
+              <span>Trim dead air at the start and end of tracks.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.skipSilence}
+              aria-label="Skip Silence"
+              className="bitchord-switch"
+              data-on={draft.skipSilence ? "1" : undefined}
+              onClick={() => live({ skipSilence: !draft.skipSilence })}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Peak Limiter</strong>
+              <span>Prevent clipping when EQ or volume boost pushes peaks above 0 dBFS.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.peakLimiter}
+              aria-label="Peak Limiter"
+              className="bitchord-switch"
+              data-on={draft.peakLimiter ? "1" : undefined}
+              onClick={() => live({ peakLimiter: !draft.peakLimiter })}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
+          </div>
+
+          <div className="bitchord-row">
+            <div className="bitchord-row-copy">
+              <strong>Discord Rich Presence</strong>
+              <span>Share what you&apos;re listening to on your Discord profile.</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.discordRichPresence && settings.discordMusicPresence}
+              aria-label="Discord Rich Presence"
+              className="bitchord-switch"
+              data-on={
+                settings.discordRichPresence && settings.discordMusicPresence ? "1" : undefined
+              }
+              onClick={() => {
+                const next = !(settings.discordRichPresence && settings.discordMusicPresence);
+                update({
+                  discordRichPresence: next || settings.discordRichPresence,
+                  discordMusicPresence: next,
+                });
+              }}
+            >
+              <span className="bitchord-switch-thumb" />
+            </button>
           </div>
 
           <div className="bitchord-row">

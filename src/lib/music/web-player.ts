@@ -87,11 +87,14 @@ function extractYouTubeId(track: MusicTrack): string | null {
 
 class WebMusicPlayerEngine {
   private audio: HTMLAudioElement | null = null;
+  private preloadAudio: HTMLAudioElement | null = null;
+  private preloadedUrl: string | null = null;
   private audioCtx: AudioContext | null = null;
   private preampNode: GainNode | null = null;
   private eqNodes: BiquadFilterNode[] = [];
   private automixGainNode: GainNode | null = null;
   private automixLowShelf: BiquadFilterNode | null = null;
+  private peakLimiterNode: DynamicsCompressorNode | null = null;
   private audioGraphAttached = false;
 
   private ytPlayer: YTPlayer | null = null;
@@ -104,6 +107,10 @@ class WebMusicPlayerEngine {
   private volume = 0.82;
   private paused = false;
   private playGeneration = 0;
+  private peakLimiterEnabled = true;
+  private crossfadeSeconds = 0;
+  private keepPitch = false;
+  private playbackSpeed = 1;
 
   private ensureAudioElement(): HTMLAudioElement {
     if (this.audio) return this.audio;
@@ -226,6 +233,12 @@ class WebMusicPlayerEngine {
       automixLow.gain.value = 0;
       const automixGain = ctx.createGain();
       automixGain.gain.value = 1;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = this.peakLimiterEnabled ? -1.5 : 0;
+      limiter.knee.value = 6;
+      limiter.ratio.value = this.peakLimiterEnabled ? 12 : 1;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.15;
 
       let chain: AudioNode = source;
       chain.connect(preamp);
@@ -236,11 +249,13 @@ class WebMusicPlayerEngine {
       }
       chain.connect(automixLow);
       automixLow.connect(automixGain);
-      automixGain.connect(ctx.destination);
+      automixGain.connect(limiter);
+      limiter.connect(ctx.destination);
       this.preampNode = preamp;
       this.eqNodes = filters;
       this.automixLowShelf = automixLow;
       this.automixGainNode = automixGain;
+      this.peakLimiterNode = limiter;
       this.audioGraphAttached = true;
     } catch {
       /* Fallback to direct HTMLAudioElement output */
@@ -286,8 +301,20 @@ class WebMusicPlayerEngine {
   }
 
   public applyAudioSettings(settings: MusicAudioSettingsValue): void {
+    this.playbackSpeed = settings.speed || 1;
+    this.keepPitch = settings.keepPitch === true;
+    this.peakLimiterEnabled = settings.peakLimiter !== false;
+    this.crossfadeSeconds = settings.crossfadeSeconds ?? 0;
     if (this.audio) {
-      this.audio.playbackRate = settings.speed || 1;
+      this.audio.playbackRate = this.playbackSpeed;
+      if ("preservesPitch" in this.audio) {
+        this.audio.preservesPitch = this.keepPitch;
+      }
+    }
+    if (this.peakLimiterNode) {
+      const active = this.peakLimiterEnabled && !settings.dspBypass;
+      this.peakLimiterNode.threshold.value = active ? -1.5 : 0;
+      this.peakLimiterNode.ratio.value = active ? 12 : 1;
     }
     if (!this.audioGraphAttached || !this.preampNode) return;
     const bypass = settings.dspBypass;
@@ -298,6 +325,39 @@ class WebMusicPlayerEngine {
       const db = !bypass && settings.eqEnabled ? (settings.eqBands[idx] ?? 0) * strength : 0;
       node.gain.value = db;
     });
+  }
+
+  public setCrossfade(seconds: number): void {
+    this.crossfadeSeconds = Math.max(0, Math.min(12, seconds));
+  }
+
+  public getCrossfade(): number {
+    return this.crossfadeSeconds;
+  }
+
+  public async prewarm(track: MusicTrack): Promise<boolean> {
+    const directUrl = track.playbackUrl?.trim();
+    if (directUrl && /^https?:\/\//i.test(directUrl)) {
+      if (this.preloadedUrl === directUrl && this.preloadAudio) return true;
+      try {
+        const pre = this.preloadAudio ?? new Audio();
+        pre.preload = "auto";
+        pre.crossOrigin = "anonymous";
+        pre.src = directUrl;
+        pre.load();
+        this.preloadAudio = pre;
+        this.preloadedUrl = directUrl;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    const ytId = extractYouTubeId(track);
+    if (ytId) {
+      await this.loadYouTubeApi().catch(() => {});
+      return true;
+    }
+    return false;
   }
 
   private loadYouTubeApi(): Promise<void> {
@@ -479,6 +539,10 @@ class WebMusicPlayerEngine {
       const el = this.ensureAudioElement();
       el.crossOrigin = "anonymous";
       el.volume = Math.max(0, Math.min(1, this.volume));
+      el.playbackRate = this.playbackSpeed;
+      if ("preservesPitch" in el) {
+        el.preservesPitch = this.keepPitch;
+      }
       el.src = directUrl;
       this.attachAudioGraph(el);
       if (this.audioCtx?.state === "suspended") {

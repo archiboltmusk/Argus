@@ -21,6 +21,7 @@ const SOURCE_LABEL: Record<string, string> = {
   tidal: "Tidal",
   apple: "Apple Music",
   applemusic: "Apple Music",
+  jiosaavn: "JioSaavn",
   harbor: "Harbor",
 };
 

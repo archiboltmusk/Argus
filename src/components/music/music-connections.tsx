@@ -8,19 +8,25 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Captions, ChevronLeft, Music2 } from "@/components/icons/music-icons";
+import { ChevronLeft, Plus, Server, X } from "@/components/icons/music-icons";
 import {
   errorText,
   MusicConnectionRow,
+  PRIMARY_BUTTON,
   SECONDARY_BUTTON,
 } from "@/components/music/music-connections/connection-row";
 import { useT } from "@/lib/i18n";
-import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
-import { setNeteaseLyricsEnabled } from "@/lib/music/lyrics-provider-settings";
 import { loadConnections } from "@/lib/music/catalog";
 import { hydrateMusicSourceConsent } from "@/lib/music/source-consent";
+import {
+  isJioSaavnEnabled,
+  loadMusicSourceAddons,
+  saveMusicSourceAddons,
+  setJioSaavnEnabled,
+  testAddonConnection,
+  type MusicSourceAddon,
+} from "@/lib/music/source-addons";
 import type { MusicConnection, MusicConnectionKind } from "@/lib/music/types";
-import { MusicSourceConsent } from "./music-source-consent";
 
 const GROUPS: Array<{ kind: MusicConnectionKind; label: string }> = [
   { kind: "local", label: "music.connections.local" },
@@ -150,7 +156,6 @@ export function MusicConnectionsProvider({
   return (
     <MusicConnectionsContext.Provider value={value}>
       {children}
-      {active && <MusicSourceConsent />}
     </MusicConnectionsContext.Provider>
   );
 }
@@ -168,11 +173,51 @@ export function useMusicConnections(): MusicConnectionsContextValue {
 export function MusicConnections({ focusId, onClose }: { focusId?: string; onClose?: () => void }) {
   const t = useT();
   const { connections, status, error, connected, reload, apply } = useMusicConnections();
-  const neteaseLyrics = useNeteaseLyricsEnabled();
+  const [addons, setAddons] = useState<MusicSourceAddon[]>(loadMusicSourceAddons);
+  const [jioSaavn, setJioSaavn] = useState<boolean>(isJioSaavnEnabled);
+  const [addingAddon, setAddingAddon] = useState(false);
+  const [addonName, setAddonName] = useState("");
+  const [addonUrl, setAddonUrl] = useState("");
+  const [addonLossless, setAddonLossless] = useState(true);
+  const [probeStatus, setProbeStatus] = useState<Record<string, string>>({});
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (onClose || focusId) heading.current?.focus({ preventScroll: true });
   }, [focusId, onClose]);
+
+  const updateAddons = (next: MusicSourceAddon[]) => {
+    setAddons(next);
+    saveMusicSourceAddons(next);
+    reload();
+  };
+
+  const addCustomAddon = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = addonName.trim();
+    const baseUrl = addonUrl.trim().replace(/\/+$/, "");
+    if (!name || !/^https?:\/\//i.test(baseUrl)) return;
+    const entry: MusicSourceAddon = {
+      id: `${Date.now()}`,
+      name,
+      baseUrl,
+      enabled: true,
+      supportsLossless: addonLossless,
+    };
+    updateAddons([entry, ...addons]);
+    setAddonName("");
+    setAddonUrl("");
+    setAddonLossless(true);
+    setAddingAddon(false);
+  };
+
+  const runProbe = async (addon: MusicSourceAddon) => {
+    setProbeStatus((prev) => ({ ...prev, [addon.id]: "Testing..." }));
+    const res = await testAddonConnection(addon.baseUrl);
+    setProbeStatus((prev) => ({
+      ...prev,
+      [addon.id]: res.ok ? `Healthy · ${res.latencyMs}ms` : "Unreachable",
+    }));
+  };
 
   const groups = GROUPS.map((group) => ({
     ...group,
@@ -213,66 +258,165 @@ export function MusicConnections({ focusId, onClose }: { focusId?: string; onClo
       </header>
 
       <div className="flex min-h-40 flex-col gap-7 pb-5">
-        <details className="text-[13px] leading-relaxed text-ink-muted">
-          <summary className="w-fit cursor-pointer text-ink">{t("music.legal.title")}</summary>
-          <p className="mt-3">{t("music.legal.services")}</p>
-          <p className="mt-3">{t("music.legal.saving")}</p>
-          <p className="mt-3">{t("music.legal.data")}</p>
-        </details>
         <section>
-          <h3 className="text-lg font-semibold text-ink">{t("music.lyrics.providers")}</h3>
-          <div className="mt-3 overflow-hidden rounded-lg bg-surface">
-            <div className="grid min-h-20 grid-cols-[40px_minmax(0,1fr)] items-center gap-4 border-b border-edge-soft px-5 py-4">
-              <span className="grid size-10 place-items-center rounded-xl bg-raised text-ink-muted">
-                <Captions size={24} aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                  <strong className="text-[14px] font-semibold text-ink">LRCLIB</strong>
-                  <span className="text-[11px] text-ink-muted">{t("music.lyrics.primary")}</span>
-                </span>
-                <span className="mt-1 block text-[13px] leading-5 text-ink-muted">
-                  {t("music.lyrics.primaryHelp")}
-                </span>
-              </span>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-lg font-semibold text-ink">Custom Addon Servers</h3>
             <button
               type="button"
-              role="switch"
-              aria-label={t("music.lyrics.neteaseToggle")}
-              aria-checked={neteaseLyrics}
-              onClick={() => setNeteaseLyricsEnabled(!neteaseLyrics)}
-              className="grid min-h-24 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 text-start outline-none transition-colors hover:bg-elevated/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent motion-reduce:transition-none max-[560px]:grid-cols-[36px_minmax(0,1fr)_auto] max-[560px]:gap-3 max-[560px]:px-4"
+              onClick={() => setAddingAddon((v) => !v)}
+              className={SECONDARY_BUTTON}
             >
-              <span className="grid size-10 place-items-center rounded-xl bg-[#d81f26] text-white max-[560px]:size-9">
-                <Music2 size={25} aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
+              <Plus size={15} aria-hidden="true" />
+              {addingAddon ? "Cancel" : "Add server"}
+            </button>
+          </div>
+          {addingAddon && (
+            <form
+              onSubmit={addCustomAddon}
+              className="mt-3 grid gap-3 rounded-lg border border-edge-soft bg-surface p-4"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-ink-subtle">
+                    Server Name
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={addonName}
+                    onChange={(e) => setAddonName(e.currentTarget.value)}
+                    placeholder="Lossless Streamer"
+                    className="mt-1.5 h-10 w-full rounded-md border border-edge bg-canvas px-3 text-[13px] text-ink"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-ink-subtle">
+                    Endpoint URL
+                  </span>
+                  <input
+                    type="url"
+                    required
+                    value={addonUrl}
+                    onChange={(e) => setAddonUrl(e.currentTarget.value)}
+                    placeholder="https://stream.example.com"
+                    className="mt-1.5 h-10 w-full rounded-md border border-edge bg-canvas px-3 text-[13px] text-ink"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-[13px] text-ink-muted">
+                  <input
+                    type="checkbox"
+                    checked={addonLossless}
+                    onChange={(e) => setAddonLossless(e.currentTarget.checked)}
+                  />
+                  Supports FLAC / Lossless audio
+                </label>
+                <button type="submit" className={PRIMARY_BUTTON}>
+                  Save server
+                </button>
+              </div>
+            </form>
+          )}
+          <div className="mt-3 overflow-hidden rounded-lg bg-surface">
+            {addons.length === 0 ? (
+              <div className="flex items-center gap-3 px-5 py-4 text-[13px] text-ink-muted">
+                <Server size={18} aria-hidden="true" />
+                <span>
+                  No custom addon servers configured. Add an HTTPS stream server for lossless
+                  fallback.
+                </span>
+              </div>
+            ) : (
+              <ul>
+                {addons.map((addon) => (
+                  <li
+                    key={addon.id}
+                    className="flex flex-wrap items-center justify-between gap-4 border-b border-edge-soft px-5 py-4 last:border-b-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`size-2 shrink-0 rounded-full ${addon.enabled ? "bg-accent" : "bg-ink-subtle"}`}
+                          aria-hidden="true"
+                        />
+                        <strong className="truncate text-[14px] font-semibold text-ink">
+                          {addon.name}
+                        </strong>
+                        {addon.supportsLossless && (
+                          <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                            FLAC
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-[12px] text-ink-muted">
+                        {addon.baseUrl}
+                        {probeStatus[addon.id] ? ` · ${probeStatus[addon.id]}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void runProbe(addon)}
+                        className={SECONDARY_BUTTON}
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateAddons(
+                            addons.map((a) =>
+                              a.id === addon.id ? { ...a, enabled: !a.enabled } : a,
+                            ),
+                          )
+                        }
+                        className={addon.enabled ? SECONDARY_BUTTON : PRIMARY_BUTTON}
+                      >
+                        {addon.enabled ? "Disable" : "Enable"}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${addon.name}`}
+                        onClick={() => updateAddons(addons.filter((a) => a.id !== addon.id))}
+                        className="grid size-9 place-items-center rounded-full text-ink-subtle hover:bg-elevated hover:text-danger"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex items-center justify-between gap-4 border-t border-edge-soft px-5 py-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
                   <span
-                    className={`size-2 shrink-0 rounded-full ${neteaseLyrics ? "bg-accent" : "bg-ink-subtle"}`}
+                    className={`size-2 shrink-0 rounded-full ${jioSaavn ? "bg-accent" : "bg-ink-subtle"}`}
                     aria-hidden="true"
                   />
-                  <strong className="text-[14px] font-semibold text-ink">
-                    NetEase Cloud Music
-                  </strong>
-                  <span className="text-[11px] text-ink-muted">{t("music.lyrics.fallback")}</span>
-                </span>
-                <span className="mt-1 block text-[13px] leading-5 text-ink-muted">
-                  {t("music.lyrics.neteaseHelp")}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center" aria-hidden="true">
-                <span
-                  className={`relative block h-6 w-10 rounded-full transition-colors motion-reduce:transition-none ${neteaseLyrics ? "bg-ink" : "bg-edge"}`}
-                >
-                  <span
-                    className={`absolute start-[3px] top-[3px] size-[18px] rounded-full bg-canvas shadow-sm transition-transform duration-200 motion-reduce:transition-none ${neteaseLyrics ? "translate-x-4 rtl:-translate-x-4" : "translate-x-0"}`}
-                  />
-                </span>
-              </span>
-            </button>
+                  <strong className="text-[14px] font-semibold text-ink">JioSaavn</strong>
+                  <span className="text-[11px] text-ink-muted">High-bitrate catalog</span>
+                </div>
+                <p className="mt-1 text-[12px] text-ink-muted">
+                  Include JioSaavn metadata and stream resolution when available.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={jioSaavn}
+                aria-label="JioSaavn"
+                onClick={() => {
+                  const next = !jioSaavn;
+                  setJioSaavn(next);
+                  setJioSaavnEnabled(next);
+                }}
+                className={jioSaavn ? SECONDARY_BUTTON : PRIMARY_BUTTON}
+              >
+                {jioSaavn ? "Enabled" : "Enable"}
+              </button>
+            </div>
           </div>
         </section>
         {status === "loading" && (

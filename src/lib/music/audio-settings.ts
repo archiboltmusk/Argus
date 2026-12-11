@@ -37,6 +37,10 @@ export type MusicAudioSettingsValue = {
   cellularQualityCeiling: "lossless" | "high" | "medium";
   automixEnabled: boolean;
   automixMaxBars: number;
+  qualityCeiling: "low" | "medium" | "high" | "lossless";
+  crossfadeSeconds: number;
+  skipSilence: boolean;
+  peakLimiter: boolean;
 };
 export type MusicAudioDevice = { name: string; description: string };
 export const DEFAULT_MUSIC_AUDIO: MusicAudioSettingsValue = {
@@ -67,6 +71,10 @@ export const DEFAULT_MUSIC_AUDIO: MusicAudioSettingsValue = {
   cellularQualityCeiling: "high",
   automixEnabled: true,
   automixMaxBars: 16,
+  qualityCeiling: "lossless",
+  crossfadeSeconds: 0,
+  skipSilence: false,
+  peakLimiter: true,
 };
 
 // eslint-disable-next-line no-control-regex
@@ -89,7 +97,7 @@ export function normalizeMusicAudio(
     eqStrength: clampNumber(value?.eqStrength, 0, 1, 1),
     preampDb: clampNumber(value?.preampDb, -60, 12, 0),
     crossfeed: clampNumber(value?.crossfeed, 0, 1, 0),
-    speed: clampNumber(value?.speed, 0.5, 1.6, 1),
+    speed: clampNumber(value?.speed, 0.5, 2.0, 1),
     keepPitch: value?.keepPitch === true,
     reverb: clampNumber(value?.reverb, 0, 1, 0),
     pitch: clampNumber(value?.pitch, -12, 12, 0),
@@ -111,6 +119,15 @@ export function normalizeMusicAudio(
         : "high",
     automixEnabled: value?.automixEnabled !== false,
     automixMaxBars: Math.round(clampNumber(value?.automixMaxBars, 2, 16, 16)),
+    qualityCeiling:
+      value?.qualityCeiling === "low" ||
+      value?.qualityCeiling === "medium" ||
+      value?.qualityCeiling === "high"
+        ? value.qualityCeiling
+        : "lossless",
+    crossfadeSeconds: Math.round(clampNumber(value?.crossfadeSeconds, 0, 12, 0) * 2) / 2,
+    skipSilence: value?.skipSilence === true,
+    peakLimiter: value?.peakLimiter !== false,
     eqEnabled: value?.eqEnabled === true,
     eqBands: MUSIC_EQ_FREQUENCIES.map((_, i) =>
       Number.isFinite(value?.eqBands?.[i]) ? Math.max(-12, Math.min(12, value!.eqBands![i])) : 0,

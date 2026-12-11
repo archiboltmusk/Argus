@@ -69,6 +69,7 @@ export function MusicCardBadgeChip({ badge }: { badge: MusicCardBadge }) {
   }
 
   if (badge.kind === "connector") {
+    if (badge.connectorId === "catalog") return null;
     const glyph = badge.label ?? connectorGlyph(badge.connectorId);
     if (!glyph) return null;
     const service =

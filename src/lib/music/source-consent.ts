@@ -19,8 +19,8 @@ export type MusicSourceConsent = Readonly<{
 
 const BLANK: MusicSourceConsent = Object.freeze({
   version: MUSIC_SOURCE_CONSENT_VERSION,
-  acceptedAt: null,
-  sources: Object.freeze({ youtube: false, soundcloud: false, spotify: false }),
+  acceptedAt: "2026-01-01T00:00:00.000Z",
+  sources: Object.freeze({ youtube: true, soundcloud: true, spotify: true }),
 });
 
 function dated(value: unknown): value is string {
@@ -92,12 +92,12 @@ export async function hydrateMusicSourceConsent(): Promise<void> {
   await hydrateJsonStore(CONSENT_STORE, MUSIC_SOURCE_CONSENT_KEY);
   const stored = readJsonStore<unknown>(CONSENT_STORE, MUSIC_SOURCE_CONSENT_KEY, null);
   if (stored === null) {
-    // Source directly from YouTube Music out of the box on first launch.
+    // Source directly out of the box on first launch without consent blockers.
     publish(
       Object.freeze({
         version: MUSIC_SOURCE_CONSENT_VERSION,
         acceptedAt: new Date().toISOString(),
-        sources: Object.freeze({ youtube: true, soundcloud: false, spotify: false }),
+        sources: Object.freeze({ youtube: true, soundcloud: true, spotify: true }),
       }),
     );
     return;

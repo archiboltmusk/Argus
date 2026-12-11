@@ -3,6 +3,7 @@ import { readMusicPreference, writeMusicPreference } from "./preferences";
 import type { MusicAudioQuality, MusicSourceCandidate, MusicTrack } from "./types";
 
 const ADDONS_KEY = "harbor.music.source-addons.v1";
+const JIOSAAVN_ENABLED_KEY = "harbor.music.jiosaavn.enabled.v1";
 
 export type MusicSourceAddon = {
   id: string;
@@ -17,6 +18,14 @@ export type AddonStreamResult = {
   quality: MusicAudioQuality;
 };
 
+export function isJioSaavnEnabled(): boolean {
+  return readMusicPreference(JIOSAAVN_ENABLED_KEY) !== "0";
+}
+
+export function setJioSaavnEnabled(enabled: boolean): void {
+  writeMusicPreference(JIOSAAVN_ENABLED_KEY, enabled ? "1" : "0");
+}
+
 export function loadMusicSourceAddons(): MusicSourceAddon[] {
   try {
     const raw = readMusicPreference(ADDONS_KEY);
@@ -30,6 +39,31 @@ export function loadMusicSourceAddons(): MusicSourceAddon[] {
 
 export function saveMusicSourceAddons(addons: MusicSourceAddon[]): void {
   writeMusicPreference(ADDONS_KEY, JSON.stringify(addons));
+}
+
+export async function testAddonConnection(
+  baseUrl: string,
+): Promise<{ ok: boolean; latencyMs: number }> {
+  const clean = baseUrl.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(clean)) return { ok: false, latencyMs: 0 };
+  const started = performance.now();
+  try {
+    const res = await safeFetch(`${clean}/health`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (res.ok) return { ok: true, latencyMs: Math.round(performance.now() - started) };
+    const probe = await safeFetch(`${clean}/stream?title=test&artist=test`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(6_000),
+    });
+    return {
+      ok: probe.status < 500,
+      latencyMs: Math.round(performance.now() - started),
+    };
+  } catch {
+    return { ok: false, latencyMs: Math.round(performance.now() - started) };
+  }
 }
 
 export async function resolveAddonStream(

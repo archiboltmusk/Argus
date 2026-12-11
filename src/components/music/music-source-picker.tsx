@@ -30,7 +30,6 @@ import { MusicServiceLogo } from "./music-service-logo";
 import { pushBackHandler } from "@/lib/back-intercept";
 import { requestMusicExplore } from "@/lib/music/navigation";
 import { MusicSourcePopover } from "./music-source-popover";
-import { MusicSourcePossible } from "./music-source-possible";
 
 const SOURCE_KEY = "harbor.music.preferred-source.v1";
 type PlaybackReady = (track: MusicTrack, queue: MusicTrack[]) => void;
@@ -502,13 +501,6 @@ export function MusicSourcePicker({
           <div className="grid min-h-28 place-items-center px-6 text-center text-xs text-ink-muted">
             {t("music.source.none")}
           </div>
-        )}
-        {!loading && !error && (
-          <MusicSourcePossible
-            track={request.track}
-            covered={candidates.map((candidate) => candidate.connectorId).join(",")}
-            onPick={(found) => start(found, found.connectorId)}
-          />
         )}
         {error && (
           <div className="m-2 rounded-md border border-danger/30 bg-danger/5 px-4 py-3 text-xs text-danger">

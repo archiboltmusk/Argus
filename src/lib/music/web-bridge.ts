@@ -30,7 +30,7 @@ import {
 } from "./web-catalog";
 import { webMusicPlayer } from "./web-player";
 import { searchDeezerTracks, importDeezerPlaylist } from "./deezer";
-import { resolveLosslessAddonCandidates } from "./source-addons";
+import { loadMusicSourceAddons, resolveLosslessAddonCandidates } from "./source-addons";
 import { getListenBrainzStatusSync, submitListenBrainz } from "./listenbrainz";
 import { getDetectedExtensionId } from "./extension-bridge";
 
@@ -62,7 +62,20 @@ function writeJson(key: string, value: unknown): void {
 }
 
 function webHealth(): MusicConnectorHealth[] {
+  const addons = loadMusicSourceAddons()
+    .filter((a) => a.enabled)
+    .map(
+      (a): MusicConnectorHealth => ({
+        id: `addon:${a.id}`,
+        name: a.name,
+        health: "healthy",
+        searchable: false,
+        playable: true,
+        scrobbler: false,
+      }),
+    );
   return [
+    ...addons,
     {
       id: "catalog",
       name: "iTunes Catalog",
@@ -83,6 +96,16 @@ function webHealth(): MusicConnectorHealth[] {
 }
 
 function webConnections(): MusicConnection[] {
+  const addonConnections: MusicConnection[] = loadMusicSourceAddons().map((a) => ({
+    id: `addon:${a.id}`,
+    name: a.name,
+    kind: "server",
+    status: a.enabled ? "connected" : "disconnected",
+    detail: a.supportsLossless ? `${a.baseUrl} · Lossless` : a.baseUrl,
+    capabilities: ["play"],
+    needs: [],
+    anonymous: true,
+  }));
   return [
     {
       id: "catalog",
@@ -104,6 +127,7 @@ function webConnections(): MusicConnection[] {
       needs: [],
       anonymous: true,
     },
+    ...addonConnections,
     {
       id: "spotify",
       name: "Spotify",
@@ -651,7 +675,11 @@ export async function webMusicInvoke<T>(
       return [] as T;
 
     case "music_deck_crossfade_get":
-      return 0 as T;
+      return webMusicPlayer.getCrossfade() as T;
+
+    case "music_deck_crossfade_set":
+      webMusicPlayer.setCrossfade(Number(args.seconds ?? 0));
+      return webMusicPlayer.getCrossfade() as T;
 
     case "music_fx_get":
       return { kind: "off", depth: 0.5, beats: 0.5, bpm: 120 } as T;
@@ -678,7 +706,7 @@ export async function webMusicInvoke<T>(
       return { items: [], nextCursor: null } as T;
 
     case "music_prewarm_track":
-      return false as T;
+      return (await webMusicPlayer.prewarm(args.track as MusicTrack)) as T;
 
     case "music_playback_diagnostics":
       return "Web playback mode (browser audio)" as T;
