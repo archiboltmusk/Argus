@@ -29,6 +29,10 @@ import {
   type ITunesSearchResponse,
 } from "./web-catalog";
 import { webMusicPlayer } from "./web-player";
+import { searchDeezerTracks, importDeezerPlaylist } from "./deezer";
+import { resolveLosslessAddonCandidates } from "./source-addons";
+import { getListenBrainzStatusSync, submitListenBrainz } from "./listenbrainz";
+import { getDetectedExtensionId } from "./extension-bridge";
 
 const ITUNES_BASE = "https://itunes.apple.com";
 const WEB_LIKED_KEY = "argus.web.music.liked.v1";
@@ -104,9 +108,22 @@ function webConnections(): MusicConnection[] {
       id: "spotify",
       name: "Spotify",
       kind: "streaming",
-      status: "unavailable",
-      detail: "Desktop app required for native Spotify playback",
+      status: getDetectedExtensionId() ? "connected" : "unavailable",
+      detail: getDetectedExtensionId()
+        ? "Connected via BitChord browser extension bridge"
+        : "Desktop app or companion extension required",
       capabilities: ["browse", "play"],
+      needs: [],
+    },
+    {
+      id: "listenbrainz",
+      name: "ListenBrainz",
+      kind: "scrobbler",
+      status: getListenBrainzStatusSync().connected ? "connected" : "disconnected",
+      detail: getListenBrainzStatusSync().username
+        ? `Signed in as ${getListenBrainzStatusSync().username}`
+        : "Open-source scrobbling",
+      capabilities: ["scrobble"],
       needs: [],
     },
     {
@@ -196,7 +213,20 @@ export async function webMusicInvoke<T>(
     case "music_search": {
       const query = String(args.query ?? "");
       const limit = Number(args.limit ?? 24);
-      return (await searchItunesSongs(query, limit)) as T;
+      const [itunesHits, deezerHits] = await Promise.all([
+        searchItunesSongs(query, limit).catch(() => []),
+        searchDeezerTracks(query, Math.min(10, limit)).catch(() => []),
+      ]);
+      const seen = new Set(itunesHits.map((t) => `${t.artist.toLowerCase()}|${t.title.toLowerCase()}`));
+      const merged = [...itunesHits];
+      for (const d of deezerHits) {
+        const key = `${d.artist.toLowerCase()}|${d.title.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(d);
+        }
+      }
+      return merged.slice(0, limit) as T;
     }
 
     case "music_search_typed": {
@@ -209,6 +239,8 @@ export async function webMusicInvoke<T>(
       const track = args.track as MusicTrack | undefined;
       if (!track) return [] as T;
       const candidates: MusicSourceCandidate[] = [];
+      const addonCandidates = await resolveLosslessAddonCandidates(track).catch(() => []);
+      candidates.push(...addonCandidates);
       if (track.playbackUrl) {
         candidates.push({
           connectorId: track.connectorId || "catalog",
@@ -571,6 +603,7 @@ export async function webMusicInvoke<T>(
       const track = args.track as MusicTrack;
       const volume = typeof args.volume === "number" ? args.volume : undefined;
       await webMusicPlayer.play(track, volume);
+      void submitListenBrainz(track, "playing_now");
       return undefined as T;
     }
 
@@ -595,16 +628,24 @@ export async function webMusicInvoke<T>(
 
     case "music_spotify_status":
       return {
-        connected: false,
-        playbackReady: false,
-        playbackLinked: false,
-        browsingReady: false,
+        connected: Boolean(getDetectedExtensionId()),
+        playbackReady: Boolean(getDetectedExtensionId()),
+        playbackLinked: Boolean(getDetectedExtensionId()),
+        browsingReady: Boolean(getDetectedExtensionId()),
         ownAppBrowsing: false,
         premium: false,
       } satisfies SpotifyStatus as T;
 
     case "music_lastfm_status":
       return { connected: false } as T;
+
+    case "music_listenbrainz_status":
+      return getListenBrainzStatusSync() as T;
+
+    case "music_deezer_import_playlist": {
+      const playlistUrl = String(args.url ?? "");
+      return (await importDeezerPlaylist(playlistUrl)) as T;
+    }
 
     case "music_deck_states":
       return [] as T;

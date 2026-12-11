@@ -1,7 +1,13 @@
 import { safeFetch } from "@/lib/safe-fetch";
 import type { MusicTrack } from "./types";
 import { backingTrackVersion } from "./source-version";
-import { neteaseLyricsEnabled, subscribeLyricsProviders } from "./lyrics-provider-settings";
+import {
+  getCustomLyricsEndpoint,
+  getPreferSyllableTiming,
+  getSelectedLyricsProvider,
+  neteaseLyricsEnabled,
+  subscribeLyricsProviders,
+} from "./lyrics-provider-settings";
 
 export type LyricWord = { at: number; end?: number; text: string };
 export type LyricLine = {
@@ -9,7 +15,7 @@ export type LyricLine = {
   text: string;
   unsynced?: true;
   words?: LyricWord[];
-  provider?: "netease";
+  provider?: "netease" | "custom";
 };
 
 export function hasTimedLyrics(lines: LyricLine[] | null): boolean {
@@ -1216,17 +1222,73 @@ async function fetchLrclibLyrics(
   return plain;
 }
 
+async function fetchCustomEndpointLyrics(
+  endpoint: string,
+  track: MusicTrack,
+  signal: AbortSignal,
+): Promise<LyricLine[] | null> {
+  if (!endpoint) return null;
+  const params = new URLSearchParams({
+    title: lyricTitle(track.title, track.artist),
+    artist: track.artist,
+    ...(track.album ? { album: track.album } : {}),
+    ...(seconds(track.durationSeconds) > 0
+      ? { duration: String(Math.round(seconds(track.durationSeconds))) }
+      : {}),
+  });
+  try {
+    const data = (await json(`${endpoint}/lyrics?${params}`, signal)) as
+      | { syncedLyrics?: string; lrc?: string; lyricsfile?: string; plainLyrics?: string }
+      | null;
+    if (!data) return null;
+    if (typeof data.lyricsfile === "string") {
+      const wordLines = parseLyricsfile(data.lyricsfile);
+      if (wordLines.some((l) => l.words?.length)) {
+        return wordLines.map((l) => ({ ...l, provider: "custom" as const }));
+      }
+    }
+    const lrcText = typeof data.syncedLyrics === "string" ? data.syncedLyrics : data.lrc;
+    if (typeof lrcText === "string") {
+      const parsed = parseLrc(lrcText);
+      if (hasTimedLyrics(parsed)) return parsed.map((l) => ({ ...l, provider: "custom" as const }));
+    }
+    if (typeof data.plainLyrics === "string" && data.plainLyrics.trim()) {
+      return plainLines(data.plainLyrics).map((l) => ({ ...l, provider: "custom" as const }));
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchLyrics(
   track: MusicTrack,
   signal: AbortSignal,
   fallback: boolean,
 ): Promise<LyricLine[] | null> {
+  const preferSyllable = getPreferSyllableTiming();
+  const customEndpoint = getCustomLyricsEndpoint();
+  const selectedProvider = getSelectedLyricsProvider();
+
+  if (customEndpoint && (preferSyllable || selectedProvider !== "LRCLIB")) {
+    const customLines = await fetchCustomEndpointLyrics(
+      customEndpoint,
+      track,
+      AbortSignal.any([signal, AbortSignal.timeout(7_000)]),
+    );
+    if (customLines && (!preferSyllable || customLines.some((l) => l.words?.length))) {
+      return customLines;
+    }
+  }
+
   if (!fallback) return fetchLrclibLyrics(track, signal);
   let primary: LyricLine[] | null = null;
   let primaryError: unknown;
   try {
     primary = await fetchLrclibLyrics(track, signal, 11_000);
-    if (hasTimedLyrics(primary)) return primary;
+    if (hasTimedLyrics(primary)) {
+      if (!preferSyllable || primary!.some((l) => l.words?.length)) return primary;
+    }
   } catch (error) {
     primaryError = error;
   }
@@ -1260,7 +1322,10 @@ export function loadTrackLyrics(
   )
     return Promise.resolve(null);
   const fallback = neteaseLyricsEnabled();
-  const key = identity(track) + (fallback ? "|netease" : "|lrclib");
+  const provider = getSelectedLyricsProvider();
+  const syllable = getPreferSyllableTiming();
+  const custom = getCustomLyricsEndpoint();
+  const key = `${identity(track)}|${fallback ? "netease" : "lrclib"}|${provider}|${syllable ? "syl" : "line"}|${custom}`;
   let request = cache.get(key);
   if (request && request.expiresAt <= Date.now()) {
     cache.delete(key);

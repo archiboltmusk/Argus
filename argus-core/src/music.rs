@@ -352,6 +352,94 @@ pub fn plan_automix_transition(
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomixDspFrame {
+    pub progress: f32,
+    pub outgoing_gain: f32,
+    pub incoming_gain: f32,
+    pub outgoing_low_db: f32,
+    pub incoming_low_db: f32,
+    pub active_tempo_ratio: f32,
+}
+
+/// Computes equal-power crossfade gains, halfway bass-swap EQ (at `bass_swap_at_pct`),
+/// and smooth tempo ramping for a given normalized transition progress `[0.0, 1.0]`.
+pub fn compute_automix_dsp_frame(plan: &AutomixBlendPlan, raw_progress: f32) -> AutomixDspFrame {
+    let p = raw_progress.clamp(0.0, 1.0);
+    let theta = p * std::f32::consts::FRAC_PI_2;
+    let outgoing_gain = theta.cos().clamp(0.0, 1.0);
+    let incoming_gain = theta.sin().clamp(0.0, 1.0);
+
+    let swap = (plan.bass_swap_at_pct.clamp(10, 90) as f32) / 100.0;
+    let swap_width = 0.14;
+    let swap_t = ((p - (swap - swap_width * 0.5)) / swap_width).clamp(0.0, 1.0);
+    let outgoing_low_db = -18.0 * swap_t;
+    let incoming_low_db = -18.0 * (1.0 - swap_t);
+
+    let active_tempo_ratio = plan.tempo_ratio + (1.0 - plan.tempo_ratio) * p;
+
+    AutomixDspFrame {
+        progress: p,
+        outgoing_gain,
+        incoming_gain,
+        outgoing_low_db,
+        incoming_low_db,
+        active_tempo_ratio,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BestPartWindow {
+    pub start_sec: f32,
+    pub end_sec: f32,
+    pub confidence: f32,
+}
+
+/// Estimates the high-energy chorus / "best part" jump timestamp using duration and
+/// optional lyric density peaks (falling back to the classic ~32% song hook point).
+pub fn estimate_best_part(duration_sec: f32, lyric_starts_sec: &[f32]) -> BestPartWindow {
+    if duration_sec <= 20.0 {
+        return BestPartWindow {
+            start_sec: 0.0,
+            end_sec: duration_sec.max(0.0),
+            confidence: 0.2,
+        };
+    }
+    if lyric_starts_sec.len() >= 8 {
+        let window_sec = 20.0_f32;
+        let min_start = duration_sec * 0.20;
+        let max_start = duration_sec * 0.68;
+        let mut best_start = duration_sec * 0.32;
+        let mut best_count = 0usize;
+        for &t in lyric_starts_sec {
+            if t < min_start || t > max_start {
+                continue;
+            }
+            let count = lyric_starts_sec
+                .iter()
+                .filter(|&&x| x >= t && x <= t + window_sec)
+                .count();
+            if count > best_count {
+                best_count = count;
+                best_start = t;
+            }
+        }
+        return BestPartWindow {
+            start_sec: best_start,
+            end_sec: (best_start + window_sec).min(duration_sec),
+            confidence: 0.85,
+        };
+    }
+    let start = (duration_sec * 0.32).clamp(15.0, (duration_sec - 15.0).max(15.0));
+    BestPartWindow {
+        start_sec: start,
+        end_sec: (start + 25.0).min(duration_sec),
+        confidence: 0.55,
+    }
+}
+
 // ── Multi-Provider Synced Lyrics Cascade & LRC Export ─────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -33,6 +33,10 @@ export type MusicAudioSettingsValue = {
   pitch: number;
   broadcastEnabled: boolean;
   broadcastDevice: string;
+  wifiQualityCeiling: "hi-res" | "lossless" | "high";
+  cellularQualityCeiling: "lossless" | "high" | "medium";
+  automixEnabled: boolean;
+  automixMaxBars: number;
 };
 export type MusicAudioDevice = { name: string; description: string };
 export const DEFAULT_MUSIC_AUDIO: MusicAudioSettingsValue = {
@@ -59,6 +63,10 @@ export const DEFAULT_MUSIC_AUDIO: MusicAudioSettingsValue = {
   pitch: 0,
   broadcastEnabled: false,
   broadcastDevice: "auto",
+  wifiQualityCeiling: "hi-res",
+  cellularQualityCeiling: "high",
+  automixEnabled: true,
+  automixMaxBars: 16,
 };
 
 // eslint-disable-next-line no-control-regex
@@ -93,6 +101,16 @@ export function normalizeMusicAudio(
     device: deviceName(value?.device),
     broadcastEnabled: value?.broadcastEnabled === true,
     broadcastDevice: deviceName(value?.broadcastDevice),
+    wifiQualityCeiling:
+      value?.wifiQualityCeiling === "lossless" || value?.wifiQualityCeiling === "high"
+        ? value.wifiQualityCeiling
+        : "hi-res",
+    cellularQualityCeiling:
+      value?.cellularQualityCeiling === "lossless" || value?.cellularQualityCeiling === "medium"
+        ? value.cellularQualityCeiling
+        : "high",
+    automixEnabled: value?.automixEnabled !== false,
+    automixMaxBars: Math.round(clampNumber(value?.automixMaxBars, 2, 16, 16)),
     eqEnabled: value?.eqEnabled === true,
     eqBands: MUSIC_EQ_FREQUENCIES.map((_, i) =>
       Number.isFinite(value?.eqBands?.[i]) ? Math.max(-12, Math.min(12, value!.eqBands![i])) : 0,

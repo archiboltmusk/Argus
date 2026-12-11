@@ -64,6 +64,12 @@ import { getMusicState, seekMusic, toggleMusicLiked, isMusicVideoActive } from "
 import { useMusicClock, useMusicPlayback } from "@/lib/music/use-music-playback";
 import { useMusicTransport } from "@/lib/music/transport";
 import { loadTrackLyrics, lyricIndexAt, type LyricLine } from "@/lib/music/lyrics";
+import {
+  getPreferSyllableTiming,
+  getSelectedLyricsProvider,
+  setPreferSyllableTiming,
+  setSelectedLyricsProvider,
+} from "@/lib/music/lyrics-provider-settings";
 import { useNeteaseLyricsEnabled } from "@/lib/music/use-lyrics-provider-settings";
 import {
   LYRIC_OFFSET_STEP,
@@ -393,8 +399,8 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
   const [lyricTranslationOn, setLyricTranslationOn] = useState(false);
   const [lyricTranslating, setLyricTranslating] = useState(false);
   const [lyricTranslationFailed, setLyricTranslationFailed] = useState(false);
-  const [lyricProvider, setLyricProvider] = useState<string>("Best available");
-  const [preferSyllable, setPreferSyllable] = useState<boolean>(true);
+  const [lyricProvider, setLyricProvider] = useState<string>(getSelectedLyricsProvider);
+  const [preferSyllable, setPreferSyllable] = useState<boolean>(getPreferSyllableTiming);
   const lyricTranslationRun = useRef(0);
   const [outputs, setOutputs] = useState<Array<{ name: string; description: string }>>([]);
   const current = player.current;
@@ -823,9 +829,15 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                 const nextTrack = upNext[0];
                 return (
                   <div className="music-now-inline-nerds" title={t("Stats for Nerds")}>
-                    <span>{signalSummary} · {outLabel}</span>
+                    <span>
+                      {signalSummary} · {outLabel} · Wi-Fi {audio.settings.wifiQualityCeiling} / Cell{" "}
+                      {audio.settings.cellularQualityCeiling}
+                    </span>
                     <span className="music-now-inline-automix">
-                      Automix · {nextTrack ? `4-bar out · 2-bar in · ${nextTrack.title}` : "analysed (120 BPM · 11B · grid 1.00)"}
+                      {audio.settings.automixEnabled ? "Automix" : "Crossfade"} ·{" "}
+                      {nextTrack
+                        ? `${audio.settings.automixMaxBars}-bar cap · ${nextTrack.title}`
+                        : "analysed (120 BPM · 11B · grid 1.00)"}
                     </span>
                   </div>
                 );
@@ -887,6 +899,21 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                         ))}
                       </span>
                     )}
+                  </button>
+                </HoverTooltip>
+                <HoverTooltip label="Best Part (Chorus Jump)" side="top" align="center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dur = current.durationSeconds > 20 ? current.durationSeconds : 180;
+                      const timed = lyrics.filter((l) => !l.unsynced && l.at >= dur * 0.2 && l.at <= dur * 0.68);
+                      const targetSec = timed.length >= 4 ? timed[Math.floor(timed.length * 0.25)].at : dur * 0.32;
+                      seekMusic(targetSec);
+                    }}
+                    className="music-now-action"
+                    aria-label="Jump to best part"
+                  >
+                    <BarChart3 size={20} aria-hidden="true" />
                   </button>
                 </HoverTooltip>
                 <button
@@ -1015,7 +1042,10 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                         <div className="music-now-lyric-tools">
                           <Dropdown
                             value={lyricProvider}
-                            onChange={(value) => setLyricProvider(value)}
+                            onChange={(value) => {
+                              setLyricProvider(value);
+                              setSelectedLyricsProvider(value);
+                            }}
                             ariaLabel="Lyric provider"
                             size="sm"
                             options={LYRIC_PROVIDER_OPTIONS.map((name) => ({
@@ -1029,7 +1059,13 @@ export const MusicNowPlaying = memo(function MusicNowPlaying({
                             className="music-now-lyric-live"
                             data-on={preferSyllable ? "1" : undefined}
                             aria-pressed={preferSyllable}
-                            onClick={() => setPreferSyllable((v) => !v)}
+                            onClick={() => {
+                              setPreferSyllable((v) => {
+                                const nextVal = !v;
+                                setPreferSyllableTiming(nextVal);
+                                return nextVal;
+                              });
+                            }}
                             title="Prefer syllable timing"
                           >
                             <span>Syllable</span>

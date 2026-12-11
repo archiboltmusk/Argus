@@ -74,6 +74,24 @@ pub fn plan_automix_transition_js(
     serde_wasm_bindgen::to_value(&plan).map_err(to_js_err)
 }
 
+#[wasm_bindgen(js_name = computeAutomixDspFrame)]
+pub fn compute_automix_dsp_frame_js(plan: JsValue, progress: f32) -> Result<JsValue, JsValue> {
+    let parsed: music::AutomixBlendPlan = serde_wasm_bindgen::from_value(plan).map_err(to_js_err)?;
+    let frame = music::compute_automix_dsp_frame(&parsed, progress);
+    serde_wasm_bindgen::to_value(&frame).map_err(to_js_err)
+}
+
+#[wasm_bindgen(js_name = estimateBestPart)]
+pub fn estimate_best_part_js(duration_sec: f32, lyric_starts_sec: JsValue) -> Result<JsValue, JsValue> {
+    let starts: Vec<f32> = if lyric_starts_sec.is_undefined() || lyric_starts_sec.is_null() {
+        Vec::new()
+    } else {
+        serde_wasm_bindgen::from_value(lyric_starts_sec).map_err(to_js_err)?
+    };
+    let window = music::estimate_best_part(duration_sec, &starts);
+    serde_wasm_bindgen::to_value(&window).map_err(to_js_err)
+}
+
 #[wasm_bindgen(js_name = serializeToLrc)]
 pub fn serialize_to_lrc_js(
     lines: JsValue,

@@ -1,52 +1,41 @@
-const CACHE_NAME = "argus-shell-v1";
+const CACHE_NAME = "argus-app-shell-v1";
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(["./", "./index.html", "./manifest.json", "./favicon.png"]).catch(() => {}),
-    ),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/index.html", "/manifest.webmanifest"])),
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
-      )
-      .then(() => self.clients.claim()),
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
+    ),
   );
 });
 
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes("/api/") || url.pathname.includes("/proxy")) return;
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
 
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req).catch(() => caches.match("./index.html").then((r) => r || Response.error())),
-    );
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (!url.pathname.startsWith("/assets/") && url.pathname !== "/" && url.pathname !== "/index.html") {
     return;
   }
-
-  if (/\.(?:js|css|woff2?|png|svg|webp)$/i.test(url.pathname)) {
-    event.respondWith(
-      caches.match(req).then(
-        (cached) =>
-          cached ||
-          fetch(req).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-            }
-            return res;
-          }),
-      ),
-    );
-  }
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const fetched = fetch(event.request).then((res) => {
+        if (res.ok) {
+          const clone = res.clone();
+          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return res;
+      });
+      return cached ?? fetched;
+    }),
+  );
 });

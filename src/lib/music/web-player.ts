@@ -90,6 +90,8 @@ class WebMusicPlayerEngine {
   private audioCtx: AudioContext | null = null;
   private preampNode: GainNode | null = null;
   private eqNodes: BiquadFilterNode[] = [];
+  private automixGainNode: GainNode | null = null;
+  private automixLowShelf: BiquadFilterNode | null = null;
   private audioGraphAttached = false;
 
   private ytPlayer: YTPlayer | null = null;
@@ -218,6 +220,13 @@ class WebMusicPlayerEngine {
         filter.gain.value = 0;
         return filter;
       });
+      const automixLow = ctx.createBiquadFilter();
+      automixLow.type = "lowshelf";
+      automixLow.frequency.value = 180;
+      automixLow.gain.value = 0;
+      const automixGain = ctx.createGain();
+      automixGain.gain.value = 1;
+
       let chain: AudioNode = source;
       chain.connect(preamp);
       chain = preamp;
@@ -225,13 +234,55 @@ class WebMusicPlayerEngine {
         chain.connect(filter);
         chain = filter;
       }
-      chain.connect(ctx.destination);
+      chain.connect(automixLow);
+      automixLow.connect(automixGain);
+      automixGain.connect(ctx.destination);
       this.preampNode = preamp;
       this.eqNodes = filters;
+      this.automixLowShelf = automixLow;
+      this.automixGainNode = automixGain;
       this.audioGraphAttached = true;
     } catch {
       /* Fallback to direct HTMLAudioElement output */
     }
+  }
+
+  public applyAutomixFrame(frame: {
+    gain: number;
+    lowDb: number;
+    playbackRate?: number;
+  }): void {
+    const gain = Math.max(0, Math.min(1, frame.gain));
+    if (this.audio) {
+      if (typeof frame.playbackRate === "number" && Number.isFinite(frame.playbackRate)) {
+        this.audio.playbackRate = Math.max(0.85, Math.min(1.15, frame.playbackRate));
+      }
+      if (!this.audioGraphAttached) {
+        this.audio.volume = Math.max(0, Math.min(1, this.volume * gain));
+      }
+    }
+    if (this.automixGainNode) {
+      this.automixGainNode.gain.value = gain;
+    }
+    if (this.automixLowShelf) {
+      this.automixLowShelf.gain.value = Math.max(-24, Math.min(6, frame.lowDb));
+    }
+  }
+
+  public resetAutomixDsp(): void {
+    if (this.audio) {
+      this.audio.playbackRate = 1;
+      this.audio.volume = this.volume;
+    }
+    if (this.automixGainNode) this.automixGainNode.gain.value = 1;
+    if (this.automixLowShelf) this.automixLowShelf.gain.value = 0;
+  }
+
+  public getAudioCapabilities(): { sampleRateHz: number | null; graphAttached: boolean } {
+    return {
+      sampleRateHz: this.audioCtx?.sampleRate ?? null,
+      graphAttached: this.audioGraphAttached,
+    };
   }
 
   public applyAudioSettings(settings: MusicAudioSettingsValue): void {

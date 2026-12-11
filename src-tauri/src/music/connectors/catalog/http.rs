@@ -44,6 +44,41 @@ pub async fn get(url: &str, provider: &str) -> Result<Payload, String> {
     Ok(Payload { content_type, text })
 }
 
+pub async fn post_json(
+    url: &str,
+    provider: &str,
+    auth_header: Option<&str>,
+    body: &str,
+) -> Result<Payload, String> {
+    let mut req = CLIENT
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header(reqwest::header::ACCEPT, "application/json")
+        .body(body.to_string());
+    if let Some(auth) = auth_header {
+        req = req.header(reqwest::header::AUTHORIZATION, auth);
+    }
+    let response = req
+        .send()
+        .await
+        .map_err(|error| format!("{provider} POST failed: {error}"))?;
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let text = response
+        .text()
+        .await
+        .map_err(|error| format!("{provider} response was unreadable: {error}"))?;
+    if !status.is_success() {
+        return Err(format!("{provider} returned HTTP {}", status.as_u16()));
+    }
+    Ok(Payload { content_type, text })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

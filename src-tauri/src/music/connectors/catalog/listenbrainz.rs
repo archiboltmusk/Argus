@@ -1,7 +1,7 @@
 use super::coverart::{release_artwork, safe_mbid};
 use super::{non_empty, release_year};
 use crate::music::{MusicAlbumRef, MusicArtistRef};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 const FRESH_RELEASES: &str = "https://api.listenbrainz.org/1/explore/fresh-releases/?days=7&sort=release_date&past=true&future=false";
 const SITEWIDE_ARTISTS: &str =
     "https://api.listenbrainz.org/1/stats/sitewide/artists?count=25&offset=0&range=month";
+const SUBMIT_LISTENS: &str = "https://api.listenbrainz.org/1/submit-listens";
 const MIN_INTERVAL: Duration = Duration::from_secs(1);
 
 static LAST_CALL: LazyLock<Mutex<Option<Instant>>> = LazyLock::new(|| Mutex::new(None));
@@ -178,6 +179,104 @@ fn listens(count: u64) -> String {
     format!("{grouped} listens")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListenKind {
+    PlayingNow,
+    Single,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ListenTrackMeta {
+    pub artist_name: String,
+    pub track_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct SubmitListenEntry<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listened_at: Option<u64>,
+    track_metadata: SubmitTrackMetadata<'a>,
+}
+
+#[derive(Debug, Serialize)]
+struct SubmitTrackMetadata<'a> {
+    artist_name: &'a str,
+    track_name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_name: Option<&'a str>,
+    additional_info: SubmitAdditionalInfo,
+}
+
+#[derive(Debug, Serialize)]
+struct SubmitAdditionalInfo {
+    media_player: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct SubmitListenRequest<'a> {
+    listen_type: ListenKind,
+    payload: [SubmitListenEntry<'a>; 1],
+}
+
+pub fn build_submit_listen_body(
+    meta: &ListenTrackMeta,
+    kind: ListenKind,
+    listened_at_sec: Option<u64>,
+) -> Result<String, String> {
+    if meta.artist_name.trim().is_empty() || meta.track_name.trim().is_empty() {
+        return Err("ListenBrainz submission requires artist and track name".to_string());
+    }
+    let listened_at = match kind {
+        ListenKind::Single => Some(listened_at_sec.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        })),
+        ListenKind::PlayingNow => None,
+    };
+    let req = SubmitListenRequest {
+        listen_type: kind,
+        payload: [SubmitListenEntry {
+            listened_at,
+            track_metadata: SubmitTrackMetadata {
+                artist_name: meta.artist_name.trim(),
+                track_name: meta.track_name.trim(),
+                release_name: meta.release_name.as_deref().filter(|s| !s.trim().is_empty()),
+                additional_info: SubmitAdditionalInfo {
+                    media_player: "Argus",
+                    duration_ms: meta.duration_ms,
+                },
+            },
+        }],
+    };
+    serde_json::to_string(&req).map_err(|e| format!("Failed to serialize ListenBrainz listen: {e}"))
+}
+
+pub async fn submit_listen(
+    token: &str,
+    meta: &ListenTrackMeta,
+    kind: ListenKind,
+    listened_at_sec: Option<u64>,
+) -> Result<(), String> {
+    let clean = token.trim();
+    if clean.is_empty() {
+        return Err("ListenBrainz user token is required".to_string());
+    }
+    let body = build_submit_listen_body(meta, kind, listened_at_sec)?;
+    pace().await;
+    let auth = format!("Token {clean}");
+    super::http::post_json(SUBMIT_LISTENS, "ListenBrainz", Some(&auth), &body).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,5 +374,25 @@ mod tests {
         assert_eq!(listens(999), "999 listens");
         assert_eq!(listens(1000), "1,000 listens");
         assert_eq!(listens(65432), "65,432 listens");
+    }
+
+    #[test]
+    fn submit_listen_body_serializes_playing_now_and_single() {
+        let meta = ListenTrackMeta {
+            artist_name: "Nujabes".into(),
+            track_name: "Feather".into(),
+            release_name: Some("Modal Soul".into()),
+            duration_ms: Some(175_000),
+        };
+        let now_json = build_submit_listen_body(&meta, ListenKind::PlayingNow, None)
+            .expect("playing_now body");
+        assert!(now_json.contains("\"listen_type\":\"playing_now\""));
+        assert!(!now_json.contains("listened_at"));
+        assert!(now_json.contains("\"media_player\":\"Argus\""));
+
+        let single_json = build_submit_listen_body(&meta, ListenKind::Single, Some(1_700_000_000))
+            .expect("single body");
+        assert!(single_json.contains("\"listen_type\":\"single\""));
+        assert!(single_json.contains("\"listened_at\":1700000000"));
     }
 }
