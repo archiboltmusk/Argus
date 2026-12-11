@@ -91,6 +91,9 @@
     activePlayback: null,
     isResolvingStreams: false,
     initialHeroFocused: true,
+    focusZone: "hero",
+    focusedNavIdx: 0,
+    focusedHeroIdx: 0,
     pageSpec: null,
     statusMessage: ""
   };
@@ -188,8 +191,8 @@
       ".tv-status { font-size: 16px; color: var(--argus-text-secondary, #B5B8C0); }",
       ".tv-hero { position: relative; height: var(--argus-tv-hero-height, 560px); border-radius: var(--argus-tv-glass-radius, 22px); overflow: hidden; margin-bottom: 36px; border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); background: var(--argus-bg-surface, #16171B); }",
       ".tv-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }",
-      ".tv-hero-scrim-v { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14,15,18,0.18) 0%, rgba(14,15,18,0.45) 50%, #0E0F12 100%); }",
-      ".tv-hero-scrim-h { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,15,18,0.92) 0%, rgba(14,15,18,0.42) 55%, rgba(14,15,18,0) 100%); }",
+      ".tv-hero-scrim-v { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5,5,7,0.18) 0%, rgba(5,5,7,0.45) 50%, #050507 100%); }",
+      ".tv-hero-scrim-h { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,5,7,0.92) 0%, rgba(5,5,7,0.42) 55%, rgba(5,5,7,0) 100%); }",
       ".tv-hero-content { position: absolute; left: 40px; right: 40px; bottom: 36px; max-width: 760px; display: flex; flex-direction: column; gap: 14px; }",
       ".tv-pill-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }",
       ".tv-badge-featured { background: var(--argus-accent-crimson, #F43F5E); color: #FFFFFF; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; padding: 5px 12px; border-radius: 999px; }",
@@ -215,42 +218,42 @@
       ".tv-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--argus-bg-elevated, #151722); color: var(--argus-text-primary, #F6F7FA); border: 2px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); border-radius: 999px; padding: 12px 24px; font-size: 18px; font-weight: 600; cursor: pointer; }",
       ".tv-btn:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); transform: scale(1.04); }",
       ".tv-btn-primary { background: var(--argus-accent-white, #FFFFFF); color: #050507; border-color: transparent; font-weight: 700; }",
-      ".tv-btn-primary:focus { background: var(--argus-accent-white, #FFFFFF); color: #0E0F12; border-color: var(--argus-accent-crimson, #F43F5E); }",
+      ".tv-btn-primary:focus { background: var(--argus-accent-white, #FFFFFF); color: #050507; border-color: var(--argus-accent-brand, #7C6AEF); }",
       ".tv-btn-crimson { background: var(--argus-accent-crimson, #F43F5E); color: #FFFFFF; border-color: transparent; font-weight: 700; }",
       ".tv-btn-watchlisted { color: var(--argus-accent-white, #FFFFFF); border-color: var(--argus-accent-white, #FFFFFF); }",
       ".tv-empty-card { padding: 36px; border-radius: 18px; background: var(--argus-bg-glass-tint, rgba(18,22,34,0.88)); border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.15)); color: var(--argus-text-secondary, #B5B8C0); font-size: 18px; }",
-      ".tv-detail-hero { position: relative; min-height: 500px; border-radius: var(--argus-tv-glass-radius, 22px); overflow: hidden; border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.15)); background: var(--argus-bg-surface, #1A1B20); margin-bottom: 24px; }",
+      ".tv-detail-hero { position: relative; min-height: 500px; border-radius: var(--argus-tv-glass-radius, 22px); overflow: hidden; border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.15)); background: var(--argus-bg-surface, #0D0E14); margin-bottom: 24px; }",
       ".tv-detail-back { position: absolute; top: 24px; left: 28px; z-index: 3; }",
       ".tv-ep-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 36px; }",
-      ".tv-ep-row { display: flex; align-items: center; gap: 16px; background: var(--argus-bg-surface, #1A1B20); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.10)); border-radius: 14px; padding: 14px 18px; color: inherit; text-align: left; cursor: pointer; }",
-      ".tv-ep-row:focus { outline: none; border-color: var(--argus-focus-ring, #EAB06B); border-width: 2px; }",
-      ".tv-ep-badge { background: var(--argus-accent-amber-soft, rgba(234,176,107,0.18)); color: var(--argus-accent-amber, #EAB06B); font-weight: 700; font-size: 14px; padding: 6px 10px; border-radius: 8px; flex: 0 0 auto; }",
+      ".tv-ep-row { display: flex; align-items: center; gap: 16px; background: var(--argus-bg-surface, #0D0E14); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.10)); border-radius: 14px; padding: 14px 18px; color: inherit; text-align: left; cursor: pointer; }",
+      ".tv-ep-row:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); border-width: 2px; }",
+      ".tv-ep-badge { background: rgba(124,106,239,0.18); color: var(--argus-accent-brand, #7C6AEF); font-weight: 700; font-size: 14px; padding: 6px 10px; border-radius: 8px; flex: 0 0 auto; }",
       ".tv-season-tabs { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 14px; margin-bottom: 8px; }",
-      ".tv-season-tab { background: var(--argus-bg-glass-pill, rgba(18,22,34,0.88)); color: var(--argus-text-secondary, #B5B8C0); border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.15)); border-radius: 999px; padding: 8px 18px; font-size: 15px; font-weight: 600; cursor: pointer; flex: 0 0 auto; }",
-      ".tv-season-tab.is-active { background: var(--argus-accent-amber-soft, rgba(234,176,107,0.18)); color: var(--argus-accent-amber, #EAB06B); border-color: var(--argus-accent-amber, #EAB06B); }",
-      ".tv-season-tab:focus { outline: none; border-color: var(--argus-focus-ring, #EAB06B); border-width: 2px; transform: scale(1.04); }",
+      ".tv-season-tab { background: var(--argus-bg-elevated, #151722); color: var(--argus-text-secondary, #B5B8C0); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.12)); border-radius: 999px; padding: 8px 18px; font-size: 15px; font-weight: 600; cursor: pointer; flex: 0 0 auto; }",
+      ".tv-season-tab.is-active { background: var(--argus-accent-white, #FFFFFF); color: #050507; border-color: transparent; font-weight: 700; }",
+      ".tv-season-tab:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); border-width: 2px; transform: scale(1.04); }",
       ".tv-addons-panel { display: flex; flex-direction: column; gap: 20px; max-width: 920px; }",
-      ".tv-panel-card { padding: 24px; border-radius: 18px; background: var(--argus-bg-glass-tint, rgba(18,22,34,0.88)); border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.15)); display: flex; flex-direction: column; gap: 14px; }",
+      ".tv-panel-card { padding: 24px; border-radius: 18px; background: var(--argus-bg-surface, #0D0E14); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.12)); display: flex; flex-direction: column; gap: 14px; }",
       ".tv-addon-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }",
       ".tv-addon-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }",
       ".tv-addon-name { font-size: 18px; font-weight: 700; color: var(--argus-text-primary, #F6F7FA); }",
       ".tv-addon-sub { font-size: 14px; color: var(--argus-text-secondary, #B5B8C0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
-      ".tv-modal-backdrop { position: fixed; inset: 0; background: rgba(10,12,18,0.82); display: flex; align-items: center; justify-content: center; z-index: 9000; }",
-      ".tv-modal-card { width: min(760px, 88vw); max-height: 78vh; overflow-y: auto; padding: 28px; border-radius: 22px; background: #181B24; border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.2)); display: flex; flex-direction: column; gap: 14px; }",
+      ".tv-modal-backdrop { position: fixed; inset: 0; background: rgba(5,5,7,0.84); display: flex; align-items: center; justify-content: center; z-index: 9000; }",
+      ".tv-modal-card { width: min(760px, 88vw); max-height: 78vh; overflow-y: auto; padding: 28px; border-radius: 22px; background: var(--argus-bg-surface, #0D0E14); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.16)); display: flex; flex-direction: column; gap: 14px; }",
       ".tv-stream-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px; border-radius: 14px; background: rgba(255,255,255,0.05); border: 2px solid transparent; color: inherit; text-align: left; cursor: pointer; }",
-      ".tv-stream-row:focus, .tv-stream-row.is-focused { outline: none; border-color: var(--argus-accent-amber, #EAB06B); background: rgba(234,176,107,0.14); }",
+      ".tv-stream-row:focus, .tv-stream-row.is-focused { outline: none; border-color: var(--argus-accent-brand, #7C6AEF); background: rgba(124,106,239,0.16); }",
       "#argus-tv-player { position: fixed; inset: 0; background: #000; z-index: 9999; display: none; flex-direction: column; justify-content: center; align-items: center; }",
       "#argus-tv-video { width: 100%; height: 100%; object-fit: contain; }",
-      ".tv-player-hud { position: absolute; left: 48px; right: 48px; bottom: 36px; display: flex; flex-direction: column; gap: 12px; padding: 18px 24px; border-radius: 20px; background: var(--argus-bg-glass-tint, rgba(18,22,34,0.88)); border: 1px solid var(--argus-border-glass, rgba(255,255,255,0.15)); box-shadow: inset 0 1px 0 var(--argus-glass-rim-highlight, rgba(255,255,255,0.32)); z-index: 10; }",
+      ".tv-player-hud { position: absolute; left: 48px; right: 48px; bottom: 36px; display: flex; flex-direction: column; gap: 12px; padding: 18px 24px; border-radius: 20px; background: rgba(13,14,20,0.92); border: 1px solid rgba(255,255,255,0.14); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22); z-index: 10; }",
       ".tv-hud-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }",
       ".tv-hud-left { display: flex; align-items: center; gap: 14px; min-width: 0; }",
       ".tv-hud-title { font-size: 20px; font-weight: 700; color: var(--argus-text-primary, #F6F7FA); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-      ".tv-hud-time { font-size: 14px; font-weight: 600; color: var(--argus-accent-amber, #EAB06B); flex: 0 0 auto; }",
+      ".tv-hud-time { font-size: 14px; font-weight: 600; color: var(--argus-accent-brand, #7C6AEF); flex: 0 0 auto; }",
       ".tv-hud-track { width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.18); overflow: hidden; }",
-      ".tv-hud-fill { height: 100%; width: 0%; background: var(--argus-accent-amber, #EAB06B); border-radius: 999px; }",
+      ".tv-hud-fill { height: 100%; width: 0%; background: var(--argus-accent-brand, #7C6AEF); border-radius: 999px; }",
       ".tv-settings-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }",
-      ".tv-settings-tab { background: var(--argus-bg-elevated, #1F2128); color: var(--argus-text-secondary, #B5B8C0); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); border-radius: 10px; padding: 10px 20px; font-size: 16px; font-weight: 600; cursor: pointer; }",
-      ".tv-settings-tab.is-active { background: var(--argus-accent-white, #FFFFFF); color: #0E0F12; border-color: transparent; font-weight: 700; }",
+      ".tv-settings-tab { background: var(--argus-bg-elevated, #151722); color: var(--argus-text-secondary, #B5B8C0); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); border-radius: 10px; padding: 10px 20px; font-size: 16px; font-weight: 600; cursor: pointer; }",
+      ".tv-settings-tab.is-active { background: var(--argus-accent-white, #FFFFFF); color: #050507; border-color: transparent; font-weight: 700; }",
       ".tv-settings-tab:focus { outline: none; border-color: var(--argus-focus-ring, #FFFFFF); transform: scale(1.04); }",
       ".tv-settings-card { padding: 20px 24px; border-radius: 16px; background: var(--argus-bg-surface, #16171B); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); display: flex; flex-direction: column; gap: 14px; }",
       ".tv-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }",
@@ -264,7 +267,7 @@
       ".tv-input-dark { flex: 0 0 340px; background: var(--argus-bg-elevated, #1F2128); border: 1px solid var(--argus-border-subtle, rgba(255,255,255,0.08)); color: var(--argus-text-primary, #F6F7FA); border-radius: 10px; padding: 10px 14px; font-size: 15px; }",
       ".tv-input-dark:focus { outline: none; border-color: var(--argus-accent-white, #FFFFFF); }",
       ".tv-status-banner { padding: 14px 20px; border-radius: 14px; margin-bottom: 20px; background: rgba(244,63,94,0.14); border: 1px solid rgba(244,63,94,0.45); color: var(--argus-text-primary, #F6F7FA); font-size: 16px; font-weight: 600; }",
-      ".tv-splash { position: fixed; inset: 0; background: #0E0F12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; z-index: 9500; text-align: center; }",
+      ".tv-splash { position: fixed; inset: 0; background: #050507; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; z-index: 9500; text-align: center; }",
       ".tv-splash-title { font-size: 52px; font-weight: 900; color: #FFFFFF; margin: 0; }",
       ".tv-splash-sub { font-size: 13px; letter-spacing: 0.25em; color: #B5B8C0; text-transform: uppercase; }",
       ".tv-splash-eye { font-size: 56px; color: #FFFFFF; animation: tvPulse 1.4s ease-in-out infinite; }",
@@ -278,12 +281,29 @@
     document.head.appendChild(style);
   }
 
+  function ensureSvgSprite() {
+    if (document.getElementById("argus-svg-sprite")) return;
+    var sprite = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    sprite.id = "argus-svg-sprite";
+    sprite.setAttribute("style", "display:none");
+    sprite.setAttribute("aria-hidden", "true");
+    sprite.innerHTML = [
+      "<symbol id='icon-home' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M3 10l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/><polyline points='9 22 9 12 15 12 15 22'/></symbol>",
+      "<symbol id='icon-compass' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><polygon points='16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76'/></symbol>",
+      "<symbol id='icon-search' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><line x1='21' y1='21' x2='16.65' y2='16.65'/></symbol>",
+      "<symbol id='icon-library' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20'/><path d='M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'/></symbol>",
+      "<symbol id='icon-play' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><polygon points='5 3 19 12 5 21 5 3'/></symbol>",
+      "<symbol id='icon-settings' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3'/><path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/></symbol>"
+    ].join("");
+    document.body.appendChild(sprite);
+  }
+
   function tvIcon(symbolId) {
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "tv-icon");
     svg.setAttribute("aria-hidden", "true");
     var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", "./shared/icons.svg#" + symbolId);
+    use.setAttribute("href", "#" + symbolId);
     svg.appendChild(use);
     return svg;
   }
@@ -789,19 +809,30 @@
       return [];
     }
     var rows = [];
+    var seenTitles = {};
     if (state.searchResults.length > 0) {
       rows.push({ title: 'Search: "' + state.searchQuery + '"', items: state.searchResults, ranked: false });
+    }
+    if (state.pageSpec && Array.isArray(state.pageSpec.sections)) {
+      state.pageSpec.sections.forEach(function (sec) {
+        if (sec && (sec.kind === "rail" || sec.kind === "grid") && Array.isArray(sec.items) && sec.items.length > 0 && sec.title) {
+          seenTitles[sec.title] = true;
+          rows.push({ title: sec.title, items: sec.items, ranked: Boolean(sec.ranked), wide: Boolean(sec.wide) });
+        }
+      });
     }
     var cw = catalog.filter(function (it) {
       var p = state.progressById[it.id];
       return p && p > 0.01 && p < 0.92;
     });
-    if (cw.length > 0) {
+    if (cw.length > 0 && !seenTitles["Continue Watching"]) {
       rows.push({ title: "Continue Watching", items: cw, ranked: false, wide: true });
     }
-    rows.push({ title: "Top 10 Movies", items: state.movies.slice(0, 10), ranked: true });
-    rows.push({ title: "Top 10 Series", items: state.series.slice(0, 10), ranked: true });
-    state.addonCatalogRows.forEach(function (row) { rows.push(row); });
+    if (!seenTitles["Top 10 Movies"]) rows.push({ title: "Top 10 Movies", items: state.movies.slice(0, 10), ranked: true });
+    if (!seenTitles["Top 10 Series"]) rows.push({ title: "Top 10 Series", items: state.series.slice(0, 10), ranked: true });
+    state.addonCatalogRows.forEach(function (row) {
+      if (!seenTitles[row.title]) rows.push(row);
+    });
     return rows;
   }
 
@@ -812,7 +843,7 @@
 
     var card = document.createElement("div");
     card.className = "tv-modal-card";
-    card.style.background = "#0E0F12";
+    card.style.background = "#050507";
 
     var headerRow = document.createElement("div");
     headerRow.style.display = "flex";
@@ -1407,6 +1438,7 @@
       inspectBtn.append(tvIcon("icon-play"), document.createTextNode("Watch Now"));
 
       var heroWlBtn = document.createElement("button");
+      heroWlBtn.id = "tv-hero-wl-btn";
       var heroSaved = isWatchlisted(heroItem.id);
       heroWlBtn.className = "tv-btn focusable" + (heroSaved ? " tv-btn-watchlisted" : "");
       heroWlBtn.dataset.action = "toggle-watchlist";
@@ -1487,14 +1519,21 @@
       root.appendChild(section);
     });
 
-    var heroPrimary = el("tv-hero-primary-btn");
-    if (state.initialHeroFocused && state.activeTab === "home" && heroPrimary && document.activeElement !== el("tv-search-input")) {
-      heroPrimary.focus();
-    } else {
-      var activeCard = root.querySelector('.tv-card[data-row="' + state.focusedRow + '"][data-col="' + state.focusedCol + '"]');
-      if (activeCard && document.activeElement !== el("tv-search-input")) {
-        activeCard.focus();
-        activeCard.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    ensureSvgSprite();
+    if (document.activeElement !== el("tv-search-input")) {
+      if (state.focusZone === "nav") {
+        var navBtns = root.querySelectorAll(".tv-nav-pill");
+        var targetNav = navBtns[Math.min(navBtns.length - 1, Math.max(0, state.focusedNavIdx))];
+        if (targetNav) targetNav.focus();
+      } else if ((state.initialHeroFocused || state.focusZone === "hero") && state.activeTab === "home" && el("tv-hero-primary-btn")) {
+        var heroBtn = state.focusedHeroIdx === 1 && el("tv-hero-wl-btn") ? el("tv-hero-wl-btn") : el("tv-hero-primary-btn");
+        if (heroBtn) heroBtn.focus();
+      } else {
+        var activeCard = root.querySelector('.tv-card[data-row="' + state.focusedRow + '"][data-col="' + state.focusedCol + '"]');
+        if (activeCard) {
+          activeCard.focus();
+          activeCard.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+        }
       }
     }
   }
@@ -1599,30 +1638,84 @@
       return;
     }
 
+    var hasHero = Boolean(el("tv-hero-primary-btn") && state.activeTab === "home");
+    if (state.focusZone === "nav") {
+      var navCount = document.querySelectorAll(".tv-nav-pill").length;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        state.focusedNavIdx = Math.min(navCount - 1, state.focusedNavIdx + 1);
+        render();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        state.focusedNavIdx = Math.max(0, state.focusedNavIdx - 1);
+        render();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        state.focusZone = hasHero ? "hero" : "rows";
+        render();
+      } else if (e.key === "Enter") {
+        var navTarget = document.querySelectorAll(".tv-nav-pill")[state.focusedNavIdx];
+        if (navTarget) { e.preventDefault(); navTarget.click(); }
+      }
+      return;
+    }
+    if (state.focusZone === "hero" && hasHero) {
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        state.focusedHeroIdx = 1;
+        render();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        state.focusedHeroIdx = 0;
+        render();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        state.initialHeroFocused = false;
+        state.focusZone = "nav";
+        render();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        state.initialHeroFocused = false;
+        state.focusZone = "rows";
+        state.focusedRow = 0;
+        render();
+      } else if (e.key === "Enter") {
+        var hBtn = state.focusedHeroIdx === 1 ? el("tv-hero-wl-btn") : el("tv-hero-primary-btn");
+        if (hBtn) { e.preventDefault(); hBtn.click(); }
+      }
+      return;
+    }
     var rows = getVisibleRows().map(function (r) { return r.items; });
     if (rows.length === 0) return;
     var currentRow = rows[state.focusedRow] || [];
     if (e.key === "ArrowRight") {
       e.preventDefault();
       state.initialHeroFocused = false;
+      state.focusZone = "rows";
       state.focusedCol = Math.min(currentRow.length - 1, state.focusedCol + 1);
       render();
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       state.initialHeroFocused = false;
+      state.focusZone = "rows";
       state.focusedCol = Math.max(0, state.focusedCol - 1);
       render();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       state.initialHeroFocused = false;
+      state.focusZone = "rows";
       state.focusedRow = Math.min(rows.length - 1, state.focusedRow + 1);
       state.focusedCol = Math.min((rows[state.focusedRow] || []).length - 1, state.focusedCol);
       render();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       state.initialHeroFocused = false;
-      state.focusedRow = Math.max(0, state.focusedRow - 1);
-      state.focusedCol = Math.min((rows[state.focusedRow] || []).length - 1, state.focusedCol);
+      if (state.focusedRow === 0) {
+        state.focusZone = hasHero ? "hero" : "nav";
+      } else {
+        state.focusedRow = Math.max(0, state.focusedRow - 1);
+        state.focusedCol = Math.min((rows[state.focusedRow] || []).length - 1, state.focusedCol);
+      }
       render();
     } else if (e.key === "Enter") {
       var item = currentRow[state.focusedCol];

@@ -1686,7 +1686,7 @@ private struct ArgusSearchView: View {
             }
             .padding(.vertical, 20)
         }
-        .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+        .background(ArgusThemeBackdrop())
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Movies, series, actors…")
         .onSubmit(of: .search) {
@@ -1797,7 +1797,7 @@ private struct ArgusLiveTVView: View {
             }
             .scrollContentBackground(.hidden)
         }
-        .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+        .background(ArgusThemeBackdrop())
         .navigationTitle("Live TV")
         .searchable(text: $channelQuery, prompt: "Filter channels or groups…")
     }
@@ -2190,7 +2190,7 @@ private struct ArgusConnectView: View {
             }
             .padding(16)
         }
-        .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+        .background(ArgusThemeBackdrop())
         .navigationTitle("Connect")
     }
 }
@@ -2628,7 +2628,7 @@ private struct ArgusSourcePickerView: View {
             }
             .padding(18)
         }
-        .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+        .background(ArgusThemeBackdrop())
     }
 }
 

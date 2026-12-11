@@ -1210,6 +1210,9 @@ struct ArgusTVApp: App {
                                 }
                                 .padding(.vertical, 4)
                             }
+                            #if os(tvOS)
+                            .focusSection()
+                            #endif
 
                             switch tvDiscoverTab {
                             case .discover:
@@ -1267,7 +1270,7 @@ struct ArgusTVApp: App {
                         .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
                         .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                    .background(ArgusThemeBackdrop())
                 }
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }
 
@@ -1289,7 +1292,7 @@ struct ArgusTVApp: App {
                         .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
                         .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                    .background(ArgusThemeBackdrop())
                 }
                 .tabItem { Label("Library", systemImage: "bookmark.fill") }
 
@@ -1368,7 +1371,7 @@ struct ArgusTVApp: App {
                         .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
                         .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                     }
-                    .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                    .background(ArgusThemeBackdrop())
                 }
                 .tabItem { Label("Live TV", systemImage: "tv") }
 
@@ -1424,7 +1427,7 @@ struct ArgusTVApp: App {
                 .padding(.horizontal, ArgusTokens.SafeArea.tvosLeftRightPt)
                 .padding(.vertical, ArgusTokens.SafeArea.tvosTopBottomPt)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+                .background(ArgusThemeBackdrop())
                 .tabItem { Label("Remote", systemImage: "appletvremote.gen4.fill") }
 
                 NavigationStack {
@@ -1508,6 +1511,11 @@ struct ArgusTVApp: App {
                 if store.host.isEmpty, let first = peers.first {
                     store.host = first.baseUrl
                     Task { await store.loadAll() }
+                }
+            }
+            .onChange(of: store.topMovies.isEmpty) { _, isEmpty in
+                if !isEmpty {
+                    initialFocused = true
                 }
             }
             .task {
@@ -1769,7 +1777,7 @@ private struct ArgusTVSourcePickerView: View {
                 }
                 .padding(40)
             }
-            .background(ArgusTokens.Colors.bgCanvas.ignoresSafeArea())
+            .background(ArgusThemeBackdrop())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Back", action: onClose)
