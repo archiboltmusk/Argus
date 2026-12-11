@@ -180,8 +180,9 @@ export function usePlayerBridge(params: {
             : []),
       ].join("\n");
       const displayKey =
-        settings.playerSeparateDisplay.mode === "explicit"
-          ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+        settings.playerSeparateDisplay?.mode === "explicit"
+          ? settings.playerSeparateDisplay.monitor?.id ||
+            settings.playerSeparateDisplay.monitor?.name
           : null;
       const deviceProfile = getDevicePlaybackProfile(displayKey, settings.audioDevice);
       const effectiveHdrToSdr = deviceProfile?.hdrToSdr ?? settings.playerHdrToSdr;
@@ -203,8 +204,8 @@ export function usePlayerBridge(params: {
         macEdr: isMacDesktop() && embedActive && effectiveMacEdr && !effectiveHdrToSdr,
         fullDownload: settings.torrentFullDownload,
         separateDisplay:
-          settings.playerSeparateDisplay.mode === "explicit"
-            ? settings.playerSeparateDisplay.monitor
+          settings.playerSeparateDisplay?.mode === "explicit"
+            ? (settings.playerSeparateDisplay.monitor ?? null)
             : null,
         separateCoverTaskbar: settings.playerSeparateCoverTaskbar,
         cacheDir: settings.playbackCacheDir,
@@ -265,8 +266,8 @@ export function usePlayerBridge(params: {
   useEffect(() => {
     if (!bridgeReady || engine !== "mpv") return;
     const displayKey =
-      settings.playerSeparateDisplay.mode === "explicit"
-        ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+      settings.playerSeparateDisplay?.mode === "explicit"
+        ? settings.playerSeparateDisplay.monitor?.id || settings.playerSeparateDisplay.monitor?.name
         : null;
     const deviceProfile = getDevicePlaybackProfile(displayKey, settings.audioDevice);
     bridgeRef.current?.setHdrToSdr?.(

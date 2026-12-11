@@ -6,6 +6,10 @@
   "type": "module",
   "scripts": {
     "check": "vp check",
+    "check:lint": "vp check --no-fmt src tests",
+    "check:i18n": "node scripts/auto-heal-i18n.mjs --check",
+    "check:all": "pnpm run check:i18n && pnpm run check:settings && pnpm run check:search && pnpm run check:tvstrings && pnpm run check:tvinvariants && pnpm run check:tvresources && pnpm run check:orphanstrings && pnpm run check:capstan && pnpm run check:inventory && pnpm run check:ipc && pnpm run check:web-shim && pnpm run check:lint && pnpm run typecheck",
+    "verify": "pnpm run check:all && pnpm test",
     "fix:i18n": "node scripts/auto-heal-i18n.mjs",
     "dev": "node scripts/capstan-stage.mjs --dev && vite --config vite.config.ts",
     "build": "tsc -b && vite build",

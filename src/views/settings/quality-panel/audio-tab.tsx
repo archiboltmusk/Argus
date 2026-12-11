@@ -222,12 +222,12 @@ function DevicePlaybackProfileRow() {
   const [profiles, setProfiles] =
     useState<Record<string, DevicePlaybackProfile>>(loadDeviceProfiles);
   const displayName =
-    settings.playerSeparateDisplay.mode === "explicit"
-      ? settings.playerSeparateDisplay.monitor.name || settings.playerSeparateDisplay.monitor.id
+    settings.playerSeparateDisplay?.mode === "explicit"
+      ? settings.playerSeparateDisplay.monitor?.name || settings.playerSeparateDisplay.monitor?.id
       : null;
   const displayKey =
-    settings.playerSeparateDisplay.mode === "explicit"
-      ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+    settings.playerSeparateDisplay?.mode === "explicit"
+      ? settings.playerSeparateDisplay.monitor?.id || settings.playerSeparateDisplay.monitor?.name
       : null;
   const currentKey = buildDeviceProfileKey(displayKey, settings.audioDevice);
   const currentLabel = `${displayName || t("Default display")} · ${settings.audioDevice || t("System default")}`;

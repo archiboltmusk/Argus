@@ -1,0 +1,4 @@
+#!/bin/sh
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+echo "Running pre-push verification..."
+pnpm run check:all

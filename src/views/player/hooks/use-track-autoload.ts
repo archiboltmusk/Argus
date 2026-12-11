@@ -835,8 +835,8 @@ export function useTrackAutoload(params: {
     }
     if (engine !== "mpv") return;
     const displayKey =
-      settings.playerSeparateDisplay.mode === "explicit"
-        ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+      settings.playerSeparateDisplay?.mode === "explicit"
+        ? settings.playerSeparateDisplay.monitor?.id || settings.playerSeparateDisplay.monitor?.name
         : null;
     const deviceProfile = getDevicePlaybackProfile(displayKey, settings.audioDevice);
     bridgeRef.current?.setAudioNormalize(settings.audioNormalize);
@@ -906,8 +906,8 @@ export function useTrackAutoload(params: {
     if (snap.audioTracks.length === 0 && snap.subtitleTracks.length === 0) return;
     autoTrackKeyRef.current = key;
     const trackDeviceProfile = getDevicePlaybackProfile(
-      settings.playerSeparateDisplay.mode === "explicit"
-        ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+      settings.playerSeparateDisplay?.mode === "explicit"
+        ? settings.playerSeparateDisplay.monitor?.id || settings.playerSeparateDisplay.monitor?.name
         : null,
       settings.audioDevice,
     );
@@ -1044,8 +1044,8 @@ export function useTrackAutoload(params: {
   // mpv keeps audio-delay across files, so every load sets it explicitly: the
   // remembered value for this title plus the output-latency offset (or per-device override).
   const activeDisplayKey =
-    settings.playerSeparateDisplay.mode === "explicit"
-      ? settings.playerSeparateDisplay.monitor.id || settings.playerSeparateDisplay.monitor.name
+    settings.playerSeparateDisplay?.mode === "explicit"
+      ? settings.playerSeparateDisplay.monitor?.id || settings.playerSeparateDisplay.monitor?.name
       : null;
   const activeDeviceProfile = getDevicePlaybackProfile(activeDisplayKey, settings.audioDevice);
   const effectiveLatencyMs =
