@@ -2110,7 +2110,10 @@ export function nextMusic(auto = false): void {
       state.current.mediaKind !== "video"
     ) {
       if (isPlaylistOrigin(getMusicPlaybackOrigin()))
-        startRecommendationQueue(state.current, playlistAutoplaySeeds ?? playlistSeeds(state.queue));
+        startRecommendationQueue(
+          state.current,
+          playlistAutoplaySeeds ?? playlistSeeds(state.queue),
+        );
       else startRecommendationQueue(state.current, undefined, true);
     }
     const controller = recommendationContinuation;

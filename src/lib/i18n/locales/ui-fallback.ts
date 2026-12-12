@@ -1,5 +1,25 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "Web CORS Proxy / Relay (optional)": "Web CORS Proxy / Relay (optional)",
+  "Please enter a valid http/https URL.": "Please enter a valid http/https URL.",
+  clip: "clip",
+  clips: "clips",
+  "No playable clips found.": "No playable clips found.",
+  "Reels Sources": "Reels Sources",
+  "Add your own JSON feed or webpage URLs to scrape short .mp4/.webm clips. Nothing is preloaded by default.":
+    "Add your own JSON feed or webpage URLs to scrape short .mp4/.webm clips. Nothing is preloaded by default.",
+  "Parser mode": "Parser mode",
+  "Auto (JSON / HTML)": "Auto (JSON / HTML)",
+  "JSON Feed": "JSON Feed",
+  "HTML Scraper": "HTML Scraper",
+  "Paste feed or page URL...": "Paste feed or page URL...",
+  "Remove source": "Remove source",
+  "Add a Reels Source URL or connect adult add-ons / Stash to stream short clips here.":
+    "Add a Reels Source URL or connect adult add-ons / Stash to stream short clips here.",
+  "Hide Reels Sources": "Hide Reels Sources",
+  "Manage Reels Sources": "Manage Reels Sources",
+  "custom reel source(s) active": "custom reel source(s) active",
+  "Vertical Reels Feed": "Vertical Reels Feed",
   "Stats for Nerds": "Stats for Nerds",
   "Report on GitHub": "Report on GitHub",
   "Copy report": "Copy report",

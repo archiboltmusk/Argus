@@ -5,6 +5,7 @@ let package = Package(
     name: "tauri-plugin-native-player",
     platforms: [
         .iOS("17.4"),
+        .macOS("14.4"),
     ],
     products: [
         .library(

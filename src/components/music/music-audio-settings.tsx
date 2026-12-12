@@ -47,10 +47,7 @@ import { useMusicPlayer } from "@/lib/music/player";
 import { useMusicAudioMeter } from "@/lib/music/audio-meter";
 import { MusicSignalDetails } from "./music-signal-details";
 import { setMusicAppearance, useMusicAppearance } from "@/lib/music/appearance";
-import {
-  setPlaylistAutoplayEnabled,
-  usePlaylistAutoplay,
-} from "@/lib/music/playlist-autoplay";
+import { setPlaylistAutoplayEnabled, usePlaylistAutoplay } from "@/lib/music/playlist-autoplay";
 import {
   getCustomLyricsEndpoint,
   getSelectedLyricsProvider,
@@ -992,8 +989,8 @@ function BitChordSettingsCards({
         </div>
         <p className="bitchord-section-note">
           Automix finds each song&apos;s tempo, key and phrases, then blends on the beat: the next
-          song is time-stretched to match, and the bass swaps over halfway. Where it can, it loops
-          a few instrumental bars of each song and ramps the tempo between them. Songs it can&apos;t
+          song is time-stretched to match, and the bass swaps over halfway. Where it can, it loops a
+          few instrumental bars of each song and ramps the tempo between them. Songs it can&apos;t
           read in time play to the end and crossfade.
         </p>
       </div>
@@ -1122,10 +1119,7 @@ function BitChordSettingsCards({
         </div>
       </div>
 
-      <MusicLyricsSourcesModal
-        open={lyricsModalOpen}
-        onClose={() => setLyricsModalOpen(false)}
-      />
+      <MusicLyricsSourcesModal open={lyricsModalOpen} onClose={() => setLyricsModalOpen(false)} />
     </div>
   );
 }

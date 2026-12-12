@@ -154,9 +154,7 @@ export function MusicConnectionsProvider({
   }, [apply, connections, error, openConnections, reload, request, closeConnections]);
 
   return (
-    <MusicConnectionsContext.Provider value={value}>
-      {children}
-    </MusicConnectionsContext.Provider>
+    <MusicConnectionsContext.Provider value={value}>{children}</MusicConnectionsContext.Provider>
   );
 }
 

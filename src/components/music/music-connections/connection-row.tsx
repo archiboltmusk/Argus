@@ -26,7 +26,6 @@ import {
   guardMusicSource,
   musicSourceAllowed,
   useMusicSourceConsent,
-  requestMusicSourceConsent,
   setMusicSourceEnabled,
 } from "@/lib/music/source-consent";
 import { spotifySetupErrorKey } from "@/lib/music/spotify-setup";

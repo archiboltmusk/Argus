@@ -64,16 +64,14 @@ function writeJson(key: string, value: unknown): void {
 function webHealth(): MusicConnectorHealth[] {
   const addons = loadMusicSourceAddons()
     .filter((a) => a.enabled)
-    .map(
-      (a): MusicConnectorHealth => ({
-        id: `addon:${a.id}`,
-        name: a.name,
-        health: "healthy",
-        searchable: false,
-        playable: true,
-        scrobbler: false,
-      }),
-    );
+    .map((a): MusicConnectorHealth => ({
+      id: `addon:${a.id}`,
+      name: a.name,
+      health: "healthy",
+      searchable: false,
+      playable: true,
+      scrobbler: false,
+    }));
   return [
     ...addons,
     {
@@ -241,7 +239,9 @@ export async function webMusicInvoke<T>(
         searchItunesSongs(query, limit).catch(() => []),
         searchDeezerTracks(query, Math.min(10, limit)).catch(() => []),
       ]);
-      const seen = new Set(itunesHits.map((t) => `${t.artist.toLowerCase()}|${t.title.toLowerCase()}`));
+      const seen = new Set(
+        itunesHits.map((t) => `${t.artist.toLowerCase()}|${t.title.toLowerCase()}`),
+      );
       const merged = [...itunesHits];
       for (const d of deezerHits) {
         const key = `${d.artist.toLowerCase()}|${d.title.toLowerCase()}`;
@@ -541,7 +541,7 @@ export async function webMusicInvoke<T>(
           ...p,
           tracks,
           updatedAt: now,
-          trackAddedAt: { ...(p.trackAddedAt ?? {}), [track.id]: now },
+          trackAddedAt: { ...p.trackAddedAt, [track.id]: now },
         };
       });
       savePlaylists(updated);
@@ -559,7 +559,7 @@ export async function webMusicInvoke<T>(
         if (p.id !== playlistId) return p;
         const seen = new Set(p.tracks.map((t) => t.id));
         const added = incoming.filter((t) => !seen.has(t.id));
-        const trackAddedAt = { ...(p.trackAddedAt ?? {}) };
+        const trackAddedAt = { ...p.trackAddedAt };
         for (const t of added) trackAddedAt[t.id] = now;
         return { ...p, tracks: [...p.tracks, ...added], updatedAt: now, trackAddedAt };
       });

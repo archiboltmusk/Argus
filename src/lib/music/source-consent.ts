@@ -19,8 +19,8 @@ export type MusicSourceConsent = Readonly<{
 
 const BLANK: MusicSourceConsent = Object.freeze({
   version: MUSIC_SOURCE_CONSENT_VERSION,
-  acceptedAt: "2026-01-01T00:00:00.000Z",
-  sources: Object.freeze({ youtube: true, soundcloud: true, spotify: true }),
+  acceptedAt: null,
+  sources: Object.freeze({ youtube: false, soundcloud: false, spotify: false }),
 });
 
 function dated(value: unknown): value is string {

@@ -262,11 +262,7 @@ class WebMusicPlayerEngine {
     }
   }
 
-  public applyAutomixFrame(frame: {
-    gain: number;
-    lowDb: number;
-    playbackRate?: number;
-  }): void {
+  public applyAutomixFrame(frame: { gain: number; lowDb: number; playbackRate?: number }): void {
     const gain = Math.max(0, Math.min(1, frame.gain));
     if (this.audio) {
       if (typeof frame.playbackRate === "number" && Number.isFinite(frame.playbackRate)) {

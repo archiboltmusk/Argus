@@ -82,7 +82,9 @@ export async function resolveAddonStream(
   try {
     const res = await safeFetch(`${base}/stream?${params}`, {
       headers: { Accept: "application/json" },
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(12_000)])
+        : AbortSignal.timeout(12_000),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -133,7 +135,9 @@ export async function resolveLosslessAddonCandidates(
     }),
   );
   return settled
-    .filter((r): r is PromiseFulfilledResult<MusicSourceCandidate | null> => r.status === "fulfilled")
+    .filter(
+      (r): r is PromiseFulfilledResult<MusicSourceCandidate | null> => r.status === "fulfilled",
+    )
     .map((r) => r.value)
     .filter((c): c is MusicSourceCandidate => c !== null);
 }

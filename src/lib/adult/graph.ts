@@ -1,6 +1,8 @@
 import type { Meta } from "@/lib/cinemeta";
 import type { LocalEntry } from "@/lib/local-library";
 import { releaseText, releaseYear } from "@/lib/release-info";
+import { safeFetch } from "@/lib/safe-fetch";
+import { buildWebRelayUrl, getWebRelayUrl } from "@/lib/stream-proxy";
 import {
   loadPersistentAdultCache,
   savePersistentAdultCache,
@@ -322,7 +324,10 @@ const STUDIO_NETWORK_PARENTS: Record<string, string> = {
 };
 
 function parentStudioFor(studioName: string): string | undefined {
-  const key = studioName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const key = studioName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
   return STUDIO_NETWORK_PARENTS[key];
 }
 
@@ -351,9 +356,7 @@ function normalizePerformerName(name: string): string {
     .trim();
   if (!clean) return "";
   if (clean === clean.toUpperCase() && /[A-Z]/.test(clean)) {
-    clean = clean
-      .toLowerCase()
-      .replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    clean = clean.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
   }
   return PERFORMER_ALIASES[clean.toLowerCase()] ?? clean;
 }
@@ -562,7 +565,11 @@ export type AdultSourceHint = "onlyfans" | "pmv" | "standard";
 
 export function classifyAdultSourceHint(title: string, filePath?: string): AdultSourceHint {
   const trimmed = title.trim();
-  if (/^OnlyFans\s*[-–—]\s*[^-–—]+\s*[-–—]\s*\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d+\s*[-–—]\s*.+$/i.test(trimmed)) {
+  if (
+    /^OnlyFans\s*[-–—]\s*[^-–—]+\s*[-–—]\s*\d{4}-\d{2}-\d{2}\s*[-–—]\s*\d+\s*[-–—]\s*.+$/i.test(
+      trimmed,
+    )
+  ) {
     return "onlyfans";
   }
   if (/(?:^|[\\/])pmvs?(?:[\\/]|$)/i.test(filePath ?? "") || /\bpmv\b/i.test(trimmed)) {
@@ -581,7 +588,8 @@ export type ParsedAdultRelease = {
   sourceHint?: AdultSourceHint;
 };
 
-const SCENE_TECH_TOKEN_RE = /^(?:xxx|4k|2160p|1080p|720p|480p|uhd|fhd|hd|hevc|x265|h265|x264|h264|mp4|mkv|wmv|avi|webrip|web|dl|web-dl|internal|repack|proper|vr|180|360|prt|ktr|nbq|swe6rus|galaxyrg|vsex)$/i;
+const SCENE_TECH_TOKEN_RE =
+  /^(?:xxx|4k|2160p|1080p|720p|480p|uhd|fhd|hd|hevc|x265|h265|x264|h264|mp4|mkv|wmv|avi|webrip|web|dl|web-dl|internal|repack|proper|vr|180|360|prt|ktr|nbq|swe6rus|galaxyrg|vsex)$/i;
 
 function normalizeFlexDate(raw: string): string | undefined {
   const m = raw.trim().match(/^(\d{2}|\d{4})[._-]?(\d{2})[._-]?(\d{2})$/);
@@ -642,7 +650,10 @@ export function parseAdultReleaseTitle(rawTitle: string): ParsedAdultRelease {
         .split(/\s*(?:,|;|&|\+|\band\b)\s*/i)
         .map((p) => normalizePerformerName(p))
         .filter((p) => p && isValidPerformerName(p));
-      const titleSeg = delimited.slice(dateIdx + 1).join(" - ").trim();
+      const titleSeg = delimited
+        .slice(dateIdx + 1)
+        .join(" - ")
+        .trim();
       return {
         displayTitle: titleSeg || actorsRaw || studioSeg,
         studio,
@@ -667,11 +678,7 @@ export function parseAdultReleaseTitle(rawTitle: string): ParsedAdultRelease {
       : qualityMatch[1].toLowerCase()
     : undefined;
   const codecMatch = trimmed.match(/\b(HEVC|x265|h265|x264|h264)\b/i);
-  const codec = codecMatch
-    ? /hevc|265/i.test(codecMatch[1])
-      ? "HEVC"
-      : "H.264"
-    : undefined;
+  const codec = codecMatch ? (/hevc|265/i.test(codecMatch[1]) ? "HEVC" : "H.264") : undefined;
 
   const dateMatch = trimmed.match(/^(.*?)[._](\d{2}|\d{4})[._-](\d{2})[._-](\d{2})[._](.+)$/);
   if (dateMatch) {
@@ -846,16 +853,23 @@ function extractTags(meta: Meta): string[] {
  * Builds an IMDb-style connected entity graph linking Scenes <-> Performers <-> Studios <-> Tags,
  * deduplicating identical scenes across multiple adult add-ons and metadata providers.
  */
-const PLACEHOLDER_BANNER_RE = /(?:roxxy\s*hub\s*(?:has\s*)?moved|has\s+moved\s+to|new\s+domain|hub\.roxxy)/i;
-const NON_ADULT_LEAK_TITLE_RE = /(?:\((?:hindi|english|tamil|telugu|dual|multi)\s+dubbed\)|\b(?:hindi|english)\s+dubbed\b|\bseason\s+\d+\b|\bepisode\s+\d+\b|\bs\d{1,2}e\d{1,2}\b|\b(?:chainsaw\s+man|demon\s+slayer|kimetsu\s+no\s+yaiba|blue\s+lock|doraemon|jujutsu\s+kaisen|one\s+piece|attack\s+on\s+titan|my\s+hero\s+academia|solo\s+leveling|naruto\s+shippuden)\b)/i;
+const PLACEHOLDER_BANNER_RE =
+  /(?:roxxy\s*hub\s*(?:has\s*)?moved|has\s+moved\s+to|new\s+domain|hub\.roxxy)/i;
+const NON_ADULT_LEAK_TITLE_RE =
+  /(?:\((?:hindi|english|tamil|telugu|dual|multi)\s+dubbed\)|\b(?:hindi|english)\s+dubbed\b|\bseason\s+\d+\b|\bepisode\s+\d+\b|\bs\d{1,2}e\d{1,2}\b|\b(?:chainsaw\s+man|demon\s+slayer|kimetsu\s+no\s+yaiba|blue\s+lock|doraemon|jujutsu\s+kaisen|one\s+piece|attack\s+on\s+titan|my\s+hero\s+academia|solo\s+leveling|naruto\s+shippuden)\b)/i;
 const NON_ADULT_GENRE_RE = /\b(?:kids|family|children|talk-show|news|reality|shonen|shounen)\b/i;
-const EXPLICIT_ADULT_TAG_RE = /\b(hentai|ecchi|nsfw|porn|xxx|erotica|jav|uncensored|censored|18\+|adult|bdsm|milf|pov|creampie|blowjob|anal)\b/i;
+const EXPLICIT_ADULT_TAG_RE =
+  /\b(hentai|ecchi|nsfw|porn|xxx|erotica|jav|uncensored|censored|18\+|adult|bdsm|milf|pov|creampie|blowjob|anal)\b/i;
 
 export function isPlaceholderOrNonAdultInput(input: AdultSceneInput): boolean {
   const title = (input.meta?.name ?? "").trim();
   if (!title) return true;
   if (PLACEHOLDER_BANNER_RE.test(title)) return true;
-  if (input.metadataSource === "tpdb" || input.metadataSource === "stashdb" || input.metadataSource === "stash") {
+  if (
+    input.metadataSource === "tpdb" ||
+    input.metadataSource === "stashdb" ||
+    input.metadataSource === "stash"
+  ) {
     return false;
   }
   const genres = (input.meta?.genres ?? []).join(" ");
@@ -932,7 +946,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       existing.studio = studio;
       existing.studioId = studioId;
     }
-    const resolvedParent = input.parentStudio ?? parentStudioFor(existing.studio) ?? parentStudioFor(studio);
+    const resolvedParent =
+      input.parentStudio ?? parentStudioFor(existing.studio) ?? parentStudioFor(studio);
     if (!existing.parentStudio && resolvedParent && slugId(resolvedParent) !== existing.studioId) {
       existing.parentStudio = resolvedParent;
       existing.parentStudioId = slugId(resolvedParent);
@@ -954,14 +969,16 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     if (!existing.vttUrl && input.vttUrl) existing.vttUrl = input.vttUrl;
     if (!existing.spriteUrl && input.spriteUrl) existing.spriteUrl = input.spriteUrl;
     if (!existing.stashId && input.stashId) existing.stashId = input.stashId;
-    if (!existing.stashEndpoint && input.stashEndpoint) existing.stashEndpoint = input.stashEndpoint;
+    if (!existing.stashEndpoint && input.stashEndpoint)
+      existing.stashEndpoint = input.stashEndpoint;
     if (input.stashIds?.length) {
       existing.stashIds = [...new Set([...(existing.stashIds ?? []), ...input.stashIds])];
       indexStashIds(existing, input.stashIds);
     }
     if (existing.rating100 == null && input.rating100 != null) existing.rating100 = input.rating100;
     if (existing.oCounter == null && input.oCounter != null) existing.oCounter = input.oCounter;
-    if (existing.resumeTimeSec == null && input.resumeTimeSec != null) existing.resumeTimeSec = input.resumeTimeSec;
+    if (existing.resumeTimeSec == null && input.resumeTimeSec != null)
+      existing.resumeTimeSec = input.resumeTimeSec;
     if (existing.playCount == null && input.playCount != null) existing.playCount = input.playCount;
     if (input.markers?.length) {
       const cur = existing.markers ?? [];
@@ -998,10 +1015,9 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       input.metadataSource === "stash";
     const code = extractReleaseCode(meta.name);
     const explicitStudio = extractStudio(input);
-    const platformMatch =
-      `${input.catalogName ?? ""} ${meta.id} ${input.addonName ?? ""}`.match(
-        /\b(eporner|porntrex|xhamster|pornhub|xvideos|chaturbate|onlyfans|manyvids|fansly|whoreshub|pimpbunny|viralxxx|spankbang|hqporner|beeg|youporn|redtube|xnxx|txxx|vjav|javgg|missav|supjav|hanime|hentaihaven|rule34|nhentai)\b/i,
-      );
+    const platformMatch = `${input.catalogName ?? ""} ${meta.id} ${input.addonName ?? ""}`.match(
+      /\b(eporner|porntrex|xhamster|pornhub|xvideos|chaturbate|onlyfans|manyvids|fansly|whoreshub|pimpbunny|viralxxx|spankbang|hqporner|beeg|youporn|redtube|xnxx|txxx|vjav|javgg|missav|supjav|hanime|hentaihaven|rule34|nhentai)\b/i,
+    );
     const platformStudioMap: Record<string, string> = {
       eporner: "Eporner",
       porntrex: "PornTrex",
@@ -1036,15 +1052,23 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       : undefined;
     const parsedRelease = parseAdultReleaseTitle(meta.name);
     const rawDesc = meta.description ?? "";
-    const descDateMatch = rawDesc.match(/\b(?:Released|Release\s*Date|Date)\s*:\s*(\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{4})\b/i);
-    const descReleaseDate = descDateMatch?.[1] ? normalizeFlexDate(descDateMatch[1]) ?? descDateMatch[1] : undefined;
+    const descDateMatch = rawDesc.match(
+      /\b(?:Released|Release\s*Date|Date)\s*:\s*(\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{4})\b/i,
+    );
+    const descReleaseDate = descDateMatch?.[1]
+      ? (normalizeFlexDate(descDateMatch[1]) ?? descDateMatch[1])
+      : undefined;
     const effectiveReleaseInfo = meta.releaseInfo ?? parsedRelease.releaseDate ?? descReleaseDate;
 
     const studio = isVerified
       ? explicitStudio
       : explicitStudio !== "Independent"
         ? explicitStudio
-        : (extractKnownStudioFromTitle(meta.name) ?? studioForReleaseCode(code) ?? parsedRelease.studio ?? platformStudio ?? "Independent");
+        : (extractKnownStudioFromTitle(meta.name) ??
+          studioForReleaseCode(code) ??
+          parsedRelease.studio ??
+          platformStudio ??
+          "Independent");
     const studioId = slugId(studio);
     const yearNum = releaseYear(effectiveReleaseInfo);
     const year = Number.isFinite(yearNum) ? yearNum : undefined;
@@ -1065,7 +1089,11 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
         ? [...new Set([...explicitPerformers, ...titlePerformers])]
         : titlePerformers;
     const tags = extractTags(meta);
-    const coreTokens = canonicalSceneTokens(parsedRelease.displayTitle || meta.name, studio, performers);
+    const coreTokens = canonicalSceneTokens(
+      parsedRelease.displayTitle || meta.name,
+      studio,
+      performers,
+    );
     const coreTitle = coreTokens.join(" ");
 
     const stashMatch = input.stashIds
@@ -1090,7 +1118,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
     ];
     const crossMatch = candidates.find((c) => {
       if (c.studioId === studioId && !GENERIC_STUDIO_IDS.has(studioId)) return true;
-      if (effectiveReleaseInfo && c.releaseInfo && effectiveReleaseInfo === c.releaseInfo) return true;
+      if (effectiveReleaseInfo && c.releaseInfo && effectiveReleaseInfo === c.releaseInfo)
+        return true;
       const perfSet = new Set(c.performers.map((p) => p.toLowerCase()));
       if (performers.some((p) => perfSet.has(p.toLowerCase()))) return true;
       if (GENERIC_STUDIO_IDS.has(c.studioId) || GENERIC_STUDIO_IDS.has(studioId)) {
@@ -1126,7 +1155,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       }
     }
 
-    const tokens = coreTokens.length >= 2 ? coreTokens : canonicalSceneTokens(meta.name, studio, performers);
+    const tokens =
+      coreTokens.length >= 2 ? coreTokens : canonicalSceneTokens(meta.name, studio, performers);
     if (tokens.length >= 2) {
       const overlapCounts = new Map<AdultScene, number>();
       for (const tok of tokens) {
@@ -1158,11 +1188,7 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
 
     const releaseInfo = releaseText(meta.releaseInfo) || undefined;
     const parsedTs = releaseInfo ? Date.parse(releaseInfo) : NaN;
-    const releaseTimestamp = Number.isFinite(parsedTs)
-      ? parsedTs
-      : year
-        ? Date.UTC(year, 0, 1)
-        : 0;
+    const releaseTimestamp = Number.isFinite(parsedTs) ? parsedTs : year ? Date.UTC(year, 0, 1) : 0;
     const resolvedParent = input.parentStudio ?? parentStudioFor(studio);
     const created: AdultScene = {
       key: dedupKey,
@@ -1172,13 +1198,17 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
       backdrop: meta.background,
       description: meta.description,
       year,
-      releaseInfo: effectiveReleaseInfo ? releaseText(effectiveReleaseInfo) || undefined : undefined,
+      releaseInfo: effectiveReleaseInfo
+        ? releaseText(effectiveReleaseInfo) || undefined
+        : undefined,
       releaseTimestamp,
       runtime: meta.runtime,
       studio,
       studioId,
-      parentStudio: resolvedParent && slugId(resolvedParent) !== studioId ? resolvedParent : undefined,
-      parentStudioId: resolvedParent && slugId(resolvedParent) !== studioId ? slugId(resolvedParent) : undefined,
+      parentStudio:
+        resolvedParent && slugId(resolvedParent) !== studioId ? resolvedParent : undefined,
+      parentStudioId:
+        resolvedParent && slugId(resolvedParent) !== studioId ? slugId(resolvedParent) : undefined,
       performers,
       tags,
       sources: [
@@ -1239,7 +1269,8 @@ export function buildAdultGraph(inputs: readonly AdultSceneInput[]): AdultGraph 
   }
 
   const scenes = [...sceneByKey.values()].sort(
-    (a, b) => (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0),
+    (a, b) =>
+      (b.releaseTimestamp ?? 0) - (a.releaseTimestamp ?? 0) || (b.year ?? 0) - (a.year ?? 0),
   );
 
   const performerAcc = new Map<
@@ -1489,7 +1520,9 @@ export function searchAdultGraph(
       return { sc, score };
     })
     .filter((x): x is { sc: AdultScene; score: number } => x !== null)
-    .sort((a, b) => b.score - a.score || (b.sc.releaseTimestamp ?? 0) - (a.sc.releaseTimestamp ?? 0))
+    .sort(
+      (a, b) => b.score - a.score || (b.sc.releaseTimestamp ?? 0) - (a.sc.releaseTimestamp ?? 0),
+    )
     .map((x) => x.sc);
 
   return { performers, studios, tags, scenes };
@@ -1541,7 +1574,6 @@ export function localEntryToAdultInput(entry: LocalEntry): AdultSceneInput {
     catalogName: studio ? normalizeStudioName(studio) : "Local Files",
   };
 }
-
 
 function cachePerformerPortrait(name: string, avatar: string | undefined | null): void {
   if (!name || !avatar) return;
@@ -1602,7 +1634,12 @@ export async function enrichAdultInputsWithTpdb(
     if (!m.poster && cached.poster) m.poster = cached.poster;
   };
 
-  const pending: Array<{ item: AdultSceneInput; m: Meta & { cast?: string[]; studio?: string }; title: string; key: string }> = [];
+  const pending: Array<{
+    item: AdultSceneInput;
+    m: Meta & { cast?: string[]; studio?: string };
+    title: string;
+    key: string;
+  }> = [];
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
     if (m.cast && m.cast.length > 0) continue;
@@ -1629,7 +1666,8 @@ export async function enrichAdultInputsWithTpdb(
         try {
           const res = await fetch(`${cleanBase}/scenes?q=${encodeURIComponent(job.title)}`, {
             headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+            signal:
+              typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
           });
           if (res.ok) {
             const json = (await res.json()) as {
@@ -1654,12 +1692,18 @@ export async function enrichAdultInputsWithTpdb(
                 if (pName && pImg) {
                   const pid = slugId(normalizePerformerName(pName));
                   if (!cache.performers[pid]?.avatar) {
-                    cache.performers[pid] = { ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }), avatar: pImg, ts: Date.now() };
+                    cache.performers[pid] = {
+                      ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }),
+                      avatar: pImg,
+                      ts: Date.now(),
+                    };
                   }
                 }
               }
               result = {
-                performers: (hit.performers ?? []).map((p) => p.parent?.name ?? p.name ?? "").filter(Boolean),
+                performers: (hit.performers ?? [])
+                  .map((p) => p.parent?.name ?? p.name ?? "")
+                  .filter(Boolean),
                 studio: hit.site?.name,
                 tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
                 poster: hit.poster,
@@ -1669,7 +1713,9 @@ export async function enrichAdultInputsWithTpdb(
         } catch {
           result = null;
         }
-        cache.scenes[job.key] = result ? { ...result, ts: Date.now() } : { performers: [], tags: [], ts: Date.now() };
+        cache.scenes[job.key] = result
+          ? { ...result, ts: Date.now() }
+          : { performers: [], tags: [], ts: Date.now() };
         applyCached(job.item, job.m, result);
       }
     }),
@@ -1725,7 +1771,12 @@ async function enrichAdultInputsWithStashGraphql(
     if (!m.poster && cached.poster) m.poster = cached.poster;
   };
 
-  const pending: Array<{ item: AdultSceneInput; m: Meta & { cast?: string[]; studio?: string }; title: string; cacheKey: string }> = [];
+  const pending: Array<{
+    item: AdultSceneInput;
+    m: Meta & { cast?: string[]; studio?: string };
+    title: string;
+    cacheKey: string;
+  }> = [];
   for (const item of out) {
     const m = item.meta as Meta & { cast?: string[]; studio?: string };
     if (m.cast && m.cast.length > 0) continue;
@@ -1759,7 +1810,8 @@ async function enrichAdultInputsWithStashGraphql(
             method: "POST",
             headers,
             body: JSON.stringify({ query, variables: { term: job.title } }),
-            signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+            signal:
+              typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
           });
           if (res.ok) {
             if (isLocalStash) {
@@ -1781,7 +1833,11 @@ async function enrichAdultInputsWithStashGraphql(
                   if (p.name && p.image_path) {
                     const pid = slugId(normalizePerformerName(p.name));
                     if (!cache.performers[pid]?.avatar) {
-                      cache.performers[pid] = { ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }), avatar: resolveEndpointAsset(url, p.image_path) ?? null, ts: Date.now() };
+                      cache.performers[pid] = {
+                        ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }),
+                        avatar: resolveEndpointAsset(url, p.image_path) ?? null,
+                        ts: Date.now(),
+                      };
                     }
                   }
                 }
@@ -1813,12 +1869,18 @@ async function enrichAdultInputsWithStashGraphql(
                   if (pName && pImg) {
                     const pid = slugId(normalizePerformerName(pName));
                     if (!cache.performers[pid]?.avatar) {
-                      cache.performers[pid] = { ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }), avatar: pImg, ts: Date.now() };
+                      cache.performers[pid] = {
+                        ...(cache.performers[pid] ?? { avatar: null, ts: Date.now() }),
+                        avatar: pImg,
+                        ts: Date.now(),
+                      };
                     }
                   }
                 }
                 result = {
-                  performers: (hit.performers ?? []).map((p) => p.performer?.name ?? "").filter(Boolean),
+                  performers: (hit.performers ?? [])
+                    .map((p) => p.performer?.name ?? "")
+                    .filter(Boolean),
                   studio: hit.studio?.name,
                   tags: (hit.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
                   poster: hit.images?.[0]?.url,
@@ -1829,7 +1891,9 @@ async function enrichAdultInputsWithStashGraphql(
         } catch {
           result = null;
         }
-        cache.scenes[job.cacheKey] = result ? { ...result, ts: Date.now() } : { performers: [], tags: [], ts: Date.now() };
+        cache.scenes[job.cacheKey] = result
+          ? { ...result, ts: Date.now() }
+          : { performers: [], tags: [], ts: Date.now() };
         applyCached(job.item, job.m, result);
       }
     }),
@@ -1977,11 +2041,13 @@ export async function fetchTpdbCatalogScenes(
     for (const s of json.data ?? []) {
       const title = s.title?.trim();
       if (!title) continue;
-      const performers = (s.performers ?? []).map((p) => {
-        const pName = p.name?.trim() ?? "";
-        if (pName && p.image) cachePerformerPortrait(pName, p.image);
-        return pName;
-      }).filter(Boolean);
+      const performers = (s.performers ?? [])
+        .map((p) => {
+          const pName = p.name?.trim() ?? "";
+          if (pName && p.image) cachePerformerPortrait(pName, p.image);
+          return pName;
+        })
+        .filter(Boolean);
       const tags = (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean);
       out.push({
         addonId: "tpdb-catalog",
@@ -2131,7 +2197,11 @@ export async function fetchTpdbStudioScenes(
       const title = s.title?.trim();
       if (!title) continue;
       const siteName = s.site?.name?.trim() ?? "";
-      if (siteName && !siteName.toLowerCase().includes(targetLower) && !targetLower.includes(siteName.toLowerCase())) {
+      if (
+        siteName &&
+        !siteName.toLowerCase().includes(targetLower) &&
+        !targetLower.includes(siteName.toLowerCase())
+      ) {
         continue;
       }
       const performers = (s.performers ?? [])
@@ -2365,12 +2435,15 @@ export async function fetchStashDbPerformerScenes(
     });
     if (!pr.ok) return [];
     const pJson = (await pr.json()) as {
-      data?: { searchPerformer?: Array<{ id: string; name?: string; images?: Array<{ url?: string }> }> };
+      data?: {
+        searchPerformer?: Array<{ id: string; name?: string; images?: Array<{ url?: string }> }>;
+      };
     };
     const hits = pJson.data?.searchPerformer ?? [];
     const exact = hits.find((p) => p.name?.trim().toLowerCase() === q.toLowerCase()) ?? hits[0];
     if (!exact?.id) return [];
-    if (exact.name && exact.images?.[0]?.url) cachePerformerPortrait(exact.name, exact.images[0].url);
+    if (exact.name && exact.images?.[0]?.url)
+      cachePerformerPortrait(exact.name, exact.images[0].url);
 
     const scenesGql = `query($pid: ID!, $perPage: Int!, $page: Int!) {
       queryScenes(input: { performers: { value: [$pid], modifier: INCLUDES }, per_page: $perPage, page: $page, sort: DATE, direction: DESC }) {
@@ -2390,7 +2463,10 @@ export async function fetchStashDbPerformerScenes(
     const sr = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: key },
-      body: JSON.stringify({ query: scenesGql, variables: { pid: exact.id, perPage: limit, page } }),
+      body: JSON.stringify({
+        query: scenesGql,
+        variables: { pid: exact.id, perPage: limit, page },
+      }),
       signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
     });
     if (!sr.ok) return [];
@@ -2502,7 +2578,10 @@ export async function fetchStashDbStudioScenes(
     const sr = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: key },
-      body: JSON.stringify({ query: scenesGql, variables: { sid: exact.id, perPage: limit, page } }),
+      body: JSON.stringify({
+        query: scenesGql,
+        variables: { sid: exact.id, perPage: limit, page },
+      }),
       signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
     });
     if (!sr.ok) return [];
@@ -2623,7 +2702,13 @@ export async function fetchStashServerScenes(
             files?: Array<{ duration?: number; basename?: string }>;
             performers?: Array<{ name?: string; image_path?: string }>;
             tags?: Array<{ name?: string }>;
-            scene_markers?: Array<{ id: string; title?: string; seconds: number; end_seconds?: number | null; primary_tag?: { name?: string } }>;
+            scene_markers?: Array<{
+              id: string;
+              title?: string;
+              seconds: number;
+              end_seconds?: number | null;
+              primary_tag?: { name?: string };
+            }>;
           }>;
         };
       };
@@ -2670,7 +2755,9 @@ export async function fetchStashServerScenes(
         stashId: s.id,
         stashEndpoint: url,
         stashIds: (s.stash_ids ?? []).map((x) => x.stash_id ?? "").filter(Boolean),
-        parentStudio: s.studio?.parent_studio?.name ? normalizeStudioName(s.studio.parent_studio.name) : undefined,
+        parentStudio: s.studio?.parent_studio?.name
+          ? normalizeStudioName(s.studio.parent_studio.name)
+          : undefined,
         rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
         oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
         resumeTimeSec: typeof s.resume_time === "number" ? s.resume_time : undefined,
@@ -2733,86 +2820,85 @@ export async function fetchAdultPerformerProfile(
   if (inflight) return inflight;
 
   const task = (async (): Promise<CachedPerformerProfile | null> => {
+    const merged: CachedPerformerProfile = {
+      ...existing,
+      avatar: existing?.avatar ?? null,
+      providerSig,
+      profileFetched: includeFullAwards,
+      ts: Date.now(),
+    };
 
-  const merged: CachedPerformerProfile = {
-    ...existing,
-    avatar: existing?.avatar ?? null,
-    providerSig,
-    profileFetched: includeFullAwards,
-    ts: Date.now(),
-  };
-
-  const mergeFields = (patch: Partial<CachedPerformerProfile>) => {
-    if (!merged.avatar && patch.avatar) merged.avatar = patch.avatar;
-    if (!merged.bio && patch.bio) merged.bio = patch.bio;
-    if (!merged.birthdate && patch.birthdate) merged.birthdate = patch.birthdate;
-    if (!merged.deathdate && patch.deathdate) merged.deathdate = patch.deathdate;
-    if (!merged.country && patch.country) merged.country = patch.country;
-    if (!merged.birthplace && patch.birthplace) merged.birthplace = patch.birthplace;
-    if (!merged.ethnicity && patch.ethnicity) merged.ethnicity = patch.ethnicity;
-    if (!merged.hairColor && patch.hairColor) merged.hairColor = patch.hairColor;
-    if (!merged.eyeColor && patch.eyeColor) merged.eyeColor = patch.eyeColor;
-    if (!merged.heightCm && patch.heightCm) merged.heightCm = patch.heightCm;
-    if (!merged.measurements && patch.measurements) merged.measurements = patch.measurements;
-    if (!merged.careerLength && patch.careerLength) merged.careerLength = patch.careerLength;
-    if (!merged.tattoos && patch.tattoos) merged.tattoos = patch.tattoos;
-    if (!merged.piercings && patch.piercings) merged.piercings = patch.piercings;
-    if (patch.aliases?.length) {
-      merged.aliases = [...new Set([...(merged.aliases ?? []), ...patch.aliases])];
-    }
-    if (patch.awards?.length) {
-      merged.awards = [...new Set([...(merged.awards ?? []), ...patch.awards])];
-    }
-    if (patch.awardDetails?.length) {
-      const existingList = merged.awardDetails ?? [];
-      const seen = new Set(
-        existingList.map((a) => `${a.ceremony}:${a.year ?? ""}:${a.category.toLowerCase()}`),
-      );
-      const next = [...existingList];
-      for (const a of patch.awardDetails) {
-        const k = `${a.ceremony}:${a.year ?? ""}:${a.category.toLowerCase()}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        next.push(a);
+    const mergeFields = (patch: Partial<CachedPerformerProfile>) => {
+      if (!merged.avatar && patch.avatar) merged.avatar = patch.avatar;
+      if (!merged.bio && patch.bio) merged.bio = patch.bio;
+      if (!merged.birthdate && patch.birthdate) merged.birthdate = patch.birthdate;
+      if (!merged.deathdate && patch.deathdate) merged.deathdate = patch.deathdate;
+      if (!merged.country && patch.country) merged.country = patch.country;
+      if (!merged.birthplace && patch.birthplace) merged.birthplace = patch.birthplace;
+      if (!merged.ethnicity && patch.ethnicity) merged.ethnicity = patch.ethnicity;
+      if (!merged.hairColor && patch.hairColor) merged.hairColor = patch.hairColor;
+      if (!merged.eyeColor && patch.eyeColor) merged.eyeColor = patch.eyeColor;
+      if (!merged.heightCm && patch.heightCm) merged.heightCm = patch.heightCm;
+      if (!merged.measurements && patch.measurements) merged.measurements = patch.measurements;
+      if (!merged.careerLength && patch.careerLength) merged.careerLength = patch.careerLength;
+      if (!merged.tattoos && patch.tattoos) merged.tattoos = patch.tattoos;
+      if (!merged.piercings && patch.piercings) merged.piercings = patch.piercings;
+      if (patch.aliases?.length) {
+        merged.aliases = [...new Set([...(merged.aliases ?? []), ...patch.aliases])];
       }
-      merged.awardDetails = next;
-    }
-    if (patch.socialLinks?.length) {
-      merged.socialLinks = mergeSocialLinks(merged.socialLinks, patch.socialLinks);
-    }
-    if (patch.urls?.length) {
-      merged.urls = [...new Set([...(merged.urls ?? []), ...patch.urls])];
-      merged.socialLinks = mergeSocialLinks(
-        merged.socialLinks,
-        patch.urls.map((url) => ({ label: labelForSocialUrl(url), url })),
-      );
-    }
-  };
+      if (patch.awards?.length) {
+        merged.awards = [...new Set([...(merged.awards ?? []), ...patch.awards])];
+      }
+      if (patch.awardDetails?.length) {
+        const existingList = merged.awardDetails ?? [];
+        const seen = new Set(
+          existingList.map((a) => `${a.ceremony}:${a.year ?? ""}:${a.category.toLowerCase()}`),
+        );
+        const next = [...existingList];
+        for (const a of patch.awardDetails) {
+          const k = `${a.ceremony}:${a.year ?? ""}:${a.category.toLowerCase()}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          next.push(a);
+        }
+        merged.awardDetails = next;
+      }
+      if (patch.socialLinks?.length) {
+        merged.socialLinks = mergeSocialLinks(merged.socialLinks, patch.socialLinks);
+      }
+      if (patch.urls?.length) {
+        merged.urls = [...new Set([...(merged.urls ?? []), ...patch.urls])];
+        merged.socialLinks = mergeSocialLinks(
+          merged.socialLinks,
+          patch.urls.map((url) => ({ label: labelForSocialUrl(url), url })),
+        );
+      }
+    };
 
-  const apis = [...(opts.adultMetadataApis ?? [])].filter((a) => a.enabled);
-  const stashApis = apis.filter((a) => a.provider === "stash");
-  const stashDbApis = apis.filter((a) => a.provider === "stashdb" || a.provider === "custom");
-  const tpdbEndpoints: Array<{ endpoint: string; apiKey: string }> = [];
-  if (opts.tpdbApiKey?.trim()) {
-    tpdbEndpoints.push({ endpoint: "https://api.theporndb.net", apiKey: opts.tpdbApiKey.trim() });
-  }
-  for (const a of apis) {
-    if (a.provider === "tpdb" && (a.apiKey ?? "").trim()) {
-      tpdbEndpoints.push({
-        endpoint: a.endpoint || "https://api.theporndb.net",
-        apiKey: a.apiKey.trim(),
-      });
+    const apis = [...(opts.adultMetadataApis ?? [])].filter((a) => a.enabled);
+    const stashApis = apis.filter((a) => a.provider === "stash");
+    const stashDbApis = apis.filter((a) => a.provider === "stashdb" || a.provider === "custom");
+    const tpdbEndpoints: Array<{ endpoint: string; apiKey: string }> = [];
+    if (opts.tpdbApiKey?.trim()) {
+      tpdbEndpoints.push({ endpoint: "https://api.theporndb.net", apiKey: opts.tpdbApiKey.trim() });
     }
-  }
+    for (const a of apis) {
+      if (a.provider === "tpdb" && (a.apiKey ?? "").trim()) {
+        tpdbEndpoints.push({
+          endpoint: a.endpoint || "https://api.theporndb.net",
+          apiKey: a.apiKey.trim(),
+        });
+      }
+    }
 
-  for (const api of stashApis) {
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      };
-      if ((api.apiKey ?? "").trim()) headers.ApiKey = api.apiKey.trim();
-      const query = `query($name: String!) {
+    for (const api of stashApis) {
+      try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        };
+        if ((api.apiKey ?? "").trim()) headers.ApiKey = api.apiKey.trim();
+        const query = `query($name: String!) {
         findPerformers(performer_filter: { name: { value: $name, modifier: EQUALS } }, filter: { per_page: 1 }) {
           performers {
             name
@@ -2836,71 +2922,72 @@ export async function fetchAdultPerformerProfile(
           }
         }
       }`;
-      const res = await fetch((api.endpoint ?? "").trim(), {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ query, variables: { name: cleanName } }),
-        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
-      });
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        data?: {
-          findPerformers?: {
-            performers?: Array<{
-              alias_list?: string[];
-              birthdate?: string;
-              death_date?: string;
-              country?: string;
-              ethnicity?: string;
-              hair_color?: string;
-              eye_color?: string;
-              height_cm?: number;
-              measurements?: string;
-              career_length?: string;
-              tattoos?: string;
-              piercings?: string;
-              details?: string;
-              image_path?: string;
-              url?: string;
-              twitter?: string;
-              instagram?: string;
-            }>;
+        const res = await fetch((api.endpoint ?? "").trim(), {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ query, variables: { name: cleanName } }),
+          signal:
+            typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+        });
+        if (!res.ok) continue;
+        const json = (await res.json()) as {
+          data?: {
+            findPerformers?: {
+              performers?: Array<{
+                alias_list?: string[];
+                birthdate?: string;
+                death_date?: string;
+                country?: string;
+                ethnicity?: string;
+                hair_color?: string;
+                eye_color?: string;
+                height_cm?: number;
+                measurements?: string;
+                career_length?: string;
+                tattoos?: string;
+                piercings?: string;
+                details?: string;
+                image_path?: string;
+                url?: string;
+                twitter?: string;
+                instagram?: string;
+              }>;
+            };
           };
         };
-      };
-      const p = json.data?.findPerformers?.performers?.[0];
-      if (p) {
-        mergeFields({
-          avatar: resolveEndpointAsset(api.endpoint, p.image_path),
-          bio: p.details,
-          birthdate: p.birthdate,
-          deathdate: p.death_date,
-          country: p.country,
-          aliases: p.alias_list,
-          ethnicity: p.ethnicity,
-          hairColor: p.hair_color,
-          eyeColor: p.eye_color,
-          heightCm: p.height_cm,
-          measurements: p.measurements,
-          careerLength: p.career_length,
-          tattoos: p.tattoos,
-          piercings: p.piercings,
-          urls: [p.url, p.twitter, p.instagram].filter((u): u is string => Boolean(u)),
-        });
+        const p = json.data?.findPerformers?.performers?.[0];
+        if (p) {
+          mergeFields({
+            avatar: resolveEndpointAsset(api.endpoint, p.image_path),
+            bio: p.details,
+            birthdate: p.birthdate,
+            deathdate: p.death_date,
+            country: p.country,
+            aliases: p.alias_list,
+            ethnicity: p.ethnicity,
+            hairColor: p.hair_color,
+            eyeColor: p.eye_color,
+            heightCm: p.height_cm,
+            measurements: p.measurements,
+            careerLength: p.career_length,
+            tattoos: p.tattoos,
+            piercings: p.piercings,
+            urls: [p.url, p.twitter, p.instagram].filter((u): u is string => Boolean(u)),
+          });
+        }
+      } catch {
+        /* ignore provider errors */
       }
-    } catch {
-      /* ignore provider errors */
     }
-  }
 
-  for (const api of stashDbApis) {
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      };
-      if ((api.apiKey ?? "").trim()) headers.ApiKey = api.apiKey.trim();
-      const query = `query($term: String!) {
+    for (const api of stashDbApis) {
+      try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        };
+        if ((api.apiKey ?? "").trim()) headers.ApiKey = api.apiKey.trim();
+        const query = `query($term: String!) {
         searchPerformer(term: $term, limit: 1) {
           name
           aliases
@@ -2920,145 +3007,165 @@ export async function fetchAdultPerformerProfile(
           urls { url }
         }
       }`;
-      const res = await fetch((api.endpoint ?? "").trim(), {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ query, variables: { term: cleanName } }),
-        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
-      });
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        data?: {
-          searchPerformer?: Array<{
+        const res = await fetch((api.endpoint ?? "").trim(), {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ query, variables: { term: cleanName } }),
+          signal:
+            typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+        });
+        if (!res.ok) continue;
+        const json = (await res.json()) as {
+          data?: {
+            searchPerformer?: Array<{
+              aliases?: string[];
+              birth_date?: string;
+              death_date?: string;
+              country?: string;
+              ethnicity?: string;
+              hair_color?: string;
+              eye_color?: string;
+              height?: number;
+              measurements?: {
+                band_size?: number;
+                cup_size?: string;
+                waist?: number;
+                hip?: number;
+              };
+              career_start_year?: number;
+              career_end_year?: number;
+              tattoos?: Array<{ description?: string }>;
+              piercings?: Array<{ description?: string }>;
+              images?: Array<{ url?: string }>;
+              urls?: Array<{ url?: string }>;
+            }>;
+          };
+        };
+        const p = json.data?.searchPerformer?.[0];
+        if (p) {
+          const m = p.measurements;
+          const measStr =
+            m && (m.band_size || m.waist || m.hip)
+              ? `${m.band_size ?? ""}${m.cup_size ?? ""}-${m.waist ?? ""}-${m.hip ?? ""}`
+              : undefined;
+          const careerStr = p.career_start_year
+            ? `${p.career_start_year}–${p.career_end_year ?? "Present"}`
+            : undefined;
+          mergeFields({
+            avatar: p.images?.[0]?.url,
+            birthdate: p.birth_date,
+            deathdate: p.death_date,
+            country: p.country,
+            aliases: p.aliases,
+            ethnicity: p.ethnicity,
+            hairColor: p.hair_color,
+            eyeColor: p.eye_color,
+            heightCm: p.height,
+            measurements: measStr,
+            careerLength: careerStr,
+            tattoos:
+              (p.tattoos ?? [])
+                .map((t) => t.description)
+                .filter(Boolean)
+                .join(", ") || undefined,
+            piercings:
+              (p.piercings ?? [])
+                .map((t) => t.description)
+                .filter(Boolean)
+                .join(", ") || undefined,
+            urls: (p.urls ?? []).map((u) => u.url).filter((u): u is string => Boolean(u)),
+          });
+        }
+      } catch {
+        /* ignore provider errors */
+      }
+    }
+
+    for (const tpdb of tpdbEndpoints) {
+      try {
+        const cleanBase = tpdb.endpoint.replace(/\/+$/, "");
+        const res = await fetch(`${cleanBase}/performers?q=${encodeURIComponent(cleanName)}`, {
+          headers: { Authorization: `Bearer ${tpdb.apiKey}`, Accept: "application/json" },
+          signal:
+            typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
+        });
+        if (!res.ok) continue;
+        const json = (await res.json()) as {
+          data?: Array<{
+            name?: string;
+            bio?: string;
+            image?: string;
+            thumbnail?: string;
             aliases?: string[];
-            birth_date?: string;
-            death_date?: string;
-            country?: string;
-            ethnicity?: string;
-            hair_color?: string;
-            eye_color?: string;
-            height?: number;
-            measurements?: { band_size?: number; cup_size?: string; waist?: number; hip?: number };
-            career_start_year?: number;
-            career_end_year?: number;
-            tattoos?: Array<{ description?: string }>;
-            piercings?: Array<{ description?: string }>;
-            images?: Array<{ url?: string }>;
-            urls?: Array<{ url?: string }>;
+            extras?: {
+              birthday?: string;
+              birthplace?: string;
+              nationality?: string;
+              ethnicity?: string;
+              hair_colour?: string;
+              eye_colour?: string;
+              height?: string | number;
+              measurements?: string;
+              tattoos?: string;
+              piercings?: string;
+            };
+            links?: Record<string, string | null>;
           }>;
         };
-      };
-      const p = json.data?.searchPerformer?.[0];
-      if (p) {
-        const m = p.measurements;
-        const measStr =
-          m && (m.band_size || m.waist || m.hip)
-            ? `${m.band_size ?? ""}${m.cup_size ?? ""}-${m.waist ?? ""}-${m.hip ?? ""}`
-            : undefined;
-        const careerStr = p.career_start_year
-          ? `${p.career_start_year}–${p.career_end_year ?? "Present"}`
-          : undefined;
-        mergeFields({
-          avatar: p.images?.[0]?.url,
-          birthdate: p.birth_date,
-          deathdate: p.death_date,
-          country: p.country,
-          aliases: p.aliases,
-          ethnicity: p.ethnicity,
-          hairColor: p.hair_color,
-          eyeColor: p.eye_color,
-          heightCm: p.height,
-          measurements: measStr,
-          careerLength: careerStr,
-          tattoos: (p.tattoos ?? []).map((t) => t.description).filter(Boolean).join(", ") || undefined,
-          piercings: (p.piercings ?? []).map((t) => t.description).filter(Boolean).join(", ") || undefined,
-          urls: (p.urls ?? []).map((u) => u.url).filter((u): u is string => Boolean(u)),
-        });
+        const p = json.data?.[0];
+        if (p) {
+          const ex = p.extras;
+          const hNum =
+            typeof ex?.height === "number"
+              ? ex.height
+              : Number.parseInt(String(ex?.height ?? ""), 10);
+          mergeFields({
+            avatar: p.image ?? p.thumbnail,
+            bio: p.bio,
+            birthdate: ex?.birthday,
+            birthplace: ex?.birthplace,
+            country: ex?.nationality,
+            aliases: p.aliases,
+            ethnicity: ex?.ethnicity,
+            hairColor: ex?.hair_colour,
+            eyeColor: ex?.eye_colour,
+            heightCm: Number.isFinite(hNum) && hNum > 0 ? hNum : undefined,
+            measurements: ex?.measurements,
+            tattoos: ex?.tattoos,
+            piercings: ex?.piercings,
+            urls: Object.values(p.links ?? {}).filter((u): u is string => Boolean(u)),
+          });
+        }
+      } catch {
+        /* ignore provider errors */
       }
-    } catch {
-      /* ignore provider errors */
     }
-  }
 
-  for (const tpdb of tpdbEndpoints) {
-    try {
-      const cleanBase = tpdb.endpoint.replace(/\/+$/, "");
-      const res = await fetch(`${cleanBase}/performers?q=${encodeURIComponent(cleanName)}`, {
-        headers: { Authorization: `Bearer ${tpdb.apiKey}`, Accept: "application/json" },
-        signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4000) : undefined,
-      });
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        data?: Array<{
-          name?: string;
-          bio?: string;
-          image?: string;
-          thumbnail?: string;
-          aliases?: string[];
-          extras?: {
-            birthday?: string;
-            birthplace?: string;
-            nationality?: string;
-            ethnicity?: string;
-            hair_colour?: string;
-            eye_colour?: string;
-            height?: string | number;
-            measurements?: string;
-            tattoos?: string;
-            piercings?: string;
-          };
-          links?: Record<string, string | null>;
-        }>;
-      };
-      const p = json.data?.[0];
-      if (p) {
-        const ex = p.extras;
-        const hNum = typeof ex?.height === "number" ? ex.height : Number.parseInt(String(ex?.height ?? ""), 10);
-        mergeFields({
-          avatar: p.image ?? p.thumbnail,
-          bio: p.bio,
-          birthdate: ex?.birthday,
-          birthplace: ex?.birthplace,
-          country: ex?.nationality,
-          aliases: p.aliases,
-          ethnicity: ex?.ethnicity,
-          hairColor: ex?.hair_colour,
-          eyeColor: ex?.eye_colour,
-          heightCm: Number.isFinite(hNum) && hNum > 0 ? hNum : undefined,
-          measurements: ex?.measurements,
-          tattoos: ex?.tattoos,
-          piercings: ex?.piercings,
-          urls: Object.values(p.links ?? {}).filter((u): u is string => Boolean(u)),
-        });
+    if (
+      !merged.avatar ||
+      !merged.bio ||
+      !merged.birthdate ||
+      !merged.measurements ||
+      !merged.awards?.length ||
+      (includeFullAwards && !merged.awardDetails?.length) ||
+      !merged.socialLinks?.length
+    ) {
+      const pub = await fetchPublicPerformerFallback(cleanName, opts.tmdbKey, includeFullAwards);
+      mergeFields(pub);
+    }
+
+    perfCache[pid] = merged;
+    if (!opts.silent) {
+      savePersistentAdultCache();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("argus:adult-profile-updated", {
+            detail: { id: pid, avatar: merged.avatar },
+          }),
+        );
       }
-    } catch {
-      /* ignore provider errors */
     }
-  }
-
-  if (
-    !merged.avatar ||
-    !merged.bio ||
-    !merged.birthdate ||
-    !merged.measurements ||
-    !merged.awards?.length ||
-    (includeFullAwards && !merged.awardDetails?.length) ||
-    !merged.socialLinks?.length
-  ) {
-    const pub = await fetchPublicPerformerFallback(cleanName, opts.tmdbKey, includeFullAwards);
-    mergeFields(pub);
-  }
-
-  perfCache[pid] = merged;
-  if (!opts.silent) {
-    savePersistentAdultCache();
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("argus:adult-profile-updated", { detail: { id: pid, avatar: merged.avatar } }),
-      );
-    }
-  }
-  return merged;
+    return merged;
   })();
 
   inflightProfiles.set(inflightKey, task);
@@ -3203,8 +3310,7 @@ export async function searchAdultAllSources(
     const base = addon.transportUrl.replace(/\/manifest\.json$/i, "").replace(/\/+$/, "");
     const searchable = (addon.catalogs ?? []).filter(
       (c) =>
-        c.extra?.some((e) => e.name === "search") ||
-        c.extraSupported?.some((e) => e === "search"),
+        c.extra?.some((e) => e.name === "search") || c.extraSupported?.some((e) => e === "search"),
     );
     for (const cat of searchable.slice(0, 3)) {
       tasks.push(
@@ -3212,21 +3318,21 @@ export async function searchAdultAllSources(
           `${base}/catalog/${encodeURIComponent(cat.type)}/${encodeURIComponent(cat.id)}/search=${encodeURIComponent(q)}.json`,
           {
             headers: { Accept: "application/json" },
-            signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+            signal:
+              opts.signal ??
+              (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
           },
         )
           .then((r) => (r.ok ? (r.json() as Promise<{ metas?: Meta[] }>) : { metas: [] }))
           .then((j) => {
             if (opts.signal?.aborted) return;
-            const batch: AdultSceneInput[] = (j.metas ?? [])
-              .slice(0, 20)
-              .map((meta) => ({
-                meta,
-                addonId: addon.id,
-                addonName: addon.name,
-                catalogName: cat.name,
-                metadataSource: "addon",
-              }));
+            const batch: AdultSceneInput[] = (j.metas ?? []).slice(0, 20).map((meta) => ({
+              meta,
+              addonId: addon.id,
+              addonName: addon.name,
+              catalogName: cat.name,
+              metadataSource: "addon",
+            }));
             if (batch.length > 0) opts.onBatch(batch);
           })
           .catch(() => {}),
@@ -3288,47 +3394,73 @@ export async function searchAdultAllSources(
     tasks.push(
       fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: a.apiKey.trim() },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ApiKey: a.apiKey.trim(),
+        },
         body: JSON.stringify({ query: gql, variables: { term: q } }),
-        signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+        signal:
+          opts.signal ??
+          (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((json: { data?: { searchScene?: Array<{ id: string; title?: string; details?: string; date?: string; duration?: number; studio?: { name?: string }; images?: Array<{ url?: string }>; performers?: Array<{ performer?: { name?: string; images?: Array<{ url?: string }> } }>; tags?: Array<{ name?: string }> }> } } | null) => {
-          if (opts.signal?.aborted || !json?.data?.searchScene) return;
-          const batch: AdultSceneInput[] = [];
-          for (const s of json.data.searchScene) {
-            const title = s.title?.trim();
-            if (!title) continue;
-            const performers = (s.performers ?? [])
-              .map((p) => {
-                const n = p.performer?.name?.trim() ?? "";
-                const img = p.performer?.images?.[0]?.url;
-                if (n && img) cachePerformerPortrait(n, img);
-                return n;
-              })
-              .filter(Boolean);
-            const poster = s.images?.[0]?.url;
-            batch.push({
-              addonId: "stashdb-catalog",
-              addonName: "StashDB",
-              metadataSource: "stashdb",
-              meta: {
-                id: `stashdb:${s.id}`,
-                type: "movie",
-                name: title,
-                description: s.details?.trim(),
-                poster,
-                backdrop: poster,
-                released: s.date,
-                runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
-                genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
-                cast: performers,
-                studio: s.studio?.name?.trim(),
-              } as Meta & { cast?: string[]; studio?: string },
-            });
-          }
-          if (batch.length > 0) opts.onBatch(batch);
-        })
+        .then(
+          (
+            json: {
+              data?: {
+                searchScene?: Array<{
+                  id: string;
+                  title?: string;
+                  details?: string;
+                  date?: string;
+                  duration?: number;
+                  studio?: { name?: string };
+                  images?: Array<{ url?: string }>;
+                  performers?: Array<{
+                    performer?: { name?: string; images?: Array<{ url?: string }> };
+                  }>;
+                  tags?: Array<{ name?: string }>;
+                }>;
+              };
+            } | null,
+          ) => {
+            if (opts.signal?.aborted || !json?.data?.searchScene) return;
+            const batch: AdultSceneInput[] = [];
+            for (const s of json.data.searchScene) {
+              const title = s.title?.trim();
+              if (!title) continue;
+              const performers = (s.performers ?? [])
+                .map((p) => {
+                  const n = p.performer?.name?.trim() ?? "";
+                  const img = p.performer?.images?.[0]?.url;
+                  if (n && img) cachePerformerPortrait(n, img);
+                  return n;
+                })
+                .filter(Boolean);
+              const poster = s.images?.[0]?.url;
+              batch.push({
+                addonId: "stashdb-catalog",
+                addonName: "StashDB",
+                metadataSource: "stashdb",
+                meta: {
+                  id: `stashdb:${s.id}`,
+                  type: "movie",
+                  name: title,
+                  description: s.details?.trim(),
+                  poster,
+                  backdrop: poster,
+                  released: s.date,
+                  runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+                  genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
+                  cast: performers,
+                  studio: s.studio?.name?.trim(),
+                } as Meta & { cast?: string[]; studio?: string },
+              });
+            }
+            if (batch.length > 0) opts.onBatch(batch);
+          },
+        )
         .catch(() => {}),
     );
     // StashDB performer search -> fetch matching performer's scenes
@@ -3342,20 +3474,37 @@ export async function searchAdultAllSources(
     tasks.push(
       fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: a.apiKey.trim() },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ApiKey: a.apiKey.trim(),
+        },
         body: JSON.stringify({ query: perfGql, variables: { term: q } }),
-        signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+        signal:
+          opts.signal ??
+          (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then(async (json: { data?: { searchPerformer?: Array<{ id: string; name?: string; images?: Array<{ url?: string }> }> } } | null) => {
-          if (opts.signal?.aborted || !json?.data?.searchPerformer?.length) return;
-          const ids: string[] = [];
-          for (const p of json.data.searchPerformer) {
-            if (p.name && p.images?.[0]?.url) cachePerformerPortrait(p.name, p.images[0].url);
-            if (p.id) ids.push(p.id);
-          }
-          if (ids.length === 0) return;
-          const scenesGql = `query($pids: [ID!]!) {
+        .then(
+          async (
+            json: {
+              data?: {
+                searchPerformer?: Array<{
+                  id: string;
+                  name?: string;
+                  images?: Array<{ url?: string }>;
+                }>;
+              };
+            } | null,
+          ) => {
+            if (opts.signal?.aborted || !json?.data?.searchPerformer?.length) return;
+            const ids: string[] = [];
+            for (const p of json.data.searchPerformer) {
+              if (p.name && p.images?.[0]?.url) cachePerformerPortrait(p.name, p.images[0].url);
+              if (p.id) ids.push(p.id);
+            }
+            if (ids.length === 0) return;
+            const scenesGql = `query($pids: [ID!]!) {
             queryScenes(input: { performers: { value: $pids, modifier: INCLUDES }, per_page: 12, sort: DATE, direction: DESC }) {
               scenes {
                 id
@@ -3370,58 +3519,93 @@ export async function searchAdultAllSources(
               }
             }
           }`;
-          const sr = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json", ApiKey: a.apiKey.trim() },
-            body: JSON.stringify({ query: scenesGql, variables: { pids: ids.slice(0, 2) } }),
-            signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
-          });
-          if (!sr.ok || opts.signal?.aborted) return;
-          const sJson = (await sr.json()) as { data?: { queryScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; duration?: number; studio?: { name?: string }; images?: Array<{ url?: string }>; performers?: Array<{ performer?: { name?: string; images?: Array<{ url?: string }> } }>; tags?: Array<{ name?: string }> }> } } };
-          const batch: AdultSceneInput[] = [];
-          for (const s of sJson.data?.queryScenes?.scenes ?? []) {
-            const title = s.title?.trim();
-            if (!title) continue;
-            const performers = (s.performers ?? [])
-              .map((p) => {
-                const n = p.performer?.name?.trim() ?? "";
-                const img = p.performer?.images?.[0]?.url;
-                if (n && img) cachePerformerPortrait(n, img);
-                return n;
-              })
-              .filter(Boolean);
-            const poster = s.images?.[0]?.url;
-            batch.push({
-              addonId: "stashdb-catalog",
-              addonName: "StashDB",
-              metadataSource: "stashdb",
-              meta: {
-                id: `stashdb:${s.id}`,
-                type: "movie",
-                name: title,
-                description: s.details?.trim(),
-                poster,
-                backdrop: poster,
-                released: s.date,
-                runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
-                genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
-                cast: performers,
-                studio: s.studio?.name?.trim(),
-              } as Meta & { cast?: string[]; studio?: string },
+            const sr = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                ApiKey: a.apiKey.trim(),
+              },
+              body: JSON.stringify({ query: scenesGql, variables: { pids: ids.slice(0, 2) } }),
+              signal:
+                opts.signal ??
+                (typeof AbortSignal?.timeout === "function"
+                  ? AbortSignal.timeout(4500)
+                  : undefined),
             });
-          }
-          if (batch.length > 0) opts.onBatch(batch);
-        })
+            if (!sr.ok || opts.signal?.aborted) return;
+            const sJson = (await sr.json()) as {
+              data?: {
+                queryScenes?: {
+                  scenes?: Array<{
+                    id: string;
+                    title?: string;
+                    details?: string;
+                    date?: string;
+                    duration?: number;
+                    studio?: { name?: string };
+                    images?: Array<{ url?: string }>;
+                    performers?: Array<{
+                      performer?: { name?: string; images?: Array<{ url?: string }> };
+                    }>;
+                    tags?: Array<{ name?: string }>;
+                  }>;
+                };
+              };
+            };
+            const batch: AdultSceneInput[] = [];
+            for (const s of sJson.data?.queryScenes?.scenes ?? []) {
+              const title = s.title?.trim();
+              if (!title) continue;
+              const performers = (s.performers ?? [])
+                .map((p) => {
+                  const n = p.performer?.name?.trim() ?? "";
+                  const img = p.performer?.images?.[0]?.url;
+                  if (n && img) cachePerformerPortrait(n, img);
+                  return n;
+                })
+                .filter(Boolean);
+              const poster = s.images?.[0]?.url;
+              batch.push({
+                addonId: "stashdb-catalog",
+                addonName: "StashDB",
+                metadataSource: "stashdb",
+                meta: {
+                  id: `stashdb:${s.id}`,
+                  type: "movie",
+                  name: title,
+                  description: s.details?.trim(),
+                  poster,
+                  backdrop: poster,
+                  released: s.date,
+                  runtime: s.duration ? `${Math.round(s.duration / 60)} min` : undefined,
+                  genres: (s.tags ?? []).map((t) => t.name?.trim() ?? "").filter(Boolean),
+                  cast: performers,
+                  studio: s.studio?.name?.trim(),
+                } as Meta & { cast?: string[]; studio?: string },
+              });
+            }
+            if (batch.length > 0) opts.onBatch(batch);
+          },
+        )
         .catch(() => {}),
     );
   }
 
   // 4. Local Stash live GraphQL search (scenes + performers)
   for (const a of opts.adultMetadataApis ?? []) {
-    if (!a.enabled || a.provider !== "stash" || !(a.apiKey ?? "").trim() && !(a.endpoint ?? "").trim()) continue;
+    if (
+      !a.enabled ||
+      a.provider !== "stash" ||
+      (!(a.apiKey ?? "").trim() && !(a.endpoint ?? "").trim())
+    )
+      continue;
     const url = (a.endpoint ?? "").trim();
     if (!url) continue;
-    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    };
     if ((a.apiKey ?? "").trim()) headers.ApiKey = a.apiKey.trim();
     const streamHeaders = (a.apiKey ?? "").trim() ? { ApiKey: a.apiKey.trim() } : undefined;
     const gql = `query($term: String!) {
@@ -3465,62 +3649,117 @@ export async function searchAdultAllSources(
         method: "POST",
         headers,
         body: JSON.stringify({ query: gql, variables: { term: q } }),
-        signal: opts.signal ?? (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
+        signal:
+          opts.signal ??
+          (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined),
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((json: { data?: { findScenes?: { scenes?: Array<{ id: string; title?: string; details?: string; date?: string; rating100?: number | null; o_counter?: number | null; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }; findPerformers?: { performers?: Array<{ name?: string; image_path?: string; scenes?: Array<{ id: string; title?: string; details?: string; date?: string; rating100?: number | null; o_counter?: number | null; studio?: { name?: string }; paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string }; files?: Array<{ duration?: number; basename?: string }>; performers?: Array<{ name?: string; image_path?: string }>; tags?: Array<{ name?: string }> }> }> } } } | null) => {
-          if (opts.signal?.aborted || !json?.data) return;
-          const rawScenes = [
-            ...(json.data.findScenes?.scenes ?? []),
-            ...(json.data.findPerformers?.performers ?? []).flatMap((p) => {
-              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, a.apiKey));
-              return p.scenes ?? [];
-            }),
-          ];
-          const batch: AdultSceneInput[] = [];
-          const seenIds = new Set<string>();
-          for (const s of rawScenes) {
-            if (seenIds.has(s.id)) continue;
-            seenIds.add(s.id);
-            const title = s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
-            if (!title) continue;
-            const poster = resolveEndpointAsset(url, s.paths?.screenshot, a.apiKey);
-            const streamUrl = resolveEndpointAsset(url, s.paths?.stream, a.apiKey);
-            const vttUrl = resolveEndpointAsset(url, s.paths?.vtt, a.apiKey);
-            const spriteUrl = resolveEndpointAsset(url, s.paths?.sprite, a.apiKey);
-            const durMin = s.files?.[0]?.duration ? Math.round(s.files[0].duration / 60) : undefined;
-            for (const p of s.performers ?? []) {
-              if (p.name && p.image_path) cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, a.apiKey));
+        .then(
+          (
+            json: {
+              data?: {
+                findScenes?: {
+                  scenes?: Array<{
+                    id: string;
+                    title?: string;
+                    details?: string;
+                    date?: string;
+                    rating100?: number | null;
+                    o_counter?: number | null;
+                    studio?: { name?: string };
+                    paths?: { screenshot?: string; stream?: string; vtt?: string; sprite?: string };
+                    files?: Array<{ duration?: number; basename?: string }>;
+                    performers?: Array<{ name?: string; image_path?: string }>;
+                    tags?: Array<{ name?: string }>;
+                  }>;
+                };
+                findPerformers?: {
+                  performers?: Array<{
+                    name?: string;
+                    image_path?: string;
+                    scenes?: Array<{
+                      id: string;
+                      title?: string;
+                      details?: string;
+                      date?: string;
+                      rating100?: number | null;
+                      o_counter?: number | null;
+                      studio?: { name?: string };
+                      paths?: {
+                        screenshot?: string;
+                        stream?: string;
+                        vtt?: string;
+                        sprite?: string;
+                      };
+                      files?: Array<{ duration?: number; basename?: string }>;
+                      performers?: Array<{ name?: string; image_path?: string }>;
+                      tags?: Array<{ name?: string }>;
+                    }>;
+                  }>;
+                };
+              };
+            } | null,
+          ) => {
+            if (opts.signal?.aborted || !json?.data) return;
+            const rawScenes = [
+              ...(json.data.findScenes?.scenes ?? []),
+              ...(json.data.findPerformers?.performers ?? []).flatMap((p) => {
+                if (p.name && p.image_path)
+                  cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, a.apiKey));
+                return p.scenes ?? [];
+              }),
+            ];
+            const batch: AdultSceneInput[] = [];
+            const seenIds = new Set<string>();
+            for (const s of rawScenes) {
+              if (seenIds.has(s.id)) continue;
+              seenIds.add(s.id);
+              const title =
+                s.title?.trim() || s.files?.[0]?.basename?.replace(/\.[^.]+$/, "") || "";
+              if (!title) continue;
+              const poster = resolveEndpointAsset(url, s.paths?.screenshot, a.apiKey);
+              const streamUrl = resolveEndpointAsset(url, s.paths?.stream, a.apiKey);
+              const vttUrl = resolveEndpointAsset(url, s.paths?.vtt, a.apiKey);
+              const spriteUrl = resolveEndpointAsset(url, s.paths?.sprite, a.apiKey);
+              const durMin = s.files?.[0]?.duration
+                ? Math.round(s.files[0].duration / 60)
+                : undefined;
+              for (const p of s.performers ?? []) {
+                if (p.name && p.image_path)
+                  cachePerformerPortrait(p.name, resolveEndpointAsset(url, p.image_path, a.apiKey));
+              }
+              batch.push({
+                addonId: `stash:${url}`,
+                addonName: "Local Stash",
+                metadataSource: "stash",
+                streamUrl,
+                streamHeaders,
+                vttUrl,
+                spriteUrl,
+                stashId: s.id,
+                stashEndpoint: url,
+                rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
+                oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
+                meta: {
+                  id: `stash:${s.id}`,
+                  type: "movie",
+                  name: title,
+                  poster,
+                  background: poster,
+                  description: s.details || undefined,
+                  releaseInfo: s.date || undefined,
+                  runtime: durMin && durMin > 0 ? `${durMin} min` : undefined,
+                  genres: (s.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
+                  cast: (s.performers ?? [])
+                    .map((p) => normalizePerformerName(p.name ?? ""))
+                    .filter(Boolean),
+                  studio: s.studio?.name ? normalizeStudioName(s.studio.name) : undefined,
+                } as Meta & { cast?: string[]; studio?: string },
+              });
             }
-            batch.push({
-              addonId: `stash:${url}`,
-              addonName: "Local Stash",
-              metadataSource: "stash",
-              streamUrl,
-              streamHeaders,
-              vttUrl,
-              spriteUrl,
-              stashId: s.id,
-              stashEndpoint: url,
-              rating100: typeof s.rating100 === "number" ? s.rating100 : undefined,
-              oCounter: typeof s.o_counter === "number" ? s.o_counter : undefined,
-              meta: {
-                id: `stash:${s.id}`,
-                type: "movie",
-                name: title,
-                poster,
-                background: poster,
-                description: s.details || undefined,
-                releaseInfo: s.date || undefined,
-                runtime: durMin && durMin > 0 ? `${durMin} min` : undefined,
-                genres: (s.tags ?? []).map((t) => t.name ?? "").filter(Boolean),
-                cast: (s.performers ?? []).map((p) => normalizePerformerName(p.name ?? "")).filter(Boolean),
-                studio: s.studio?.name ? normalizeStudioName(s.studio.name) : undefined,
-              } as Meta & { cast?: string[]; studio?: string },
-            });
-          }
-          if (batch.length > 0) opts.onBatch(batch);
-        })
+            if (batch.length > 0) opts.onBatch(batch);
+          },
+        )
         .catch(() => {}),
     );
   }
@@ -3579,7 +3818,9 @@ export async function searchAdultMatchCandidates(
         headers: { Authorization: `Bearer ${tpdbKey}`, Accept: "application/json" },
         signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
       })
-        .then((r) => (r.ok ? (r.json() as Promise<{ data?: Array<Record<string, unknown>> }>) : { data: [] }))
+        .then((r) =>
+          r.ok ? (r.json() as Promise<{ data?: Array<Record<string, unknown>> }>) : { data: [] },
+        )
         .then((json) => {
           for (const s of json.data ?? []) {
             const title = typeof s.title === "string" ? s.title.trim() : "";
@@ -3635,39 +3876,45 @@ export async function searchAdultMatchCandidates(
         signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(5000) : undefined,
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((json: { data?: { queryScenes?: { scenes?: Array<Record<string, unknown>> } } } | null) => {
-          for (const s of json?.data?.queryScenes?.scenes ?? []) {
-            const title = typeof s.title === "string" ? s.title.trim() : "";
-            if (!title) continue;
-            const perfs = Array.isArray(s.performers)
-              ? s.performers
-                  .map((p) => {
-                    const perf = (p as { performer?: { name?: string; images?: Array<{ url?: string }> } }).performer;
-                    const n = perf?.name?.trim() ?? "";
-                    const img = perf?.images?.[0]?.url;
-                    if (n && img) cachePerformerPortrait(n, img);
-                    return n;
-                  })
-                  .filter(Boolean)
-              : [];
-            const tags = Array.isArray(s.tags)
-              ? s.tags.map((t) => (t as { name?: string }).name?.trim() ?? "").filter(Boolean)
-              : [];
-            const imgs = Array.isArray(s.images) ? (s.images as Array<{ url?: string }>) : [];
-            const st = s.studio as { name?: string } | undefined;
-            pushCandidate({
-              id: String(s.id ?? title),
-              provider: "stashdb",
-              title,
-              studio: st?.name?.trim() || undefined,
-              releaseDate: typeof s.date === "string" ? s.date : undefined,
-              description: typeof s.details === "string" ? s.details : undefined,
-              poster: imgs[0]?.url,
-              performers: perfs,
-              tags,
-            });
-          }
-        })
+        .then(
+          (
+            json: { data?: { queryScenes?: { scenes?: Array<Record<string, unknown>> } } } | null,
+          ) => {
+            for (const s of json?.data?.queryScenes?.scenes ?? []) {
+              const title = typeof s.title === "string" ? s.title.trim() : "";
+              if (!title) continue;
+              const perfs = Array.isArray(s.performers)
+                ? s.performers
+                    .map((p) => {
+                      const perf = (
+                        p as { performer?: { name?: string; images?: Array<{ url?: string }> } }
+                      ).performer;
+                      const n = perf?.name?.trim() ?? "";
+                      const img = perf?.images?.[0]?.url;
+                      if (n && img) cachePerformerPortrait(n, img);
+                      return n;
+                    })
+                    .filter(Boolean)
+                : [];
+              const tags = Array.isArray(s.tags)
+                ? s.tags.map((t) => (t as { name?: string }).name?.trim() ?? "").filter(Boolean)
+                : [];
+              const imgs = Array.isArray(s.images) ? (s.images as Array<{ url?: string }>) : [];
+              const st = s.studio as { name?: string } | undefined;
+              pushCandidate({
+                id: String(s.id ?? title),
+                provider: "stashdb",
+                title,
+                studio: st?.name?.trim() || undefined,
+                releaseDate: typeof s.date === "string" ? s.date : undefined,
+                description: typeof s.details === "string" ? s.details : undefined,
+                poster: imgs[0]?.url,
+                performers: perfs,
+                tags,
+              });
+            }
+          },
+        )
         .catch(() => {}),
     );
   }
@@ -3686,4 +3933,430 @@ export async function searchAdultMatchCandidates(
   });
 
   return results;
+}
+
+export type AdultReelSource = {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  kind: "auto" | "json" | "html";
+};
+
+export const ADULT_REEL_SOURCES_KEY = "argus.adult.reel-sources.v1";
+export const ADULT_REEL_CORS_PROXY_KEY = "argus.adult.reel-cors-proxy.v1";
+
+export function loadAdultReelCorsProxy(): string {
+  try {
+    return (localStorage.getItem(ADULT_REEL_CORS_PROXY_KEY) ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export function saveAdultReelCorsProxy(proxyUrl: string): string {
+  const cleaned = proxyUrl.trim();
+  try {
+    if (cleaned) {
+      localStorage.setItem(ADULT_REEL_CORS_PROXY_KEY, cleaned);
+    } else {
+      localStorage.removeItem(ADULT_REEL_CORS_PROXY_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+  return cleaned;
+}
+
+function buildCustomCorsProxyUrl(proxyBase: string, targetUrl: string): string {
+  const trimmed = proxyBase.trim();
+  if (trimmed.includes("{url}")) {
+    return trimmed.replace(/\{url\}/g, encodeURIComponent(targetUrl));
+  }
+  if (/[?=]$/.test(trimmed)) {
+    return `${trimmed}${encodeURIComponent(targetUrl)}`;
+  }
+  return `${trimmed.replace(/\/+$/, "")}/?url=${encodeURIComponent(targetUrl)}`;
+}
+
+async function fetchReelSourceResponse(targetUrl: string, signal?: AbortSignal): Promise<Response> {
+  const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  const reqInit: RequestInit = {
+    headers: { Accept: "application/json, text/html, */*" },
+    signal:
+      signal ??
+      (typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(8000) : undefined),
+  };
+
+  let directRes: Response | null = null;
+  let directError: unknown = null;
+  try {
+    directRes = await safeFetch(targetUrl, reqInit);
+    if (isTauri || directRes.ok) {
+      return directRes;
+    }
+  } catch (err) {
+    if (isTauri) throw err;
+    directError = err;
+  }
+
+  const customProxy = loadAdultReelCorsProxy();
+  if (customProxy) {
+    try {
+      const proxyRes = await safeFetch(buildCustomCorsProxyUrl(customProxy, targetUrl), reqInit);
+      if (proxyRes.ok) return proxyRes;
+    } catch {
+      // fall through to built-in web relay
+    }
+  }
+
+  const webRelay = getWebRelayUrl();
+  if (webRelay) {
+    try {
+      const relayRes = await safeFetch(buildWebRelayUrl(webRelay, targetUrl), reqInit);
+      if (relayRes.ok) return relayRes;
+    } catch {
+      // fall through to direct error/response
+    }
+  }
+
+  if (directRes) return directRes;
+  throw new Error(
+    directError instanceof Error && !/failed to fetch|cors|networkerror/i.test(directError.message)
+      ? directError.message
+      : "Blocked by browser CORS on Web. Add a Web CORS Proxy URL below or use the desktop app.",
+  );
+}
+
+export function loadAdultReelSources(): AdultReelSource[] {
+  try {
+    const raw = localStorage.getItem(ADULT_REEL_SOURCES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is AdultReelSource =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof item.id === "string" &&
+          typeof item.url === "string" &&
+          item.url.trim().length > 0,
+      )
+      .map((item) => ({
+        id: item.id,
+        name:
+          typeof item.name === "string" && item.name.trim()
+            ? item.name.trim()
+            : hostLabel(item.url),
+        url: item.url.trim(),
+        enabled: item.enabled !== false,
+        kind: item.kind === "json" || item.kind === "html" ? item.kind : "auto",
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveAdultReelSources(sources: readonly AdultReelSource[]): AdultReelSource[] {
+  const normalized = sources
+    .filter((s) => Boolean(s.url?.trim()))
+    .map((s) => ({
+      id: s.id || `reel-${slugId(s.url)}`,
+      name: s.name?.trim() || hostLabel(s.url),
+      url: s.url.trim(),
+      enabled: s.enabled !== false,
+      kind: (s.kind === "json" || s.kind === "html" ? s.kind : "auto") as AdultReelSource["kind"],
+    }));
+  try {
+    localStorage.setItem(ADULT_REEL_SOURCES_KEY, JSON.stringify(normalized));
+  } catch {
+    // ignore storage quota errors
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("argus:adult-reel-sources-updated"));
+  }
+  return normalized;
+}
+
+function hostLabel(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./i, "");
+  } catch {
+    return "Custom Reel Source";
+  }
+}
+
+function resolveReelAssetUrl(raw: string | undefined | null, baseUrl: string): string | undefined {
+  const val = raw?.trim();
+  if (!val) return undefined;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (val.startsWith("//")) {
+    try {
+      const proto = new URL(baseUrl).protocol || "https:";
+      return `${proto}${val}`;
+    } catch {
+      return `https:${val}`;
+    }
+  }
+  try {
+    return new URL(val, baseUrl).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function extractReelItemsFromJson(json: unknown, source: AdultReelSource): AdultSceneInput[] {
+  const root = json as Record<string, unknown> | unknown[] | null;
+  if (!root) return [];
+
+  const list: unknown[] = Array.isArray(root)
+    ? root
+    : Array.isArray((root as Record<string, unknown>).metas)
+      ? ((root as Record<string, unknown>).metas as unknown[])
+      : Array.isArray((root as Record<string, unknown>).gifs)
+        ? ((root as Record<string, unknown>).gifs as unknown[])
+        : Array.isArray((root as Record<string, unknown>).items)
+          ? ((root as Record<string, unknown>).items as unknown[])
+          : Array.isArray((root as Record<string, unknown>).reels)
+            ? ((root as Record<string, unknown>).reels as unknown[])
+            : Array.isArray((root as Record<string, unknown>).videos)
+              ? ((root as Record<string, unknown>).videos as unknown[])
+              : Array.isArray((root as Record<string, unknown>).data)
+                ? ((root as Record<string, unknown>).data as unknown[])
+                : [];
+
+  const out: AdultSceneInput[] = [];
+  const seen = new Set<string>();
+
+  for (let i = 0; i < list.length; i += 1) {
+    const raw = list[i];
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const urlsObj =
+      item.urls && typeof item.urls === "object" ? (item.urls as Record<string, unknown>) : null;
+    const streamsArr = Array.isArray(item.streams)
+      ? (item.streams as Array<Record<string, unknown>>)
+      : null;
+
+    const rawStream =
+      (typeof item.streamUrl === "string" ? item.streamUrl : undefined) ??
+      (typeof item.videoUrl === "string" ? item.videoUrl : undefined) ??
+      (typeof item.mp4 === "string" ? item.mp4 : undefined) ??
+      (typeof item.webm === "string" ? item.webm : undefined) ??
+      (typeof item.url === "string" && /\.(?:mp4|webm|m3u8)(?:\?|$)/i.test(item.url)
+        ? item.url
+        : undefined) ??
+      (typeof item.src === "string" ? item.src : undefined) ??
+      (typeof urlsObj?.hd === "string" ? urlsObj.hd : undefined) ??
+      (typeof urlsObj?.sd === "string" ? urlsObj.sd : undefined) ??
+      (typeof urlsObj?.mp4 === "string" ? urlsObj.mp4 : undefined) ??
+      (typeof urlsObj?.webm === "string" ? urlsObj.webm : undefined) ??
+      (typeof streamsArr?.[0]?.url === "string" ? streamsArr[0].url : undefined);
+
+    const streamUrl = resolveReelAssetUrl(rawStream, source.url);
+    if (!streamUrl) continue;
+    if (seen.has(streamUrl)) continue;
+    seen.add(streamUrl);
+
+    const rawPoster =
+      (typeof item.poster === "string" ? item.poster : undefined) ??
+      (typeof item.thumbnail === "string" ? item.thumbnail : undefined) ??
+      (typeof item.thumb === "string" ? item.thumb : undefined) ??
+      (typeof item.image === "string" ? item.image : undefined) ??
+      (typeof item.background === "string" ? item.background : undefined) ??
+      (typeof urlsObj?.poster === "string" ? urlsObj.poster : undefined) ??
+      (typeof urlsObj?.thumbnail === "string" ? urlsObj.thumbnail : undefined);
+
+    const poster = resolveReelAssetUrl(rawPoster, source.url);
+    const id = String(item.id ?? item.slug ?? item.key ?? `${source.id}-${i}`);
+    const titleRaw =
+      (typeof item.title === "string" ? item.title : undefined) ??
+      (typeof item.name === "string" ? item.name : undefined) ??
+      (typeof item.description === "string" ? item.description.slice(0, 80) : undefined) ??
+      `${source.name} #${i + 1}`;
+    const creator =
+      (typeof item.userName === "string" ? item.userName : undefined) ??
+      (typeof item.creator === "string" ? item.creator : undefined) ??
+      (typeof item.author === "string" ? item.author : undefined);
+    const tags = Array.isArray(item.tags)
+      ? item.tags.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean)
+      : Array.isArray(item.genres)
+        ? item.genres.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean)
+        : [];
+    const dur =
+      typeof item.duration === "number" && item.duration > 0
+        ? `${Math.max(1, Math.round(item.duration))}s`
+        : undefined;
+
+    out.push({
+      addonId: `reel:${source.id}`,
+      addonName: source.name,
+      catalogName: "Reels",
+      streamUrl,
+      meta: {
+        id: `reel:${source.id}:${id}`,
+        type: "movie",
+        name: titleRaw.trim() || `${source.name} #${i + 1}`,
+        poster,
+        background: poster,
+        description: typeof item.description === "string" ? item.description : undefined,
+        runtime: dur,
+        genres: tags,
+        cast: creator ? [normalizePerformerName(creator)].filter(Boolean) : [],
+        studio: source.name,
+      } as Meta & { cast?: string[]; studio?: string },
+    });
+  }
+  return out;
+}
+
+function extractReelItemsFromHtml(html: string, source: AdultReelSource): AdultSceneInput[] {
+  const out: AdultSceneInput[] = [];
+  const seen = new Set<string>();
+
+  const ogPosterMatch =
+    html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ??
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+  const pageTitleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const defaultPoster = resolveReelAssetUrl(ogPosterMatch?.[1], source.url);
+  const defaultTitle = pageTitleMatch?.[1]?.trim() || source.name;
+
+  const pushUrl = (rawUrl: string | undefined, idx: number, poster?: string) => {
+    const resolved = resolveReelAssetUrl(rawUrl, source.url);
+    if (!resolved || seen.has(resolved)) return;
+    if (!/\.(?:mp4|webm)(?:[?#]|$)/i.test(resolved) && !/video|stream|media/i.test(resolved))
+      return;
+    seen.add(resolved);
+    out.push({
+      addonId: `reel:${source.id}`,
+      addonName: source.name,
+      catalogName: "Reels",
+      streamUrl: resolved,
+      meta: {
+        id: `reel:${source.id}:html-${idx}`,
+        type: "movie",
+        name: out.length === 0 ? defaultTitle : `${source.name} #${out.length + 1}`,
+        poster: poster ?? defaultPoster,
+        background: poster ?? defaultPoster,
+        genres: ["Reels"],
+        studio: source.name,
+      } as Meta & { studio?: string },
+    });
+  };
+
+  // 1. OpenGraph / Twitter meta video tags
+  const metaVideoRe =
+    /<meta[^>]+(?:property|name)=["'](?:og:video(?::url|:secure_url)?|twitter:player:stream)["'][^>]+content=["']([^"']+)["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = metaVideoRe.exec(html)) !== null) {
+    pushUrl(m[1], out.length);
+  }
+
+  // 2. <video src="..."> and <source src="...">
+  const tagSrcRe = /<(?:video|source)[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  while ((m = tagSrcRe.exec(html)) !== null) {
+    pushUrl(m[1], out.length);
+  }
+
+  // 3. Direct .mp4 / .webm URLs embedded in HTML/JSON-LD scripts
+  const directMediaRe = /https?:\/\/[^\s"'<>\\]+\.(?:mp4|webm)(?:\?[^\s"'<>\\]*)?/gi;
+  while ((m = directMediaRe.exec(html)) !== null) {
+    pushUrl(m[0].replace(/\\u002F/gi, "/"), out.length);
+    if (out.length >= 40) break;
+  }
+
+  return out;
+}
+
+export async function fetchAdultReelSourceScenes(
+  source: AdultReelSource,
+  signal?: AbortSignal,
+): Promise<AdultSceneInput[]> {
+  const url = source.url.trim();
+  if (!url) return [];
+  let res: Response;
+  try {
+    res = await fetchReelSourceResponse(url, signal);
+  } catch {
+    return [];
+  }
+  if (!res.ok) return [];
+  const contentType = res.headers.get("content-type") ?? "";
+  const text = await res.text();
+  if (!text.trim()) return [];
+
+  const shouldTryJson =
+    source.kind === "json" ||
+    (source.kind === "auto" &&
+      (contentType.includes("application/json") || /^[\s]*[\[{]/.test(text)));
+
+  if (shouldTryJson) {
+    try {
+      const json = JSON.parse(text) as unknown;
+      const parsed = extractReelItemsFromJson(json, source);
+      if (parsed.length > 0 || source.kind === "json") return parsed;
+    } catch {
+      if (source.kind === "json") return [];
+    }
+  }
+
+  return extractReelItemsFromHtml(text, source);
+}
+
+export async function testAdultReelSource(
+  rawUrl: string,
+  kind: AdultReelSource["kind"] = "auto",
+): Promise<{
+  ok: boolean;
+  count: number;
+  detectedKind: "json" | "html";
+  sampleTitle?: string;
+  error?: string;
+}> {
+  const url = rawUrl.trim();
+  if (!url) return { ok: false, count: 0, detectedKind: "html", error: "Enter a URL to test." };
+  try {
+    new URL(url);
+  } catch {
+    return { ok: false, count: 0, detectedKind: "html", error: "Invalid URL format." };
+  }
+  try {
+    const res = await fetchReelSourceResponse(url);
+    if (!res.ok) {
+      return { ok: false, count: 0, detectedKind: "html", error: `HTTP ${res.status}` };
+    }
+    const contentType = res.headers.get("content-type") ?? "";
+    const text = await res.text();
+    const isJson =
+      kind === "json" ||
+      (kind === "auto" && (contentType.includes("application/json") || /^[\s]*[\[{]/.test(text)));
+    const tempSource: AdultReelSource = {
+      id: "test",
+      name: hostLabel(url),
+      url,
+      enabled: true,
+      kind,
+    };
+    const items = isJson
+      ? extractReelItemsFromJson(JSON.parse(text), tempSource)
+      : extractReelItemsFromHtml(text, tempSource);
+    return {
+      ok: items.length > 0,
+      count: items.length,
+      detectedKind: isJson ? "json" : "html",
+      sampleTitle: items[0]?.meta.name,
+      error:
+        items.length === 0
+          ? "No direct .mp4/.webm clips or JSON feed items found at this URL."
+          : undefined,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      count: 0,
+      detectedKind: "html",
+      error: err instanceof Error ? err.message : "Failed to fetch source URL.",
+    };
+  }
 }
