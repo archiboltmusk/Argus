@@ -46,7 +46,18 @@ dunce = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 httpdate = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync", "process", "fs", "signal"] }
+tokio = { version = "1", features = [
+  "rt-multi-thread",
+  "macros",
+  "net",
+  "io-util",
+  "io-std",
+  "time",
+  "sync",
+  "process",
+  "fs",
+  "signal",
+] }
 tokio-util = { version = "0.7", features = ["io", "rt"] }
 axum = { version = "0.8", features = ["ws"] }
 reqwest = { version = "0.12", default-features = false, features = [
@@ -67,7 +78,11 @@ sevenz-rust2 = { version = "=0.27.0", default-features = false, features = [
   "deflate",
 ] }
 unrar_sys = { path = "vendor/unrar_sys", optional = true }
-hadris-iso = { version = "=2.5.0", default-features = false, features = ["std", "sync", "joliet"], optional = true }
+hadris-iso = { version = "=2.5.0", default-features = false, features = [
+  "std",
+  "sync",
+  "joliet",
+], optional = true }
 argus-udfread = { path = "vendor/argus-udfread", optional = true }
 regex = "1"
 encoding_rs = "0.8"
@@ -198,6 +213,7 @@ rust-ini = "=0.21.3"
 [dev-dependencies]
 sevenz-rust2 = { version = "=0.27.0", default-features = false, features = ["compress"] }
 crc32fast = "1"
+tauri = { version = "2.12.0", features = ["test"] }
 
 [profile.dev]
 debug = "line-tables-only"

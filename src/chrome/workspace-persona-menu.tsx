@@ -18,11 +18,23 @@ export function WorkspacePersonaMenu() {
   const currentHidden = new Set(settings.navCustomization?.hidden || []);
   let activePersona: WorkspacePersona = "omni";
 
-  if (currentHidden.has("movies") && currentHidden.has("shows") && !currentHidden.has("education")) {
+  if (
+    currentHidden.has("movies") &&
+    currentHidden.has("shows") &&
+    !currentHidden.has("education")
+  ) {
     activePersona = "academic";
-  } else if (currentHidden.has("education") && currentHidden.has("games") && !currentHidden.has("movies")) {
+  } else if (
+    currentHidden.has("education") &&
+    currentHidden.has("games") &&
+    !currentHidden.has("movies")
+  ) {
     activePersona = "theater";
-  } else if (currentHidden.has("education") && currentHidden.has("movies") && !currentHidden.has("games")) {
+  } else if (
+    currentHidden.has("education") &&
+    currentHidden.has("movies") &&
+    !currentHidden.has("games")
+  ) {
     activePersona = "studio";
   }
 
@@ -69,10 +81,10 @@ export function WorkspacePersonaMenu() {
     activePersona === "academic"
       ? "Academic"
       : activePersona === "theater"
-      ? "Theater"
-      : activePersona === "studio"
-      ? "Studio"
-      : "Omni";
+        ? "Theater"
+        : activePersona === "studio"
+          ? "Studio"
+          : "Omni";
 
   return (
     <div className="relative inline-flex items-center" ref={menuRef}>
@@ -87,11 +99,14 @@ export function WorkspacePersonaMenu() {
         <span className="hidden md:inline text-[11px] font-bold tracking-tight">
           {personaLabel}
         </span>
-        <ChevronDown size={11} className={`text-white/50 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        <ChevronDown
+          size={11}
+          className={`text-white/50 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-10 w-72 rounded-2xl border border-white/20 bg-neutral-900/98 backdrop-blur-2xl shadow-2xl p-2 z-[200] flex flex-col gap-1 text-white animate-in fade-in zoom-in-95 duration-150">
+        <div className="argus-glass-regular absolute right-0 top-10 w-72 rounded-2xl p-2 z-[200] flex flex-col gap-1 text-white animate-in fade-in zoom-in-95 duration-150">
           <div className="px-3 py-2 border-b border-white/10 mb-1">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-white/40 block">
               Workspace Persona
@@ -110,7 +125,9 @@ export function WorkspacePersonaMenu() {
                 type="button"
                 onClick={() => handleSelectPersona(key)}
                 className={`flex items-start gap-2.5 p-2.5 rounded-xl text-left transition cursor-pointer ${
-                  isSelected ? "bg-white/15 border border-white/20 shadow-xs" : "hover:bg-white/5 border border-transparent"
+                  isSelected
+                    ? "bg-white/15 border border-white/20 shadow-xs"
+                    : "hover:bg-white/5 border border-transparent"
                 }`}
               >
                 <div className="p-1 rounded-lg bg-black/40 border border-white/10 shrink-0 mt-0.5">

@@ -142,67 +142,70 @@ export function CinematicOverlay() {
               onOpenSettings={() => setView("settings")}
               settingsActive={view === "settings"}
             />
-            {IS_TAURI && !isAndroid() && !settings.useNativeTitleBar && !settings.hybridTitleBar && (
-              <div className="ms-1 flex items-center gap-0.5">
-                <WinBtn onClick={minimize} label={t("chrome.minimize")}>
-                  <path
-                    d="M3 6.5h7"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </WinBtn>
-                <WinBtn
-                  onClick={toggleMaximize}
-                  label={maxed ? t("chrome.restore") : t("chrome.maximize")}
-                >
-                  {maxed ? (
-                    <>
-                      <rect
-                        x="2.5"
-                        y="4.5"
-                        width="6"
-                        height="6"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        rx="1"
-                      />
-                      <path
-                        d="M5 4.5V3a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5H9"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        fill="none"
-                      />
-                    </>
-                  ) : (
-                    <rect
-                      x="3"
-                      y="3"
-                      width="7"
-                      height="7"
+            {IS_TAURI &&
+              !isAndroid() &&
+              !settings.useNativeTitleBar &&
+              !settings.hybridTitleBar && (
+                <div className="ms-1 flex items-center gap-0.5">
+                  <WinBtn onClick={minimize} label={t("chrome.minimize")}>
+                    <path
+                      d="M3 6.5h7"
                       stroke="currentColor"
                       strokeWidth="1.4"
-                      rx="1.2"
+                      strokeLinecap="round"
                     />
-                  )}
-                </WinBtn>
-                <WinBtn onClick={close} label={t("common.close")}>
-                  <path
-                    d="M3.5 3.5l6 6M9.5 3.5l-6 6"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </WinBtn>
-              </div>
-            )}
+                  </WinBtn>
+                  <WinBtn
+                    onClick={toggleMaximize}
+                    label={maxed ? t("chrome.restore") : t("chrome.maximize")}
+                  >
+                    {maxed ? (
+                      <>
+                        <rect
+                          x="2.5"
+                          y="4.5"
+                          width="6"
+                          height="6"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          rx="1"
+                        />
+                        <path
+                          d="M5 4.5V3a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5H9"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          fill="none"
+                        />
+                      </>
+                    ) : (
+                      <rect
+                        x="3"
+                        y="3"
+                        width="7"
+                        height="7"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        rx="1.2"
+                      />
+                    )}
+                  </WinBtn>
+                  <WinBtn onClick={close} label={t("common.close")}>
+                    <path
+                      d="M3.5 3.5l6 6M9.5 3.5l-6 6"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </WinBtn>
+                </div>
+              )}
           </div>
         </div>
         {editing && <NavEditClose />}
       </header>
       {editing && (
         <div className="fixed inset-x-0 top-24 z-[59] flex justify-center px-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/15 bg-black/70 p-2 shadow-2xl backdrop-blur-xl">
+          <div className="argus-glass-clear w-full max-w-2xl rounded-2xl p-2">
             <NavHiddenTray orientation="horizontal" />
           </div>
         </div>
@@ -264,10 +267,7 @@ function CinematicNavButton({
         } ${active ? "text-ink" : "text-ink-muted hover:text-ink"}`}
       >
         {active && (
-          <span
-            aria-hidden
-            className="absolute inset-0 -z-10 rounded-full bg-white/15 ring-1 ring-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_-2px_rgba(0,0,0,0.3)] backdrop-blur-md"
-          />
+          <span aria-hidden className="argus-glass-clear absolute inset-0 -z-10 rounded-full" />
         )}
         {label}
       </button>

@@ -15,26 +15,40 @@ async fn wait_for_native(condition: impl Fn() -> bool) {
     assert!(condition(), "native playback state did not settle");
 }
 
+fn write_pcm16_wav(path: &std::path::Path, channels: u16, sample_rate: u32, samples: &[i16]) {
+    let data_len = (samples.len() * std::mem::size_of::<i16>()) as u32;
+    let byte_rate = sample_rate * u32::from(channels) * 2;
+    let block_align = channels * 2;
+    let mut wav = Vec::with_capacity(44 + data_len as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&byte_rate.to_le_bytes());
+    wav.extend_from_slice(&block_align.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    for &sample in samples {
+        wav.extend_from_slice(&sample.to_le_bytes());
+    }
+    std::fs::write(path, wav).expect("write PCM16 WAV fixture");
+}
+
 #[tokio::test]
 async fn native_meter_reads_real_stereo_preserves_processing_and_disables() {
     force_c_numeric_locale();
     let path = std::env::temp_dir().join(format!("harbor-meter-{}.wav", uuid::Uuid::new_v4()));
-    let mut writer = hound::WavWriter::create(
-        &path,
-        hound::WavSpec {
-            channels: 2,
-            sample_rate: 48000,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        },
-    )
-    .expect("synthetic stereo fixture");
+    let mut samples = Vec::with_capacity(48000 * 8 * 2);
     for i in 0..48000 * 8 {
         let sine = (2.0 * std::f64::consts::PI * 1000.0 * f64::from(i) / 48000.0).sin();
-        writer.write_sample((16384.0 * sine) as i16).unwrap();
-        writer.write_sample((8192.0 * sine) as i16).unwrap();
+        samples.push((16384.0 * sine) as i16);
+        samples.push((8192.0 * sine) as i16);
     }
-    writer.finalize().unwrap();
+    write_pcm16_wav(&path, 2, 48000, &samples);
     let mpv = Arc::new(
         Mpv::with_initializer(|init| {
             for (key, value) in [
@@ -132,20 +146,8 @@ async fn native_seek_to_end_can_resume_and_paused_seeks_keep_their_position() {
     force_c_numeric_locale();
     let path =
         std::env::temp_dir().join(format!("harbor-seek-resume-{}.wav", uuid::Uuid::new_v4()));
-    let mut writer = hound::WavWriter::create(
-        &path,
-        hound::WavSpec {
-            channels: 1,
-            sample_rate: 8000,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        },
-    )
-    .expect("silent seek fixture");
-    for _ in 0..80000 {
-        writer.write_sample(0_i16).expect("silent sample");
-    }
-    writer.finalize().expect("finish seek fixture");
+    let samples = vec![0_i16; 80000];
+    write_pcm16_wav(&path, 1, 8000, &samples);
     let mpv = Arc::new(
         Mpv::with_initializer(|init| {
             for (name, value) in [

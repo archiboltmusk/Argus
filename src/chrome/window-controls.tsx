@@ -10,24 +10,46 @@ export function WindowControls() {
   const { settings } = useSettings();
   const maxed = useMaximized();
   const t = useT();
-  if (!IS_TAURI || isAndroid() || settings.useNativeTitleBar || settings.hybridTitleBar) return null;
+  if (!IS_TAURI || isAndroid() || settings.useNativeTitleBar || settings.hybridTitleBar)
+    return null;
   return (
     <div data-tauri-drag-region="false" className="flex items-center gap-2">
       <Ctl label={t("chrome.minimize")} onClick={minimize}>
         <path d="M3 6.5h7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
       </Ctl>
-      <Ctl label={maxed ? t("chrome.restore") : t("chrome.maximize")} onClick={() => void toggleMaximize()}>
+      <Ctl
+        label={maxed ? t("chrome.restore") : t("chrome.maximize")}
+        onClick={() => void toggleMaximize()}
+      >
         {maxed ? (
           <>
-            <rect x="2.5" y="4.5" width="6" height="6" stroke="currentColor" strokeWidth="1.4" rx="1" />
-            <path d="M5 4.5V3a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5H9" stroke="currentColor" strokeWidth="1.4" fill="none" />
+            <rect
+              x="2.5"
+              y="4.5"
+              width="6"
+              height="6"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              rx="1"
+            />
+            <path
+              d="M5 4.5V3a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5H9"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              fill="none"
+            />
           </>
         ) : (
           <rect x="3" y="3" width="7" height="7" stroke="currentColor" strokeWidth="1.4" rx="1.2" />
         )}
       </Ctl>
       <Ctl label={t("common.close")} onClick={close} danger>
-        <path d="M3.5 3.5l6 6M9.5 3.5l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        <path
+          d="M3.5 3.5l6 6M9.5 3.5l-6 6"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
       </Ctl>
     </div>
   );
@@ -51,7 +73,7 @@ function Ctl({
       title={label}
       onClick={onClick}
       data-tauri-drag-region="false"
-      className={`flex h-9 w-9 items-center justify-center rounded-full bg-elevated/85 text-ink-muted ring-1 ring-edge-soft/60 backdrop-blur-md transition-colors hover:text-ink ${
+      className={`argus-glass-regular flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition-colors hover:text-ink ${
         danger ? "hover:bg-danger hover:text-white" : "hover:bg-raised"
       }`}
     >

@@ -129,7 +129,7 @@ function MoreMenu({ entries, buttonClassName }: { entries: NavEntry[]; buttonCla
         onClick={() => setOpen((o) => !o)}
       />
       {open && (
-        <div className="absolute start-0 top-[calc(100%+8px)] z-50 flex min-w-[184px] flex-col overflow-hidden rounded-xl border border-edge bg-canvas/95 p-1 shadow-[0_18px_50px_-15px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
+        <div className="argus-glass-regular absolute start-0 top-[calc(100%+8px)] z-50 flex min-w-[184px] flex-col overflow-hidden rounded-xl p-1">
           {entries.map((e) => (
             <button
               key={e.key}

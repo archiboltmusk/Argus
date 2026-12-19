@@ -119,7 +119,11 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
     : "w-[14rem] sm:w-[20rem] lg:w-[24rem] xl:w-[28rem] hover:w-[18rem] sm:hover:w-[24rem] lg:hover:w-[28rem] xl:hover:w-[34rem] focus-within:w-[18rem] sm:focus-within:w-[24rem] lg:focus-within:w-[28rem] xl:focus-within:w-[34rem]";
   const dragProps = IS_TAURI && !fullscreen ? { "data-tauri-drag-region": true } : {};
   const hybridBar =
-    IS_TAURI && !isAndroid() && !settings.useNativeTitleBar && settings.hybridTitleBar && !fullscreen;
+    IS_TAURI &&
+    !isAndroid() &&
+    !settings.useNativeTitleBar &&
+    settings.hybridTitleBar &&
+    !fullscreen;
   const isTransparentBar =
     settings.topbarAppearance === "transparent" || settings.transparentTopBar;
   return (
@@ -146,7 +150,8 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
                   WebkitBackdropFilter: "blur(24px) saturate(185%)",
                   borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
                   maskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
-                  WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
+                  WebkitMaskImage:
+                    "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
                 }
           }
         />
@@ -469,7 +474,7 @@ function SearchPill() {
       className={
         settings.liquidGlass
           ? "flex h-full w-full items-center gap-3 rounded-full bg-transparent px-5 text-start outline-none"
-          : "argus-search-pill flex h-11 w-full items-center gap-3 rounded-full border border-white/[0.10] bg-elevated/75 px-5 text-start shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl outline-none transition-all duration-200 hover:bg-elevated/90"
+          : "argus-search-pill argus-glass-regular flex h-11 w-full items-center gap-3 rounded-full px-5 text-start outline-none transition-all duration-200 hover:bg-elevated/90"
       }
     >
       <Search size={16} strokeWidth={1.75} className="shrink-0 text-ink-subtle" />

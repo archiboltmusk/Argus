@@ -132,7 +132,7 @@ export function CustomLayoutSafetyNet() {
         onClick={() => setOpen((o) => !o)}
         aria-label={t("chrome.safetyNetLabel")}
         title={t("chrome.safetyNetLabel")}
-        className="flex h-11 w-11 items-center justify-center rounded-full border border-edge-soft bg-canvas text-ink shadow-[0_10px_24px_-12px_rgba(0,0,0,0.6)] backdrop-blur-md transition-colors hover:bg-elevated"
+        className="argus-glass-regular flex h-11 w-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-elevated"
       >
         {open ? <X size={18} strokeWidth={2.2} /> : <Menu size={18} strokeWidth={2.2} />}
       </button>

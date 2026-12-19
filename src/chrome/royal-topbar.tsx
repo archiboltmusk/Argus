@@ -97,7 +97,7 @@ export function RoyalTopbar() {
         <div
           data-tauri-drag-region
           onContextMenu={openEmptyMenu}
-          className="argus-royal-bar pointer-events-auto grid h-14 w-full grid-cols-[1fr_auto] items-center gap-3 rounded-md border border-[color-mix(in_srgb,var(--color-accent)_22%,var(--color-edge))] bg-canvas/85 ps-3.5 pe-2 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-accent)_14%,transparent),0_22px_60px_-26px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+          className="argus-royal-bar argus-glass-regular pointer-events-auto grid h-14 w-full grid-cols-[1fr_auto] items-center gap-3 rounded-md ps-3.5 pe-2"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <button
@@ -154,67 +154,70 @@ export function RoyalTopbar() {
               onOpenSettings={() => setView("settings")}
               settingsActive={view === "settings"}
             />
-            {IS_TAURI && !isAndroid() && !settings.useNativeTitleBar && !settings.hybridTitleBar && (
-              <div className="ms-0.5 flex items-center gap-1">
-                <WinBtn onClick={minimize} label={t("chrome.minimize")}>
-                  <path
-                    d="M3 6.5h7"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </WinBtn>
-                <WinBtn
-                  onClick={toggleMaximize}
-                  label={maxed ? t("chrome.restore") : t("chrome.maximize")}
-                >
-                  {maxed ? (
-                    <>
-                      <rect
-                        x="2.5"
-                        y="4.5"
-                        width="6"
-                        height="6"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        rx="1"
-                      />
-                      <path
-                        d="M5 4.5V3a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5H9"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        fill="none"
-                      />
-                    </>
-                  ) : (
-                    <rect
-                      x="3"
-                      y="3"
-                      width="7"
-                      height="7"
+            {IS_TAURI &&
+              !isAndroid() &&
+              !settings.useNativeTitleBar &&
+              !settings.hybridTitleBar && (
+                <div className="ms-0.5 flex items-center gap-1">
+                  <WinBtn onClick={minimize} label={t("chrome.minimize")}>
+                    <path
+                      d="M3 6.5h7"
                       stroke="currentColor"
                       strokeWidth="1.4"
-                      rx="1.2"
+                      strokeLinecap="round"
                     />
-                  )}
-                </WinBtn>
-                <WinBtn onClick={close} label={t("common.close")} danger>
-                  <path
-                    d="M3.5 3.5l6 6M9.5 3.5l-6 6"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </WinBtn>
-              </div>
-            )}
+                  </WinBtn>
+                  <WinBtn
+                    onClick={toggleMaximize}
+                    label={maxed ? t("chrome.restore") : t("chrome.maximize")}
+                  >
+                    {maxed ? (
+                      <>
+                        <rect
+                          x="2.5"
+                          y="4.5"
+                          width="6"
+                          height="6"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          rx="1"
+                        />
+                        <path
+                          d="M5 4.5V3a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v5a.5.5 0 0 1-.5.5H9"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          fill="none"
+                        />
+                      </>
+                    ) : (
+                      <rect
+                        x="3"
+                        y="3"
+                        width="7"
+                        height="7"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        rx="1.2"
+                      />
+                    )}
+                  </WinBtn>
+                  <WinBtn onClick={close} label={t("common.close")} danger>
+                    <path
+                      d="M3.5 3.5l6 6M9.5 3.5l-6 6"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </WinBtn>
+                </div>
+              )}
           </div>
         </div>
         {editing && <NavEditClose />}
       </header>
       {editing && (
         <div className="fixed inset-x-0 top-20 z-[59] flex justify-center px-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-edge-soft bg-canvas/90 p-2 shadow-2xl backdrop-blur-xl">
+          <div className="argus-glass-regular w-full max-w-2xl rounded-2xl p-2">
             <NavHiddenTray orientation="horizontal" />
           </div>
         </div>

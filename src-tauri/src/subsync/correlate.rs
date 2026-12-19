@@ -39,39 +39,68 @@ fn rasterize(intervals: &[(f32, f32)], scale: f32, len: usize) -> Vec<f32> {
     m
 }
 
-fn fft_xcorr(a: &[f32], b: &[f32], max_lag: usize) -> Vec<f32> {
-    let n = a.len().max(b.len());
-    let m = (n + max_lag + 1).next_power_of_two();
-    let mut planner = RealFftPlanner::<f32>::new();
-    let fwd = planner.plan_fft_forward(m);
-    let inv = planner.plan_fft_inverse(m);
-    let mut abuf = fwd.make_input_vec();
-    let mut bbuf = fwd.make_input_vec();
-    abuf[..a.len()].copy_from_slice(a);
-    bbuf[..b.len()].copy_from_slice(b);
-    let mut aspec = fwd.make_output_vec();
-    let mut bspec = fwd.make_output_vec();
-    if fwd.process(&mut abuf, &mut aspec).is_err() || fwd.process(&mut bbuf, &mut bspec).is_err() {
-        return vec![0f32; 2 * max_lag + 1];
+struct FftXcorrCtx {
+    fwd: std::sync::Arc<dyn realfft::RealToComplex<f32>>,
+    inv: std::sync::Arc<dyn realfft::ComplexToReal<f32>>,
+    m: usize,
+    max_lag: usize,
+    aspec: Vec<Complex<f32>>,
+}
+
+impl FftXcorrCtx {
+    fn new(a: &[f32], b_len: usize, max_lag: usize) -> Option<Self> {
+        let n = a.len().max(b_len);
+        let m = (n + max_lag + 1).next_power_of_two();
+        let mut planner = RealFftPlanner::<f32>::new();
+        let fwd = planner.plan_fft_forward(m);
+        let inv = planner.plan_fft_inverse(m);
+        let mut abuf = fwd.make_input_vec();
+        abuf[..a.len()].copy_from_slice(a);
+        let mut aspec = fwd.make_output_vec();
+        fwd.process(&mut abuf, &mut aspec).ok()?;
+        Some(Self {
+            fwd,
+            inv,
+            m,
+            max_lag,
+            aspec,
+        })
     }
-    let mut prod: Vec<Complex<f32>> = aspec
-        .iter()
-        .zip(bspec.iter())
-        .map(|(&x, &y)| x * y.conj())
-        .collect();
-    let mut out = inv.make_output_vec();
-    if inv.process(&mut prod, &mut out).is_err() {
-        return vec![0f32; 2 * max_lag + 1];
-    }
-    let norm = m as f32;
-    let mut res = vec![0f32; 2 * max_lag + 1];
-    for l in 0..=max_lag {
-        res[max_lag + l] = out[l] / norm;
-        if l > 0 {
-            res[max_lag - l] = out[m - l] / norm;
+
+    fn correlate(&self, b: &[f32]) -> Vec<f32> {
+        let mut bbuf = self.fwd.make_input_vec();
+        bbuf[..b.len()].copy_from_slice(b);
+        let mut bspec = self.fwd.make_output_vec();
+        if self.fwd.process(&mut bbuf, &mut bspec).is_err() {
+            return vec![0f32; 2 * self.max_lag + 1];
         }
+        let mut prod: Vec<Complex<f32>> = self
+            .aspec
+            .iter()
+            .zip(bspec.iter())
+            .map(|(&x, &y)| x * y.conj())
+            .collect();
+        let mut out = self.inv.make_output_vec();
+        if self.inv.process(&mut prod, &mut out).is_err() {
+            return vec![0f32; 2 * self.max_lag + 1];
+        }
+        let norm = self.m as f32;
+        let mut res = vec![0f32; 2 * self.max_lag + 1];
+        for l in 0..=self.max_lag {
+            res[self.max_lag + l] = out[l] / norm;
+            if l > 0 {
+                res[self.max_lag - l] = out[self.m - l] / norm;
+            }
+        }
+        res
     }
-    res
+}
+
+fn fft_xcorr(a: &[f32], b: &[f32], max_lag: usize) -> Vec<f32> {
+    match FftXcorrCtx::new(a, b.len(), max_lag) {
+        Some(ctx) => ctx.correlate(b),
+        None => vec![0f32; 2 * max_lag + 1],
+    }
 }
 
 fn peak_stats(corr: &[f32]) -> (usize, f32, f32) {
@@ -96,8 +125,10 @@ fn peak_stats(corr: &[f32]) -> (usize, f32, f32) {
             second = v;
         }
     }
-    let dominance = if second > 1e-6 {
-        peak / second
+    let peak_above = (peak - mean).max(0.0);
+    let second_above = second - mean;
+    let dominance = if second_above > 1e-6 {
+        peak_above / second_above
     } else {
         f32::INFINITY
     };
@@ -145,16 +176,28 @@ pub fn solve(
     total_sec: f32,
     conf_min: f32,
 ) -> Option<SyncResult> {
+    solve_with_max_lag(audio, cues, total_sec, conf_min, MAX_LAG_SEC)
+}
+
+pub fn solve_with_max_lag(
+    audio: &[(f32, f32)],
+    cues: &[(f32, f32)],
+    total_sec: f32,
+    conf_min: f32,
+    max_lag_sec: f32,
+) -> Option<SyncResult> {
     let len = ((total_sec * GRID_HZ).round() as usize).max(1);
     if cues.is_empty() || audio.is_empty() || len < 2 {
         return None;
     }
+    let eff_max_lag_sec = max_lag_sec.max(1.0);
     let amask = rasterize(audio, 1.0, len);
-    let max_lag = (MAX_LAG_SEC * GRID_HZ) as usize;
+    let max_lag = (eff_max_lag_sec * GRID_HZ) as usize;
+    let ctx = FftXcorrCtx::new(&amask, len, max_lag)?;
     let mut best: Option<(f32, isize, f32, f32, f32)> = None;
     for r in ratios() {
         let bmask = rasterize(cues, r, len);
-        let corr = fft_xcorr(&amask, &bmask, max_lag);
+        let corr = ctx.correlate(&bmask);
         let (pidx, z, dom) = peak_stats(&corr);
         let lag = pidx as isize - max_lag as isize;
         let ncc = ncc_at(&amask, &bmask, lag);
@@ -165,10 +208,10 @@ pub fn solve(
     let (ratio, lag, ncc, z, dom) = best?;
     let offset_sec = lag as f32 / GRID_HZ;
     eprintln!(
-        "[subsync] best ratio={:.4} offset={:.2}s ncc={:.3} z={:.1} dom={:.2} (min ncc={:.2} z={:.1} dom={:.1})",
-        ratio, offset_sec, ncc, z, dom, conf_min, Z_MIN, DOMINANCE_MIN
+        "[subsync] best ratio={:.4} offset={:.2}s ncc={:.3} z={:.1} dom={:.2} (min ncc={:.2} z={:.1} dom={:.1} max_lag={:.0}s)",
+        ratio, offset_sec, ncc, z, dom, conf_min, Z_MIN, DOMINANCE_MIN, eff_max_lag_sec
     );
-    if ncc < conf_min || z < Z_MIN || dom < DOMINANCE_MIN || offset_sec.abs() > MAX_LAG_SEC {
+    if ncc < conf_min || z < Z_MIN || dom < DOMINANCE_MIN || offset_sec.abs() > eff_max_lag_sec {
         return None;
     }
     Some(SyncResult {

@@ -1,0 +1,78 @@
+/* Apple Liquid Glass Design Tokens & Utility Surfaces
+ * Two official tiers:
+ *   - Regular: adaptive legible navigation bars, docks, toolbars, popovers
+ *   - Clear:   floating controls over rich video/hero imagery (paired with subtle scrim)
+ * Chromatic-neutral by default so glass takes its hue strictly from content behind it.
+ */
+
+:root {
+  --glass-regular-bg: color-mix(in srgb, var(--color-canvas, #12141a) 58%, transparent);
+  --glass-regular-blur: blur(20px) saturate(1.8);
+  --glass-regular-border: rgba(255, 255, 255, 0.2);
+  --glass-regular-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+  --glass-regular-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+
+  --glass-clear-bg: rgba(12, 14, 18, 0.28);
+  --glass-clear-blur: blur(12px) saturate(1.4);
+  --glass-clear-border: rgba(255, 255, 255, 0.24);
+  --glass-clear-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+  --glass-clear-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.42);
+
+  --glass-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-glass-style="tinted"] {
+  --glass-regular-bg: color-mix(in srgb, var(--color-canvas, #0c0c10) 84%, transparent);
+  --glass-clear-bg: rgba(10, 12, 16, 0.56);
+}
+
+.argus-glass-regular {
+  isolation: isolate;
+  background-color: var(--glass-regular-bg);
+  -webkit-backdrop-filter: var(--glass-regular-blur);
+  backdrop-filter: var(--glass-regular-blur);
+  border: 0.5px solid var(--glass-regular-border);
+  box-shadow: var(--glass-regular-highlight), var(--glass-regular-shadow);
+  transition:
+    background-color 240ms var(--glass-spring),
+    border-color 240ms var(--glass-spring),
+    transform 220ms var(--glass-spring);
+}
+
+.argus-glass-clear {
+  isolation: isolate;
+  background-color: var(--glass-clear-bg);
+  -webkit-backdrop-filter: var(--glass-clear-blur);
+  backdrop-filter: var(--glass-clear-blur);
+  border: 0.5px solid var(--glass-clear-border);
+  box-shadow: var(--glass-clear-highlight), var(--glass-clear-shadow);
+  transition:
+    background-color 240ms var(--glass-spring),
+    border-color 240ms var(--glass-spring),
+    transform 220ms var(--glass-spring);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .argus-glass-regular,
+  .argus-glass-clear,
+  .ios-liquid-glass,
+  .ios-liquid-glass-card,
+  .ios-liquid-glass-sheet,
+  .ios-liquid-glass-input,
+  [data-liquid-glass] {
+    background-color: color-mix(in srgb, var(--color-canvas, #12141a) 94%, transparent) !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .argus-glass-regular,
+  .argus-glass-clear,
+  [data-liquid-glass] {
+    transition: none !important;
+  }
+}

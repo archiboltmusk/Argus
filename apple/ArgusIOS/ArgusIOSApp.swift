@@ -25,68 +25,119 @@ private enum ArgusIOSTab: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Mac Liquid Glass & Surface Modifiers
+// MARK: - Apple Liquid Glass & Surface Modifiers
 
 private struct ArgusGlassSurface: ViewModifier {
     var cornerRadius: CGFloat = ArgusTokens.Layout.glassCornerRadius
+    var clear: Bool = false
+    var interactive: Bool = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        content
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(ArgusTokens.Colors.bgGlassTint.opacity(0.62))
-                }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, *), !reduceTransparency {
+            content
+                .glassEffect(
+                    (clear ? Glass.clear : Glass.regular).interactive(interactive),
+                    in: shape
+                )
+        } else if reduceTransparency {
+            content
+                .background(shape.fill(ArgusTokens.Colors.bgElevated))
+                .overlay(shape.strokeBorder(ArgusTokens.Colors.borderGlass, lineWidth: 1))
+        } else {
+            content
+                .background(
+                    ZStack {
+                        shape.fill(clear ? .thinMaterial : .ultraThinMaterial)
+                        shape.fill(ArgusTokens.Colors.bgGlassTint.opacity(clear ? 0.34 : 0.62))
+                    }
+                )
+                .overlay(
+                    shape.strokeBorder(
                         LinearGradient(
                             colors: [ArgusTokens.Colors.glassRimHighlight, ArgusTokens.Colors.borderGlass, Color.clear],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1
+                        lineWidth: 0.75
                     )
-            )
-            .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 10)
+                )
+                .shadow(color: Color.black.opacity(clear ? 0.32 : 0.45), radius: clear ? 12 : 18, x: 0, y: clear ? 6 : 10)
+        }
     }
 }
 
 private struct ArgusGlassPillModifier: ViewModifier {
     var fill: Color = ArgusTokens.Colors.bgGlassPill.opacity(0.75)
+    var clear: Bool = false
+    var interactive: Bool = true
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        content
-            .background(
-                ZStack {
-                    Capsule().fill(.ultraThinMaterial)
-                    Capsule().fill(fill)
-                }
-            )
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [ArgusTokens.Colors.glassRimHighlight.opacity(0.75), ArgusTokens.Colors.borderGlass],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
-            )
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, *), !reduceTransparency {
+            content
+                .glassEffect(
+                    (clear ? Glass.clear : Glass.regular).interactive(interactive),
+                    in: Capsule()
+                )
+        } else if reduceTransparency {
+            content
+                .background(Capsule().fill(ArgusTokens.Colors.bgElevated))
+                .overlay(Capsule().strokeBorder(ArgusTokens.Colors.borderGlass, lineWidth: 1))
+        } else {
+            content
+                .background(
+                    ZStack {
+                        Capsule().fill(clear ? .thinMaterial : .ultraThinMaterial)
+                        Capsule().fill(fill)
+                    }
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [ArgusTokens.Colors.glassRimHighlight.opacity(0.75), ArgusTokens.Colors.borderGlass],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.75
+                        )
+                )
+        }
+    }
+}
+
+private struct ArgusGlassGroup<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
     }
 }
 
 private extension View {
-    func argusGlassSurface(cornerRadius: CGFloat = ArgusTokens.Layout.glassCornerRadius) -> some View {
-        modifier(ArgusGlassSurface(cornerRadius: cornerRadius))
+    func argusGlassSurface(
+        cornerRadius: CGFloat = ArgusTokens.Layout.glassCornerRadius,
+        clear: Bool = false,
+        interactive: Bool = false
+    ) -> some View {
+        modifier(ArgusGlassSurface(cornerRadius: cornerRadius, clear: clear, interactive: interactive))
     }
 
-    func argusGlassPill(fill: Color = ArgusTokens.Colors.bgGlassPill.opacity(0.75)) -> some View {
-        modifier(ArgusGlassPillModifier(fill: fill))
+    func argusGlassPill(
+        fill: Color = ArgusTokens.Colors.bgGlassPill.opacity(0.75),
+        clear: Bool = false,
+        interactive: Bool = true
+    ) -> some View {
+        modifier(ArgusGlassPillModifier(fill: fill, clear: clear, interactive: interactive))
     }
 }
 
@@ -735,19 +786,21 @@ private struct ArgusContinueCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: ArgusTokens.Layout.posterCornerRadiusTouch, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("\(pct)%")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .argusGlassPill(fill: ArgusTokens.Colors.bgCanvas.opacity(0.75))
-                        Spacer()
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(ArgusTokens.Colors.textPrimary)
-                            .padding(6)
-                            .argusGlassPill(fill: ArgusTokens.Colors.bgCanvas.opacity(0.75))
+                    ArgusGlassGroup(spacing: 8) {
+                        HStack {
+                            Text("\(pct)%")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .argusGlassPill(fill: ArgusTokens.Colors.bgCanvas.opacity(0.75))
+                            Spacer()
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                .padding(6)
+                                .argusGlassPill(fill: ArgusTokens.Colors.bgCanvas.opacity(0.75))
+                        }
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
@@ -941,26 +994,28 @@ private struct ArgusIOSDetailView: View {
 
                         // Metadata Pills
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                if let yr = detail?.releaseInfo ?? item.releaseInfo, !yr.isEmpty {
-                                    Text(yr)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .argusGlassPill()
-                                }
-                                if let rating = detail?.imdbRating ?? item.imdbRating, !rating.isEmpty {
-                                    Text("IMDb ★ \(rating)")
-                                        .foregroundStyle(ArgusTokens.Colors.accentAmber)
-                                        .fontWeight(.bold)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .argusGlassPill()
-                                }
-                                ForEach((detail?.genres ?? []).prefix(3), id: \.self) { genre in
-                                    Text(genre)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .argusGlassPill()
+                            ArgusGlassGroup(spacing: 8) {
+                                HStack(spacing: 8) {
+                                    if let yr = detail?.releaseInfo ?? item.releaseInfo, !yr.isEmpty {
+                                        Text(yr)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .argusGlassPill()
+                                    }
+                                    if let rating = detail?.imdbRating ?? item.imdbRating, !rating.isEmpty {
+                                        Text("IMDb ★ \(rating)")
+                                            .foregroundStyle(ArgusTokens.Colors.accentAmber)
+                                            .fontWeight(.bold)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .argusGlassPill()
+                                    }
+                                    ForEach((detail?.genres ?? []).prefix(3), id: \.self) { genre in
+                                        Text(genre)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 6)
+                                            .argusGlassPill()
+                                    }
                                 }
                             }
                             .font(ArgusTokens.Typography.captionMeta.font(for: sizeClass))
@@ -968,106 +1023,108 @@ private struct ArgusIOSDetailView: View {
                         }
 
                         // Mac Action Row
-                        HStack(spacing: 12) {
-                            if item.displayKind == "movie" || item.streamUrl != nil {
-                                Button {
-                                    let title = detail?.name ?? item.displayTitle
-                                    Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl) }
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "play.fill")
-                                        Text("Play")
-                                            .fontWeight(.semibold)
-                                    }
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(ArgusTokens.Colors.bgCanvas)
-                                    .padding(.horizontal, 24)
-                                    .frame(height: 46)
-                                    .background(ArgusTokens.Colors.textPrimary, in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
+                        ArgusGlassGroup(spacing: 12) {
+                            HStack(spacing: 12) {
+                                if item.displayKind == "movie" || item.streamUrl != nil {
                                     Button {
                                         let title = detail?.name ?? item.displayTitle
-                                        Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl, forcePicker: true) }
+                                        Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl) }
                                     } label: {
-                                        Label("Choose Stream Manually", systemImage: "list.bullet")
+                                        HStack(spacing: 8) {
+                                            Image(systemName: "play.fill")
+                                            Text("Play")
+                                                .fontWeight(.semibold)
+                                        }
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(ArgusTokens.Colors.bgCanvas)
+                                        .padding(.horizontal, 24)
+                                        .frame(height: 46)
+                                        .background(ArgusTokens.Colors.textPrimary, in: Capsule())
                                     }
-                                }
-                            }
-
-                            Button {
-                                store.toggleWatchlist(item.id)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: store.watchlistIds.contains(item.id) ? "checkmark" : "plus")
-                                    Text(store.watchlistIds.contains(item.id) ? "In Watchlist" : "Add to Watchlist")
-                                        .fontWeight(.medium)
-                                }
-                                .font(.system(size: 15))
-                                .foregroundStyle(ArgusTokens.Colors.textPrimary)
-                                .padding(.horizontal, 20)
-                                .frame(height: 46)
-                                .argusGlassPill()
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                Task {
-                                    let ok = await ArgusTrackerService.shared.addToSimklWatchlist(imdbId: item.id, mediaType: item.displayKind)
-                                    actionFeedback = ok ? "Added to Simkl Watchlist" : "Add Simkl token in Settings"
-                                }
-                            } label: {
-                                Image(systemName: "star.square")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
-                                    .frame(width: 46, height: 46)
-                                    .argusGlassPill()
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                Task {
-                                    let title = detail?.name ?? item.displayTitle
-                                    let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
-                                    if let best = res.best {
-                                        _ = ArgusWatchTogetherService.shared.createRoom(title: title, mediaId: item.id)
-                                        await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: best.url)
-                                    }
-                                }
-                            } label: {
-                                Image(systemName: "person.2.fill")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
-                                    .frame(width: 46, height: 46)
-                                    .argusGlassPill()
-                            }
-                            .buttonStyle(.plain)
-
-                            if item.displayKind == "movie" || item.streamUrl != nil {
-                                let isDownloaded = downloadManager.localPlaybackURL(for: item.id) != nil
-                                Button {
-                                    Task {
-                                        let title = detail?.name ?? item.displayTitle
-                                        if let direct = item.streamUrl {
-                                            downloadManager.enqueue(mediaId: item.id, title: title, poster: item.poster, streamUrl: direct)
-                                            actionFeedback = "Download queued"
-                                        } else {
-                                            let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
-                                            if let best = res.best {
-                                                downloadManager.enqueue(mediaId: item.id, title: title, poster: item.poster, streamUrl: best.url)
-                                                actionFeedback = "Download queued"
-                                            }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Button {
+                                            let title = detail?.name ?? item.displayTitle
+                                            Task { await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: item.streamUrl, forcePicker: true) }
+                                        } label: {
+                                            Label("Choose Stream Manually", systemImage: "list.bullet")
                                         }
                                     }
+                                }
+
+                                Button {
+                                    store.toggleWatchlist(item.id)
                                 } label: {
-                                    Image(systemName: isDownloaded ? "arrow.down.circle.fill" : "arrow.down.circle")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(isDownloaded ? ArgusTokens.Colors.semanticSuccess : ArgusTokens.Colors.textPrimary)
+                                    HStack(spacing: 8) {
+                                        Image(systemName: store.watchlistIds.contains(item.id) ? "checkmark" : "plus")
+                                        Text(store.watchlistIds.contains(item.id) ? "In Watchlist" : "Add to Watchlist")
+                                            .fontWeight(.medium)
+                                    }
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                    .padding(.horizontal, 20)
+                                    .frame(height: 46)
+                                    .argusGlassPill()
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    Task {
+                                        let ok = await ArgusTrackerService.shared.addToSimklWatchlist(imdbId: item.id, mediaType: item.displayKind)
+                                        actionFeedback = ok ? "Added to Simkl Watchlist" : "Add Simkl token in Settings"
+                                    }
+                                } label: {
+                                    Image(systemName: "star.square")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
                                         .frame(width: 46, height: 46)
                                         .argusGlassPill()
                                 }
                                 .buttonStyle(.plain)
+
+                                Button {
+                                    Task {
+                                        let title = detail?.name ?? item.displayTitle
+                                        let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
+                                        if let best = res.best {
+                                            _ = ArgusWatchTogetherService.shared.createRoom(title: title, mediaId: item.id)
+                                            await store.playMedia(type: item.displayKind, id: item.id, title: title, fallbackUrl: best.url)
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "person.2.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(ArgusTokens.Colors.textPrimary)
+                                        .frame(width: 46, height: 46)
+                                        .argusGlassPill()
+                                }
+                                .buttonStyle(.plain)
+
+                                if item.displayKind == "movie" || item.streamUrl != nil {
+                                    let isDownloaded = downloadManager.localPlaybackURL(for: item.id) != nil
+                                    Button {
+                                        Task {
+                                            let title = detail?.name ?? item.displayTitle
+                                            if let direct = item.streamUrl {
+                                                downloadManager.enqueue(mediaId: item.id, title: title, poster: item.poster, streamUrl: direct)
+                                                actionFeedback = "Download queued"
+                                            } else {
+                                                let res = await ArgusAddonClient.resolveBestAndRankedStreams(addonUrls: store.addonUrls, type: item.displayKind, id: item.id)
+                                                if let best = res.best {
+                                                    downloadManager.enqueue(mediaId: item.id, title: title, poster: item.poster, streamUrl: best.url)
+                                                    actionFeedback = "Download queued"
+                                                }
+                                            }
+                                        }
+                                    } label: {
+                                        Image(systemName: isDownloaded ? "arrow.down.circle.fill" : "arrow.down.circle")
+                                            .font(.system(size: 16, weight: .semibold))
+                                            .foregroundStyle(isDownloaded ? ArgusTokens.Colors.semanticSuccess : ArgusTokens.Colors.textPrimary)
+                                            .frame(width: 46, height: 46)
+                                            .argusGlassPill()
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
                         .padding(.top, 4)

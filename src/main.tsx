@@ -12,6 +12,7 @@ import { initSubtitleCache } from "@/lib/subtitles/subtitle-cache";
 import { hdrOverlayEmitAction } from "@/lib/hdr-overlay";
 import "@/index.css";
 import "@/styles/unified-responsive.css";
+import "@/styles/liquid-glass.css";
 import "@/styles/studio.css";
 import "@/styles/music-studio.css";
 import "flag-icons/css/flag-icons.min.css";
@@ -22,17 +23,27 @@ import { initializeMusic } from "@/lib/music/player";
 
 markBootStage("start");
 
-const CaptionsApp = lazyView(() => import("@/views/captions-app").then(module => ({ default: module.CaptionsApp })));
+const CaptionsApp = lazyView(() =>
+  import("@/views/captions-app").then((module) => ({ default: module.CaptionsApp })),
+);
 
-const DjDeckApp = lazyView(() => import("@/views/dj-deck-app").then(module => ({ default: module.DjDeckApp })));
+const DjDeckApp = lazyView(() =>
+  import("@/views/dj-deck-app").then((module) => ({ default: module.DjDeckApp })),
+);
 
-const ModalOverlayApp = lazyView(() => import("@/views/modal-overlay-app").then(module => ({ default: module.ModalOverlayApp })));
+const ModalOverlayApp = lazyView(() =>
+  import("@/views/modal-overlay-app").then((module) => ({ default: module.ModalOverlayApp })),
+);
 
-const HdrOverlayApp = lazyView(() => import("@/views/hdr-overlay-app").then(module => ({ default: module.HdrOverlayApp })));
+const HdrOverlayApp = lazyView(() =>
+  import("@/views/hdr-overlay-app").then((module) => ({ default: module.HdrOverlayApp })),
+);
 
-const PipApp = lazyView(() => import("@/views/pip").then(module => ({ default: module.PipApp })));
+const PipApp = lazyView(() => import("@/views/pip").then((module) => ({ default: module.PipApp })));
 
-const VideoPipApp = lazyView(() => import("@/views/video-pip").then(module => ({ default: module.VideoPipApp })));
+const VideoPipApp = lazyView(() =>
+  import("@/views/video-pip").then((module) => ({ default: module.VideoPipApp })),
+);
 
 let returnPreferencesReady = true;
 
@@ -270,12 +281,22 @@ async function mount() {
   if (!isHdrOverlay && !isModal && !isCaptions && !isDjDeck) {
     const p = detectExtendedPlatform();
     if (p === "ios" || p === "android-phone") {
-      requestAnimationFrame(() => { void initSubtitleCache(); });
+      requestAnimationFrame(() => {
+        void initSubtitleCache();
+      });
     } else {
       void initSubtitleCache();
     }
   }
-  if (!isAndroid() && !isHdrOverlay && !isModal && !isCaptions && !isPip && !isVideoPip && !isDjDeck)
+  if (
+    !isAndroid() &&
+    !isHdrOverlay &&
+    !isModal &&
+    !isCaptions &&
+    !isPip &&
+    !isVideoPip &&
+    !isDjDeck
+  )
     startTaskbarProgress();
   const rootEl = document.getElementById("root");
   if (!rootEl) return;
@@ -283,22 +304,22 @@ async function mount() {
   createRoot(rootEl).render(
     <StrictMode>
       <Suspense fallback={null}>
-      {isHdrOverlay ? (
-        <HdrOverlayApp />
-      ) : isDjDeck ? (
-        <DjDeckApp />
-      ) : isCaptions ? (
-        <CaptionsApp />
-      ) : isModal ? (
-        <ModalOverlayApp />
-      ) : isVideoPip ? (
-        <VideoPipApp />
-      ) : isPip ? (
-        <PipApp />
-      ) : (
-        <MainRoot />
-      )}
-      {(isModal || isPip || isVideoPip || isCaptions || isDjDeck) && <StartupReady />}
+        {isHdrOverlay ? (
+          <HdrOverlayApp />
+        ) : isDjDeck ? (
+          <DjDeckApp />
+        ) : isCaptions ? (
+          <CaptionsApp />
+        ) : isModal ? (
+          <ModalOverlayApp />
+        ) : isVideoPip ? (
+          <VideoPipApp />
+        ) : isPip ? (
+          <PipApp />
+        ) : (
+          <MainRoot />
+        )}
+        {(isModal || isPip || isVideoPip || isCaptions || isDjDeck) && <StartupReady />}
       </Suspense>
     </StrictMode>,
   );

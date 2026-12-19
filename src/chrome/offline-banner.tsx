@@ -14,7 +14,11 @@ function subscribe(cb: () => void) {
 }
 
 export function useOnline(): boolean {
-  return useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
+  return useSyncExternalStore(
+    subscribe,
+    () => navigator.onLine,
+    () => true,
+  );
 }
 
 export function OfflineBanner() {
@@ -35,7 +39,7 @@ export function OfflineBanner() {
   if (online) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center">
-      <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-edge-soft bg-elevated/95 py-2 ps-4 pe-2 shadow-[0_8px_28px_-8px_rgba(0,0,0,0.55)] backdrop-blur-md">
+      <div className="argus-glass-regular pointer-events-auto flex items-center gap-2.5 rounded-full py-2 ps-4 pe-2">
         <WifiOff size={14} strokeWidth={2.2} className="text-ink-subtle" />
         <span className="text-[12.5px] font-medium text-ink-muted">
           {hasSaved ? t("You're offline. Your downloads still play.") : t("You're offline")}
