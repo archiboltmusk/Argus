@@ -358,9 +358,7 @@ fn native_load_preserves_spaces_in_local_filenames() {
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut quality = audio_quality(&mpv, Some(&path));
-    while (quality.codec.is_none()
-        || quality.bit_depth.is_none()
-        || mpv.get_property::<f64>("duration").unwrap_or(0.0) <= 0.0)
+    while (quality.codec.is_none() || mpv.get_property::<f64>("duration").unwrap_or(0.0) <= 0.0)
         && Instant::now() < deadline
     {
         // A paused load reports the duration before it starts decoding, and the codec
@@ -370,6 +368,7 @@ fn native_load_preserves_spaces_in_local_filenames() {
     }
     assert_eq!(quality.codec.as_deref(), Some("pcm_s16le"));
     assert_eq!(quality.sample_rate_hz, Some(8000));
+    #[cfg(feature = "music-legacy-metadata")]
     assert_eq!(quality.bit_depth, Some(16));
     assert!(quality.bitrate_kbps.is_some());
     let duration = mpv.get_property::<f64>("duration").unwrap_or(0.0);

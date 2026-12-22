@@ -84,6 +84,8 @@ jobs:
         run: |
           pnpm tauri ios init --ci --skip-targets-install --config '{"bundle":{"iOS":{"developmentTeam":"${{ secrets.APPLE_DEVELOPMENT_TEAM || 'ARGUS00000' }}"}}}' || true
       - name: Compile and Package iOS / iPadOS IPA
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "17.4"
         run: |
           set -euo pipefail
           (
