@@ -358,7 +358,9 @@ fn native_load_preserves_spaces_in_local_filenames() {
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut quality = audio_quality(&mpv, Some(&path));
-    while (quality.codec.is_none() || mpv.get_property::<f64>("duration").unwrap_or(0.0) <= 0.0)
+    while (quality.codec.is_none()
+        || quality.bit_depth.is_none()
+        || mpv.get_property::<f64>("duration").unwrap_or(0.0) <= 0.0)
         && Instant::now() < deadline
     {
         // A paused load reports the duration before it starts decoding, and the codec

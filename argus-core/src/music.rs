@@ -104,9 +104,19 @@ pub fn rank_music_sources(
             };
 
             let tier_label = if is_hires {
-                format!("Hi-Res {} · {}-bit/{}kHz", codec_up, c.bit_depth.max(24), c.sample_rate_hz / 1000)
+                format!(
+                    "Hi-Res {} · {}-bit/{}kHz",
+                    codec_up,
+                    c.bit_depth.max(24),
+                    c.sample_rate_hz / 1000
+                )
             } else if is_lossless {
-                format!("Lossless {} · {}-bit/{}kHz", codec_up, c.bit_depth.max(16), c.sample_rate_hz.max(44100) / 1000)
+                format!(
+                    "Lossless {} · {}-bit/{}kHz",
+                    codec_up,
+                    c.bit_depth.max(16),
+                    c.sample_rate_hz.max(44100) / 1000
+                )
             } else {
                 format!("{} · {}kbps", codec_up, c.bitrate_kbps.max(128))
             };
@@ -513,7 +523,10 @@ pub fn serialize_to_lrc(lines: &[LyricLine], title: Option<&str>, artist: Option
         let secs = (line.start_ms % 60_000) / 1_000;
         let centis = (line.start_ms % 1_000) / 10;
         if line.words.is_empty() {
-            out.push_str(&format!("[{:02}:{:02}.{:02}]{}\n", mins, secs, centis, line.text));
+            out.push_str(&format!(
+                "[{:02}:{:02}.{:02}]{}\n",
+                mins, secs, centis, line.text
+            ));
         } else {
             out.push_str(&format!("[{:02}:{:02}.{:02}]", mins, secs, centis));
             for w in &line.words {

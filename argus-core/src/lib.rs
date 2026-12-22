@@ -29,24 +29,33 @@ pub fn argus_core_version() -> String {
 }
 
 #[wasm_bindgen(js_name = buildPageSpec)]
-pub fn build_page_spec_js(page_id: JsValue, platform: JsValue, width_dp: u32) -> Result<JsValue, JsValue> {
-    let page: argus_spec::pages::PageId = serde_wasm_bindgen::from_value(page_id).map_err(to_js_err)?;
-    let plat: argus_spec::TargetPlatform = serde_wasm_bindgen::from_value(platform).map_err(to_js_err)?;
+pub fn build_page_spec_js(
+    page_id: JsValue,
+    platform: JsValue,
+    width_dp: u32,
+) -> Result<JsValue, JsValue> {
+    let page: argus_spec::pages::PageId =
+        serde_wasm_bindgen::from_value(page_id).map_err(to_js_err)?;
+    let plat: argus_spec::TargetPlatform =
+        serde_wasm_bindgen::from_value(platform).map_err(to_js_err)?;
     let spec = argus_spec::pages::build_skeleton_page(page, plat, width_dp);
     serde_wasm_bindgen::to_value(&spec).map_err(to_js_err)
 }
 
 #[wasm_bindgen(js_name = resolveMkvRoute)]
 pub fn resolve_mkv_route_js(platform: JsValue, probe: JsValue) -> Result<JsValue, JsValue> {
-    let plat: argus_spec::TargetPlatform = serde_wasm_bindgen::from_value(platform).map_err(to_js_err)?;
-    let probe: argus_spec::mkv::MkvProbe = serde_wasm_bindgen::from_value(probe).map_err(to_js_err)?;
+    let plat: argus_spec::TargetPlatform =
+        serde_wasm_bindgen::from_value(platform).map_err(to_js_err)?;
+    let probe: argus_spec::mkv::MkvProbe =
+        serde_wasm_bindgen::from_value(probe).map_err(to_js_err)?;
     let route = argus_spec::mkv::resolve_mkv_route(plat, &probe);
     serde_wasm_bindgen::to_value(&route).map_err(to_js_err)
 }
 
 #[wasm_bindgen(js_name = rankMusicSources)]
 pub fn rank_music_sources_js(candidates: JsValue, policy: JsValue) -> Result<JsValue, JsValue> {
-    let list: Vec<music::MusicTrackCandidate> = serde_wasm_bindgen::from_value(candidates).map_err(to_js_err)?;
+    let list: Vec<music::MusicTrackCandidate> =
+        serde_wasm_bindgen::from_value(candidates).map_err(to_js_err)?;
     let pol: music::MusicPlaybackPolicy = if policy.is_undefined() || policy.is_null() {
         music::MusicPlaybackPolicy::default()
     } else {
@@ -76,13 +85,17 @@ pub fn plan_automix_transition_js(
 
 #[wasm_bindgen(js_name = computeAutomixDspFrame)]
 pub fn compute_automix_dsp_frame_js(plan: JsValue, progress: f32) -> Result<JsValue, JsValue> {
-    let parsed: music::AutomixBlendPlan = serde_wasm_bindgen::from_value(plan).map_err(to_js_err)?;
+    let parsed: music::AutomixBlendPlan =
+        serde_wasm_bindgen::from_value(plan).map_err(to_js_err)?;
     let frame = music::compute_automix_dsp_frame(&parsed, progress);
     serde_wasm_bindgen::to_value(&frame).map_err(to_js_err)
 }
 
 #[wasm_bindgen(js_name = estimateBestPart)]
-pub fn estimate_best_part_js(duration_sec: f32, lyric_starts_sec: JsValue) -> Result<JsValue, JsValue> {
+pub fn estimate_best_part_js(
+    duration_sec: f32,
+    lyric_starts_sec: JsValue,
+) -> Result<JsValue, JsValue> {
     let starts: Vec<f32> = if lyric_starts_sec.is_undefined() || lyric_starts_sec.is_null() {
         Vec::new()
     } else {
@@ -99,7 +112,11 @@ pub fn serialize_to_lrc_js(
     artist: Option<String>,
 ) -> Result<String, JsValue> {
     let parsed: Vec<music::LyricLine> = serde_wasm_bindgen::from_value(lines).map_err(to_js_err)?;
-    Ok(music::serialize_to_lrc(&parsed, title.as_deref(), artist.as_deref()))
+    Ok(music::serialize_to_lrc(
+        &parsed,
+        title.as_deref(),
+        artist.as_deref(),
+    ))
 }
 
 #[wasm_bindgen(start)]
