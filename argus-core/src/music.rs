@@ -119,7 +119,7 @@ pub fn rank_music_sources(
         })
         .collect();
 
-    ranked.sort_by(|a, b| b.score.cmp(&a.score));
+    ranked.sort_by_key(|r| std::cmp::Reverse(r.score));
     ranked
 }
 

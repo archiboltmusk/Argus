@@ -27,8 +27,8 @@ test("liquid glass does not keep a GPU render loop alive", () => {
   assert.doesNotMatch(source, /requestAnimationFrame/);
   assert.doesNotMatch(source, /<canvas/);
   assert.match(source, /linear-gradient/);
-  assert.match(source, /backdropFilter:\s+blurEnabled \?/);
-  assert.doesNotMatch(source, /WebkitBackdropFilter/);
+  assert.match(source, /const filterValue = blurEnabled\s*\?/);
+  assert.match(source, /backdropFilter:\s+filterValue/);
 });
 
 test("liquid glass keeps its public compatibility props", () => {

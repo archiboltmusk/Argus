@@ -27,7 +27,7 @@
     "category": "Entertainment",
     "externalBin": [],
     "iOS": {
-      "minimumSystemVersion": "16.0",
+      "minimumSystemVersion": "17.4",
       "frameworks": ["AVKit.framework", "AVFoundation.framework", "MediaPlayer.framework"],
       "developmentTeam": "ARGUS00000"
     }
