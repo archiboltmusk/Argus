@@ -166,7 +166,7 @@ jobs:
           code_files=()
           for file in "${changed_files[@]}"; do
             case "$file" in
-              .coderabbit.yaml | src-tauri/vendor/* | src/lib/generated/* | public/* | src/assets/* | android-extension-compat/spec/* | *.json | *.jsonc) ;;
+              .coderabbit.yaml | src-tauri/vendor/* | src/lib/generated/* | unification/generated/* | smart-tv/shared/argus-tokens.* | public/* | src/assets/* | android-extension-compat/spec/* | *.json | *.jsonc) ;;
               *.cjs | *.css | *.html | *.js | *.jsx | *.md | *.mdx | *.mjs | *.scss | *.toml | *.ts | *.tsx | *.yaml | *.yml)
                 format_files+=("$file")
                 ;;
