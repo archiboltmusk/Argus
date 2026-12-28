@@ -1,3 +1,4 @@
+import { animeRelations } from "@/lib/anilist/relations";
 import { aniZipByAnilist, aniZipByKitsu, type AniZipMapping } from "@/lib/providers/anizip";
 import {
   externalToKitsu,
@@ -69,8 +70,6 @@ const DEFAULT_DEPS: TrackerEntryDeps = {
   azByKitsu: (kitsuId) => aniZipByKitsu(kitsuId).catch(() => null),
   anilistOfKitsu: (kitsuId) => kitsuToAnilist(kitsuId).catch(() => null),
   sequels: async (anilistId) => {
-    // Browser-only AniList client, loaded lazily so this module stays testable.
-    const { animeRelations } = await import("@/lib/anilist/relations");
     const relations = await animeRelations(anilistId).catch(() => []);
     // Provider seasons advance through TV cours; OVAs and specials sit between
     // them and would shift the hop to the wrong entry.

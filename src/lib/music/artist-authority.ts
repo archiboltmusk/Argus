@@ -1,5 +1,6 @@
 import { lruGet, lruSet } from "@/lib/cache";
 import { dwarn } from "@/lib/debug";
+import { withTimeout } from "@/lib/progressive-rows";
 import { safeFetch } from "@/lib/safe-fetch";
 import {
   DECISIVE_DECADES,
@@ -263,10 +264,7 @@ export async function identityForRef(ref: MusicArtistRef): Promise<MusicArtistRe
   if (held) return held;
   const checked = (async () => {
     // Search may arrive after a dock lookup cached a ranking without this provider's ref.
-    const [{ sharesArtistRecordings }, { withTimeout }] = await Promise.all([
-      import("./artist-recording-match"),
-      import("@/lib/progressive-rows"),
-    ]);
+    const { sharesArtistRecordings } = await import("./artist-recording-match");
     const [left, right] = await withTimeout(
       Promise.all([artistTop(located), artistTop(canonical)]),
       12_000,

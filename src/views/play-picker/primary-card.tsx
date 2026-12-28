@@ -1,4 +1,14 @@
-import { Check, Download, ExternalLink, Loader2, ThumbsUp, Zap } from "lucide-react";
+import { useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  Loader2,
+  ShieldCheck,
+  ThumbsUp,
+  Zap,
+} from "lucide-react";
 import { StreamFeedbackButtons } from "@/components/player/stream-feedback-buttons";
 import { Play } from "@/components/icons/play-filled";
 import { Flag } from "@/components/flag";
@@ -57,6 +67,7 @@ export function PrimaryCard({
 }) {
   const t = useT();
   const { settings } = useSettings();
+  const [showScoreDetails, setShowScoreDetails] = useState(false);
   const isVerified = isStreamTargetVerified(stream);
   const cachedDebrids = debrids.filter((d) => stream.cached[d.slug]);
   const libraryDebrids = debrids.filter((d) => stream.inLibrary[d.slug]);
@@ -261,6 +272,44 @@ export function PrimaryCard({
                 )}
                 <EditionChip stream={stream} />
                 <BandwidthConfidenceBadge stream={stream} />
+                {stream.reasons.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowScoreDetails((v) => !v)}
+                    className="inline-flex h-[26px] items-center gap-1 rounded-full bg-canvas/55 px-2.5 text-[11px] font-semibold tracking-[0.06em] text-ink-muted ring-1 ring-edge-soft transition-colors hover:text-ink"
+                    aria-expanded={showScoreDetails}
+                  >
+                    <ShieldCheck size={11} strokeWidth={2.2} className="text-accent" />
+                    <span>{t("Score {n}", { n: Math.round(stream.score) })}</span>
+                    <ChevronDown
+                      size={11}
+                      strokeWidth={2.2}
+                      className={`transition-transform ${showScoreDetails ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                )}
+              </div>
+            )}
+            {showScoreDetails && stream.reasons.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 rounded-xl bg-canvas/55 px-3 py-2 ring-1 ring-edge-soft/60">
+                {[...stream.reasons]
+                  .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+                  .slice(0, 8)
+                  .map((r, i) => (
+                    <span
+                      key={`${r.signal}-${i}`}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                        r.delta >= 0
+                          ? "bg-emerald-500/10 text-emerald-300"
+                          : "bg-danger/10 text-danger/85"
+                      }`}
+                    >
+                      <span>{r.signal}</span>
+                      <span className="font-mono text-[10px] opacity-85">
+                        {r.delta >= 0 ? `+${r.delta}` : r.delta}
+                      </span>
+                    </span>
+                  ))}
               </div>
             )}
           </div>
