@@ -3,7 +3,7 @@ import { useSportsEnabled } from "@/lib/sports/enabled";
 import { usePluginCataloguesAvailable } from "@/lib/streams/plugins/available";
 import { useInstallFeatures } from "@/lib/features/install";
 import { SportsNavIcon } from "@/components/icons/sports-nav-icon";
-import { GraduationCap, Popcorn, Puzzle } from "lucide-react";
+import { Popcorn, Puzzle } from "lucide-react";
 import { NavGlyph } from "@/components/icons/nav-glyph";
 import { NavLottie } from "@/components/icons/nav-lottie";
 import lotHome from "@/assets/lottie/nav/home.json";
@@ -245,16 +245,6 @@ const NAV_ITEMS_ALL: NavItem[] = [
     view: "vod",
   },
   {
-    id: "education",
-    label: "Learning",
-    render: (active) => (
-      <div className={`flex items-center justify-center transition-colors ${active ? "text-accent" : "text-ink-subtle hover:text-ink"}`}>
-        <GraduationCap size={24} strokeWidth={active ? 2.4 : 2} />
-      </div>
-    ),
-    view: "education",
-  },
-  {
     id: "calendar",
     label: "nav.calendar",
     render: (active, hovered) => (
@@ -294,7 +284,9 @@ const NAV_ITEMS_ALL: NavItem[] = [
     hideKey: "adult",
     pinGated: true,
     render: (active) => (
-      <div className={`flex items-center justify-center transition-colors ${active ? "text-accent" : "text-ink-subtle hover:text-ink"}`}>
+      <div
+        className={`flex items-center justify-center transition-colors ${active ? "text-accent" : "text-ink-subtle hover:text-ink"}`}
+      >
         <NavGlyph name="collections" className="h-[24px] w-[24px] p-[2px]" />
       </div>
     ),
@@ -419,13 +411,24 @@ export const WORKSPACE_PERSONAS: Record<WorkspacePersona, PersonaConfig> = {
     id: "academic",
     label: "Academic / Medical",
     description: "Focus on CoreBTR, QBank, notes, calendar, and study downloads",
-    visibleIds: ["education", "home", "library", "calendar", "downloads", "settings"],
+    visibleIds: ["home", "library", "calendar", "downloads", "settings"],
   },
   theater: {
     id: "theater",
     label: "Argus Theater",
     description: "Pure distraction-free cinema, series, anime, live TV, and catalogs",
-    visibleIds: ["home", "discover", "catalogs", "movies", "shows", "anime", "live", "library", "calendar", "settings"],
+    visibleIds: [
+      "home",
+      "discover",
+      "catalogs",
+      "movies",
+      "shows",
+      "anime",
+      "live",
+      "library",
+      "calendar",
+      "settings",
+    ],
   },
   studio: {
     id: "studio",
@@ -448,4 +451,3 @@ export function getPersonaNavCustomization(persona: WorkspacePersona): NavCustom
     renamed: {},
   };
 }
-

@@ -23,7 +23,13 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { ListMusic, Maximize, MoreHorizontal, SlidersHorizontal, Speaker } from "@/components/icons/music-icons";
+import {
+  ListMusic,
+  Maximize,
+  MoreHorizontal,
+  SlidersHorizontal,
+  Speaker,
+} from "@/components/icons/music-icons";
 import { MusicGlyph } from "@/components/icons/music-glyph";
 import { MusicQueue, cycleMusicRepeat, toggleMusicShuffle, useMusicTransport } from "./music-queue";
 import { Poster } from "@/components/poster";
@@ -245,13 +251,21 @@ export function MusicDock() {
     return () => window.clearTimeout(timer);
   }, [volumeCeiling]);
 
-
   useEffect(() => {
     draggingRef.current = false;
     setDragging(false);
     setScrub(null);
   }, [current?.id]);
-  const visible = Boolean(current) && topKind !== "player" && topKind !== "picker";
+  const visible =
+    Boolean(current) &&
+    topKind !== "player" &&
+    topKind !== "picker" &&
+    (player.phase === "playing" ||
+      player.phase === "resolving" ||
+      expanded ||
+      queueOpen ||
+      sourceOpen ||
+      topKind === "music");
   const measuredInset = useDockInset(dockRef, visible, collapsed, topKind === "games");
   // Readers hide the navigation without removing its layout column. Their
   // fixed full-window surface must not inherit that invisible sidebar width.
