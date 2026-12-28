@@ -214,11 +214,17 @@ export function MobileSearch() {
           </p>
           <input
             type="password"
-            placeholder={settings.aiSearchProvider === "groq" ? "Paste Groq API key" : "Paste OpenRouter API key"}
+            placeholder={
+              settings.aiSearchProvider === "groq"
+                ? "Paste Groq API key"
+                : "Paste OpenRouter API key"
+            }
             onChange={(e) => {
               const val = e.target.value.trim();
               if (!val) return;
-              update(settings.aiSearchProvider === "groq" ? { aiGroqKey: val } : { aiSearchKey: val });
+              update(
+                settings.aiSearchProvider === "groq" ? { aiGroqKey: val } : { aiSearchKey: val },
+              );
             }}
             className="ios-liquid-glass-input w-full rounded-xl px-3 py-2 text-xs text-ink focus:outline-none"
           />
@@ -397,7 +403,7 @@ function Landing({
               }`}
             >
               <img
-                src={`/explore-icons/${e.img}.png`}
+                src={`/explore-icons/${e.img}.webp`}
                 alt=""
                 aria-hidden
                 draggable={false}
