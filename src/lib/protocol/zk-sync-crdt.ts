@@ -144,7 +144,7 @@ export async function deriveSyncKey(passphrase: string, salt: string): Promise<C
     {
       name: "PBKDF2",
       salt: enc.encode(salt),
-      iterations: 100_000,
+      iterations: 310_000,
       hash: "SHA-256",
     },
     baseKey,

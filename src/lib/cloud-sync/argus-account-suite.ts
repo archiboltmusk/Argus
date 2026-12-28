@@ -59,7 +59,9 @@ export function getOrCreateDeviceId(): string {
   try {
     const existing = localStorage.getItem(DEVICE_ID_KEY);
     if (existing) return existing;
-    const id = `dev_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const rand = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    const id = `dev_${rand}_${Date.now().toString(36)}`;
     localStorage.setItem(DEVICE_ID_KEY, id);
     return id;
   } catch {
@@ -79,11 +81,13 @@ function detectDeviceName(): { name: string; platform: string } {
 export function registerCurrentDevice(): ArgusDeviceRecord[] {
   const id = getOrCreateDeviceId();
   const { name, platform } = detectDeviceName();
-  const list = readJson<ArgusDeviceRecord[]>(DEVICES_KEY, []).filter((d) => d.id !== id && !d.revoked);
-  const next: ArgusDeviceRecord[] = [
-    { id, name, platform, lastSeenAt: Date.now() },
-    ...list,
-  ].slice(0, 12);
+  const list = readJson<ArgusDeviceRecord[]>(DEVICES_KEY, []).filter(
+    (d) => d.id !== id && !d.revoked,
+  );
+  const next: ArgusDeviceRecord[] = [{ id, name, platform, lastSeenAt: Date.now() }, ...list].slice(
+    0,
+    12,
+  );
   writeJson(DEVICES_KEY, next);
   return next;
 }
@@ -99,11 +103,20 @@ export function revokeConnectedDevice(deviceId: string): ArgusDeviceRecord[] {
 }
 
 // --- Zero-Knowledge WebCrypto AES-GCM Vault ---
-async function deriveAesKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+const VAULT_PBKDF2_ITERATIONS = 310_000;
+const LEGACY_VAULT_PBKDF2_ITERATIONS = 100_000;
+
+async function deriveAesKey(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations = VAULT_PBKDF2_ITERATIONS,
+): Promise<CryptoKey> {
   const enc = new TextEncoder();
-  const baseKey = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  const baseKey = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, [
+    "deriveKey",
+  ]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: salt as BufferSource, iterations: 100_000, hash: "SHA-256" },
+    { name: "PBKDF2", salt: salt as BufferSource, iterations, hash: "SHA-256" },
     baseKey,
     { name: "AES-GCM", length: 256 },
     false,
@@ -130,14 +143,15 @@ export async function encryptVaultSecrets(
 ): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveAesKey(passphrase, salt);
+  const key = await deriveAesKey(passphrase, salt, VAULT_PBKDF2_ITERATIONS);
   const cipher = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     key,
     new TextEncoder().encode(JSON.stringify(secrets)),
   );
   const payload = JSON.stringify({
-    v: 1,
+    v: 2,
+    iter: VAULT_PBKDF2_ITERATIONS,
     salt: toB64(salt),
     iv: toB64(iv),
     ct: toB64(new Uint8Array(cipher)),
@@ -150,8 +164,12 @@ export async function encryptVaultSecrets(
 export async function decryptVaultSecrets(passphrase: string): Promise<Record<string, string>> {
   const raw = localStorage.getItem(VAULT_KEY);
   if (!raw) throw new Error("No encrypted vault saved yet");
-  const parsed = JSON.parse(raw) as { salt: string; iv: string; ct: string };
-  const key = await deriveAesKey(passphrase, fromB64(parsed.salt));
+  const parsed = JSON.parse(raw) as { iter?: number; salt: string; iv: string; ct: string };
+  const iterations =
+    typeof parsed.iter === "number" && parsed.iter >= LEGACY_VAULT_PBKDF2_ITERATIONS
+      ? parsed.iter
+      : LEGACY_VAULT_PBKDF2_ITERATIONS;
+  const key = await deriveAesKey(passphrase, fromB64(parsed.salt), iterations);
   const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: fromB64(parsed.iv) as BufferSource },
     key,
@@ -170,7 +188,8 @@ export function hasEncryptedVault(): boolean {
 
 // --- 6-Digit TV / Projector Pairing ---
 export function generatePairingCode(): ArgusPairingSession {
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const value = crypto.getRandomValues(new Uint32Array(1))[0] % 900000;
+  const code = String(100000 + value);
   const session: ArgusPairingSession = {
     code,
     uri: `argus://pair?code=${code}`,
@@ -232,7 +251,9 @@ export function createCloudSnapshot(label: string, settings: Settings): ArgusClo
   const repos = readJson<string[]>("argus.manga.repos", []);
   const snap: ArgusCloudSnapshot = {
     id: `snap_${Date.now().toString(36)}`,
-    label: label.trim() || `Snapshot ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+    label:
+      label.trim() ||
+      `Snapshot ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
     createdAt: Date.now(),
     settingsSubset: {
       subFontColor: settings.subFontColor,
