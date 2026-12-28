@@ -42,26 +42,50 @@ function copyIcon(destPath) {
   }
 }
 
+const TV_EXCLUDED_TOP_DIRS = new Set(["mp-wasm", "models", "spooktober"]);
+function copyTvDist(destDir) {
+  fs.cpSync(distDir, destDir, {
+    recursive: true,
+    filter(src) {
+      const rel = path.relative(distDir, src);
+      if (!rel) return true;
+      const parts = rel.split(path.sep);
+      if (TV_EXCLUDED_TOP_DIRS.has(parts[0])) return false;
+      const base = path.basename(src);
+      if (base.startsWith("ort-wasm-") && base.endsWith(".wasm")) return false;
+      return true;
+    },
+  });
+}
+
 // 1. Samsung Tizen OS (.wgt)
 const tizenDir = path.join(outDir, "tizen-stage");
 fs.rmSync(tizenDir, { recursive: true, force: true });
 fs.mkdirSync(tizenDir, { recursive: true });
-fs.cpSync(distDir, tizenDir, { recursive: true });
-fs.copyFileSync(path.join(root, "smart-tv", "tizen", "config.xml"), path.join(tizenDir, "config.xml"));
+copyTvDist(tizenDir);
+fs.copyFileSync(
+  path.join(root, "smart-tv", "tizen", "config.xml"),
+  path.join(tizenDir, "config.xml"),
+);
 copyIcon(path.join(tizenDir, "icon.png"));
 fs.copyFileSync(path.join(distDir, "index-tv.html"), path.join(tizenDir, "index-tv.html"));
 const tizenWgtPath = path.join(outDir, "Argus-Samsung-Tizen.wgt");
 fs.rmSync(tizenWgtPath, { force: true });
 execSync(`cd "${tizenDir}" && zip -r -9 "${tizenWgtPath}" ./*`, { stdio: "pipe" });
 fs.rmSync(tizenDir, { recursive: true, force: true });
-console.log(`✓ Generated Samsung Tizen WGT: Argus-Samsung-Tizen.wgt (${(fs.statSync(tizenWgtPath).size / (1024 * 1024)).toFixed(2)} MB)`);
+console.log(
+  `✓ Generated Samsung Tizen WGT: Argus-Samsung-Tizen.wgt (${(fs.statSync(tizenWgtPath).size / (1024 * 1024)).toFixed(2)} MB)`,
+);
 
 // 2. LG webOS (.zip / .ipk)
 const webosDir = path.join(outDir, "webos-stage");
 fs.rmSync(webosDir, { recursive: true, force: true });
 fs.mkdirSync(webosDir, { recursive: true });
-fs.cpSync(distDir, webosDir, { recursive: true });
-fs.copyFileSync(path.join(root, "smart-tv", "webos", "appinfo.json"), path.join(webosDir, "appinfo.json"));
+copyTvDist(webosDir);
+fs.copyFileSync(
+  path.join(root, "smart-tv", "webos", "appinfo.json"),
+  path.join(webosDir, "appinfo.json"),
+);
 copyIcon(path.join(webosDir, "icon.png"));
 copyIcon(path.join(webosDir, "largeIcon.png"));
 fs.copyFileSync(path.join(distDir, "index-tv.html"), path.join(webosDir, "index-tv.html"));
@@ -69,13 +93,15 @@ const webosZipPath = path.join(outDir, "Argus-LG-webOS.zip");
 fs.rmSync(webosZipPath, { force: true });
 execSync(`cd "${webosDir}" && zip -r -9 "${webosZipPath}" ./*`, { stdio: "pipe" });
 fs.rmSync(webosDir, { recursive: true, force: true });
-console.log(`✓ Generated LG webOS Bundle: Argus-LG-webOS.zip (${(fs.statSync(webosZipPath).size / (1024 * 1024)).toFixed(2)} MB)`);
+console.log(
+  `✓ Generated LG webOS Bundle: Argus-LG-webOS.zip (${(fs.statSync(webosZipPath).size / (1024 * 1024)).toFixed(2)} MB)`,
+);
 
 // 3. Hisense VIDAA / Home OS (.zip)
 const vidaaDir = path.join(outDir, "vidaa-stage");
 fs.rmSync(vidaaDir, { recursive: true, force: true });
 fs.mkdirSync(vidaaDir, { recursive: true });
-fs.cpSync(distDir, vidaaDir, { recursive: true });
+copyTvDist(vidaaDir);
 fs.copyFileSync(path.join(root, "smart-tv", "vidaa", "app.json"), path.join(vidaaDir, "app.json"));
 copyIcon(path.join(vidaaDir, "icon.png"));
 fs.copyFileSync(path.join(distDir, "index-tv.html"), path.join(vidaaDir, "index-tv.html"));
@@ -83,35 +109,47 @@ const vidaaZipPath = path.join(outDir, "Argus-Hisense-VIDAA.zip");
 fs.rmSync(vidaaZipPath, { force: true });
 execSync(`cd "${vidaaDir}" && zip -r -9 "${vidaaZipPath}" ./*`, { stdio: "pipe" });
 fs.rmSync(vidaaDir, { recursive: true, force: true });
-console.log(`✓ Generated Hisense VIDAA / Home OS Bundle: Argus-Hisense-VIDAA.zip (${(fs.statSync(vidaaZipPath).size / (1024 * 1024)).toFixed(2)} MB)`);
+console.log(
+  `✓ Generated Hisense VIDAA / Home OS Bundle: Argus-Hisense-VIDAA.zip (${(fs.statSync(vidaaZipPath).size / (1024 * 1024)).toFixed(2)} MB)`,
+);
 
 // 4. Philips Titan OS (.zip)
 const titanDir = path.join(outDir, "titan-stage");
 fs.rmSync(titanDir, { recursive: true, force: true });
 fs.mkdirSync(titanDir, { recursive: true });
-fs.cpSync(distDir, titanDir, { recursive: true });
-fs.copyFileSync(path.join(root, "smart-tv", "titan-os", "manifest.json"), path.join(titanDir, "manifest.json"));
+copyTvDist(titanDir);
+fs.copyFileSync(
+  path.join(root, "smart-tv", "titan-os", "manifest.json"),
+  path.join(titanDir, "manifest.json"),
+);
 copyIcon(path.join(titanDir, "icon.png"));
 fs.copyFileSync(path.join(distDir, "index-tv.html"), path.join(titanDir, "index-tv.html"));
 const titanZipPath = path.join(outDir, "Argus-Philips-TitanOS.zip");
 fs.rmSync(titanZipPath, { force: true });
 execSync(`cd "${titanDir}" && zip -r -9 "${titanZipPath}" ./*`, { stdio: "pipe" });
 fs.rmSync(titanDir, { recursive: true, force: true });
-console.log(`✓ Generated Philips Titan OS Bundle: Argus-Philips-TitanOS.zip (${(fs.statSync(titanZipPath).size / (1024 * 1024)).toFixed(2)} MB)`);
+console.log(
+  `✓ Generated Philips Titan OS Bundle: Argus-Philips-TitanOS.zip (${(fs.statSync(titanZipPath).size / (1024 * 1024)).toFixed(2)} MB)`,
+);
 
 // 5. Panasonic My Home Screen (.zip)
 const panasonicDir = path.join(outDir, "panasonic-stage");
 fs.rmSync(panasonicDir, { recursive: true, force: true });
 fs.mkdirSync(panasonicDir, { recursive: true });
-fs.cpSync(distDir, panasonicDir, { recursive: true });
-fs.copyFileSync(path.join(root, "smart-tv", "panasonic", "manifest.json"), path.join(panasonicDir, "manifest.json"));
+copyTvDist(panasonicDir);
+fs.copyFileSync(
+  path.join(root, "smart-tv", "panasonic", "manifest.json"),
+  path.join(panasonicDir, "manifest.json"),
+);
 copyIcon(path.join(panasonicDir, "icon.png"));
 fs.copyFileSync(path.join(distDir, "index-tv.html"), path.join(panasonicDir, "index-tv.html"));
 const panasonicZipPath = path.join(outDir, "Argus-Panasonic-MyHomeScreen.zip");
 fs.rmSync(panasonicZipPath, { force: true });
 execSync(`cd "${panasonicDir}" && zip -r -9 "${panasonicZipPath}" ./*`, { stdio: "pipe" });
 fs.rmSync(panasonicDir, { recursive: true, force: true });
-console.log(`✓ Generated Panasonic My Home Screen Bundle: Argus-Panasonic-MyHomeScreen.zip (${(fs.statSync(panasonicZipPath).size / (1024 * 1024)).toFixed(2)} MB)`);
+console.log(
+  `✓ Generated Panasonic My Home Screen Bundle: Argus-Panasonic-MyHomeScreen.zip (${(fs.statSync(panasonicZipPath).size / (1024 * 1024)).toFixed(2)} MB)`,
+);
 
 // 6. Roku OS Channel Package (.zip)
 const rokuDir = path.join(outDir, "roku-stage");
@@ -144,13 +182,22 @@ const rokuZipPath = path.join(outDir, "Argus-Roku-Channel.zip");
 fs.rmSync(rokuZipPath, { force: true });
 execSync(`cd "${rokuDir}" && zip -r -9 "${rokuZipPath}" ./*`, { stdio: "pipe" });
 fs.rmSync(rokuDir, { recursive: true, force: true });
-console.log(`✓ Generated Roku Channel Bundle: Argus-Roku-Channel.zip (${(fs.statSync(rokuZipPath).size / 1024).toFixed(2)} KB)`);
+console.log(
+  `✓ Generated Roku Channel Bundle: Argus-Roku-Channel.zip (${(fs.statSync(rokuZipPath).size / 1024).toFixed(2)} KB)`,
+);
 
 // 7. Standalone Web TV Package (for NAS / Raspberry Pi / local servers)
+const webTvDir = path.join(outDir, "webtv-stage");
+fs.rmSync(webTvDir, { recursive: true, force: true });
+fs.mkdirSync(webTvDir, { recursive: true });
+copyTvDist(webTvDir);
 const webTvZipPath = path.join(outDir, "Argus-WebTV-10foot-standalone.zip");
 fs.rmSync(webTvZipPath, { force: true });
-execSync(`cd "${distDir}" && zip -r -9 "${webTvZipPath}" ./*`, { stdio: "pipe" });
-console.log(`✓ Generated Standalone Web TV Bundle: Argus-WebTV-10foot-standalone.zip (${(fs.statSync(webTvZipPath).size / (1024 * 1024)).toFixed(2)} MB)`);
+execSync(`cd "${webTvDir}" && zip -r -9 "${webTvZipPath}" ./*`, { stdio: "pipe" });
+fs.rmSync(webTvDir, { recursive: true, force: true });
+console.log(
+  `✓ Generated Standalone Web TV Bundle: Argus-WebTV-10foot-standalone.zip (${(fs.statSync(webTvZipPath).size / (1024 * 1024)).toFixed(2)} MB)`,
+);
 
 // 8. Smart Projectors (Samsung The Freestyle, LG CineBeam, Universal Smart Projectors)
 const freestyleWgtPath = path.join(outDir, "Argus-Samsung-TheFreestyle.wgt");
@@ -165,4 +212,6 @@ const projectorWebZipPath = path.join(outDir, "Argus-SmartProjector-WebTV.zip");
 fs.copyFileSync(webTvZipPath, projectorWebZipPath);
 console.log(`✓ Generated Universal Smart Projector Web Bundle: Argus-SmartProjector-WebTV.zip`);
 
-console.log("\nAll Smart TV & Smart Projector packages successfully generated in dist-smart-tv/!\n");
+console.log(
+  "\nAll Smart TV & Smart Projector packages successfully generated in dist-smart-tv/!\n",
+);

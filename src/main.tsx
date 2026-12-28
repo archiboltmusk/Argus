@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { App } from "@/App";
 import { hydrateCustomThemes } from "@/lib/custom-themes";
 import { getUiLanguage } from "@/lib/i18n/store";
-import { ensureUiLocale } from "@/lib/i18n/load-locale";
 import { applyOsDataset, detectExtendedPlatform, isAndroid } from "@/lib/platform";
 import { loadSecrets } from "@/lib/secret-store";
 import { initSubtitleCache } from "@/lib/subtitles/subtitle-cache";
@@ -275,7 +274,9 @@ async function mount() {
   await Promise.all([
     loadSecrets().catch(() => {}),
     hydrateCustomThemes().catch(() => {}),
-    ensureUiLocale(getUiLanguage()).catch(() => {}),
+    import("@/lib/i18n/load-locale")
+      .then(({ ensureUiLocale }) => ensureUiLocale(getUiLanguage()))
+      .catch(() => {}),
   ]).catch(() => {});
   markBootStage("secrets-ready");
   if (!isHdrOverlay && !isModal && !isCaptions && !isDjDeck) {

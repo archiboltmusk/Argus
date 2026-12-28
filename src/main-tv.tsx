@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { hydrateCustomThemes } from "@/lib/custom-themes";
 import { applyOsDataset, detectExtendedPlatform, isLauncherRoute } from "@/lib/platform";
 import { getUiLanguage } from "@/lib/i18n/store";
-import { ensureUiLocale } from "@/lib/i18n/load-locale";
 import { loadSecrets } from "@/lib/secret-store";
 import "@/index.css";
 import "@/styles/unified-responsive.css";
@@ -66,17 +65,19 @@ async function mount() {
 
   try {
     await withTimeout(
-      Promise.all([
-        loadSecrets().catch(() => {}),
-        hydrateCustomThemes().catch(() => {}),
-      ]),
+      Promise.all([loadSecrets().catch(() => {}), hydrateCustomThemes().catch(() => {})]),
       1500,
     );
     performance.mark("argus:secrets-done");
 
     // Only the selected language, and only if it is not the one compiled in.
     // The other catalogs never enter this entry's graph.
-    await withTimeout(ensureUiLocale(getUiLanguage()), 1500);
+    await withTimeout(
+      import("@/lib/i18n/load-locale").then(({ ensureUiLocale }) =>
+        ensureUiLocale(getUiLanguage()),
+      ),
+      1500,
+    );
     performance.mark("argus:locale-done");
 
     const extPlatform = detectExtendedPlatform();
@@ -109,9 +110,7 @@ async function mount() {
   // stream plays, and importing it up here put the whole subtitle stack in
   // front of the television's first paint. Loaded after the root is handed to
   // React so it parses on an idle frame instead of a critical one.
-  void import("@/lib/subtitles/subtitle-cache")
-    .then((m) => m.initSubtitleCache())
-    .catch(() => {});
+  void import("@/lib/subtitles/subtitle-cache").then((m) => m.initSubtitleCache()).catch(() => {});
 }
 
 void mount().catch((err) => {

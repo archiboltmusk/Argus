@@ -87,7 +87,7 @@ export function MangaHero({
     >
       <div className="absolute inset-0 z-0">
         <img
-          src="/mangahero.png"
+          src="/mangahero.webp"
           alt=""
           decoding="async"
           className="absolute inset-0 h-full w-full object-cover"

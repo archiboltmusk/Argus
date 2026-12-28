@@ -190,7 +190,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       silenceMediapipeSourcemap(),
-      servePublicMediapipe(),
+      ...(!android && !web ? [servePublicMediapipe()] : []),
       ...(android ? [androidLegacyCssPlugin()] : []),
     ],
     clearScreen: false,
@@ -255,20 +255,20 @@ export default defineConfig(({ mode }) => {
                 },
               },
             }
-        : {
-            build: {
-              target: ["es2020", "chrome87"],
-              cssTarget: "chrome87",
-              rollupOptions: {
-                input: {
-                  main: "index.html",
-                  ...(process.platform !== "darwin" ? { retro: "retro-player.html" } : {}),
-                  tray: "tray.html",
-                } as Record<string, string>,
-                output: { manualChunks },
+          : {
+              build: {
+                target: ["es2020", "chrome87"],
+                cssTarget: "chrome87",
+                rollupOptions: {
+                  input: {
+                    main: "index.html",
+                    ...(process.platform !== "darwin" ? { retro: "retro-player.html" } : {}),
+                    tray: "tray.html",
+                  } as Record<string, string>,
+                  output: { manualChunks },
+                },
               },
-            },
-          }),
+            }),
     server: {
       host: devHost || "127.0.0.1",
       port: 1420,
