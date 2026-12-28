@@ -43,6 +43,16 @@ function copyIcon(destPath) {
 }
 
 const TV_EXCLUDED_TOP_DIRS = new Set(["mp-wasm", "models", "spooktober"]);
+const TV_EXCLUDED_TOP_FILES = new Set(["anime-hero-art.json"]);
+const TV_EXCLUDED_ASSET_PREFIXES = [
+  "ort-wasm-",
+  "pdf-export-",
+  "education-",
+  "skinview3d-",
+  "rive-",
+];
+const TV_SLIM_LOCALES = process.env.ARGUS_TV_SLIM_LOCALES === "1";
+const NON_EN_LOCALE_CHUNK = /^(ar|de|es|fr|hi|id|it|ja|ko|pl|pt|ru|tr|vi|zh)-[A-Za-z0-9_-]+\.js$/;
 function copyTvDist(destDir) {
   fs.cpSync(distDir, destDir, {
     recursive: true,
@@ -51,8 +61,14 @@ function copyTvDist(destDir) {
       if (!rel) return true;
       const parts = rel.split(path.sep);
       if (TV_EXCLUDED_TOP_DIRS.has(parts[0])) return false;
+      if (parts.length === 1 && TV_EXCLUDED_TOP_FILES.has(parts[0])) return false;
       const base = path.basename(src);
-      if (base.startsWith("ort-wasm-") && base.endsWith(".wasm")) return false;
+      if (parts[0] === "assets" && TV_EXCLUDED_ASSET_PREFIXES.some((p) => base.startsWith(p))) {
+        return false;
+      }
+      if (TV_SLIM_LOCALES && parts[0] === "assets" && NON_EN_LOCALE_CHUNK.test(base)) {
+        return false;
+      }
       return true;
     },
   });
