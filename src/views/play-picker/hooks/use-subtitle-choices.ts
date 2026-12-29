@@ -91,6 +91,7 @@ export function useSubtitleChoices(src: PlayerSrc) {
                 : src.episode?.episode,
             langs: preferredLangs,
             filename: subtitleStreamDescriptor(src.streamRef),
+            wyzieApiKey: settings.wyzieApiKey || undefined,
           },
           {
             timeoutMs: 7_000,
@@ -139,6 +140,7 @@ export function useSubtitleChoices(src: PlayerSrc) {
     settings.subProvidersEnabled,
     settings.subdlApiKey,
     settings.subsourceApiKey,
+    settings.wyzieApiKey,
   ]);
 
   const groups = useMemo<SubtitleLangGroup[]>(() => {

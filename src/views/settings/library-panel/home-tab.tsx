@@ -250,6 +250,30 @@ export function HomeTab() {
             value={settings.cwPerProfile}
             onChange={(v) => update({ cwPerProfile: v })}
           />
+          <SliderRow
+            label={t("Watched threshold")}
+            desc={t(
+              "How far through a movie or show episode you must get before it counts as watched.",
+            )}
+            value={settings.watchedThresholdPct ?? 85}
+            min={50}
+            max={100}
+            step={5}
+            readout={`${settings.watchedThresholdPct ?? 85}%`}
+            resetTo={85}
+            onChange={(watchedThresholdPct) => update({ watchedThresholdPct })}
+          />
+          <SliderRow
+            label={t("Anime watched threshold")}
+            desc={t("Separate threshold for anime episodes, useful when skipping long endings.")}
+            value={settings.animeWatchedThresholdPct ?? 85}
+            min={50}
+            max={100}
+            step={5}
+            readout={`${settings.animeWatchedThresholdPct ?? 85}%`}
+            resetTo={85}
+            onChange={(animeWatchedThresholdPct) => update({ animeWatchedThresholdPct })}
+          />
         </SettingGroup>
 
         <SettingGroup label={t("Continue Watching sources")}>

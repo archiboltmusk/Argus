@@ -7,7 +7,13 @@ export type EpisodeProgress = {
   startedAt: number;
 };
 
-const WATCHED_THRESHOLD = 0.85;
+export const DEFAULT_WATCHED_THRESHOLD = 0.85;
+
+export function clampWatchedThreshold(percent?: number): number {
+  if (typeof percent !== "number" || !Number.isFinite(percent)) return DEFAULT_WATCHED_THRESHOLD;
+  const clampedPct = Math.min(100, Math.max(50, percent));
+  return clampedPct / 100;
+}
 
 export function resumeDefaultSeason(
   seriesId: string,
@@ -72,6 +78,7 @@ export function getEpisodeProgress(
   traktEpisode?: number,
   pmdbWatched?: Set<string>,
   absoluteNumber?: number,
+  watchedThreshold?: number,
 ): EpisodeProgress {
   const resumeIds = traktImdbId && traktImdbId !== resumeId ? [resumeId, traktImdbId] : [resumeId];
   let entry: { ms: number; t: number; pct?: number } | null = null;
@@ -128,11 +135,17 @@ export function getEpisodeProgress(
       manualWatchedState(id, season, episode) === true ||
       (canonDiffers && manualWatchedState(id, canonS, canonE) === true),
   );
-  const done = manualDone || traktDone || stremioDone || anilistDone || simklDone || malDone || pmdbDone;
+  const done =
+    manualDone || traktDone || stremioDone || anilistDone || simklDone || malDone || pmdbDone;
+
+  const threshold =
+    typeof watchedThreshold === "number" && Number.isFinite(watchedThreshold)
+      ? Math.min(1, Math.max(0.5, watchedThreshold))
+      : DEFAULT_WATCHED_THRESHOLD;
 
   return {
     ratio: done ? 1 : ratio,
-    watched: done || ratio >= WATCHED_THRESHOLD,
+    watched: done || ratio >= threshold,
     startedAt,
   };
 }

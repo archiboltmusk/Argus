@@ -1,8 +1,14 @@
-import { applyBackup, buildBackup, parseBackup } from "@/lib/backup";
+import { ALL_SECTION_KEYS, applyBackup, buildBackup, parseBackup } from "@/lib/backup";
 import { safeFetchLocal } from "@/lib/safe-fetch";
 import { open, seal, vaultId, type Sealed } from "./crypto";
 
-export type E2eSyncConfig = { endpoint: string; passphrase: string };
+export type E2eSyncConfig = {
+  endpoint: string;
+  passphrase: string;
+  includeApiKeys?: boolean;
+  includeSessions?: boolean;
+  includeCustomCode?: boolean;
+};
 
 async function target(cfg: E2eSyncConfig): Promise<string> {
   const base = cfg.endpoint.trim().replace(/\/+$/, "");
@@ -11,7 +17,17 @@ async function target(cfg: E2eSyncConfig): Promise<string> {
 
 /** Encrypts the backup on this device and PUTs it to the user's own server. */
 export async function pushSync(cfg: E2eSyncConfig): Promise<void> {
-  const sealed = await seal(JSON.stringify(await buildBackup()), cfg.passphrase);
+  const includeApiKeys = cfg.includeApiKeys ?? false;
+  const includeSessions = cfg.includeSessions ?? false;
+  const includeCustomCode = cfg.includeCustomCode ?? false;
+  const sections = includeSessions
+    ? undefined
+    : ALL_SECTION_KEYS.filter((k) => k !== "sessions" && k !== "iptvCredentials");
+  const backup = await buildBackup(sections, {
+    stripSensitiveSettings: !includeApiKeys,
+    stripCustomCode: !includeCustomCode,
+  });
+  const sealed = await seal(JSON.stringify(backup), cfg.passphrase);
   const r = await safeFetchLocal(await target(cfg), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },

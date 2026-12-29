@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import { getEpisodeProgress, type EpisodeProgress } from "@/lib/episode-progress";
+import {
+  clampWatchedThreshold,
+  getEpisodeProgress,
+  type EpisodeProgress,
+} from "@/lib/episode-progress";
 import { manualWatchedState } from "@/lib/manual-watched";
 import type { KitsuEpisode } from "@/lib/providers/kitsu";
 import { spoilerMaskFor, type SpoilerMask } from "@/lib/spoilers";
@@ -35,8 +39,9 @@ export function useAnimeProgressMap({
   entryAnilistWatched?: Set<string>;
   entryMalWatched?: Set<string>;
   mwVersion: number;
-  settings: Parameters<typeof spoilerMaskFor>[0];
+  settings: Parameters<typeof spoilerMaskFor>[0] & { animeWatchedThresholdPct?: number };
 }) {
+  const threshold = clampWatchedThreshold(settings.animeWatchedThresholdPct);
   const progressById = useMemo(() => {
     const m = new Map<number, EpisodeProgress>();
     const add = (ep: KitsuEpisode) => {
@@ -59,6 +64,7 @@ export function useAnimeProgressMap({
         ep.imdbEpisode,
         pmdbWatched,
         ep.absoluteNumber,
+        threshold,
       );
       if (
         isCurrent &&
@@ -82,6 +88,7 @@ export function useAnimeProgressMap({
           ep.imdbEpisode,
           pmdbWatched,
           ep.absoluteNumber,
+          threshold,
         );
         if (alt.watched || alt.ratio > prog.ratio) prog = alt;
       }
@@ -103,6 +110,7 @@ export function useAnimeProgressMap({
     entryAnilistWatched,
     entryMalWatched,
     mwVersion,
+    threshold,
   ]);
 
   const progressFor = (ep: KitsuEpisode) => progressById.get(ep.id) ?? NO_PROGRESS;

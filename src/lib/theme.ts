@@ -1792,6 +1792,35 @@ export const FEATURED_CUSTOM_THEMES: ThemePreset[] = [
     bokeh: false,
     fontPair: "general-sans",
   },
+  {
+    id: "void" as ThemePresetId,
+    name: "Void",
+    blurb: "True OLED black with razor-thin borders and zero glow. Built for dark rooms.",
+    swatch: ["#000000", "#0b0b0f", "#60a5fa"],
+    tokens: {
+      "--color-canvas": "#000000",
+      "--color-surface": "#07070a",
+      "--color-elevated": "#0d0d12",
+      "--color-raised": "#16161d",
+      "--color-ink": "#f4f4f5",
+      "--color-ink-muted": "#a1a1aa",
+      "--color-ink-subtle": "#52525b",
+      "--color-edge": "rgba(255,255,255,0.10)",
+      "--color-edge-soft": "rgba(255,255,255,0.05)",
+      "--color-accent": "#60a5fa",
+      "--color-accent-soft": "rgba(96,165,250,0.16)",
+      "--color-danger": "#f87171",
+    },
+    background: {
+      image: "linear-gradient(180deg, #000000 0%, #000000 100%)",
+      dim: 0,
+    },
+    layout: "sidebar",
+    cardStyle: "flat",
+    buttonStyle: "flat",
+    bokeh: false,
+    fontPair: "general-sans",
+  },
 ];
 
 export const TEMPLATE_THEMES: ThemePreset[] = [

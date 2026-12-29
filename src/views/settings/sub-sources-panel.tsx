@@ -5,7 +5,14 @@ import type { Addon } from "@/lib/addons";
 import { gatherSubtitleAddons } from "@/lib/subtitles/addon-source";
 import { useSettings } from "@/lib/settings";
 import { useT } from "@/lib/i18n";
-import { ExtLink, KeyField, Section, ToggleRow, settingsAnchor, useSettingsActiveContext } from "./shared";
+import {
+  ExtLink,
+  KeyField,
+  Section,
+  ToggleRow,
+  settingsAnchor,
+  useSettingsActiveContext,
+} from "./shared";
 import { Nested, SettingGroup } from "./kit";
 import { SRow } from "./ui";
 import openSubtitlesLogo from "@/assets/opensubtitles.png";
@@ -119,6 +126,7 @@ export function SubSourcesPanel() {
 
   const subdlKey = (settings.subdlApiKey ?? "").trim();
   const subsourceKey = (settings.subsourceApiKey ?? "").trim();
+  const wyzieKey = (settings.wyzieApiKey ?? "").trim();
 
   const addonCount = addons?.length ?? null;
   const addonSub =
@@ -138,12 +146,16 @@ export function SubSourcesPanel() {
     <>
       <Section
         title={t("Subtitle sources")}
-        subtitle={t("Choose where Argus searches for subtitles. Results from enabled sources appear together, with duplicates removed.")}
+        subtitle={t(
+          "Choose where Argus searches for subtitles. Results from enabled sources appear together, with duplicates removed.",
+        )}
       >
         <SettingGroup label={t("Smart subtitles")}>
           <ToggleRow
             label={t("Smart subtitles")}
-            sub={t("Matches by exact file hash first, then lines subtitles up with the audio using drift correction and on-device speech sync. Works from downloaded subtitles when offline.")}
+            sub={t(
+              "Matches by exact file hash first, then lines subtitles up with the audio using drift correction and on-device speech sync. Works from downloaded subtitles when offline.",
+            )}
             value={
               settings.subtitleAutoSync && settings.autoSyncDrift && settings.subtitleAutoSyncAsr
             }
@@ -156,7 +168,9 @@ export function SubSourcesPanel() {
         <SettingGroup label={t("Result order")}>
           <ToggleRow
             label={t("Use my source order")}
-            sub={t("When two subtitles match equally well, prefer the source higher in your list. Exact file matches and language still win first.")}
+            sub={t(
+              "When two subtitles match equally well, prefer the source higher in your list. Exact file matches and language still win first.",
+            )}
             value={order.length > 0}
             onChange={(v) => update({ subSourceOrder: v ? ORDER_DEFAULT : [] })}
           />
@@ -197,7 +211,9 @@ export function SubSourcesPanel() {
         <SettingGroup label={t("Built into Argus")}>
           <ToggleRow
             label={t("OpenSubtitles")}
-            sub={t("Argus's built-in OpenSubtitles search, on by default. If you install an OpenSubtitles addon, this steps aside automatically so your results are never duplicated.")}
+            sub={t(
+              "Argus's built-in OpenSubtitles search, on by default. If you install an OpenSubtitles addon, this steps aside automatically so your results are never duplicated.",
+            )}
             value={osOn}
             onChange={(v) => setProv("opensubtitles", v)}
             leading={<img src={opensubtitlesLogo} alt="" draggable={false} className={LEAD_IMG} />}
@@ -212,7 +228,9 @@ export function SubSourcesPanel() {
                 onCommit={(v) => update({ opensubtitlesApiKey: v })}
                 help={
                   <>
-                    {t("Searching works without a key. Adding one lets Argus line subtitles up with the audio on its own.")}{" "}
+                    {t(
+                      "Searching works without a key. Adding one lets Argus line subtitles up with the audio on its own.",
+                    )}{" "}
                     <ExtLink href="https://www.opensubtitles.com/consumers">
                       {t("Get a free key at opensubtitles.com")}
                     </ExtLink>
@@ -223,11 +241,30 @@ export function SubSourcesPanel() {
           )}
           <ToggleRow
             label={t("Wyzie")}
-            sub={t("A fast community subtitle index. Off by default; turn it on for extra coverage on newer or niche releases.")}
+            sub={t(
+              "A fast community subtitle index. Off by default; turn it on for extra coverage on newer or niche releases.",
+            )}
             value={wyzieOn}
             onChange={(v) => setProv("wyzie", v)}
             leading={<img src={wyzieLogo} alt="" draggable={false} className={LEAD_IMG} />}
           />
+          {wyzieOn && (
+            <Nested>
+              <SourceKeyField
+                label={t("Wyzie API key")}
+                iconSrc={wyzieLogo}
+                placeholder={t("Paste your Wyzie API key")}
+                value={wyzieKey}
+                onCommit={(v) => update({ wyzieApiKey: v })}
+                help={
+                  <>
+                    {t("Required by Wyzie's current endpoint.")}{" "}
+                    <ExtLink href="https://sub.wyzie.io">{t("Get a key at sub.wyzie.io")}</ExtLink>
+                  </>
+                }
+              />
+            </Nested>
+          )}
         </SettingGroup>
 
         <SettingGroup label={t("From your addons")}>
@@ -287,9 +324,7 @@ export function SubSourcesPanel() {
             onChange={(v) => setProv("subsource", v)}
             leading={<img src={subsourceLogo} alt="" draggable={false} className={LEAD_IMG} />}
             warn={
-              subsourceOn && !subsourceKey
-                ? t("Add an API key to use this source.")
-                : undefined
+              subsourceOn && !subsourceKey ? t("Add an API key to use this source.") : undefined
             }
           />
           {subsourceOn && (
@@ -321,7 +356,9 @@ export function SubSourcesPanel() {
         <SRow
           leading={<Languages size={20} strokeWidth={2} />}
           title={t("Subtitle language order")}
-          description={t("Pick which languages Argus looks for first, and which ones it falls back to.")}
+          description={t(
+            "Pick which languages Argus looks for first, and which ones it falls back to.",
+          )}
           trailing={<NavChevron />}
           onClick={() => setActive("subtitles", settingsAnchor("Subtitle languages"))}
         />

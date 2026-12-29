@@ -130,6 +130,7 @@ export function BpSubtitleFind(props: BpSubtitleFindProps) {
             langs: settings.preferredSubLangs ?? [],
             candidateIds: playing ? props.candidateIds : undefined,
             stremioId: playing ? props.stremioId : undefined,
+            wyzieApiKey: settings.wyzieApiKey || undefined,
           },
           opts,
         );

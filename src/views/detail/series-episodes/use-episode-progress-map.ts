@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { getEpisodeProgress } from "@/lib/episode-progress";
+import { clampWatchedThreshold, getEpisodeProgress } from "@/lib/episode-progress";
 import { episodeSpoilerMasks, spoilerMaskFor, type SpoilerMask } from "@/lib/spoilers";
 import type { Episode } from "@/lib/providers/tmdb";
 import { airedOnly } from "../helpers";
@@ -23,8 +23,9 @@ export function useEpisodeProgressMap({
   simklWatched?: Set<string>;
   pmdbWatched?: Set<string>;
   mwVersion: number;
-  settings: Parameters<typeof spoilerMaskFor>[0];
+  settings: Parameters<typeof spoilerMaskFor>[0] & { watchedThresholdPct?: number };
 }) {
+  const threshold = clampWatchedThreshold(settings.watchedThresholdPct);
   const progressByEp = useMemo(() => {
     const m = new Map<number, ReturnType<typeof getEpisodeProgress>>();
     for (const ep of episodes) {
@@ -44,6 +45,8 @@ export function useEpisodeProgressMap({
           undefined,
           undefined,
           pmdbWatched,
+          undefined,
+          threshold,
         ),
       );
     }
@@ -57,6 +60,7 @@ export function useEpisodeProgressMap({
     simklWatched,
     pmdbWatched,
     mwVersion,
+    threshold,
   ]);
 
   const nextUpEp = useMemo(() => {

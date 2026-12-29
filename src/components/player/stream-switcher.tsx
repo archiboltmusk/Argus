@@ -94,7 +94,9 @@ export function StreamSwitcher({
     }
     return out;
   }, [baseLangs, settings.preferredAudioLangs, isAnimeRequest]);
-  const [cache, setCache] = useState(() => peekPickerCache(meta, episode, settings.animePreferImdbStreams));
+  const [cache, setCache] = useState(() =>
+    peekPickerCache(meta, episode, settings.animePreferImdbStreams),
+  );
   const [addonLogos, setAddonLogos] = useState<Map<string, string | null>>(new Map());
   const [addonNames, setAddonNames] = useState<Map<string, string>>(new Map());
   const [filterToPreferred, setFilterToPreferred] = useState(
@@ -102,7 +104,8 @@ export function StreamSwitcher({
   );
 
   useEffect(() => {
-    const updateCache = () => setCache(peekPickerCache(meta, episode, settings.animePreferImdbStreams));
+    const updateCache = () =>
+      setCache(peekPickerCache(meta, episode, settings.animePreferImdbStreams));
     updateCache();
     return subscribePickerCache(updateCache);
   }, [meta, episode, settings.animePreferImdbStreams]);
@@ -196,6 +199,8 @@ export function StreamSwitcher({
   const [addonFilter, setAddonFilter] = useState<string>("all");
   const [qualityFilter, setQualityFilter] = useState<QualityKey>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [codecFilter, setCodecFilter] = useState<string>("all");
+  const [hdrFilter, setHdrFilter] = useState<string>("all");
   const qualityOptions = useMemo(() => {
     const counts = new Map<Exclude<QualityKey, "all">, number>();
     for (const s of allStreams) {
@@ -231,6 +236,37 @@ export function StreamSwitcher({
       setSourceFilter("all");
     }
   }, [sourceOptions, sourceFilter]);
+  const codecOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of allStreams) {
+      if (!s.codec || s.codec === "Other") continue;
+      counts.set(s.codec, (counts.get(s.codec) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, count]) => ({ id, name: id, count }));
+  }, [allStreams]);
+  useEffect(() => {
+    if (codecFilter !== "all" && !codecOptions.some((o) => o.id === codecFilter)) {
+      setCodecFilter("all");
+    }
+  }, [codecOptions, codecFilter]);
+  const hdrOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of allStreams) {
+      const tag = s.hdrFormat ? String(s.hdrFormat) : "SDR";
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    const order = ["DV+HDR10", "DV", "HDR10+", "HDR10", "HLG", "SDR"];
+    return order
+      .filter((h) => (counts.get(h) ?? 0) > 0)
+      .map((h) => ({ id: h, name: h, count: counts.get(h) ?? 0 }));
+  }, [allStreams]);
+  useEffect(() => {
+    if (hdrFilter !== "all" && !hdrOptions.some((o) => o.id === hdrFilter)) {
+      setHdrFilter("all");
+    }
+  }, [hdrOptions, hdrFilter]);
   const addonOptions = useMemo(() => buildAddonOptions(allStreams), [allStreams]);
   useEffect(() => {
     if (addonFilter !== "all" && !addonOptions.some((o) => o.id === addonFilter)) {
@@ -254,11 +290,17 @@ export function StreamSwitcher({
     if (sourceFilter !== "all") {
       list = list.filter((s) => sourceGroup(s) === sourceFilter);
     }
+    if (codecFilter !== "all") {
+      list = list.filter((s) => s.codec === codecFilter);
+    }
+    if (hdrFilter !== "all") {
+      list = list.filter((s) => (s.hdrFormat ? String(s.hdrFormat) : "SDR") === hdrFilter);
+    }
     if (addonFilter === "all" && matchScores) {
       list = list.slice().sort((a, b) => (matchScores.get(b) ?? 0) - (matchScores.get(a) ?? 0));
     }
     return list;
-  }, [baseList, addonFilter, qualityFilter, sourceFilter, matchScores]);
+  }, [baseList, addonFilter, qualityFilter, sourceFilter, codecFilter, hdrFilter, matchScores]);
   const matchedStreams = useMemo(
     () =>
       preferredLangs.length === 0
@@ -314,7 +356,16 @@ export function StreamSwitcher({
   const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     setShowCount(80);
-  }, [addonFilter, qualityFilter, sourceFilter, filterToPreferred, cachedOnly, list.length]);
+  }, [
+    addonFilter,
+    qualityFilter,
+    sourceFilter,
+    codecFilter,
+    hdrFilter,
+    filterToPreferred,
+    cachedOnly,
+    list.length,
+  ]);
   const hiddenCount = addonFilteredList.length - matchedStreams.length;
   const uncachedHidden = allStreams.length - cachedStreams.length;
   const filters: SwitcherFilters = {
@@ -326,6 +377,12 @@ export function StreamSwitcher({
     source: sourceFilter,
     setSource: setSourceFilter,
     sourceOptions,
+    codec: codecFilter,
+    setCodec: setCodecFilter,
+    codecOptions,
+    hdr: hdrFilter,
+    setHdr: setHdrFilter,
+    hdrOptions,
     addon: addonFilter,
     setAddon: setAddonFilter,
     addonOptions,
@@ -426,14 +483,20 @@ export function StreamSwitcher({
             {!cache || list.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 py-12 text-center">
                 <p className="text-[13.5px] text-ink-muted">
-                  {refreshing ? t("Looking for sources…") : t("No sources loaded for this title yet.")}
+                  {refreshing
+                    ? t("Looking for sources…")
+                    : t("No sources loaded for this title yet.")}
                 </p>
                 <button
                   onClick={() => refresh()}
                   disabled={refreshing}
                   className="flex h-10 items-center gap-2 rounded-md bg-raised px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-elevated disabled:opacity-70"
                 >
-                  <RefreshCw size={14} strokeWidth={2.2} className={refreshing ? "animate-spin" : ""} />
+                  <RefreshCw
+                    size={14}
+                    strokeWidth={2.2}
+                    className={refreshing ? "animate-spin" : ""}
+                  />
                   {t("Refresh sources")}
                 </button>
               </div>
@@ -491,9 +554,7 @@ export function StreamSwitcher({
           </div>
 
           {filtersOpen && (
-            <aside
-              className="w-[320px] shrink-0 border-s border-white/10 bg-black/40 backdrop-blur-2xl flex flex-col z-20 animate-in slide-in-from-right-3 duration-150 overflow-hidden"
-            >
+            <aside className="w-[320px] shrink-0 border-s border-white/10 bg-black/40 backdrop-blur-2xl flex flex-col z-20 animate-in slide-in-from-right-3 duration-150 overflow-hidden">
               <FiltersPanel filters={filters} onClose={() => setFiltersOpen(false)} />
             </aside>
           )}

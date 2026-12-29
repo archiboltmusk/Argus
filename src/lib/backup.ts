@@ -12,6 +12,7 @@ import {
 } from "@/lib/secret-store";
 import { setItemWithRecovery } from "@/lib/storage-recovery";
 import { localLibraryReady, readLocalLibrary, restoreLocalLibrary } from "@/lib/local-library";
+import { stripSensitiveSettingsKeys } from "@/lib/diagnostics/redact";
 
 declare const __APP_VERSION__: string;
 
@@ -276,7 +277,15 @@ function isPortable(key: string): boolean {
   return true;
 }
 
-export async function buildBackup(selected?: BackupSectionKey[]): Promise<Backup> {
+export type BuildBackupOptions = {
+  stripSensitiveSettings?: boolean;
+  stripCustomCode?: boolean;
+};
+
+export async function buildBackup(
+  selected?: BackupSectionKey[],
+  opts?: BuildBackupOptions,
+): Promise<Backup> {
   const sectionSet = selected && selected.length > 0 ? new Set<BackupSectionKey>(selected) : null;
   const data: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -294,6 +303,30 @@ export async function buildBackup(selected?: BackupSectionKey[]): Promise<Backup
   if (!sectionSet || sectionSet.has("watchlist")) {
     await localLibraryReady();
     data["argus.library.local.v1"] = JSON.stringify(readLocalLibrary());
+  }
+  if (opts?.stripSensitiveSettings || opts?.stripCustomCode) {
+    for (const [key, raw] of Object.entries(data)) {
+      if (!key.startsWith("argus.settings")) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+        if (opts.stripSensitiveSettings) {
+          data[key] = JSON.stringify(
+            stripSensitiveSettingsKeys(parsed as Record<string, unknown>, {
+              stripCustomCode: opts.stripCustomCode,
+            }),
+          );
+        } else if (opts.stripCustomCode) {
+          const copy = { ...(parsed as Record<string, unknown>) };
+          delete copy.customCss;
+          delete copy.customJs;
+          delete copy.customHtml;
+          data[key] = JSON.stringify(copy);
+        }
+      } catch {
+        /* leave malformed settings entry untouched */
+      }
+    }
   }
   // Xtream playlists embed credentials in their URLs; when the Xtream
   // credentials section is left out (but Live TV is exported), drop them so

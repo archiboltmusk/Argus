@@ -244,6 +244,7 @@ export function SearchSection(
         candidateIds: playing?.candidateIds,
         stremioId: playing?.stremioId ?? undefined,
         filename: playing?.filename ?? undefined,
+        wyzieApiKey: settings.wyzieApiKey || undefined,
       };
       const searchOpts: SearchOptions = {
         timeoutMs: 8_000,

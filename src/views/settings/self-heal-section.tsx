@@ -18,7 +18,9 @@ export function SelfHealSection() {
   return (
     <Section
       title={t("Self-heal")}
-      subtitle={t("If Argus fails to start cleanly three times in a row it enters safe mode and pauses background jobs. To go back to an earlier build, use Version history.")}
+      subtitle={t(
+        "If Argus fails to start cleanly three times in a row it enters safe mode and pauses background jobs. To go back to an earlier build, use Version history.",
+      )}
     >
       <ToggleRow
         label={t("Crash-loop protection")}
@@ -44,7 +46,13 @@ export function E2eSyncSection() {
   const { settings, update } = useSettings();
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const cfg = { endpoint: settings.e2eSyncEndpoint.trim(), passphrase: settings.e2eSyncPassphrase };
+  const cfg = {
+    endpoint: settings.e2eSyncEndpoint.trim(),
+    passphrase: settings.e2eSyncPassphrase,
+    includeApiKeys: settings.e2eSyncIncludeApiKeys,
+    includeSessions: settings.e2eSyncIncludeSessions,
+    includeCustomCode: settings.e2eSyncIncludeCustomCode,
+  };
   const ready = /^https?:\/\//i.test(cfg.endpoint) && cfg.passphrase.length >= 8;
   const run = async (fn: () => Promise<void>, done: string) => {
     setBusy(true);
@@ -61,7 +69,9 @@ export function E2eSyncSection() {
   return (
     <Section
       title={t("Encrypted sync")}
-      subtitle={t("Keeps your settings, profiles and library in sync between devices through a server you run (any WebDAV or PUT/GET file host). Everything is encrypted on this device with your passphrase; the server only sees ciphertext. Argus hosts nothing.")}
+      subtitle={t(
+        "Keeps your settings, profiles and library in sync between devices through a server you run (any WebDAV or PUT/GET file host). Everything is encrypted on this device with your passphrase; the server only sees ciphertext. Argus hosts nothing.",
+      )}
     >
       <ToggleRow
         label={t("Encrypted sync")}
@@ -85,11 +95,45 @@ export function E2eSyncSection() {
             value={settings.e2eSyncPassphrase}
             onChange={(e) => update({ e2eSyncPassphrase: e.target.value })}
           />
+          <div className="flex flex-col gap-1 py-1">
+            <ToggleRow
+              label={t("Include API keys & tokens")}
+              sub={t(
+                "Sync TMDB, debrid, subtitle, and other provider keys, PINs, and private server URLs.",
+              )}
+              value={settings.e2eSyncIncludeApiKeys}
+              onChange={(e2eSyncIncludeApiKeys) => update({ e2eSyncIncludeApiKeys })}
+            />
+            <ToggleRow
+              label={t("Include service sign-ins & Xtream logins")}
+              sub={t(
+                "Sync saved Trakt, Simkl, MAL, AniList, Letterboxd sessions and Xtream IPTV credentials.",
+              )}
+              value={settings.e2eSyncIncludeSessions}
+              onChange={(e2eSyncIncludeSessions) => update({ e2eSyncIncludeSessions })}
+            />
+            <ToggleRow
+              label={t("Include custom CSS/JS/HTML")}
+              sub={t("Sync custom styles, scripts, and injected HTML across devices.")}
+              value={settings.e2eSyncIncludeCustomCode}
+              onChange={(e2eSyncIncludeCustomCode) => update({ e2eSyncIncludeCustomCode })}
+            />
+          </div>
           <div className="flex gap-2">
-            <button type="button" className={BTN} disabled={!ready || busy} onClick={() => void run(() => pushSync(cfg), t("Uploaded."))}>
+            <button
+              type="button"
+              className={BTN}
+              disabled={!ready || busy}
+              onClick={() => void run(() => pushSync(cfg), t("Uploaded."))}
+            >
               {t("Upload now")}
             </button>
-            <button type="button" className={BTN} disabled={!ready || busy} onClick={() => void run(() => pullSync(cfg), t("Restored. Reload Argus to apply."))}>
+            <button
+              type="button"
+              className={BTN}
+              disabled={!ready || busy}
+              onClick={() => void run(() => pullSync(cfg), t("Restored. Reload Argus to apply."))}
+            >
               {t("Restore from server")}
             </button>
           </div>

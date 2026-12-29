@@ -28,6 +28,12 @@ export type SwitcherFilters = {
   source: string;
   setSource: (s: string) => void;
   sourceOptions: Opt[];
+  codec: string;
+  setCodec: (c: string) => void;
+  codecOptions: Opt[];
+  hdr: string;
+  setHdr: (h: string) => void;
+  hdrOptions: Opt[];
   addon: string;
   setAddon: (a: string) => void;
   addonOptions: Opt[];
@@ -51,6 +57,8 @@ export function activeCountOf(f: SwitcherFilters): number {
     (f.mode !== "both" ? 1 : 0) +
     (f.quality !== "all" ? 1 : 0) +
     (f.source !== "all" ? 1 : 0) +
+    (f.codec !== "all" ? 1 : 0) +
+    (f.hdr !== "all" ? 1 : 0) +
     (f.addon !== "all" ? 1 : 0) +
     (f.cachedOnly ? 1 : 0) +
     (f.filterToPreferred ? 1 : 0) +
@@ -72,6 +80,8 @@ export function FiltersPanel({
     filters.setMode("both");
     filters.setQuality("all");
     filters.setSource("all");
+    filters.setCodec("all");
+    filters.setHdr("all");
     filters.setAddon("all");
     filters.setCachedOnly(false);
     filters.setFilterToPreferred(false);
@@ -168,6 +178,42 @@ export function FiltersPanel({
                   onClick={() => filters.setSource(o.id)}
                 >
                   {SOURCE_BADGE[o.id] && <FormatBadge kind={SOURCE_BADGE[o.id]} size="sm" />}
+                  <span>{o.name}</span>
+                  <Count n={o.count} />
+                </Chip>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        {filters.codecOptions.length > 0 && (
+          <Section label={t("Codec")}>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip active={filters.codec === "all"} onClick={() => filters.setCodec("all")}>
+                {t("Any")}
+              </Chip>
+              {filters.codecOptions.map((o) => (
+                <Chip
+                  key={o.id}
+                  active={filters.codec === o.id}
+                  onClick={() => filters.setCodec(o.id)}
+                >
+                  <span>{o.name}</span>
+                  <Count n={o.count} />
+                </Chip>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        {filters.hdrOptions.length > 0 && (
+          <Section label={t("HDR")}>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip active={filters.hdr === "all"} onClick={() => filters.setHdr("all")}>
+                {t("Any")}
+              </Chip>
+              {filters.hdrOptions.map((o) => (
+                <Chip key={o.id} active={filters.hdr === o.id} onClick={() => filters.setHdr(o.id)}>
                   <span>{o.name}</span>
                   <Count n={o.count} />
                 </Chip>
@@ -312,9 +358,7 @@ export function FiltersMenu({
 
       {/* Fallback floating dropdown if parent doesn't handle side-panel docking */}
       {onToggle === undefined && localOpen && (
-        <div
-          className="absolute end-0 top-full z-50 mt-2 max-h-[70vh] w-[320px] overflow-hidden apple-liquid-glass p-1"
-        >
+        <div className="absolute end-0 top-full z-50 mt-2 max-h-[70vh] w-[320px] overflow-hidden apple-liquid-glass p-1">
           <FiltersPanel filters={filters} onClose={() => setLocalOpen(false)} />
         </div>
       )}

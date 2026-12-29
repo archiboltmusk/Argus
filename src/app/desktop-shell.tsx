@@ -6,15 +6,7 @@ import { SportsEventSkeleton } from "@/views/sports/sports-skeletons";
 import { hasBackHandlers } from "@/lib/back-intercept";
 import { useSportsEnabled } from "@/lib/sports/enabled";
 import { usePlaylists } from "@/lib/iptv/playlists-store";
-import {
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lazyView as lazy } from "@/lib/lazy-view";
 import { requestAppBack } from "@/lib/app-back";
 import { FloatingBack } from "@/chrome/floating-back";
@@ -485,12 +477,22 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
           pushSync({
             endpoint: settings.e2eSyncEndpoint,
             passphrase: settings.e2eSyncPassphrase,
+            includeApiKeys: settings.e2eSyncIncludeApiKeys,
+            includeSessions: settings.e2eSyncIncludeSessions,
+            includeCustomCode: settings.e2eSyncIncludeCustomCode,
           }),
         )
         .catch(() => {});
     }, 5000);
     return () => window.clearTimeout(timer);
-  }, [settings.e2eSyncEnabled, settings.e2eSyncEndpoint, settings.e2eSyncPassphrase]);
+  }, [
+    settings.e2eSyncEnabled,
+    settings.e2eSyncEndpoint,
+    settings.e2eSyncPassphrase,
+    settings.e2eSyncIncludeApiKeys,
+    settings.e2eSyncIncludeSessions,
+    settings.e2eSyncIncludeCustomCode,
+  ]);
 
   useEffect(() => {
     if (!settings.webdavEnabled || !settings.webdavUrl) return;
@@ -920,6 +922,21 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [settings.panicModeEnabled, settings.hotkeys]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!shouldHandleGlobalKeyboardEvent(e)) return;
+      if (findHotkeyMatch(e, settings.hotkeys ?? {}, "Global") !== "globalDiscordPresenceToggle")
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) {
+        update({ discordRichPresence: !settings.discordRichPresence });
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [settings.discordRichPresence, settings.hotkeys, update]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

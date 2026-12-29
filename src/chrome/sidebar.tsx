@@ -119,7 +119,10 @@ export function Sidebar() {
           retainLabels={retainLabels}
           onPinNav={(v) => setPendingPinView(v)}
         />
-        <div data-argus-sidebar-footer className={`relative p-2 ${collapsed ? "" : "lg:p-4"}`}>
+        <div
+          data-argus-sidebar-footer
+          className={`relative border-t border-white/[0.06] p-2 ${collapsed ? "" : "lg:p-3"}`}
+        >
           <div className="mb-1 px-1">
             <NavHiddenTray orientation="vertical" compact={collapsed} />
           </div>
@@ -242,7 +245,7 @@ function ScrollableNav({
         onContextMenu={openEmptyMenu}
         className="flex flex-1 flex-col overflow-y-auto px-4 pt-3 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-0.5">
           {primary.map(({ item }) => (
             <NavItem
               key={item.id}
@@ -272,10 +275,10 @@ function ScrollableNav({
         <div
           data-tauri-drag-region
           aria-hidden
-          className="h-5 shrink-0"
+          className="h-3 shrink-0"
           onContextMenu={openEmptyMenu}
         />
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-0.5">
           {collections.map(({ item, gated }) => {
             return (
               <NavItem
@@ -394,11 +397,11 @@ function NavItem({
         data-nav-drop-id={id}
         aria-label={gated ? t("chrome.lockedRequiresPin", { label: text }) : text}
         title={gated ? t("chrome.lockedShort", { label: text }) : text}
-        className={`group relative flex items-center justify-center gap-4 transition-all duration-150 ${
+        className={`group relative flex items-center justify-center gap-3.5 transition-all duration-150 ${
           big
             ? "h-[68px] rounded-2xl text-[20px] font-bold"
-            : "h-14 rounded-xl text-[15.5px] font-medium tracking-[-0.01em]"
-        } ${collapsed ? "" : big ? "lg:justify-start lg:px-5" : "lg:justify-start lg:px-4"} ${
+            : "h-10 rounded-xl text-[14.5px] font-medium tracking-[-0.01em]"
+        } ${collapsed ? "" : big ? "lg:justify-start lg:px-5" : "lg:justify-start lg:px-3.5"} ${
           drag.over ? "ring-2 ring-accent" : ""
         } ${
           collapsed

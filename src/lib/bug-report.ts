@@ -1,4 +1,5 @@
 import { ARGUS_BUGS_BASE } from "@/lib/config/endpoints";
+import { redactSensitiveText } from "@/lib/diagnostics/redact";
 
 declare const __APP_VERSION__: string;
 
@@ -63,7 +64,7 @@ export function installBugReportErrorCapture() {
 }
 
 function push(msg: string, src?: string) {
-  ERR_BUFFER.push({ ts: Date.now(), msg: msg.slice(0, 600), src });
+  ERR_BUFFER.push({ ts: Date.now(), msg: redactSensitiveText(msg).slice(0, 600), src });
   while (ERR_BUFFER.length > MAX_ERRORS) ERR_BUFFER.shift();
 }
 
@@ -177,13 +178,15 @@ export async function submitErrorReport(args: {
   } else if (/linux/i.test(ua)) {
     os = "Linux";
   }
-  const summary = `[${args.code}] ${args.title}: ${args.message}`.slice(0, 240);
+  const safeMessage = redactSensitiveText(args.message);
+  const safeDetail = args.detail ? redactSensitiveText(args.detail) : null;
+  const summary = `[${args.code}] ${args.title}: ${safeMessage}`.slice(0, 240);
   const fd = new FormData();
   fd.set("summary", summary);
   fd.set("severity", "high");
   fd.set("steps", "");
   fd.set("expected", "");
-  fd.set("actual", args.message);
+  fd.set("actual", safeMessage);
   fd.set("reporter_name", "");
   fd.set("reporter_github", "");
   fd.set("reporter_contact", "");
@@ -203,8 +206,11 @@ export async function submitErrorReport(args: {
       source: "auto-error-report",
       code: args.code,
       title: args.title,
-      detail: args.detail || null,
-      path: typeof window !== "undefined" ? window.location.pathname + window.location.hash : "",
+      detail: safeDetail,
+      path:
+        typeof window !== "undefined"
+          ? redactSensitiveText(window.location.pathname + window.location.hash)
+          : "",
       recentErrors: getRecentErrors().slice(-20),
     }),
   );
@@ -270,21 +276,23 @@ export function buildGitHubErrorIssueUrl(args: {
   const version = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const platform = typeof navigator !== "undefined" ? navigator.platform : "";
-  const title = `[Bug][${args.code}] ${args.title}: ${args.message}`.slice(0, 120);
+  const safeMessage = redactSensitiveText(args.message);
+  const safeDetail = redactSensitiveText(args.detail || `${args.code}: ${args.message}`);
+  const title = `[Bug][${args.code}] ${args.title}: ${safeMessage}`.slice(0, 120);
   const body = clampIssueBody(
     [
       "### Summary",
-      args.message,
+      safeMessage,
       "",
       "### Environment",
       `- **App Version:** ${version}`,
       `- **Platform:** ${platform || "unknown"}`,
       `- **User-Agent:** ${ua}`,
-      `- **Path:** ${typeof window !== "undefined" ? window.location.pathname + window.location.hash : ""}`,
+      `- **Path:** ${typeof window !== "undefined" ? redactSensitiveText(window.location.pathname + window.location.hash) : ""}`,
       "",
       "### Technical Detail",
       "```",
-      args.detail || `${args.code}: ${args.message}`,
+      safeDetail,
       "```",
     ].join("\n"),
   );
@@ -300,12 +308,14 @@ export function buildGitHubBugIssueUrl(
   input: Pick<BugReportInput, "summary" | "severity" | "steps" | "expected" | "actual">,
   diag: Diagnostics | null,
 ): string {
-  const version = diag?.appVersion ?? (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev");
-  const title = `[Bug] ${input.summary.trim() || "Issue report"}`.slice(0, 120);
+  const version =
+    diag?.appVersion ?? (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev");
+  const safeSummary = redactSensitiveText(input.summary.trim() || "Issue report");
+  const title = `[Bug] ${safeSummary}`.slice(0, 120);
   const body = clampIssueBody(
     [
       "### Summary",
-      input.summary.trim() || "(Please describe what broke)",
+      input.summary.trim() ? safeSummary : "(Please describe what broke)",
       "",
       `- **Severity:** ${input.severity}`,
       `- **App Version:** ${version}`,
@@ -313,19 +323,21 @@ export function buildGitHubBugIssueUrl(
       `- **Player Engine:** ${diag?.flags.playerEngine ?? "unknown"}`,
       "",
       "### Steps to Reproduce",
-      input.steps.trim() || "1. ",
+      input.steps.trim() ? redactSensitiveText(input.steps.trim()) : "1. ",
       "",
       "### Expected",
-      input.expected.trim() || "-",
+      input.expected.trim() ? redactSensitiveText(input.expected.trim()) : "-",
       "",
       "### Actual",
-      input.actual.trim() || "-",
+      input.actual.trim() ? redactSensitiveText(input.actual.trim()) : "-",
       ...(diag?.recentErrors.length
         ? [
             "",
             "### Recent Errors",
             "```",
-            ...diag.recentErrors.slice(-8).map((e) => `[${e.src ?? "err"}] ${e.msg}`),
+            ...diag.recentErrors
+              .slice(-8)
+              .map((e) => `[${e.src ?? "err"}] ${redactSensitiveText(e.msg)}`),
             "```",
           ]
         : []),

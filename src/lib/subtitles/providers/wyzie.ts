@@ -37,6 +37,8 @@ export async function searchWyzie(
   if (q.langs && q.langs.length > 0) {
     params.set("language", q.langs.map((l) => normalizeLang(l)).join(","));
   }
+  const apiKey = q.wyzieApiKey?.trim();
+  if (apiKey) params.set("key", apiKey);
   let resp: Response;
   try {
     resp = await fetchImpl(`${ENDPOINT}?${params.toString()}`, {

@@ -57,6 +57,7 @@ export type HotkeyId =
   | "globalSettingsOpen"
   | "globalProfileNext"
   | "globalPanic"
+  | "globalDiscordPresenceToggle"
   | "mangaMatch";
 
 export type HotkeyDef = {
@@ -90,8 +91,9 @@ export const HOTKEYS: HotkeyDef[] = [
     scope: "Global",
     group: "Navigation",
     label: "Switch to next profile",
-    description: "Cycle profiles from anywhere. A protected profile still asks for its PIN. Turn it on under Behaviour.",
-    defaultBinding: "ctrl+shift+p",
+    description:
+      "Cycle profiles from anywhere. A protected profile still asks for its PIN. Turn it on under Behaviour.",
+    defaultBinding: "ctrl+alt+p",
   },
   {
     id: "globalPanic",
@@ -100,7 +102,15 @@ export const HOTKEYS: HotkeyDef[] = [
     label: "Panic / incognito",
     description:
       "Pause tracking, hide Continue Watching and clear temporary files in one press. Press again to leave. Turn it on under Privacy.",
-    defaultBinding: "ctrl+shift+x",
+    defaultBinding: "ctrl+alt+x",
+  },
+  {
+    id: "globalDiscordPresenceToggle",
+    scope: "Global",
+    group: "Discord Rich Presence",
+    label: "Toggle Discord Rich Presence",
+    description: "Turn Discord Rich Presence on or off from anywhere in Argus.",
+    defaultBinding: "ctrl+alt+d",
   },
   {
     id: "globalUiScaleUp",
@@ -213,7 +223,7 @@ export const HOTKEYS: HotkeyDef[] = [
     group: "Playback",
     label: "Copy timestamp note",
     description: "Copy the current time and title as a Markdown line for your study notes.",
-    defaultBinding: "ctrl+shift+c",
+    defaultBinding: "ctrl+alt+c",
   },
   {
     id: "playerGifRecord",

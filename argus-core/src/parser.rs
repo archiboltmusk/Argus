@@ -851,6 +851,8 @@ fn ptt_parse(title: &str) -> PttResult {
         Lazy::new(|| Regex::new(r"(?i)S[0-9]{1,2} ?E([0-9]{1,5})").unwrap());
     static PTT_EPISODE_X_RX: Lazy<Regex> =
         Lazy::new(|| Regex::new(r"[0-9]{1,2}x([0-9]{1,5})").unwrap());
+    static PTT_EPISODE_S_DASH_RX: Lazy<Regex> =
+        Lazy::new(|| Regex::new(r"(?i)(?:^|[^a-z0-9])S[0-9]{1,2}\s*-\s*([0-9]{1,3})(?:\D|$)").unwrap());
     static PTT_EPISODE_EP_RX: Lazy<Regex> =
         Lazy::new(|| Regex::new(r"(?i)[e\u{00E9}]p(?:isode)?[. _-]?([0-9]{1,5})").unwrap());
     if let Some(c) = PTT_EPISODE_SE_RX.captures(title) {
@@ -864,6 +866,17 @@ fn ptt_parse(title: &str) -> PttResult {
             if let Some(m) = c.get(1) {
                 r.episode = m.as_str().parse().ok();
                 note_idx!(c.get(0).map(|m| m.start()));
+            }
+        }
+    }
+    if r.episode.is_none() {
+        if let Some(c) = PTT_EPISODE_S_DASH_RX.captures(title) {
+            if let Some(m) = c.get(1) {
+                let ep: Option<i32> = m.as_str().parse().ok();
+                if matches!(ep, Some(v) if v > 0) {
+                    r.episode = ep;
+                    note_idx!(c.get(0).map(|m| m.start()));
+                }
             }
         }
     }
@@ -1995,5 +2008,29 @@ mod tests {
             bytes > 2_900_000_000 && bytes < 3_000_000_000,
             "expected about 2.75 GiB, got {bytes}"
         );
+    }
+
+    #[test]
+    fn parses_anime_season_dash_episode_as_single_episode() {
+        let p = parse_stream(mk_stream(
+            "[SubsPlease] Mob Psycho 100 S3 - 01 (1080p) [ABCD1234].mkv",
+            "Torrentio",
+        ));
+        assert_eq!(p.season, Some(3));
+        assert_eq!(p.episode, Some(1));
+        assert_eq!(p.episode_end, Some(1));
+        assert!(!p.season_pack);
+    }
+
+    #[test]
+    fn parses_anime_zero_padded_season_dash_episode() {
+        let p = parse_stream(mk_stream(
+            "Jujutsu.Kaisen.S02 - 14.1080p.WEB-DL.mkv",
+            "Torrentio",
+        ));
+        assert_eq!(p.season, Some(2));
+        assert_eq!(p.episode, Some(14));
+        assert_eq!(p.episode_end, Some(14));
+        assert!(!p.season_pack);
     }
 }

@@ -707,7 +707,9 @@ export const ContinueCard = memo(function ContinueCard({
         type="button"
         data-continue-card-trigger
         data-continue-card-id={item._id}
-        onClick={(event) => runControl(event, settings.tvNavigation ? commands.play : commands.chooseSource)}
+        onClick={(event) =>
+          runControl(event, settings.tvNavigation ? commands.play : commands.chooseSource)
+        }
         disabled={pending || waitingForAir}
         aria-label={`${settings.tvNavigation ? t("Continue Watching") : t("Choose another source")}: ${displayTitle}`}
         title={settings.tvNavigation ? t("Continue Watching") : t("Choose another source")}
@@ -726,7 +728,7 @@ export const ContinueCard = memo(function ContinueCard({
             />
           )}
           <div className="absolute inset-0 shadow-[inset_0_0_100px_rgba(0,0,0,0.45)]" />
-          {watched && (
+          {watched && !(dur > 0 && off > 0 && !upNext && off / dur < 0.9) && (
             <span
               className="absolute start-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400/22 text-emerald-200 ring-1 ring-emerald-400/40 backdrop-blur-sm"
               title={t("Watched on Trakt")}
@@ -735,7 +737,13 @@ export const ContinueCard = memo(function ContinueCard({
             </span>
           )}
           {newEpisode > 0 && (
-            <span className={`absolute top-2 ${watched ? "start-10" : "start-2"}`}>
+            <span
+              className={`absolute top-2 ${
+                watched && !(dur > 0 && off > 0 && !upNext && off / dur < 0.9)
+                  ? "start-10"
+                  : "start-2"
+              }`}
+            >
               <Tooltip
                 label={
                   newEpisode === 1

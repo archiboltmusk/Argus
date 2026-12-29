@@ -353,7 +353,15 @@ export type Settings = {
   /** External player handoff selection for iOS / iPadOS */
   iosExternalPlayer: "ask" | "outplayer" | "infuse" | "vlc" | "vidhub" | "nplayer" | "in-app";
   /** External or native player selection for Android Phone / Tablet */
-  androidExternalPlayer: "ask" | "in-app" | "justplayer" | "vlc" | "nova" | "mxplayer" | "vimu" | "generic";
+  androidExternalPlayer:
+    | "ask"
+    | "in-app"
+    | "justplayer"
+    | "vlc"
+    | "nova"
+    | "mxplayer"
+    | "vimu"
+    | "generic";
   /** Play in the user's own external mpv, with IPC to keep progress synced. */
   playerExternalMpv: boolean;
   /** Path to the mpv executable. If left empty then it uses mpv from PATH. */
@@ -576,6 +584,10 @@ export type Settings = {
   e2eSyncEnabled: boolean;
   e2eSyncEndpoint: string;
   e2eSyncPassphrase: string;
+  /** Opt-in granular privacy toggles for encrypted sync (all default false). */
+  e2eSyncIncludeApiKeys: boolean;
+  e2eSyncIncludeSessions: boolean;
+  e2eSyncIncludeCustomCode: boolean;
   /** Pre-test the top streams so the first pick starts without a probe wait. */
   zeroWaitPlayback: boolean;
   /** Mood and natural-language terms in library search. */
@@ -644,6 +656,7 @@ export type Settings = {
   jimakuToken: string;
   subdlApiKey: string;
   subsourceApiKey: string;
+  wyzieApiKey: string;
   audioNormalize: boolean;
   /** Remember the audio delay per title and restore it on the next play. */
   audioDelayRemember: boolean;
@@ -749,6 +762,10 @@ export type Settings = {
   animeCwEnd: "hide" | "timer";
   cwAdvanceNext: boolean;
   cwHideCaughtUp: boolean;
+  /** Percentage of runtime (50-100) before a movie or show episode counts as watched. */
+  watchedThresholdPct: number;
+  /** Percentage of runtime (50-100) before an anime episode counts as watched. */
+  animeWatchedThresholdPct: number;
   /** Whether Continue Watching allows playing an episode even if its listed release date is in the future. */
   cwAllowUnreleased: boolean;
   useNativeTitleBar: boolean;

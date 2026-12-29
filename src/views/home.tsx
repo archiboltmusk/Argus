@@ -195,8 +195,8 @@ export function Home({
   const [heroRows, setHeroRows] = useState<string[]>(() =>
     homeCache?.key === homeCacheKey ? homeCache.heroRows : [],
   );
-  const [heroReady, setHeroReady] = useState(() =>
-    homeCache?.key === homeCacheKey && homeCache.heroPool.length > 0,
+  const [heroReady, setHeroReady] = useState(
+    () => homeCache?.key === homeCacheKey && homeCache.heroPool.length > 0,
   );
   useEffect(() => {
     if (!active || !heroReady) return;
@@ -345,14 +345,14 @@ export function Home({
         classicSource === "all"
           ? addons
           : classicSource === "nuvio"
-          ? addons.filter((a) => {
-              const o = resolveAddonOrigin(a.more?.base || a.key);
-              return o === "nuvio" || o === "both";
-            })
-          : addons.filter((a) => {
-              const o = resolveAddonOrigin(a.more?.base || a.key);
-              return o === "stremio" || o === "both";
-            });
+            ? addons.filter((a) => {
+                const o = resolveAddonOrigin(a.more?.base || a.key);
+                return o === "nuvio" || o === "both";
+              })
+            : addons.filter((a) => {
+                const o = resolveAddonOrigin(a.more?.base || a.key);
+                return o === "stremio" || o === "both";
+              });
       const usable = isClassic
         ? classicFiltered
         : addons.filter((a) => !isAnimeRow(a) && !isStreamingServiceRow(a.name));
@@ -733,13 +733,10 @@ export function Home({
           ];
     const eligible = (
       isNuvioProvider
-        ? (cwBase.length > 0
-            ? cwBase
-            : localCwItems.map((i) => ({ ...i, external: "nuvio" as const })))
-        : [
-            ...cwBase,
-            ...localCwItems,
-          ]
+        ? cwBase.length > 0
+          ? cwBase
+          : localCwItems.map((i) => ({ ...i, external: "nuvio" as const }))
+        : [...cwBase, ...localCwItems]
     )
       .filter(
         (i) =>
@@ -766,7 +763,8 @@ export function Home({
     for (const i of eligible) {
       if (byId.has(i._id)) continue;
       const nm = norm(i.name ?? "");
-      const key = `${i.type}:${nm}`;
+      const canonType = i.type === "tv" || i.type === "show" ? "series" : i.type;
+      const key = `${canonType}:${nm}`;
       if (nm) {
         const held = byName.get(key);
         if (held) {
@@ -880,7 +878,11 @@ export function Home({
         dismissManualWatched(item._id);
         return;
       }
-      if (isNuvioProvider || item.external === "nuvio" || (isNuvioSignedIn() && isNuvioProviderActive())) {
+      if (
+        isNuvioProvider ||
+        item.external === "nuvio" ||
+        (isNuvioSignedIn() && isNuvioProviderActive())
+      ) {
         const slot = resolveNuvioProfileIndex();
         removeExternalCwItem(item);
         clearLocalCw(item._id, `nuvio-${slot}`);
@@ -891,13 +893,7 @@ export function Home({
         clearResume(item._id, undefined, undefined, `nuvio-${slot}`);
         clearResume(item._id);
         dismissCw(item, authKey);
-        void deleteWatchProgressFromNuvio(
-          slot,
-          item._id,
-          undefined,
-          season,
-          episode,
-        );
+        void deleteWatchProgressFromNuvio(slot, item._id, undefined, season, episode);
         return;
       }
       if (item.local) {
@@ -1372,8 +1368,11 @@ export function Home({
     }
     if (!restoreTvFocus.current || !lastTvCard.current || !scrollEl) return;
     const frame = window.requestAnimationFrame(() => {
-      const card = Array.from(scrollEl.querySelectorAll<HTMLButtonElement>("[data-continue-card-id]"))
-        .find((element) => element.dataset.continueCardId === lastTvCard.current && !element.disabled);
+      const card = Array.from(
+        scrollEl.querySelectorAll<HTMLButtonElement>("[data-continue-card-id]"),
+      ).find(
+        (element) => element.dataset.continueCardId === lastTvCard.current && !element.disabled,
+      );
       if (card) {
         card.focus();
         restoreTvFocus.current = false;
@@ -1423,7 +1422,7 @@ export function Home({
         const id = event.target.dataset.continueCardId;
         if (settings.tvNavigation && id) lastTvCard.current = id;
       }}
-      className="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-24 pb-14 sm:px-8 lg:px-12 lg:pt-28"
+      className="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-24 pb-[calc(3.5rem+var(--argus-dock-gap,0px))] sm:px-8 lg:px-12 lg:pt-28"
     >
       <ScrollRootContext.Provider value={scrollEl}>
         <div {...contentDrag} className="relative flex flex-col gap-12">
@@ -1530,7 +1529,11 @@ export function Home({
                 className="group flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-[14px] font-medium text-ink shadow-sm backdrop-blur-md transition-all duration-200 hover:scale-[1.02] hover:border-white/20 hover:bg-white/10 active:scale-[0.98]"
                 onClick={() => setSearchOpen(true)}
               >
-                <Search size={16} strokeWidth={2.2} className="text-ink-subtle transition-colors group-hover:text-accent" />
+                <Search
+                  size={16}
+                  strokeWidth={2.2}
+                  className="text-ink-subtle transition-colors group-hover:text-accent"
+                />
                 <span>{t("Search")}</span>
               </button>
               <button
@@ -1538,7 +1541,11 @@ export function Home({
                 className="group flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-[14px] font-medium text-ink shadow-sm backdrop-blur-md transition-all duration-200 hover:scale-[1.02] hover:border-white/20 hover:bg-white/10 active:scale-[0.98]"
                 onClick={() => setView("library")}
               >
-                <Film size={16} strokeWidth={2.2} className="text-ink-subtle transition-colors group-hover:text-accent" />
+                <Film
+                  size={16}
+                  strokeWidth={2.2}
+                  className="text-ink-subtle transition-colors group-hover:text-accent"
+                />
                 <span>{t("Library")}</span>
               </button>
             </nav>

@@ -378,6 +378,24 @@ export function torrentFilename(s: ScoredStream): string {
   return firstLine ?? "";
 }
 
+export function streamReleaseLabels(s: ScoredStream): string[] {
+  const hay = `${s.name ?? ""} ${s.title ?? ""} ${s.description ?? ""} ${s.behaviorHints?.filename ?? s.behaviorHints?.fileName ?? ""}`;
+  const labels: string[] = [];
+  if (/\b(?:batch|complete\s+series|season\s+pack|s\d{1,2}\s*complete)\b/i.test(hay)) {
+    labels.push("Batch");
+  }
+  if (/\bdual[\s._-]*audio\b/i.test(hay)) {
+    labels.push("Dual Audio");
+  } else if (/\bmulti[\s._-]*audio\b/i.test(hay)) {
+    labels.push("Multi Audio");
+  } else if (/\bdub(?:bed)?\b/i.test(hay)) {
+    labels.push("Dub");
+  } else if (/\b(?:sub(?:bed)?|esub|eng[\s._-]*sub)\b/i.test(hay)) {
+    labels.push("Sub");
+  }
+  return labels;
+}
+
 export function streamSummaryParts(s: ScoredStream): string[] {
   const parts: string[] = [];
   if (s.size != null) parts.push(formatSize(s.size));
@@ -388,6 +406,7 @@ export function streamSummaryParts(s: ScoredStream): string[] {
   }
   if (s.codec !== "Other") parts.push(s.codec);
   if (s.hdrFormat) parts.push(s.hdrFormat);
+  for (const label of streamReleaseLabels(s)) parts.push(label);
   if (s.seeders != null) parts.push(`${s.seeders} seeds`);
   return parts;
 }

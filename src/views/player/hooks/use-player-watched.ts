@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Meta } from "@/lib/cinemeta";
-import { getEpisodeProgress } from "@/lib/episode-progress";
+import { clampWatchedThreshold, getEpisodeProgress } from "@/lib/episode-progress";
 import { manualWatchedVersion, subscribeManualWatched } from "@/lib/manual-watched";
+import { useSettings } from "@/lib/settings";
 import { loadSimklWatchedMap, simklWatchedForId } from "@/lib/simkl/list-status";
 import { useSimkl } from "@/lib/simkl/provider";
 import { resolveMeta } from "@/lib/meta-resource";
@@ -21,6 +22,7 @@ export function usePlayerWatched(params: {
   enabled: boolean;
 }): { watchedFor: (ep: PlayEpisode) => boolean } {
   const { meta, authKey, imdbId, enabled } = params;
+  const { settings } = useSettings();
   const { isConnected: traktConnected } = useTrakt();
   const { isConnected: simklConnected } = useSimkl();
   const { isConnected: pmdbConnected } = usePublicMetaDb();
@@ -89,6 +91,13 @@ export function usePlayerWatched(params: {
     };
   }, [enabled, authKey, meta.id]);
 
+  const isAnime =
+    meta.id.startsWith("kitsu:") ||
+    meta.id.startsWith("mal:") ||
+    (meta.genres ?? []).some((g) => g.toLowerCase() === "anime");
+  const threshold = clampWatchedThreshold(
+    isAnime ? settings.animeWatchedThresholdPct : settings.watchedThresholdPct,
+  );
   const imdbKey = meta.id.startsWith("tt") ? meta.id : imdbId;
   const watchedFor = (ep: PlayEpisode): boolean =>
     getEpisodeProgress(
@@ -106,6 +115,7 @@ export function usePlayerWatched(params: {
       ep.imdbEpisode,
       pmdbWatched,
       ep.absoluteNumber,
+      threshold,
     ).watched;
 
   return { watchedFor };

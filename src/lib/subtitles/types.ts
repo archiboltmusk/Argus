@@ -157,4 +157,6 @@ export type SubSearchQuery = {
   videoHash?: string;
   videoSize?: number;
   filename?: string;
+  /** Optional Wyzie API key forwarded as the `key` query parameter. */
+  wyzieApiKey?: string;
 };

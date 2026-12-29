@@ -134,24 +134,24 @@ export function Topbar({ connecting = false }: { connecting?: boolean } = {}) {
       {!inSettings && settings.topbarScrollBlur && !isTransparentBar && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 transition-opacity duration-[350ms] ease-out"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-[250ms] ease-out"
           style={
             typeof document !== "undefined" && document.documentElement.dataset.os === "macos"
               ? {
                   opacity: scrolled ? 1 : 0,
                   background:
-                    "linear-gradient(to bottom, color-mix(in oklch, var(--color-canvas), transparent 6%) 0%, color-mix(in oklch, var(--color-canvas), transparent 18%) 68%, transparent 100%)",
+                    "linear-gradient(to bottom, color-mix(in oklch, var(--color-canvas), transparent 2%) 0%, color-mix(in oklch, var(--color-canvas), transparent 10%) 80%, transparent 100%)",
                   borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
                 }
               : {
                   opacity: scrolled ? 1 : 0,
-                  background: "color-mix(in oklch, var(--color-canvas), transparent 24%)",
+                  background: "color-mix(in oklch, var(--color-canvas), transparent 18%)",
                   backdropFilter: "blur(24px) saturate(185%)",
                   WebkitBackdropFilter: "blur(24px) saturate(185%)",
                   borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-                  maskImage: "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
+                  maskImage: "linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%)",
                   WebkitMaskImage:
-                    "linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%)",
+                    "linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%)",
                 }
           }
         />

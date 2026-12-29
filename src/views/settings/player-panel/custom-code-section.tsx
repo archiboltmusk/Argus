@@ -27,8 +27,7 @@ const FIELDS: Array<{
   {
     id: "customJs",
     label: "Custom JS",
-    placeholder:
-      "// runs once whenever this field changes\nconsole.log('hello from your script');",
+    placeholder: "// runs once whenever this field changes\nconsole.log('hello from your script');",
     hint: "Runs in the app's WebView. You're modding your own client. No sandbox, no safety net. Errors land in the console.",
     rows: 7,
   },
@@ -74,53 +73,143 @@ export function CustomCodePanel() {
   const t = useT();
   const { settings, update } = useSettings();
   const [clearField, setClearField] = useState<Field | null>(null);
+  const [jsDraft, setJsDraft] = useState<string>(settings.customJs ?? "");
+  const [confirmJsOpen, setConfirmJsOpen] = useState(false);
+
+  const jsDirty = jsDraft !== (settings.customJs ?? "");
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-start gap-2.5 rounded-[10px] bg-elevated px-4 py-3">
         <AlertTriangle size={18} strokeWidth={2.2} className="mt-[2px] shrink-0 text-danger" />
         <p className={`max-w-[66ch] ${ROW_DESC}`}>
-          {t("You're modding your own client. Custom JS has full access to your Argus session. Only paste code you wrote or fully trust.")}
+          {t(
+            "You're modding your own client. Custom JS has full access to your Argus session. Only paste code you wrote or fully trust.",
+          )}
         </p>
       </div>
 
-      {FIELDS.map((f) => (
-        <SubField
-          key={f.id}
-          label={t(f.label)}
-          value={t("{n} chars", { n: String((settings[f.id] ?? "").length) })}
-        >
-          <textarea
-            aria-label={t(f.label)}
-            value={settings[f.id] ?? ""}
-            onChange={(e) => update({ [f.id]: e.target.value } as Partial<Settings>)}
-            placeholder={f.placeholder}
-            rows={f.rows}
-            spellCheck={false}
-            className="w-full resize-y rounded-[10px] border border-edge-soft bg-elevated px-4 py-3 font-mono text-[15.5px] leading-[22px] text-ink outline-none transition-colors placeholder:text-ink-subtle/55 focus-visible:border-edge focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <span className={`max-w-[70ch] ${ROW_DESC}`}>{t(f.hint)}</span>
+      {FIELDS.map((f) => {
+        const isJs = f.id === "customJs";
+        const value = isJs ? jsDraft : (settings[f.id] ?? "");
+        return (
+          <SubField
+            key={f.id}
+            label={t(f.label)}
+            value={t("{n} chars", { n: String(value.length) })}
+          >
+            <textarea
+              aria-label={t(f.label)}
+              value={value}
+              onChange={(e) => {
+                if (isJs) setJsDraft(e.target.value);
+                else update({ [f.id]: e.target.value } as Partial<Settings>);
+              }}
+              placeholder={f.placeholder}
+              rows={f.rows}
+              spellCheck={false}
+              className="w-full resize-y rounded-[10px] border border-edge-soft bg-elevated px-4 py-3 font-mono text-[15.5px] leading-[22px] text-ink outline-none transition-colors placeholder:text-ink-subtle/55 focus-visible:border-edge focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <span className={`max-w-[70ch] ${ROW_DESC}`}>
+                {isJs
+                  ? t(
+                      "Drafted locally until you confirm. Argus asks before running custom JavaScript.",
+                    )
+                  : t(f.hint)}
+              </span>
+              <div className="flex items-center gap-2">
+                {isJs && jsDirty && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!jsDraft.trim()) update({ customJs: "" });
+                      else setConfirmJsOpen(true);
+                    }}
+                    className={ROW_ACTION}
+                  >
+                    {jsDraft.trim() ? t("Review & run JS") : t("Save empty")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setClearField(f.id)}
+                  disabled={!value && !(isJs && settings.customJs)}
+                  aria-label={t("Clear {name}", { name: t(f.label) })}
+                  aria-disabled={!value && !(isJs && settings.customJs)}
+                  className={`${ROW_ACTION}${value || (isJs && settings.customJs) ? "" : " pointer-events-none opacity-45"}`}
+                >
+                  <Eraser size={16} strokeWidth={2.4} />
+                  {t("Clear")}
+                </button>
+              </div>
+            </div>
+          </SubField>
+        );
+      })}
+      <SettingsModal
+        open={confirmJsOpen}
+        onClose={() => setConfirmJsOpen(false)}
+        title={t("Run this Custom JS?")}
+        sub={t(
+          "This script runs unsandboxed inside Argus and can access your session, settings, and API keys. Only apply scripts you trust.",
+        )}
+        actions={
+          <>
+            <ModalButton ghost onClick={() => setConfirmJsOpen(false)}>
+              {t("Cancel")}
+            </ModalButton>
             <button
               type="button"
-              onClick={() => setClearField(f.id)}
-              disabled={!settings[f.id]}
-              aria-label={t("Clear {name}", { name: t(f.label) })}
-              aria-disabled={!settings[f.id]}
-              className={`${ROW_ACTION}${settings[f.id] ? "" : " pointer-events-none opacity-45"}`}
+              className={ROW_ACTION_DANGER}
+              onClick={() => {
+                update({ customJs: jsDraft });
+                setConfirmJsOpen(false);
+              }}
             >
-              <Eraser size={16} strokeWidth={2.4} />
-              {t("Clear")}
+              {t("Run script")}
             </button>
-          </div>
-        </SubField>
-      ))}
+          </>
+        }
+      >
+        <pre className="max-h-48 overflow-auto rounded-[8px] border border-edge-soft bg-elevated p-3 font-mono text-[12px] text-ink-muted">
+          {jsDraft.slice(0, 1200)}
+          {jsDraft.length > 1200 ? "\n..." : ""}
+        </pre>
+      </SettingsModal>
       <SettingsModal
         open={clearField !== null}
         onClose={() => setClearField(null)}
         title={t("Clear this code?")}
-        sub={clearField === "customJs" ? t("The saved JavaScript will be removed. Restart Argus to clear any effects from scripts that already ran.") : t("The saved {name} will be removed and its changes will stop applying.", { name: t(FIELDS.find((f) => f.id === clearField)?.label ?? "code") })}
-        actions={<><ModalButton ghost onClick={() => setClearField(null)}>{t("Keep code")}</ModalButton><button type="button" className={ROW_ACTION_DANGER} onClick={() => { if (clearField) update({ [clearField]: "" } as Partial<Settings>); setClearField(null); }}>{t("Clear code")}</button></>}
+        sub={
+          clearField === "customJs"
+            ? t(
+                "The saved JavaScript will be removed. Restart Argus to clear any effects from scripts that already ran.",
+              )
+            : t("The saved {name} will be removed and its changes will stop applying.", {
+                name: t(FIELDS.find((f) => f.id === clearField)?.label ?? "code"),
+              })
+        }
+        actions={
+          <>
+            <ModalButton ghost onClick={() => setClearField(null)}>
+              {t("Keep code")}
+            </ModalButton>
+            <button
+              type="button"
+              className={ROW_ACTION_DANGER}
+              onClick={() => {
+                if (clearField === "customJs") {
+                  setJsDraft("");
+                  update({ customJs: "" });
+                } else if (clearField) update({ [clearField]: "" } as Partial<Settings>);
+                setClearField(null);
+              }}
+            >
+              {t("Clear code")}
+            </button>
+          </>
+        }
       >
         <p className={ROW_DESC}>{t("Copy any code you want to keep before clearing it.")}</p>
       </SettingsModal>
