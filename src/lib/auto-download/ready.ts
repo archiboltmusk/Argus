@@ -198,6 +198,7 @@ async function askForNotifications(t: ReturnType<typeof useT>): Promise<void> {
     await import("@/lib/calendar");
   if (await hasDesktopNotifyPermission()) return;
   const yes = await confirmAction({
+    title: t("Notifications"),
     message: t("Tell me when an episode is ready?"),
     confirmLabel: t("Allow notifications"),
   });
