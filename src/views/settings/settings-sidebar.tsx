@@ -11,7 +11,7 @@ import { useSettings } from "@/lib/settings";
 import { TOP_GROUPS } from "./groups";
 import { SECTION_ICONS } from "./section-icons";
 import { SetIcon } from "./set-icon";
-import { tabsFor, type TabEntry } from "./tab-registry";
+import { accountTabAvailable, tabsFor, type TabEntry } from "./tab-registry";
 import { useNavSearch } from "./nav";
 import { settingsAnchor, type SectionId } from "./shared";
 
@@ -446,10 +446,7 @@ export function SettingsSidebar({
                         ? []
                         : tabsFor(id).filter((tab) => {
                             if (id === "account") {
-                              return (
-                                tab.id !==
-                                (settings.accountProvider === "nuvio" ? "stremio" : "nuvio")
-                              );
+                              return accountTabAvailable(tab.id, settings.accountProvider);
                             }
                             return native || id !== "theme" || tab.id !== "window";
                           });

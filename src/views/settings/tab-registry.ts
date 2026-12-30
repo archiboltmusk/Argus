@@ -7,6 +7,7 @@ import publicmetadbLogo from "@/assets/publicmetadb.svg";
 import nuvioLogo from "@/assets/nuvio.png";
 import stremioLogo from "@/assets/stremio.png";
 import { ARGUS_HOSTED } from "@/lib/config/endpoints";
+import type { AccountProvider } from "@/lib/settings/types";
 import type { SectionId } from "./shared";
 
 export type TabEntry = { id: string; label: string; icon: string; img?: string };
@@ -142,4 +143,8 @@ export const SECTION_TABS: Partial<Record<SectionId, TabEntry[]>> = {
 
 export function tabsFor(section: SectionId): TabEntry[] {
   return SECTION_TABS[section] ?? [];
+}
+
+export function accountTabAvailable(tab: string | undefined, provider: AccountProvider) {
+  return provider === "nuvio" ? tab !== "stremio" && tab !== "sync" : tab !== "nuvio";
 }

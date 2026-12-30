@@ -5,6 +5,7 @@ import { Info, Link2 } from "./icons";
 import { useT } from "@/lib/i18n";
 import { ROW_DESC, Section, ToggleRow } from "./shared";
 import { useSubTabs } from "./sub-tabs";
+import { accountTabAvailable, tabsFor } from "./tab-registry";
 import { IdentityTab } from "./account/identity-tab";
 import { ProfilesStrip } from "./account/profiles-strip";
 import { StartupDefaults } from "./account/startup-defaults";
@@ -75,7 +76,7 @@ export function AccountStub() {
     ...(isNuvio
       ? [{ id: "nuvio" as const, label: t("Nuvio") }]
       : [{ id: "stremio" as const, label: t("Stremio") }]),
-  ];
+  ].filter(({ id }) => accountTabAvailable(id, settings.accountProvider));
 
   const [tab, setTab] = useState<Tab>("you");
 
@@ -150,11 +151,31 @@ export function AccountStub() {
   return (
     <>
       <div key={tab} className="argus-cascade flex flex-col gap-10">
-        {tab === "provider" && (<><AccountProviderPanel /><ArgusAccountSuiteCard /></>)}
-        {tab === "you" && (<><IdentityTab /><ArgusAccountSuiteCard /></>)}
+        {tab === "provider" && (
+          <>
+            <AccountProviderPanel />
+            <ArgusAccountSuiteCard />
+          </>
+        )}
+        {tab === "you" && (
+          <>
+            <IdentityTab />
+            <ArgusAccountSuiteCard />
+          </>
+        )}
         {tab === "profiles" && <ProfilesTab />}
-        {tab === "argus" && (<>{ARGUS_HOSTED && <ArgusAccountPanel />}<ArgusAccountSuiteCard /></>)}
-        {tab === "cloud" && (<>{SUPABASE && <SupabaseSyncPanel />}<ArgusAccountSuiteCard /></>)}
+        {tab === "argus" && (
+          <>
+            {ARGUS_HOSTED && <ArgusAccountPanel />}
+            <ArgusAccountSuiteCard />
+          </>
+        )}
+        {tab === "cloud" && (
+          <>
+            {SUPABASE && <SupabaseSyncPanel />}
+            <ArgusAccountSuiteCard />
+          </>
+        )}
         {tab === "stremio" && <StremioTab />}
         {tab === "nuvio" && <NuvioTab />}
       </div>
