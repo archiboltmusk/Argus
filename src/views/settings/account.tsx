@@ -5,7 +5,7 @@ import { Info, Link2 } from "./icons";
 import { useT } from "@/lib/i18n";
 import { ROW_DESC, Section, ToggleRow } from "./shared";
 import { useSubTabs } from "./sub-tabs";
-import { accountTabAvailable, tabsFor } from "./tab-registry";
+import { accountTabAvailable } from "./tab-registry";
 import { IdentityTab } from "./account/identity-tab";
 import { ProfilesStrip } from "./account/profiles-strip";
 import { StartupDefaults } from "./account/startup-defaults";
