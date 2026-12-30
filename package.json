@@ -29,7 +29,7 @@
     "bench:bundle": "node scripts/bench-startup.mjs",
     "tauri": "tauri",
     "tauri:build:linux-system": "tauri build --config src-tauri/tauri.linux-system.conf.json",
-    "build:mac": "tauri build --bundles app,dmg --ignore-version-mismatches",
+    "build:mac": "node scripts/build-mac.mjs",
     "build:windows": "tauri build --config src-tauri/tauri.windows.conf.json",
     "build:linux": "tauri build --config src-tauri/tauri.linux-system.conf.json",
     "build:ios": "tauri ios build --config src-tauri/tauri.ios.conf.json",

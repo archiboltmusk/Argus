@@ -24,6 +24,7 @@ appstore-safe = []
 avplayer = []
 chromaprint = []
 music-sidecar = []
+music-legacy-metadata = []
 games = ["dep:leveldb-sys", "dep:unrar_sys", "dep:argus-udfread", "dep:hadris-iso"]
 
 [target.'cfg(target_os = "android")'.dependencies]

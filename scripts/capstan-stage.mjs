@@ -70,6 +70,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -82,7 +83,14 @@ import {
 import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIX, hostTriple, markLaunchers, releaseLabel, resolveJdks } from "./capstan-jdk.mjs";
-import { dest, readManifest, report, stagedJava, structureProblems, verifyStage } from "./capstan-verify.mjs";
+import {
+  dest,
+  readManifest,
+  report,
+  stagedJava,
+  structureProblems,
+  verifyStage,
+} from "./capstan-verify.mjs";
 
 const MODULES = [
   "java.base",
@@ -196,7 +204,10 @@ function ensureLayer() {
   const want = layerSourceHash();
   if (!existsSync(jar) || readStamp() !== want) {
     buildLayer();
-    writeFileSync(stamp, `${JSON.stringify({ format: STAGE_FORMAT, sourceHash: want }, null, 2)}\n`);
+    writeFileSync(
+      stamp,
+      `${JSON.stringify({ format: STAGE_FORMAT, sourceHash: want }, null, 2)}\n`,
+    );
   }
   return want;
 }
@@ -253,7 +264,8 @@ function stage() {
   const jlink = join(hostJdk, "bin", exe("jlink"));
   const jmods = join(targetJdk, "jmods");
   if (!existsSync(jlink)) die(`no jlink at ${jlink}`, ...FIX);
-  if (!existsSync(jmods)) die(`no jmods/ under ${targetJdk}. A JRE cannot build a runtime, a JDK can.`, ...FIX);
+  if (!existsSync(jmods))
+    die(`no jmods/ under ${targetJdk}. A JRE cannot build a runtime, a JDK can.`, ...FIX);
 
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
@@ -263,13 +275,17 @@ function stage() {
   execFileSync(
     jlink,
     [
-      "--module-path", jmods,
-      "--add-modules", MODULES.join(","),
-      "--output", join(dest, "runtime"),
+      "--module-path",
+      jmods,
+      "--add-modules",
+      MODULES.join(","),
+      "--output",
+      join(dest, "runtime"),
       "--strip-debug",
       "--no-header-files",
       "--no-man-pages",
-      "--compress", compress,
+      "--compress",
+      compress,
     ],
     { stdio: ["ignore", "inherit", "inherit"] },
   );
@@ -282,6 +298,24 @@ function stage() {
   copyFileSync(jar, join(dest, "capstan.jar"));
   copyInto("libs", libs, jarsIn(libs));
   copyInto("dex-tools", dexLib, dexJarNames());
+
+  // JDK legal files from jlink are often 0444; make the staged tree user-writable
+  // so Tauri bundling and macOS codesign/xattr never hit EACCES.
+  if (process.platform !== "win32") {
+    const makeWritable = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        try {
+          const st = statSync(full);
+          if ((st.mode & 0o200) === 0) chmodSync(full, st.mode | 0o200);
+        } catch {
+          /* ignore symlink or missing entry */
+        }
+        if (entry.isDirectory()) makeWritable(full);
+      }
+    };
+    makeWritable(dest);
+  }
 
   markLaunchers(join(dest, "runtime"), target, (line) => log(line));
 }
@@ -339,7 +373,10 @@ function devPreflight() {
     return;
   }
   if (!existsSync(jar)) {
-    off("The compat layer has not been built.", "Run: cd android-extension-compat && sh tools/build.sh");
+    off(
+      "The compat layer has not been built.",
+      "Run: cd android-extension-compat && sh tools/build.sh",
+    );
     return;
   }
   if (readStamp() !== layerSourceHash()) {
@@ -401,7 +438,10 @@ function posixShells() {
   if (process.env.LOCALAPPDATA) roots.push(join(process.env.LOCALAPPDATA, "Programs", "Git"));
   roots.push("C:\\msys64");
   try {
-    const execPath = execFileSync("git", ["--exec-path"], { encoding: "utf8", windowsHide: true }).trim();
+    const execPath = execFileSync("git", ["--exec-path"], {
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
     // C:/.../Git/mingw64/libexec/git-core -> C:/.../Git
     roots.push(join(execPath, "..", "..", ".."));
   } catch {
@@ -483,10 +523,16 @@ async function main() {
     await withoutSources();
     return;
   }
-  const gaps = [["libs", libs], ["dex tools", dexLib]].filter(([, path]) => !existsSync(path));
+  const gaps = [
+    ["libs", libs],
+    ["dex tools", dexLib],
+  ].filter(([, path]) => !existsSync(path));
   if (gaps.length) {
     if (mode === "check") {
-      die(`missing ${gaps.map(([label]) => label).join(" and ")} at ${src}`, "Run: pnpm run setup:capstan");
+      die(
+        `missing ${gaps.map(([label]) => label).join(" and ")} at ${src}`,
+        "Run: pnpm run setup:capstan",
+      );
     }
     fetchLayerDeps();
     for (const [label, path] of gaps) {
@@ -506,7 +552,8 @@ async function main() {
 
   if (mode === "check") {
     if (!existsSync(jar)) die("no out/capstan.jar to check the stage against.");
-    if (!stagedPlanHash()) die("nothing is staged at src-tauri/resources/capstan.", "Run: pnpm run setup:capstan");
+    if (!stagedPlanHash())
+      die("nothing is staged at src-tauri/resources/capstan.", "Run: pnpm run setup:capstan");
     if (stagedPlanHash() !== planHash(layerSourceHash())) {
       die("the staged runtime is out of date with the layer.", "Run: pnpm run setup:capstan");
     }

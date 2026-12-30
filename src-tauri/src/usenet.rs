@@ -100,7 +100,7 @@ pub fn parse_nzb(xml: &str) -> Result<Vec<NzbFileEntry>, String> {
                     let mut subj = String::from("stream.mkv");
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"subject" {
-                            if let Ok(v) = attr.decode_and_unescape_value(reader.decoder()) {
+                            if let Ok(v) = attr.decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, reader.decoder()) {
                                 subj = v.into_owned();
                             }
                         }
@@ -113,11 +113,11 @@ pub fn parse_nzb(xml: &str) -> Result<Vec<NzbFileEntry>, String> {
                     let mut bytes = 0u64;
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"number" {
-                            if let Ok(v) = attr.decode_and_unescape_value(reader.decoder()) {
+                            if let Ok(v) = attr.decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, reader.decoder()) {
                                 num = v.parse().unwrap_or(0);
                             }
                         } else if attr.key.as_ref() == b"bytes" {
-                            if let Ok(v) = attr.decode_and_unescape_value(reader.decoder()) {
+                            if let Ok(v) = attr.decoded_and_normalized_value(quick_xml::XmlVersion::Implicit1_0, reader.decoder()) {
                                 bytes = v.parse().unwrap_or(0);
                             }
                         }
