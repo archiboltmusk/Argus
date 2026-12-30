@@ -1,5 +1,36 @@
 // Newly introduced UI copy remains usable until each locale provides an override.
 const uiFallback: Record<string, string> = {
+  "Tell me when an episode is ready?": "Tell me when an episode is ready?",
+  "Allow notifications": "Allow notifications",
+  "Score {n}": "Score {n}",
+  "Apply to all devices": "Apply to all devices",
+  "Watched threshold": "Watched threshold",
+  "How far through a movie or show episode you must get before it counts as watched.":
+    "How far through a movie or show episode you must get before it counts as watched.",
+  "Anime watched threshold": "Anime watched threshold",
+  "Separate threshold for anime episodes, useful when skipping long endings.":
+    "Separate threshold for anime episodes, useful when skipping long endings.",
+  "Drafted locally until you confirm. Argus asks before running custom JavaScript.":
+    "Drafted locally until you confirm. Argus asks before running custom JavaScript.",
+  "Review & run JS": "Review & run JS",
+  "Save empty": "Save empty",
+  "Run this Custom JS?": "Run this Custom JS?",
+  "This script runs unsandboxed inside Argus and can access your session, settings, and API keys. Only apply scripts you trust.":
+    "This script runs unsandboxed inside Argus and can access your session, settings, and API keys. Only apply scripts you trust.",
+  "Run script": "Run script",
+  "Include API keys & tokens": "Include API keys & tokens",
+  "Sync TMDB, debrid, subtitle, and other provider keys, PINs, and private server URLs.":
+    "Sync TMDB, debrid, subtitle, and other provider keys, PINs, and private server URLs.",
+  "Include service sign-ins & Xtream logins": "Include service sign-ins & Xtream logins",
+  "Sync saved Trakt, Simkl, MAL, AniList, Letterboxd sessions and Xtream IPTV credentials.":
+    "Sync saved Trakt, Simkl, MAL, AniList, Letterboxd sessions and Xtream IPTV credentials.",
+  "Include custom CSS/JS/HTML": "Include custom CSS/JS/HTML",
+  "Sync custom styles, scripts, and injected HTML across devices.":
+    "Sync custom styles, scripts, and injected HTML across devices.",
+  "Wyzie API key": "Wyzie API key",
+  "Paste your Wyzie API key": "Paste your Wyzie API key",
+  "Required by Wyzie's current endpoint.": "Required by Wyzie's current endpoint.",
+  "Get a key at sub.wyzie.io": "Get a key at sub.wyzie.io",
   "Web CORS Proxy / Relay (optional)": "Web CORS Proxy / Relay (optional)",
   "Please enter a valid http/https URL.": "Please enter a valid http/https URL.",
   clip: "clip",
