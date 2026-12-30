@@ -249,7 +249,7 @@ export function GamepadRunner() {
     // One press clicks once. Held on a controller test or a game it belongs to that, so its end
     // must not turn the same press into a click: it started the test again.
     const taken = selectTaken.current;
-    selectTaken.current = live.buttons.south;
+    selectTaken.current = Boolean(live.buttons.south);
     if (captured || !live.buttons.south || taken) return;
     const selectedField =
       document.activeElement === controllerField.current ? controllerField.current : null;
