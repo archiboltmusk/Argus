@@ -46,6 +46,8 @@ export type DownloadItem = {
   canPause?: boolean;
   /** Headers stay in memory; this flag prevents an incomplete restart after relaunch. */
   requiresHeaders?: boolean;
+  /** Added by auto-download, not by hand. */
+  auto?: boolean;
 };
 
 export type ManagedDownloadProgress = {
@@ -82,6 +84,7 @@ type EnqueueArgs = {
   url: string;
   headers?: Record<string, string> | null;
   destinationPath?: string | null;
+  auto?: boolean;
 };
 
 const items = new Map<string, DownloadItem>();
@@ -362,6 +365,7 @@ export async function enqueueDownload(args: EnqueueArgs): Promise<string> {
     kind: "video",
     canPause: true,
     requiresHeaders: !!headers && Object.keys(headers).length > 0,
+    auto: args.auto,
   };
   items.set(id, item);
   sessionSources.add(id);
