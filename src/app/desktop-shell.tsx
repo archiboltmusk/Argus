@@ -35,6 +35,7 @@ import { makeSafeTauriUnlisten } from "@/lib/tauri-unlisten";
 import { activeLayout } from "@/lib/theme";
 import { useThemePreview } from "@/lib/theme-preview";
 import { OfflineBanner } from "@/chrome/offline-banner";
+import { CfChallengeToast } from "@/components/cf-challenge-toast";
 import { CustomLayoutSafetyNet } from "@/chrome/custom-layout-safety-net";
 import { CustomCodeMount } from "@/components/custom-code-mount";
 import { MemoryHud } from "@/components/memory-hud";
@@ -2177,6 +2178,7 @@ export function DesktopShell({ onReady }: { onReady?: () => void }) {
         <MemoryHud />
         <TabHotkeys />
         {!player && <OfflineBanner />}
+        <CfChallengeToast />
       </div>
     </GameAccessProvider>
   );

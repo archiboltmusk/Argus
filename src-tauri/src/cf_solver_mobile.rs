@@ -16,6 +16,12 @@ pub fn cf_cached(_host: &str) -> Option<(String, String)> {
 
 pub fn cf_invalidate(_host: &str) {}
 
+pub fn cf_init(_app: &AppHandle) {}
+
+pub fn cf_is_muted(_host: &str) -> bool {
+    false
+}
+
 pub async fn cf_fetch(_app: AppHandle, url: String) -> Result<String, String> {
     Err(format!(
         "cloudflare challenge for {} cannot be solved on Android: the solver needs a second webview window",

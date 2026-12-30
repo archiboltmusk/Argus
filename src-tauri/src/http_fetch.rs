@@ -570,6 +570,9 @@ pub struct ArgusFetchArgs {
     /// public network only, and bounded timeout, body and response size.
     pub strict_https: Option<bool>,
     pub thumb_width_px: Option<u32>,
+    /// Opt-in flag allowing an interactive Cloudflare verification popup.
+    /// Defaults to false so background fetches never steal focus.
+    pub allow_interactive_cf: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -622,6 +625,7 @@ async fn argus_fetch_inner(
         .map(crate::subtitle_credentials::resolve)
         .transpose()?;
 
+    crate::cf_solver::cf_init(&app);
     let original_host = current_url.host_str().map(|s| s.to_string());
     let cf = current_url.host_str().and_then(crate::cf_solver::cf_cached);
 
@@ -828,10 +832,17 @@ async fn argus_fetch_inner(
             .as_deref()
             .map(solver_host_allowed)
             .unwrap_or(false);
+        let muted = original_host
+            .as_deref()
+            .map(crate::cf_solver::cf_is_muted)
+            .unwrap_or(false);
+        let allow_interactive = args.allow_interactive_cf.unwrap_or(false);
         // The solver returns text, not a byte-preserving/base64 response, and does not
         // participate in the caller's response-size contract. Binary/capped callers
         // must receive the original bounded response instead of bypassing those rules.
-        if solver_ok
+        if allow_interactive
+            && solver_ok
+            && !muted
             && args.response_type.as_deref() != Some("base64")
             && args.max_response_bytes.is_none()
         {
@@ -845,6 +856,14 @@ async fn argus_fetch_inner(
                     headers: HashMap::new(),
                     url: None,
                 });
+            }
+        } else if !muted && solver_ok && should_notify_cf(original_host.as_deref()) {
+            use tauri::Emitter;
+            if let Some(h) = original_host.as_deref() {
+                let _ = app.emit(
+                    "argus:cf-challenge",
+                    serde_json::json!({ "host": h, "url": args.url, "status": status }),
+                );
             }
         }
     }
@@ -887,9 +906,35 @@ const BACKGROUND_PROVIDER_HOSTS: &[&str] = &[
     "www.dota2.com",
 ];
 
+fn should_notify_cf(host: Option<&str>) -> bool {
+    let Some(h) = host else {
+        return false;
+    };
+    static LAST_NOTIFIED: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+    let map = LAST_NOTIFIED.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = h.trim_end_matches('.').to_ascii_lowercase();
+    let mut guard = match map.try_lock() {
+        Ok(g) => g,
+        Err(_) => return false,
+    };
+    let now = Instant::now();
+    if let Some(prev) = guard.get(&key) {
+        if now.duration_since(*prev) < Duration::from_secs(10 * 60) {
+            return false;
+        }
+    }
+    guard.insert(key, now);
+    true
+}
+
 fn solver_host_allowed(host: &str) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host.contains("comet") || host.contains("elfhosted") || host.contains("debrid") || host.contains("torbox") {
+    if host.contains("comet")
+        || host.contains("elfhosted")
+        || host.contains("debrid")
+        || host.contains("torbox")
+        || host.ends_with(".onrender.com")
+    {
         return false;
     }
     !BACKGROUND_PROVIDER_HOSTS
@@ -1155,6 +1200,7 @@ mod tests {
             follow_redirects: None,
             strict_https: Some(true),
             thumb_width_px: None,
+            allow_interactive_cf: None,
         };
         apply_strict_limits(&mut args).unwrap();
         assert_eq!(args.timeout_ms, Some(STRICT_MAX_TIMEOUT_MS));

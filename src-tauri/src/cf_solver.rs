@@ -1,31 +1,92 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 
 const SOLVER_LABEL: &str = "argus-cf-solver";
-const CF_TTL: Duration = Duration::from_secs(20 * 60);
+const CF_TTL_MS: u64 = 20 * 60 * 1000;
 const CF_RETRY_COOLDOWN: Duration = Duration::from_secs(30 * 60);
+const STATE_FILE: &str = "cf_state.json";
 
 static PENDING: Mutex<Option<oneshot::Sender<String>>> = Mutex::new(None);
+static STATE_INIT: OnceLock<()> = OnceLock::new();
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 fn request_lock() -> &'static AsyncMutex<()> {
     static LOCK: OnceLock<AsyncMutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| AsyncMutex::new(()))
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct CfEntry {
     cookie: String,
     ua: String,
-    at: Instant,
+    expires_at_ms: u64,
 }
 
-fn cf_cache() -> &'static Mutex<HashMap<String, CfEntry>> {
-    static C: OnceLock<Mutex<HashMap<String, CfEntry>>> = OnceLock::new();
-    C.get_or_init(|| Mutex::new(HashMap::new()))
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct CfPersistedState {
+    #[serde(default)]
+    cache: HashMap<String, CfEntry>,
+    #[serde(default)]
+    muted_hosts: HashMap<String, u64>,
+}
+
+fn cf_state() -> &'static Mutex<CfPersistedState> {
+    static S: OnceLock<Mutex<CfPersistedState>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(CfPersistedState::default()))
+}
+
+fn state_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join(STATE_FILE))
+}
+
+fn persist_state(app: &AppHandle) {
+    let Some(path) = state_path(app) else {
+        return;
+    };
+    let snapshot = {
+        let mut guard = cf_state().lock().unwrap();
+        let now = now_ms();
+        guard.cache.retain(|_, v| v.expires_at_ms > now);
+        guard.muted_hosts.retain(|_, until| *until > now);
+        guard.clone()
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&snapshot) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+pub fn cf_init(app: &AppHandle) {
+    STATE_INIT.get_or_init(|| {
+        let Some(path) = state_path(app) else {
+            return;
+        };
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let Ok(mut loaded) = serde_json::from_str::<CfPersistedState>(&raw) else {
+            return;
+        };
+        let now = now_ms();
+        loaded.cache.retain(|_, v| v.expires_at_ms > now);
+        loaded.muted_hosts.retain(|_, until| *until > now);
+        *cf_state().lock().unwrap() = loaded;
+    });
 }
 
 fn last_ua() -> &'static Mutex<String> {
@@ -37,16 +98,63 @@ fn last_ua() -> &'static Mutex<String> {
 // challenge in the solver webview. cf_clearance is UA-bound, so both must be replayed
 // together, and only for the exact host that solved.
 pub fn cf_cached(host: &str) -> Option<(String, String)> {
-    let cache = cf_cache().lock().unwrap();
-    let e = cache.get(host)?;
-    if e.at.elapsed() > CF_TTL {
+    let mut state = cf_state().lock().unwrap();
+    let e = state.cache.get(host)?;
+    if e.expires_at_ms <= now_ms() {
+        state.cache.remove(host);
         return None;
     }
     Some((e.cookie.clone(), e.ua.clone()))
 }
 
 pub fn cf_invalidate(host: &str) {
-    cf_cache().lock().unwrap().remove(host);
+    cf_state().lock().unwrap().cache.remove(host);
+}
+
+pub fn cf_is_muted(host: &str) -> bool {
+    let mut state = cf_state().lock().unwrap();
+    let key = host.trim_end_matches('.').to_ascii_lowercase();
+    match state.muted_hosts.get(&key).copied() {
+        Some(until) if until > now_ms() => true,
+        Some(_) => {
+            state.muted_hosts.remove(&key);
+            false
+        }
+        None => false,
+    }
+}
+
+#[tauri::command]
+pub fn cf_mute_host(app: AppHandle, host: String, hours: Option<u64>) {
+    cf_init(&app);
+    let key = host.trim_end_matches('.').to_ascii_lowercase();
+    let duration_ms = hours.unwrap_or(24).max(1) * 60 * 60 * 1000;
+    cf_state()
+        .lock()
+        .unwrap()
+        .muted_hosts
+        .insert(key, now_ms().saturating_add(duration_ms));
+    persist_state(&app);
+}
+
+#[tauri::command]
+pub fn cf_unmute_host(app: AppHandle, host: String) {
+    cf_init(&app);
+    let key = host.trim_end_matches('.').to_ascii_lowercase();
+    cf_state().lock().unwrap().muted_hosts.remove(&key);
+    persist_state(&app);
+}
+
+#[tauri::command]
+pub async fn cf_verify_host(app: AppHandle, url: String) -> Result<(), String> {
+    cf_init(&app);
+    if let Some(h) = host_of(&url) {
+        let key = h.trim_end_matches('.').to_ascii_lowercase();
+        cf_state().lock().unwrap().muted_hosts.remove(&key);
+        cf_clear_failure(&h);
+        persist_state(&app);
+    }
+    cf_fetch(app, url).await.map(|_| ())
 }
 
 fn cf_failures() -> &'static Mutex<HashMap<String, Instant>> {
@@ -83,13 +191,21 @@ fn cf_clear_failure(host: &str) {
 }
 
 /// Must already be on the main thread. Topmost is set before the window is shown
-/// because Windows refuses SetForegroundWindow to a process that does not own the
-/// current foreground window, which left the check sitting behind Argus.
+/// only on Windows, because Windows refuses SetForegroundWindow to a process that
+/// does not own the current foreground window, which left the check sitting behind Argus.
+/// On macOS, always-on-top pins the challenge over every app and blocks normal switching.
 fn raise_window(w: &tauri::WebviewWindow) {
     let _ = w.unminimize();
+    #[cfg(target_os = "windows")]
     let _ = w.set_always_on_top(true);
     let _ = w.show();
     let _ = w.set_focus();
+}
+
+fn cancel_pending() {
+    if let Some(tx) = PENDING.lock().unwrap().take() {
+        let _ = tx.send(String::new());
+    }
 }
 
 struct SolverDismiss(AppHandle);
@@ -135,14 +251,15 @@ fn harvest(app: &AppHandle, url: &str) -> bool {
         return false;
     }
     let cookie = parts.join("; ");
-    cf_cache().lock().unwrap().insert(
+    cf_state().lock().unwrap().cache.insert(
         host.clone(),
         CfEntry {
             cookie,
             ua,
-            at: Instant::now(),
+            expires_at_ms: now_ms().saturating_add(CF_TTL_MS),
         },
     );
+    persist_state(app);
     eprintln!("[cf] harvested clearance for {}", host);
     true
 }
@@ -193,8 +310,12 @@ pub fn cf_report(body: String, ua: String) {
 }
 
 fn open_solver(app: &AppHandle, url: &str) -> Result<(), String> {
+    let title = host_of(url)
+        .map(|h| format!("Argus · verify {h}"))
+        .unwrap_or_else(|| "Argus · checking source".to_string());
     if let Some(existing) = app.get_webview_window(SOLVER_LABEL) {
         eprintln!("[cf] reusing solver window");
+        let _ = existing.set_title(&title);
         let _ = existing.eval(&format!(
             "window.location.href = {};",
             serde_json::to_string(url).unwrap_or_else(|_| "''".into())
@@ -210,7 +331,7 @@ fn open_solver(app: &AppHandle, url: &str) -> Result<(), String> {
     app.run_on_main_thread(move || {
         let builder =
             WebviewWindowBuilder::new(&app_main, SOLVER_LABEL, WebviewUrl::External(parsed))
-                .title("Argus · checking source")
+                .title(title)
                 .inner_size(480.0, 640.0)
                 .center()
                 .resizable(true)
@@ -221,6 +342,17 @@ fn open_solver(app: &AppHandle, url: &str) -> Result<(), String> {
         let built = crate::browser_args::match_main(&app_main, builder).build();
         match built {
             Ok(window) => {
+                let win_for_event = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        // Hide instead of destroying so we reuse the webview, and
+                        // unblock the waiting caller immediately instead of hanging 90s.
+                        api.prevent_close();
+                        let _ = win_for_event.set_always_on_top(false);
+                        let _ = win_for_event.hide();
+                        cancel_pending();
+                    }
+                });
                 raise_window(&window);
                 eprintln!("[cf] solver window built + shown");
                 let _ = tx.send(Ok(()));
@@ -265,6 +397,10 @@ pub async fn cf_fetch(app: AppHandle, url: String) -> Result<String, String> {
     }
 
     match tokio::time::timeout(Duration::from_secs(90), rx).await {
+        Ok(Ok(body)) if body.is_empty() => {
+            eprintln!("[cf] CANCELLED {}", url);
+            Err("cloudflare challenge dismissed".into())
+        }
         Ok(Ok(body)) => {
             eprintln!("[cf] got {} bytes", body.len());
             let cleared = harvest(&app, &url);
