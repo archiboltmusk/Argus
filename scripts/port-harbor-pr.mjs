@@ -40,8 +40,6 @@ const pathExcludes = [
 
 if (!includeI18n) {
   pathExcludes.push(":!src/lib/i18n/locales/*");
-  pathExcludes.push(":(glob)src/lib/i18n/locales/en.ts");
-  pathExcludes.push(":(glob)src/lib/i18n/locales/en/**");
 }
 
 function run(cmd) {
