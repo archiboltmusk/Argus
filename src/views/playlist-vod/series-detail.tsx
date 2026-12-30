@@ -72,7 +72,7 @@ export function SeriesDetail({ series, loading = false, onBack, onPlay }: Props)
         ) : (
           episodes.map((ep) => (
             <EpisodeRow
-              key={`${ep.season}-${ep.episode}`}
+              key={ep.url}
               seriesId={series.id}
               ep={ep}
               fallbackLogo={series.logo}

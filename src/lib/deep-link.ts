@@ -32,7 +32,9 @@ export type DeepLinkList = { handle: string; listId: string };
 type DeepLinkListDetail = { list: DeepLinkList };
 
 export function emitOpenMagnet(magnet: string): void {
-  window.dispatchEvent(new CustomEvent<{ magnet: string }>(OPEN_MAGNET_EVENT, { detail: { magnet } }));
+  window.dispatchEvent(
+    new CustomEvent<{ magnet: string }>(OPEN_MAGNET_EVENT, { detail: { magnet } }),
+  );
 }
 
 export function onOpenMagnet(handler: (magnet: string) => void): () => void {
@@ -215,8 +217,7 @@ export function parseMediaDeepLink(url: string): DeepLinkOpen | null {
     const id = decodeURIComponent(parts[1]);
     const season = parts[2] ? Number(parts[2]) : undefined;
     const episode = parts[3] ? Number(parts[3]) : undefined;
-    const videoId =
-      season != null && episode != null ? `${id}:${season}:${episode}` : undefined;
+    const videoId = season != null && episode != null ? `${id}:${season}:${episode}` : undefined;
     return {
       type: "series",
       id,
@@ -234,8 +235,7 @@ export function parseMediaDeepLink(url: string): DeepLinkOpen | null {
       const id = decodeURIComponent(parts[2]);
       const season = parts[3] ? Number(parts[3]) : undefined;
       const episode = parts[4] ? Number(parts[4]) : undefined;
-      const videoId =
-        season != null && episode != null ? `${id}:${season}:${episode}` : undefined;
+      const videoId = season != null && episode != null ? `${id}:${season}:${episode}` : undefined;
       return {
         type,
         id,
@@ -281,8 +281,9 @@ function routeLocal(url: string): boolean {
   return true;
 }
 
-export function shareDeepLink(type: string, id: string): string {
-  return `argus://detail/${encodeURIComponent(type)}/${encodeURIComponent(id)}`;
+export function shareDeepLink(type: string, id: string, videoId?: string): string {
+  const title = `argus://detail/${encodeURIComponent(type)}/${encodeURIComponent(id)}`;
+  return videoId ? `${title}/${encodeURIComponent(videoId)}` : title;
 }
 
 export function parseArgusOpen(url: string): DeepLinkOpen | null {
@@ -403,7 +404,7 @@ export async function startDeepLinkBridge(): Promise<() => void> {
           return;
         }
         if (routeLocal(u)) return;
-      if (routeMusic(u)) return;
+        if (routeMusic(u)) return;
         if (isProfileEditUrl(u)) {
           emitOpenProfileEdit();
           return;

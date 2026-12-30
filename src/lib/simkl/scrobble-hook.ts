@@ -51,7 +51,10 @@ export function useSimklScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
     episode: src.episode,
     info: infoRef.current,
   });
+  /** The furthest point, which decides whether it was watched. */
   const progressRef = useRef(0);
+  /** The place itself, for a pause. The clock is already back at zero when the player closes. */
+  const placeRef = useRef(0);
   const loadResetSeenRef = useRef(true);
 
   const metaId = src.meta.id;
@@ -69,9 +72,10 @@ export function useSimklScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
       if (a.snap.durationSec < STUB_MAX_SEC) return;
       if (lastActionRef.current !== "start" && lastActionRef.current !== "pause") return;
       const live = (getPlaybackPosition() / a.snap.durationSec) * 100;
-      const progress = Math.min(100, Math.max(0, progressRef.current, live));
-      const action = progress >= WATCHED_MARK_PCT ? "stop" : "pause";
-      sendBeacon(a.metaId, a.episode, action === "stop" ? 100 : progress, action, a.info);
+      const furthest = Math.min(100, Math.max(0, progressRef.current, live));
+      const place = live > 0 ? Math.min(100, live) : placeRef.current;
+      const action = furthest >= WATCHED_MARK_PCT ? "stop" : "pause";
+      sendBeacon(a.metaId, a.episode, action === "stop" ? 100 : place, action, a.info);
       if (action === "stop") {
         recordPendingWatch(a.metaId, a.episode, a.info?.imdb);
       }
@@ -136,6 +140,7 @@ export function useSimklScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
     if (snap.durationSec < STUB_MAX_SEC) return;
     const progress = Math.min(100, Math.max(0, (getPlaybackPosition() / snap.durationSec) * 100));
     if (progress > progressRef.current) progressRef.current = progress;
+    if (progress > 0) placeRef.current = progress;
 
     if (lastActionRef.current === "stop") return;
 
@@ -155,6 +160,7 @@ export function useSimklScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
     if (lastActionRef.current !== "start" && lastActionRef.current !== "pause") return;
     const pct = Math.min(100, Math.max(0, (snap.positionSec / snap.durationSec) * 100));
     if (pct > progressRef.current) progressRef.current = pct;
+    if (pct > 0) placeRef.current = pct;
   }, [enabled, key, snap.positionSec, snap.durationSec]);
 
   useEffect(() => {
@@ -163,9 +169,10 @@ export function useSimklScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
       const a = stopArgsRef.current;
       if (a.snap.durationSec >= STUB_MAX_SEC) {
         const live = (getPlaybackPosition() / a.snap.durationSec) * 100;
-        const progress = Math.min(100, Math.max(progressRef.current, live));
-        const action = progress >= WATCHED_MARK_PCT ? "stop" : "pause";
-        sendBeacon(a.metaId, a.episode, action === "stop" ? 100 : progress, action, a.info);
+        const furthest = Math.min(100, Math.max(progressRef.current, live));
+        const place = live > 0 ? Math.min(100, live) : placeRef.current;
+        const action = furthest >= WATCHED_MARK_PCT ? "stop" : "pause";
+        sendBeacon(a.metaId, a.episode, action === "stop" ? 100 : place, action, a.info);
         if (action === "stop") {
           recordPendingWatch(a.metaId, a.episode, a.info?.imdb);
         }

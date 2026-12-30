@@ -1,6 +1,13 @@
 import type { IptvPlaylist } from "./types";
 import { classifyChannel } from "./vod-classify";
-import { cleanTitle, extractYear, parseSeriesEpisode, showTitleFromEpisode } from "./vod-title";
+import {
+  cleanTitle,
+  extractYear,
+  parseEpisodeWords,
+  parseSeriesEpisode,
+  showTitleFromEpisode,
+  withoutQuality,
+} from "./vod-title";
 
 export type VodMovie = {
   id: string;
@@ -48,12 +55,15 @@ function norm(s: string): string {
     .replace(/^-|-$/g, "");
 }
 
-function numberFallbackEpisodes(episodes: VodEpisode[]): void {
-  const fallback = episodes.filter((e) => e.episode === 0);
+/** Numbers the episodes whose name has no number after the ones that have one, so no two share a number. */
+function numberFallbackEpisodes(episodes: VodEpisode[], unnumbered: Set<VodEpisode>): void {
+  const fallback = episodes.filter((e) => unnumbered.has(e));
   if (fallback.length === 0) return;
-  fallback.sort((a, b) => a.url.localeCompare(b.url));
+  const taken = episodes.filter((e) => e.season === 1 && !unnumbered.has(e));
+  const last = taken.reduce((max, e) => Math.max(max, e.episode), 0);
+  fallback.sort((a, b) => a.url.localeCompare(b.url, undefined, { numeric: true }));
   fallback.forEach((e, i) => {
-    e.episode = i + 1;
+    e.episode = last + i + 1;
   });
 }
 
@@ -64,6 +74,9 @@ export function buildVodLibrary(
   const movies: VodMovie[] = [];
   const movieSeen = new Set<string>();
   const seriesMap = new Map<string, VodSeries>();
+  const unnumbered = new Set<VodEpisode>();
+  const linkSeen = new Set<string>();
+  const firstFile = new Map<string, string>();
 
   for (const pl of playlists) {
     const plName = names.get(pl.id) ?? pl.name;
@@ -115,20 +128,33 @@ export function buildVodLibrary(
         series.xtreamSeriesId = xtreamSeriesId;
         continue;
       }
-      const se = parseSeriesEpisode(ch.name);
-      series.episodes.push({
+      const link = `${series.id}|${ch.url}`;
+      if (linkSeen.has(link)) continue;
+      linkSeen.add(link);
+      const se = parseSeriesEpisode(ch.name) ?? parseEpisodeWords(ch.name);
+      const episode: VodEpisode = {
         season: se?.season ?? 1,
         episode: se?.episode ?? 0,
         title: cleanTitle(ch.name),
         url: ch.url,
         logo: ch.logo,
-      });
+      };
+      if (se) {
+        // Only another quality of the same file is a copy. "[SUB]" and "[DUB]" are two files, and
+        // often just their groups say so. Two links of one name stay as well: one may be dead.
+        const file = `${ch.group ?? ""} | ${ch.name}`;
+        const copy = `${series.id}|${se.season}|${se.episode}|${withoutQuality(file)}`;
+        const first = firstFile.get(copy);
+        if (first !== undefined && first !== file) continue;
+        firstFile.set(copy, file);
+      } else unnumbered.add(episode);
+      series.episodes.push(episode);
     }
   }
 
   const series = [...seriesMap.values()];
   for (const s of series) {
-    numberFallbackEpisodes(s.episodes);
+    numberFallbackEpisodes(s.episodes, unnumbered);
     s.episodes.sort((a, b) => a.season - b.season || a.episode - b.episode);
     s.seasons = [...new Set(s.episodes.map((e) => e.season))].sort((a, b) => a - b);
   }

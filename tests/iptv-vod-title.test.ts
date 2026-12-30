@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 // @ts-expect-error Node test types are intentionally outside the browser-only tsconfig.
 import test from "node:test";
-import { cleanTitle, showTitleFromEpisode } from "../src/lib/iptv/vod-title.ts";
+import { cleanTitle, extractYear, showTitleFromEpisode } from "../src/lib/iptv/vod-title.ts";
 
 const resolve = (raw: string) => showTitleFromEpisode(raw) || cleanTitle(raw);
 
@@ -45,5 +45,21 @@ test("titles never come back empty or starting with a delimiter", () => {
     const got = resolve(raw);
     assert.ok(got.trim().length > 0, `${raw} produced an empty title`);
     assert.doesNotMatch(got, /^[-|:]/, `${raw} produced "${got}"`);
+  }
+});
+
+test("a number that is part of the title is not its release year", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 5, 15) });
+  for (const [raw, title, year] of [
+    ["Blade Runner 2049 (2017)", "Blade Runner 2049", 2017],
+    ["EN - 1917 (2019) 4K", "1917", 2019],
+    ["2001: A Space Odyssey (1968)", "2001: A Space Odyssey", 1968],
+    ["2012 1080p", "2012", null],
+    ["Blade Runner 2049", "Blade Runner 2049", null],
+    ["Parasite 2019 1080p", "Parasite", 2019],
+    ["The Crown (2016-2023)", "The Crown", 2016],
+  ] as const) {
+    assert.equal(cleanTitle(raw), title, raw);
+    assert.equal(extractYear(raw), year, raw);
   }
 });

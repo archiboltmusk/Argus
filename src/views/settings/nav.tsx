@@ -1,6 +1,7 @@
 import { ARGUS_HOSTED } from "@/lib/config/endpoints";
 import { useMemo, useState } from "react";
 import { useSettings } from "@/lib/settings";
+import type { AccountProvider } from "@/lib/settings/types";
 import { useT } from "@/lib/i18n";
 import { activeLayout } from "@/lib/theme";
 import { useView } from "@/lib/view";
@@ -11,6 +12,7 @@ import {
 } from "./search-match";
 import { settingsAnchor, type SectionId } from "./shared";
 import { TOP_GROUPS } from "./groups";
+import { accountTabAvailable } from "./tab-registry";
 import { markSectionSeen, useSettingsNew } from "./settings-new";
 import { useExperimentalAccess } from "@/lib/updater/experimental-access";
 import { useStreamPluginCount } from "@/lib/plugins";
@@ -1155,6 +1157,7 @@ export type SettingsOption = {
   anchorTitle?: string;
   keywords?: string[];
   feature?: "games" | "library";
+  provider?: AccountProvider;
 };
 
 const NAV_ITEM_BY_ID = new Map(NAV_GROUPS.flatMap((g) => g.items).map((i) => [i.id, i] as const));
@@ -1163,7 +1166,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Who's watching background",
     section: "account",
-    tab: "stremio",
+    tab: "profiles",
     anchorTitle: "Who's watching background",
     keywords: [
       "profile picker background",
@@ -3316,6 +3319,13 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     keywords: ["stremio", "email", "sign out", "logout", "re-authenticate", "login", "account"],
   },
   {
+    label: "Nuvio account",
+    section: "account",
+    tab: "nuvio",
+    anchorTitle: "Nuvio account",
+    keywords: ["connect nuvio", "sign in", "login", "sign out", "logout", "reveal", "email"],
+  },
+  {
     label: "Profile songs",
     section: "account",
     tab: "you",
@@ -3337,7 +3347,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     section: "account",
     tab: "nuvio",
     anchorTitle: "Synced addons",
-    keywords: ["synced addons", "addons", "stremio addons", "installed addons"],
+    keywords: ["synced addons", "addons", "installed addons"],
   },
 
   {
@@ -3569,6 +3579,15 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Reset to Stremio avatar",
     section: "account",
+    provider: "stremio",
+    tab: "you",
+    anchorTitle: "Your profile",
+    keywords: ["reset avatar", "default avatar", "remove photo", "revert", "reset to default"],
+  },
+  {
+    label: "Reset to Nuvio avatar",
+    section: "account",
+    provider: "nuvio",
     tab: "you",
     anchorTitle: "Your profile",
     keywords: ["reset avatar", "default avatar", "remove photo", "revert", "reset to default"],
@@ -3591,8 +3610,8 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Profiles (switch, add, edit)",
     section: "account",
-    tab: "you",
-    anchorTitle: "Your profile",
+    tab: "profiles",
+    anchorTitle: "Profiles",
     keywords: [
       "pin",
       "set a pin",
@@ -6290,16 +6309,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
     section: "player",
     tab: "audio",
     anchorTitle: "Audio",
-    keywords: [
-      "lfe",
-      "subwoofer",
-      "bass",
-      "downmix",
-      "5.1",
-      "7.1",
-      "stereo",
-      "0.707",
-    ],
+    keywords: ["lfe", "subwoofer", "bass", "downmix", "5.1", "7.1", "stereo", "0.707"],
   },
   {
     label: "Advanced (mpv.conf)",
@@ -10273,7 +10283,7 @@ const SETTINGS_OPTIONS: SettingsOption[] = [
   {
     label: "Start as",
     section: "account",
-    tab: "stremio",
+    tab: "profiles",
     anchorTitle: "Startup & default",
     keywords: ["default profile", "start as", "skip whos watching", "auto select profile"],
   },
@@ -11197,7 +11207,14 @@ setSettingsSearchVocabulary([
   ]),
 ]);
 
+// Both providers render the same addon controls on their own account tab.
+function withAccountProvider(option: SettingsOption, provider: AccountProvider): SettingsOption {
+  if (option.section !== "account" || option.anchorTitle !== "Synced addons") return option;
+  return { ...option, tab: provider, keywords: [...(option.keywords ?? []), provider] };
+}
+
 export function useNavSearch(trimmed: string) {
+  const { accountProvider } = useSettings().settings;
   const t = useT();
   const experimentalAccess = useExperimentalAccess();
   const features = useInstallFeatures();
@@ -11222,24 +11239,28 @@ export function useNavSearch(trimmed: string) {
   }, [t, trimmed]);
   const optionMatches = useMemo<SettingsOption[] | null>(() => {
     if (!trimmed) return null;
-    return SETTINGS_OPTIONS.filter(
-      (o) =>
-        (o.feature !== "games" || gamesEnabled) &&
-        (o.feature !== "library" || libraryEnabled) &&
-        (o.label !== "Experimental builds" || experimentalAccess) &&
-        (o.tab !== "argus" || ARGUS_HOSTED) &&
-        matchesSettingsSearch(
-          trimmed,
-          o.anchorTitle ? [o.label, o.anchorTitle] : [o.label],
-          t,
-          o.keywords ?? [],
-        ),
-    ).sort(
-      (a, b) =>
-        rankSettingsSearch(trimmed, a.label, a.keywords ?? []) -
-        rankSettingsSearch(trimmed, b.label, b.keywords ?? []),
-    );
-  }, [experimentalAccess, gamesEnabled, libraryEnabled, t, trimmed]);
+    return SETTINGS_OPTIONS.map((o) => withAccountProvider(o, accountProvider))
+      .filter(
+        (o) =>
+          (o.section !== "account" || accountTabAvailable(o.tab, accountProvider)) &&
+          (!o.provider || o.provider === accountProvider) &&
+          (o.feature !== "games" || gamesEnabled) &&
+          (o.feature !== "library" || libraryEnabled) &&
+          (o.label !== "Experimental builds" || experimentalAccess) &&
+          (o.tab !== "argus" || ARGUS_HOSTED) &&
+          matchesSettingsSearch(
+            trimmed,
+            o.anchorTitle ? [o.label, o.anchorTitle] : [o.label],
+            t,
+            o.keywords ?? [],
+          ),
+      )
+      .sort(
+        (a, b) =>
+          rankSettingsSearch(trimmed, a.label, a.keywords ?? []) -
+          rankSettingsSearch(trimmed, b.label, b.keywords ?? []),
+      );
+  }, [accountProvider, experimentalAccess, gamesEnabled, libraryEnabled, t, trimmed]);
   return { matches, optionMatches };
 }
 

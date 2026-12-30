@@ -35,6 +35,7 @@ import { useActivitySync } from "@/lib/social/use-activity-sync";
 import { authToken } from "@/lib/theme-auth";
 import { startSessionRefresh } from "@/lib/account/session-refresh-runner";
 import { useAutoDownloadRunner } from "@/lib/auto-download/runner";
+import { useReadyEpisodeNotices } from "@/lib/auto-download/ready";
 import { initUnifiedCloudSyncRunner } from "@/lib/cloud-sync/unified-cloud-sync";
 import { ProfileIdentitySync } from "@/lib/profile-identity-sync";
 import { ArgusAvatarSync } from "@/components/argus-avatar-sync";
@@ -406,7 +407,9 @@ function TogetherFloater() {
 }
 
 function AutoDownloadRunner() {
+  const { player } = useView();
   useAutoDownloadRunner();
+  useReadyEpisodeNotices(!!player);
   return null;
 }
 

@@ -31,7 +31,7 @@ export function buildDefaultFilename(
   streamLabel?: string | null,
 ): string {
   const ext = extensionFromUrl(url);
-  const title = sanitizeName(meta.name || "video");
+  const title = sanitizeName(meta.name || meta.id.replaceAll(":", "-")) || "video";
   const tag = qualityTag(streamLabel);
   if (episode) {
     const s = String(episode.season).padStart(2, "0");
