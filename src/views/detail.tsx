@@ -196,9 +196,7 @@ import { EpisodeGridSkeleton } from "./detail/episode-grid-skeleton";
 import { MovieEntrySkeleton } from "./detail/movie-entry-skeleton";
 import { StreamingLinks } from "./detail/streaming-links";
 import { WatchOn } from "./detail/watch-on";
-const InfoBlock = lazy(() =>
-  import("./detail/info-block").then((m) => ({ default: m.InfoBlock })),
-);
+const InfoBlock = lazy(() => import("./detail/info-block").then((m) => ({ default: m.InfoBlock })));
 const AnimeTitlesBlock = lazy(() =>
   import("./detail/anime-titles-block").then((m) => ({ default: m.AnimeTitlesBlock })),
 );
@@ -2257,7 +2255,7 @@ export function DetailView({
                 )}
                 {actionStage >= 1 ? (
                   <HeroActionOverflow
-                    meta={meta}
+                    meta={playMeta}
                     isFav={isFav}
                     onToggleFavorite={() =>
                       toggleFavorite({
@@ -2391,7 +2389,9 @@ export function DetailView({
                         </button>
                       </HoverTooltip>
                     )}
-                    {meta.type === "movie" && <EpisodeDownloadButton meta={meta} variant="bar" />}
+                    {meta.type === "movie" && (
+                      <EpisodeDownloadButton meta={playMeta} variant="bar" />
+                    )}
                   </>
                 )}
                 {(meta.type === "movie" || meta.type === "series" || isAnime) && (
