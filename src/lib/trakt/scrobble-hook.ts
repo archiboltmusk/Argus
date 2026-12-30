@@ -25,7 +25,10 @@ export function useTraktScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
   const lastActionRef = useRef<LastAction>(null);
   const lastKeyRef = useRef<string | null>(null);
   const prevIdentityRef = useRef({ metaId: src.meta.id, episode: src.episode });
+  /** The furthest point, which decides whether it was watched. */
   const progressRef = useRef(0);
+  /** The place itself, for a pause. The clock is already back at zero when the player closes. */
+  const placeRef = useRef(0);
   const loadResetSeenRef = useRef(true);
 
   const metaId = src.meta.id;
@@ -45,9 +48,10 @@ export function useTraktScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
       if (a.snap.durationSec <= 0) return;
       if (lastActionRef.current !== "start" && lastActionRef.current !== "pause") return;
       const live = (getPlaybackPosition() / a.snap.durationSec) * 100;
-      const progress = Math.min(100, Math.max(0, progressRef.current, live));
-      const action = progress >= WATCHED_MARK_PCT ? "stop" : "pause";
-      sendBeacon(target, action === "stop" ? 100 : progress, action);
+      const furthest = Math.min(100, Math.max(0, progressRef.current, live));
+      const place = live > 0 ? Math.min(100, live) : placeRef.current;
+      const action = furthest >= WATCHED_MARK_PCT ? "stop" : "pause";
+      sendBeacon(target, action === "stop" ? 100 : place, action);
       // Beacon is fire-and-forget and may drop on exit, so also run the
       // confirmed stop to clear Trakt's "Now Playing" and write history.
       if (action === "stop") void scrobble("stop", { metaId, episode: a.episode, progress: 100 });
@@ -61,15 +65,17 @@ export function useTraktScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
     if (lastKeyRef.current && lastKeyRef.current !== key) {
       const prev = prevIdentityRef.current;
       const prevProgress = progressRef.current;
+      const prevPlace = placeRef.current;
       if (lastActionRef.current !== "stop") {
         if (prevProgress >= WATCHED_MARK_PCT) {
           scrobble("stop", { metaId: prev.metaId, episode: prev.episode, progress: 100 });
-        } else if (prevProgress > 0) {
-          scrobble("pause", { metaId: prev.metaId, episode: prev.episode, progress: prevProgress });
+        } else if (prevPlace > 0) {
+          scrobble("pause", { metaId: prev.metaId, episode: prev.episode, progress: prevPlace });
         }
       }
       lastActionRef.current = null;
       progressRef.current = 0;
+      placeRef.current = 0;
       loadResetSeenRef.current = false;
     }
     lastKeyRef.current = key;
@@ -105,6 +111,7 @@ export function useTraktScrobble({ src, snap }: { src: PlayerSrc; snap: Snap }):
     if (snap.durationSec < STUB_MAX_SEC) return;
     const progress = Math.min(100, Math.max(0, (getPlaybackPosition() / snap.durationSec) * 100));
     if (progress > progressRef.current) progressRef.current = progress;
+    if (progress > 0) placeRef.current = progress;
 
     if (lastActionRef.current === "stop") return;
 
